@@ -183,16 +183,74 @@ async fn chat_without_agent_is_typed_unavailable() {
 }
 
 #[tokio::test]
-async fn capture_reports_typed_not_implemented() {
+async fn capture_without_store_is_typed_unavailable() {
+    // No capture store wired: the endpoint must return a typed 503, never panic.
     let response = build_router(test_state("secret"))
-        .oneshot(request("POST", "/admin/capture", Some("secret")))
+        .oneshot(json_request(
+            "POST",
+            "/admin/capture",
+            "secret",
+            json!({
+                "provider": "deepseek",
+                "account_id": "acct-1",
+                "user_id": "user-1",
+                "cookies": "Y29va2llLWphcg==",
+                "user_agent": "UA/1.0"
+            }),
+        ))
         .await
         .expect("router should respond");
 
-    assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED);
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     let body = json_body(response).await;
-    assert_eq!(body["error"], "not_implemented");
-    assert_eq!(body["feature"], "credential_capture");
+    assert_eq!(body["error"], "capture_unavailable");
+}
+
+#[tokio::test]
+async fn capture_persists_and_reads_back_with_store() {
+    use nexus_core::config::MasterKeySource;
+
+    let dir = tempfile::tempdir().expect("temp dir");
+    let store = nexus_secrets::CaptureStore::open(
+        dir.path().join("sessions.json"),
+        &MasterKeySource::File(dir.path().join("master.key")),
+    )
+    .expect("capture store should open");
+
+    let mut config = Config::default();
+    config.gateway.token = "secret".to_owned();
+    let state = AppState::new(config).with_capture(Arc::new(store));
+
+    let response = build_router(state)
+        .oneshot(json_request(
+            "POST",
+            "/admin/capture",
+            "secret",
+            json!({
+                "provider": "deepseek",
+                "account_id": "acct-1",
+                "user_id": "user-1",
+                "cookies": "Y29va2llLWphcg==",
+                "user_agent": "UA/1.0"
+            }),
+        ))
+        .await
+        .expect("router should respond");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = json_body(response).await;
+    assert_eq!(body["status"], "captured");
+    assert_eq!(body["provider"], "deepseek");
+}
+
+#[tokio::test]
+async fn capture_requires_authentication() {
+    let response = build_router(test_state("secret"))
+        .oneshot(request("POST", "/admin/capture", None))
+        .await
+        .expect("router should respond");
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]

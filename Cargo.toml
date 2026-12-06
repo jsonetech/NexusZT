@@ -41,8 +41,12 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 fernet = "0.2"
 keyring = "4"
 
-# Browser automation (native CDP via chromiumoxide)
-chromiumoxide = { version = "0.9", features = ["tokio-runtime", "fetcher", "rustls"] }
+# Browser automation (native CDP via chromiumoxide). The `fetcher`/`rustls`
+# features are intentionally NOT enabled: they pull `chromiumoxide_fetcher`,
+# which fails to compile against the resolved `zip` version, and launching a
+# system Chrome never needs the downloader. TLS for CDP is not used (local
+# loopback DevTools endpoint).
+chromiumoxide = { version = "0.9", default-features = false }
 
 # Logging and tracing
 tracing = "0.1"

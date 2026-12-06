@@ -3,3 +3,17 @@ name = "nexus-browser"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+
+[dependencies]
+chromiumoxide.workspace = true
+futures.workspace = true
+nexus-core = { path = "../nexus-core" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true }

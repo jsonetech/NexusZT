@@ -13,7 +13,9 @@
 mod client;
 mod error;
 mod provider;
+mod store;
 
 pub use client::BasilSecretProvider;
-pub use error::{SecretsError, SecretsResult};
+pub use error::{SecretsError, SecretsResult, StoreError, StoreResult};
 pub use provider::{SecretProvider, StaticSecretProvider};
+pub use store::{CaptureRecord, CaptureStore};

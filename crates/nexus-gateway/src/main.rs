@@ -97,12 +97,50 @@ async fn main() -> Result<()> {
     // Capture the bind address before `config` is moved into the state.
     let addr = format!("{}:{}", config.gateway.host, config.gateway.port);
 
+    // 6. Browser layer (F9). Start the native Chromium CDP pool best-effort:
+    //    a missing Chrome binary degrades to an empty pool and never blocks
+    //    startup. The context manager is always present (built in AppState).
+    let browser = match nexus_browser::ChromiumPool::start(&config.browser.chromium_instances).await
+    {
+        Ok(pool) if !pool.is_empty() => Some(Arc::new(pool)),
+        Ok(_) => {
+            tracing::warn!("no chromium instances launched; browser pool is empty");
+            None
+        }
+        Err(err) => {
+            tracing::warn!(error = %err, "failed to start chromium pool");
+            None
+        }
+    };
+
+    // 7. Encrypted capture store (F9, gap-analysis #3). Open the on-disk store
+    //    using the configured master-key source; a missing key source degrades
+    //    to no store (typed 503 on /admin/capture) rather than blocking startup.
+    let capture = match nexus_secrets::CaptureStore::open(
+        &config.auth.db_path,
+        &config.auth.master_key_source,
+    ) {
+        Ok(store) => Some(Arc::new(store)),
+        Err(err) => {
+            tracing::warn!(error = %err, "capture store unavailable; /admin/capture will report 503");
+            None
+        }
+    };
+
     let state = AppState::new(config)
         .with_secrets(secrets)
         .with_agent(agent)
         .with_durable(durable);
     let state = match provider {
         Some(provider) => state.with_provider(provider),
+        None => state,
+    };
+    let state = match browser {
+        Some(browser) => state.with_browser(browser),
+        None => state,
+    };
+    let state = match capture {
+        Some(capture) => state.with_capture(capture),
         None => state,
     };
 
