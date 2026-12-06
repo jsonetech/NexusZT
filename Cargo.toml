@@ -10,6 +10,7 @@ members = [
     "crates/nexus-browser",
     "crates/nexus-network",
     "crates/nexus-providers",
+    "crates/nexus-context",
 ]
 
 [workspace.package]
@@ -95,6 +96,13 @@ toon-format = { version = "0.7.0", default-features = false }
 stygian-browser = "0.17"
 gotatun = "0.10.3"
 shadowsocks-rust = "1.25.0"
+
+# v5.0 token accounting (F11). Both backends are heavy and OPTIONAL: they are
+# resolved into the lockfile but only compiled when the matching `nexus-context`
+# feature (`tiktoken` / `tokenizers`) is enabled, so the default build stays
+# light and uses the char/4 heuristic only.
+tiktoken-rs = "0.12"
+tokenizers = "0.21"
 
 [profile.release]
 lto = "thin"

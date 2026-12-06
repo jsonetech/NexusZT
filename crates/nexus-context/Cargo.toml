@@ -1,0 +1,25 @@
+[package]
+name = "nexus-context"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# Default build stays light: only the char/4 heuristic tokenizer is compiled.
+default = []
+# OpenAI token accounting via tiktoken-rs (o200k_base).
+tiktoken = ["dep:tiktoken-rs"]
+# Open-weight token accounting via HuggingFace tokenizers (local tokenizer.json).
+tokenizers = ["dep:tokenizers"]
+# Convenience umbrella enabling every real tokenizer backend.
+full = ["tiktoken", "tokenizers"]
+
+[dependencies]
+serde_json.workspace = true
+thiserror.workspace = true
+toon-format.workspace = true
+# Heavy, optional tokenizer backends. They are resolved into the lockfile but
+# only compiled when the matching feature is enabled, so the default build and
+# the default test/clippy gate never link them.
+tiktoken-rs = { workspace = true, optional = true }
+tokenizers = { workspace = true, optional = true }
