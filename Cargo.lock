@@ -2640,6 +2640,7 @@ dependencies = [
  "strands",
  "thiserror",
  "tokio",
+ "toon-format",
  "tracing",
 ]
 
@@ -4421,6 +4422,18 @@ dependencies = [
  "syn 2.0.119",
  "tempfile",
  "tonic-build",
+]
+
+[[package]]
+name = "toon-format"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee91127810858e0dbcecb2947a0074a7d18bd191d56bcb581f5962374aed9fb8"
+dependencies = [
+ "indexmap",
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]

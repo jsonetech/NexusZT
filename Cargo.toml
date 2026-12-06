@@ -85,6 +85,12 @@ ed25519-dalek = "3.0.0"
 sha2 = "0.11.3"
 base64 = "0.22"
 
+# v5.0 TOON (Token-Oriented Object Notation) context encoding (F10). The default
+# `cli` feature pulls a TUI/clap/tiktoken stack that the gateway never uses, so
+# it is disabled; the core `encode`/`decode` API and option types are always
+# available without it.
+toon-format = { version = "0.7.0", default-features = false }
+
 # v5.0 browser and network stack (crates.io releases, no git dependencies).
 stygian-browser = "0.17"
 gotatun = "0.10.3"

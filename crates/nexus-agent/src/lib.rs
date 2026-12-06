@@ -21,9 +21,15 @@
 mod agent;
 mod context;
 mod error;
+mod session_injector;
 mod tools;
+mod toon;
 
 pub use agent::NexusAgent;
 pub use context::context_manager_for;
 pub use error::{AgentError, SessionToolError};
+pub use session_injector::{
+    value_depth, Injection, InjectionError, InjectionLimits, InjectionMode, SessionInjector,
+};
 pub use tools::{SessionTools, UserId};
+pub use toon::{FormattedContext, Representation, ToonContextFormatter, ToonFormatError};
