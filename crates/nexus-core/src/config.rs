@@ -73,6 +73,12 @@ pub struct Config {
     pub agent: Option<AgentConfig>,
     /// Durable runtime settings introduced in v5.
     pub durable: Option<DurableConfig>,
+    /// Resilience layer settings introduced in v5.
+    ///
+    /// Consumed by the gateway, which installs the tower-resilience layers
+    /// (circuit breaker, time limiter, retry). Optional so existing v1 configs
+    /// keep loading unchanged.
+    pub resilience: Option<ResilienceConfig>,
 }
 
 impl Config {
@@ -400,6 +406,39 @@ impl Default for DurableBackendConfig {
     }
 }
 
+/// Resilience layer settings consumed by the gateway.
+///
+/// The v5 roadmap references `nexus_core::v4::ResilienceConfig`; this project
+/// deliberately has no `v4` module, so the type lives here and is wired by the
+/// gateway. The failure rate is expressed as an integer percentage (0–100) so
+/// the type stays `Eq` (the parent [`Config`] derives `Eq`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ResilienceConfig {
+    /// Whether the circuit breaker is installed.
+    pub circuit_breaker_enabled: bool,
+    /// Failure-rate threshold that opens the circuit, as a percentage (0–100).
+    pub failure_rate_percent: u32,
+    /// Number of calls the circuit-breaker sliding window observes.
+    pub sliding_window_size: usize,
+    /// Per-request time-limiter timeout, in seconds.
+    pub timeout_secs: u64,
+    /// Maximum attempts (including the first) for the retry layer.
+    pub retry_max_attempts: usize,
+}
+
+impl Default for ResilienceConfig {
+    fn default() -> Self {
+        Self {
+            circuit_breaker_enabled: true,
+            failure_rate_percent: 50,
+            sliding_window_size: 100,
+            timeout_secs: 120,
+            retry_max_attempts: 3,
+        }
+    }
+}
+
 /// Recursive expansion of `${ENV_VAR}` references in every string field.
 trait ExpandEnv {
     fn expand_env(&mut self) -> Result<(), ConfigError>;
@@ -598,6 +637,13 @@ impl ExpandEnv for DurableConfig {
     }
 }
 
+impl ExpandEnv for ResilienceConfig {
+    fn expand_env(&mut self) -> Result<(), ConfigError> {
+        // No string or path fields to expand.
+        Ok(())
+    }
+}
+
 impl ExpandEnv for Config {
     fn expand_env(&mut self) -> Result<(), ConfigError> {
         self.gateway.expand_env()?;
@@ -609,6 +655,7 @@ impl ExpandEnv for Config {
         self.crypto.expand_env()?;
         self.agent.expand_env()?;
         self.durable.expand_env()?;
+        self.resilience.expand_env()?;
         Ok(())
     }
 }

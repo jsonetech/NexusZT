@@ -1,17 +1,155 @@
 //! Shared application state for the gateway.
+//!
+//! [`AppState`] is cheaply cloneable: the configuration is cloned, while the
+//! agent, durable backend, and secret provider are shared behind [`Arc`]. The
+//! agent is behind an async mutex because [`NexusAgent::invoke`] takes
+//! `&mut self` and the guard must be held across an `.await` in a `Send`
+//! handler future.
 
+use std::sync::Arc;
+
+use nexus_agent::NexusAgent;
 use nexus_core::config::Config;
+use nexus_durable::DurableBackend;
+use nexus_secrets::SecretProvider;
+use tokio::sync::Mutex;
+
+/// Readiness of one subsystem, reported by [`AppState::is_ready`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SubsystemState {
+    /// The subsystem is present and usable.
+    Ready,
+    /// The subsystem is present but not fully usable.
+    Degraded,
+    /// The subsystem is not wired in.
+    Absent,
+}
+
+impl SubsystemState {
+    /// Stable lowercase label for serialization.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Degraded => "degraded",
+            Self::Absent => "absent",
+        }
+    }
+}
+
+/// A point-in-time readiness snapshot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Readiness {
+    /// Whether the gateway is ready to serve traffic.
+    pub ready: bool,
+    /// Cryptographic provider state (process-wide rustls provider).
+    pub crypto: SubsystemState,
+    /// Durable backend state.
+    pub durable: SubsystemState,
+    /// Secret broker state (optional in the self-hosted profile).
+    pub secrets: SubsystemState,
+    /// Agent engine state.
+    pub agent: SubsystemState,
+}
 
 /// Immutable, cloneable state shared by every handler and middleware layer.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct AppState {
     /// Loaded gateway configuration.
     pub config: Config,
+    /// Secret provider shared by the agent and handlers, if configured.
+    pub secrets: Option<Arc<dyn SecretProvider>>,
+    /// The agent engine, if configured.
+    pub agent: Option<Arc<Mutex<NexusAgent>>>,
+    /// The durable backend, if configured.
+    pub durable: Option<Arc<dyn DurableBackend>>,
+}
+
+impl std::fmt::Debug for AppState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppState")
+            .field("config", &self.config)
+            .field("secrets", &self.secrets.is_some())
+            .field("agent", &self.agent.is_some())
+            .field("durable", &self.durable.is_some())
+            .finish()
+    }
 }
 
 impl AppState {
     /// Create the shared state from a loaded configuration.
+    ///
+    /// The agent, durable backend, and secret provider start absent; attach them
+    /// with the `with_*` builders. A state built this way reports not-ready.
+    #[must_use]
     pub fn new(config: Config) -> Self {
-        Self { config }
+        Self {
+            config,
+            secrets: None,
+            agent: None,
+            durable: None,
+        }
+    }
+
+    /// Attach the secret provider.
+    #[must_use]
+    pub fn with_secrets(mut self, secrets: Arc<dyn SecretProvider>) -> Self {
+        self.secrets = Some(secrets);
+        self
+    }
+
+    /// Attach the agent engine.
+    #[must_use]
+    pub fn with_agent(mut self, agent: Arc<Mutex<NexusAgent>>) -> Self {
+        self.agent = Some(agent);
+        self
+    }
+
+    /// Attach the durable backend.
+    #[must_use]
+    pub fn with_durable(mut self, durable: Arc<dyn DurableBackend>) -> Self {
+        self.durable = Some(durable);
+        self
+    }
+
+    /// Compute a real readiness snapshot.
+    ///
+    /// Readiness requires the process-wide crypto provider to be installed and
+    /// the durable backend to be present. The secret broker and agent are
+    /// reported but not required: the broker is optional in the self-hosted
+    /// profile, and a missing agent degrades chat (typed 5xx) rather than making
+    /// the whole gateway unready. This method never panics when a subsystem is
+    /// absent.
+    #[must_use]
+    pub fn is_ready(&self) -> Readiness {
+        let crypto = if rustls::crypto::CryptoProvider::get_default().is_some() {
+            SubsystemState::Ready
+        } else {
+            SubsystemState::Absent
+        };
+        let durable = if self.durable.is_some() {
+            SubsystemState::Ready
+        } else {
+            SubsystemState::Absent
+        };
+        let secrets = if self.secrets.is_some() {
+            SubsystemState::Ready
+        } else {
+            SubsystemState::Absent
+        };
+        let agent = if self.agent.is_some() {
+            SubsystemState::Ready
+        } else {
+            SubsystemState::Absent
+        };
+
+        let ready = crypto == SubsystemState::Ready && durable == SubsystemState::Ready;
+        Readiness {
+            ready,
+            crypto,
+            durable,
+            secrets,
+            agent,
+        }
     }
 }

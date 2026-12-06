@@ -5,14 +5,13 @@ use serde_json::{json, Value};
 
 use crate::state::AppState;
 
-/// Report gateway readiness.
+/// Report gateway liveness.
 ///
-/// Browser-pool fields are stable placeholders until P3 provides the real pool.
+/// This endpoint is a cheap liveness probe: it always answers `200` for an
+/// authenticated caller. Readiness (subsystem checks) is reported by `/ready`.
 pub async fn handler(State(_state): State<AppState>) -> Json<Value> {
     Json(json!({
         "status": "ok",
-        "version": "1.0.0",
-        "chromium": "pending",
-        "contexts": 0,
+        "version": "5.0.0",
     }))
 }
