@@ -27,6 +27,24 @@ async fn main() -> Result<()> {
         .with(tracing_subscriber::fmt::layer().json())
         .init();
 
+    // On Windows, when the process is launched by the Service Control Manager
+    // (SCM), hand control to the service dispatcher and block until the service
+    // stops. When the process is NOT launched by the SCM (an ordinary console
+    // run), fall through to the regular Axum gateway bootstrap below. Non-Windows
+    // targets never compile this block and are unaffected.
+    #[cfg(windows)]
+    {
+        match nexus_gateway::service::run() {
+            Ok(()) => return Ok(()),
+            Err(err) if is_console_launch(&err) => {
+                tracing::info!(
+                    "not launched by the Service Control Manager; starting in console mode"
+                );
+            }
+            Err(err) => return Err(err.into()),
+        }
+    }
+
     let config_path =
         std::env::var("NEXUS_ZT_CONFIG").unwrap_or_else(|_| "config/nexus-zt.toml".to_owned());
     let config = Config::load(&config_path)?;
@@ -76,4 +94,22 @@ async fn main() -> Result<()> {
 
     axum::serve(listener, app.into_make_service()).await?;
     Ok(())
+}
+
+/// Windows-only: returns `true` when [`nexus_gateway::service::run`] failed
+/// because the process was not started by the Service Control Manager.
+///
+/// `StartServiceCtrlDispatcherW` reports `ERROR_FAILED_SERVICE_CONTROLLER_CONNECT`
+/// (OS error 1063) for a normal console launch; that is the signal to continue
+/// as a console process rather than propagate the error.
+#[cfg(windows)]
+fn is_console_launch(err: &windows_service::Error) -> bool {
+    /// `ERROR_FAILED_SERVICE_CONTROLLER_CONNECT` from the Win32 API.
+    const ERROR_FAILED_SERVICE_CONTROLLER_CONNECT: i32 = 1063;
+
+    matches!(
+        err,
+        windows_service::Error::Winapi(io_err)
+            if io_err.raw_os_error() == Some(ERROR_FAILED_SERVICE_CONTROLLER_CONNECT)
+    )
 }
