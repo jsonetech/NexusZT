@@ -65,9 +65,24 @@ The user explicitly changed scope from incremental v1.0 work to direct v5.0 deve
 - Cargo emits non-fatal `unused workspace dependency` manifest warnings for intentionally pre-declared v5 dependencies; these are Cargo manifest warnings, not rustc lints, and do not fail `clippy -D warnings`.
 - F1 added four unit tests (13 core tests total, 25 workspace tests total).
 
+#### F1 independent verification and adjudications
+- Independent verifier (read-only) reported `status=concerns` with NO blocking defects; commit `cc8e6a1` (base `8cce29a`). All checks pass: `cargo check`, `cargo test` (25 passed), `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, plus `--locked` and a secret scan. F1 is VERIFIED COMPLETE.
+- `Config.resilience` is absent: the roadmap lists `resilience: nexus_core::v4::ResilienceConfig`, but this feature deliberately avoids a `v4` module. ADJUDICATION: define a local `ResilienceConfig` and wire it in F6, where tower-resilience layers are actually installed. Tracked as a follow-up, not a defect.
+- `DurableBackendConfig` has only `SelfHosted { db_path }` with no `Lambda` variant. ADJUDICATION: intentional under the self-hosted profile (no AWS account, Lambda or SAM). Keep as is and document.
+- `shadowsocks-rust` is pinned from crates.io 1.25.0 instead of the doc's "git tag v1.25.0". ADJUDICATION: version matches; this task mandates no git dependencies, so the crates.io pin stands.
+- No test calls `Config::load` on the shipped `config/nexus-zt-v5.toml`; inline TOML tests cover the same shapes. ADJUDICATION: acceptable for F1; add an end-to-end load test in F6 when the full v5 config is consumed by the gateway.
+- Expected non-blocking observations confirmed: 29 unused-workspace-dependency manifest warnings, Rust crypto defaults `false`/`false` versus TOML target `true`/`true` (provider installed in F3), `base64` pinned 0.22, and the pre-existing modified `odd/tasks/nexus-zt-v1.md` left untouched.
+
 ### F2 — Secret layer via basil-core (3812–3947)
-- [ ] `SecretProvider` trait + basil-core client (verify real API first) with graceful fallback for local dev.
-- [ ] Session cookies / provider tokens / audit signing key resolution. Work-unit commit.
+- [x] `SecretProvider` trait + basil-core client (verify real API first) with graceful fallback for local dev.
+- [x] Session cookies / provider tokens / audit signing key resolution. Work-unit commit.
+
+#### F2 decisions and discoveries
+- The roadmap's `credsd` JSON-RPC client is replaced by a Basil broker client behind the same `SecretProvider` abstraction. The real client crate is `basil` 0.7.1 (not `basil-core`, which is the server). `basil::Client` is Unix-only: it imports `tokio::net::UnixStream`, which is `#[cfg(all(unix, feature = "net"))]`, so `basil` does NOT compile on Windows (verified: E0432 on `cargo check`). The client here is therefore built directly on the portable generated gRPC surface `basil-proto` 0.7.1 (`SecretServiceClient<Channel>` + `GetSecretRequest`), with the Unix-socket tonic connector behind `#[cfg(unix)]` and a non-unix fallback returning `SecretsError::UnsupportedPlatform`. This keeps the workspace compiling and testable on Windows while using the real broker wire API (confirmed via docs.rs source, not the roadmap pseudo-code).
+- `GetSecretResponse` implements `Drop` (zeroize), so the secret bytes are taken with `std::mem::take` from a mutable binding, mirroring the upstream `basil` client; the value is never moved out by field access.
+- Graceful degradation: `BasilSecretProvider::connect` probes the socket and returns typed `SecretsError::{SocketNotFound, Transport}`; `BasilSecretProvider::lazy` defers connecting to first use. No production path unwraps/expects/panics or blocks startup. A missing broker surfaces as a typed error, never a panic.
+- `SecretProvider` is object-safe via `async_trait` and covers the three credential classes from `SecretsConfig.credential_names`: `session_cookies`, `provider_token`, `audit_signing_key`. Secret ids are formed as `{name}/{user}` and `{name}/{provider}/{user}`; the audit key uses the bare name.
+- `StaticSecretProvider` provides an in-memory implementation for tests and broker-less local dev. 6 new unit tests (provider construction, missing-socket mapping, non-unix unsupported, lazy typed-error, object-safety, static values) require no live broker. No F1 config struct changed. `config/nexus-zt-v5.toml` stays free of real secrets.
 
 ### F3 — Cryptographic layer with aws-lc-rs (3949–4012)
 - [ ] `CryptoProvider::install_default` once; portable aws-lc-rs; FIPS behind feature + cmake requirement documented.
@@ -91,7 +106,7 @@ The user explicitly changed scope from incremental v1.0 work to direct v5.0 deve
 ## Progress / Verification evidence
 - Started: 2026-12-06.
 - Predecessor state: v1.0 P1 (646bfd9) pushed; P2 (8cce29a) local on main; both verified.
-- F1: implemented; all four checks pass on Windows with cargo 1.100.1 (25 tests: 13 core, 8 middleware, 4 gateway integration).
+- F1: VERIFIED COMPLETE with work-unit commit `cc8e6a1` direct on `main` (base `8cce29a`). Writer self-check and independent read-only verifier PASS; all four checks pass on Windows with cargo 1.100.1 (25 tests: 13 core, 8 middleware, 4 gateway integration). RDD assess `high`/`unassessable` on OpenCode; native review could not run; user-owned switch not toggled. Adjudications recorded above.
 - F2–F7: pending.
 
 ## Route log
@@ -99,4 +114,4 @@ The user explicitly changed scope from incremental v1.0 work to direct v5.0 deve
 - Exploration for v5 was delegated to one narrow explore subagent.
 
 ## Next step
-Delegate ONE writer subagent for F1 with exact skill paths and Context7 for unfamiliar APIs; commit directly to main; run the same verification gate as v1.0.
+Delegate ONE writer subagent for F2 (basil-core 0.7.1 `SecretProvider` client and secret resolution) with exact skill paths and Context7 for the basil-core API; commit directly to main; run the same verification gate as F1. Note for F2: `SecretProvider` must gracefully degrade when no broker socket is present for local development, and the shipped `config/nexus-zt-v5.toml` must stay free of real secrets.

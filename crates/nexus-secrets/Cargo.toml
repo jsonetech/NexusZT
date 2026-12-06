@@ -5,3 +5,15 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+async-trait.workspace = true
+basil-proto = "0.7.1"
+hyper-util = "0.1"
+nexus-core = { path = "../nexus-core" }
+thiserror.workspace = true
+tokio = { workspace = true }
+tonic = "0.14"
+tower.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true }
