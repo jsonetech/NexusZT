@@ -11,6 +11,7 @@ nexus-agent = { path = "../nexus-agent" }
 nexus-core = { path = "../nexus-core" }
 nexus-crypto = { path = "../nexus-crypto" }
 nexus-durable = { path = "../nexus-durable" }
+nexus-providers = { path = "../nexus-providers" }
 nexus-secrets = { path = "../nexus-secrets" }
 rustls.workspace = true
 serde.workspace = true

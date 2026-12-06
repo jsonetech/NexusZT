@@ -26,6 +26,10 @@ pub enum GatewayError {
     #[error("agent invocation failed: {0}")]
     Agent(#[from] nexus_agent::AgentError),
 
+    /// The upstream model provider call failed.
+    #[error("provider call failed: {0}")]
+    Provider(#[from] nexus_providers::ProviderError),
+
     /// A durable step failed.
     #[error("durable step failed: {0}")]
     Durable(#[from] nexus_durable::DurableBackendError),
@@ -42,6 +46,7 @@ impl GatewayError {
             Self::AgentUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "agent_unavailable"),
             Self::DurableUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "durable_unavailable"),
             Self::Agent(_) => (StatusCode::BAD_GATEWAY, "agent_error"),
+            Self::Provider(_) => (StatusCode::BAD_GATEWAY, "provider_error"),
             Self::Durable(_) => (StatusCode::INTERNAL_SERVER_ERROR, "durable_error"),
             Self::Resilience(_) => (StatusCode::INTERNAL_SERVER_ERROR, "resilience_error"),
         }

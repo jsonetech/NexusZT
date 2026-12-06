@@ -9,6 +9,7 @@ use nexus_core::config::Config;
 use nexus_crypto::CryptoError;
 use nexus_durable::{AgentscopeDurableBackend, DurableBackend};
 use nexus_gateway::{build_app, AppState};
+use nexus_providers::NvidiaKimiClient;
 use nexus_secrets::{BasilSecretProvider, SecretProvider, StaticSecretProvider};
 use tokio::sync::Mutex;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
@@ -80,6 +81,19 @@ async fn main() -> Result<()> {
     let durable = AgentscopeDurableBackend::from_config(&durable_cfg)?;
     let durable: Arc<dyn DurableBackend> = Arc::new(durable);
 
+    // 5. Kimi/NVIDIA provider client, built from config when both the API key
+    //    and base URL are configured. When present, the chat endpoint routes
+    //    through this real provider instead of the (model-less) agent.
+    let provider = match (
+        &config.providers.kimi_api_key,
+        &config.providers.nvidia_base_url,
+    ) {
+        (Some(key), Some(base)) if !key.is_empty() && !base.is_empty() => {
+            Some(Arc::new(NvidiaKimiClient::new(key.clone(), base.clone())))
+        }
+        _ => None,
+    };
+
     // Capture the bind address before `config` is moved into the state.
     let addr = format!("{}:{}", config.gateway.host, config.gateway.port);
 
@@ -87,6 +101,10 @@ async fn main() -> Result<()> {
         .with_secrets(secrets)
         .with_agent(agent)
         .with_durable(durable);
+    let state = match provider {
+        Some(provider) => state.with_provider(provider),
+        None => state,
+    };
 
     let app = build_app(state)?;
     let listener = tokio::net::TcpListener::bind(&addr).await?;

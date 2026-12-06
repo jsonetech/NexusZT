@@ -11,6 +11,7 @@ use std::sync::Arc;
 use nexus_agent::NexusAgent;
 use nexus_core::config::Config;
 use nexus_durable::DurableBackend;
+use nexus_providers::NvidiaKimiClient;
 use nexus_secrets::SecretProvider;
 use tokio::sync::Mutex;
 
@@ -63,6 +64,8 @@ pub struct AppState {
     pub agent: Option<Arc<Mutex<NexusAgent>>>,
     /// The durable backend, if configured.
     pub durable: Option<Arc<dyn DurableBackend>>,
+    /// The Kimi/NVIDIA provider client, if configured.
+    pub provider: Option<Arc<NvidiaKimiClient>>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -72,6 +75,7 @@ impl std::fmt::Debug for AppState {
             .field("secrets", &self.secrets.is_some())
             .field("agent", &self.agent.is_some())
             .field("durable", &self.durable.is_some())
+            .field("provider", &self.provider.is_some())
             .finish()
     }
 }
@@ -88,6 +92,7 @@ impl AppState {
             secrets: None,
             agent: None,
             durable: None,
+            provider: None,
         }
     }
 
@@ -109,6 +114,13 @@ impl AppState {
     #[must_use]
     pub fn with_durable(mut self, durable: Arc<dyn DurableBackend>) -> Self {
         self.durable = Some(durable);
+        self
+    }
+
+    /// Attach the Kimi/NVIDIA provider client.
+    #[must_use]
+    pub fn with_provider(mut self, provider: Arc<NvidiaKimiClient>) -> Self {
+        self.provider = Some(provider);
         self
     }
 

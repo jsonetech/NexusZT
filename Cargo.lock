@@ -2224,6 +2224,7 @@ dependencies = [
  "nexus-core",
  "nexus-crypto",
  "nexus-durable",
+ "nexus-providers",
  "nexus-secrets",
  "rustls",
  "serde",
@@ -2246,6 +2247,13 @@ version = "0.1.0"
 [[package]]
 name = "nexus-providers"
 version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+]
 
 [[package]]
 name = "nexus-secrets"
