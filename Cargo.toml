@@ -3,9 +3,12 @@ resolver = "2"
 members = [
     "crates/nexus-core",
     "crates/nexus-gateway",
+    "crates/nexus-secrets",
+    "crates/nexus-crypto",
+    "crates/nexus-agent",
+    "crates/nexus-durable",
     "crates/nexus-browser",
     "crates/nexus-network",
-    "crates/nexus-auth",
     "crates/nexus-providers",
 ]
 
@@ -51,6 +54,37 @@ thiserror = "2"
 anyhow = "1"
 async-trait = "0.1"
 futures = "0.3"
+
+# v5.0 agent SDK (developer preview, pinned to published crates.io releases).
+strands = "0.1.0"
+strands-harness = "0.1.0"
+
+# v5.0 cryptographic providers. Feature selection is handled in F3.
+aws-lc-rs = "1.19.0"
+rustls = "0.23"
+
+# v5.0 self-hosted secret broker and durable runtime.
+basil-core = "0.7.1"
+agentscope-durable = "0.3.0"
+agentscope-durable-sqlite = "0.3.0"
+
+# v5.0 resilience, budgeting, CRDT and plugin support.
+tower-resilience = "0.13.0"
+llm-budget = "0.10.0"
+rhapsody = "0.0.1"
+y-octo = "0.4.3"
+spacedb-crdt = "0.7.4"
+extism = "1.41.0"
+
+# v5.0 signing, hashing and encoding utilities.
+ed25519-dalek = "3.0.0"
+sha2 = "0.11.3"
+base64 = "0.22"
+
+# v5.0 browser and network stack (crates.io releases, no git dependencies).
+stygian-browser = "0.17"
+gotatun = "0.10.3"
+shadowsocks-rust = "1.25.0"
 
 [profile.release]
 lto = "thin"

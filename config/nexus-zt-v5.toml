@@ -1,0 +1,62 @@
+# NEXUS-ZT Gateway v5.0 - self-hosted profile.
+# All secret values are references to environment variables; never store literals here.
+
+[gateway]
+host = "127.0.0.1"
+port = 3002
+token = "${NEXUS_ZT_TOKEN}"
+max_concurrent_requests = 100
+request_timeout_secs = 120
+
+[browser]
+ephemeral = true
+max_contexts_per_user = 5
+
+[[browser.chromium_instances]]
+port = 9222
+providers = ["deepseek-web", "kimi-web"]
+
+[[browser.chromium_instances]]
+port = 9223
+providers = ["claude-web", "chatgpt-web"]
+
+[browser.firefox_sidecar]
+endpoint = "ws://127.0.0.1:9224/bidi"
+providers = ["gemini-web", "grok-web"]
+
+[network.wireguard]
+private_key = "${WG_PRIVATE_KEY}"
+peer_public_key = "${WG_PEER_PUBLIC_KEY}"
+endpoint = "${WG_ENDPOINT}"
+
+[network.shadowsocks]
+server = "${SS_SERVER}"
+password = "${SS_PASSWORD}"
+method = "${SS_METHOD}"
+
+[auth]
+db_path = "~/.nexus-zt/sessions.db"
+master_key_source = "Keyring"
+
+[providers]
+kimi_api_key = "${NVIDIA_API_KEY}"
+nvidia_base_url = "https://integrate.api.nvidia.com/v1"
+
+[secrets]
+broker_socket = "~/.nexus-zt/basil/broker.sock"
+
+[secrets.credential_names]
+session_cookies = "nexus/session-cookies"
+provider_tokens = "nexus/provider-tokens"
+audit_signing_key = "nexus/audit-signing-key"
+
+[crypto]
+fips_enabled = true
+pqc_enabled = true
+
+[agent]
+max_iterations = 20
+context_manager = "Summarize"
+
+[durable]
+backend = { SelfHosted = { db_path = "~/.nexus-zt/v5/durable.db" } }

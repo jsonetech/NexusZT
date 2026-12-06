@@ -65,6 +65,14 @@ pub struct Config {
     pub auth: AuthConfig,
     /// Upstream provider settings.
     pub providers: ProvidersConfig,
+    /// Local secret broker settings introduced in v5.
+    pub secrets: Option<SecretsConfig>,
+    /// Cryptographic provider settings introduced in v5.
+    pub crypto: Option<CryptoConfig>,
+    /// Agent engine settings introduced in v5.
+    pub agent: Option<AgentConfig>,
+    /// Durable runtime settings introduced in v5.
+    pub durable: Option<DurableConfig>,
 }
 
 impl Config {
@@ -200,6 +208,82 @@ pub struct ProvidersConfig {
     pub nvidia_base_url: Option<String>,
 }
 
+/// Local secret broker settings.
+///
+/// In the self-hosted profile the broker is a local basil-core service, not the
+/// kernel-authorized `credsd` daemon described in the v5 roadmap. The roadmap
+/// field `credsd_socket` is therefore named `broker_socket` here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SecretsConfig {
+    /// Path to the local broker socket.
+    pub broker_socket: PathBuf,
+    /// Logical names used to resolve credentials from the broker.
+    pub credential_names: CredentialNames,
+}
+
+/// Logical credential names resolved through the secret broker.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CredentialNames {
+    /// Name of the browser session-cookie bundle.
+    pub session_cookies: String,
+    /// Name of the upstream provider token bundle.
+    pub provider_tokens: String,
+    /// Name of the audit signing key.
+    pub audit_signing_key: String,
+}
+
+/// Cryptographic provider settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct CryptoConfig {
+    /// Whether a FIPS-validated `aws-lc-rs` build is required.
+    pub fips_enabled: bool,
+    /// Whether to prefer post-quantum key exchange (X25519MLKEM768).
+    pub pqc_enabled: bool,
+}
+
+/// Agent engine settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AgentConfig {
+    /// Maximum number of agent loop iterations per request.
+    pub max_iterations: usize,
+    /// Strategy used when the conversation context exceeds its budget.
+    pub context_manager: ContextStrategy,
+}
+
+/// Strategy applied when the agent context exceeds its budget.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum ContextStrategy {
+    /// Compact older messages into a summary.
+    #[default]
+    Summarize,
+    /// Move older messages to external storage.
+    Offload,
+    /// Drop the oldest messages to fit the budget.
+    EmergencyTruncate,
+}
+
+/// Durable runtime settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct DurableConfig {
+    /// Selected durable backend.
+    pub backend: DurableBackendConfig,
+}
+
+/// Durable execution backend available in the self-hosted profile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DurableBackendConfig {
+    /// SQLite-backed local runtime.
+    SelfHosted {
+        /// Path to the SQLite database holding durable state.
+        db_path: PathBuf,
+    },
+}
+
 impl Default for GatewayConfig {
     fn default() -> Self {
         Self {
@@ -276,6 +360,42 @@ impl Default for ProvidersConfig {
         Self {
             kimi_api_key: None,
             nvidia_base_url: Some("https://integrate.api.nvidia.com/v1".to_owned()),
+        }
+    }
+}
+
+impl Default for SecretsConfig {
+    fn default() -> Self {
+        Self {
+            broker_socket: PathBuf::from("~/.nexus-zt/basil/broker.sock"),
+            credential_names: CredentialNames::default(),
+        }
+    }
+}
+
+impl Default for CredentialNames {
+    fn default() -> Self {
+        Self {
+            session_cookies: "nexus/session-cookies".to_owned(),
+            provider_tokens: "nexus/provider-tokens".to_owned(),
+            audit_signing_key: "nexus/audit-signing-key".to_owned(),
+        }
+    }
+}
+
+impl Default for AgentConfig {
+    fn default() -> Self {
+        Self {
+            max_iterations: 20,
+            context_manager: ContextStrategy::Summarize,
+        }
+    }
+}
+
+impl Default for DurableBackendConfig {
+    fn default() -> Self {
+        Self::SelfHosted {
+            db_path: PathBuf::from("~/.nexus-zt/v5/durable.db"),
         }
     }
 }
@@ -427,6 +547,57 @@ impl ExpandEnv for ProvidersConfig {
     }
 }
 
+impl ExpandEnv for CredentialNames {
+    fn expand_env(&mut self) -> Result<(), ConfigError> {
+        self.session_cookies.expand_env()?;
+        self.provider_tokens.expand_env()?;
+        self.audit_signing_key.expand_env()?;
+        Ok(())
+    }
+}
+
+impl ExpandEnv for SecretsConfig {
+    fn expand_env(&mut self) -> Result<(), ConfigError> {
+        self.broker_socket.expand_env()?;
+        self.credential_names.expand_env()?;
+        Ok(())
+    }
+}
+
+impl ExpandEnv for CryptoConfig {
+    fn expand_env(&mut self) -> Result<(), ConfigError> {
+        Ok(())
+    }
+}
+
+impl ExpandEnv for ContextStrategy {
+    fn expand_env(&mut self) -> Result<(), ConfigError> {
+        Ok(())
+    }
+}
+
+impl ExpandEnv for AgentConfig {
+    fn expand_env(&mut self) -> Result<(), ConfigError> {
+        self.context_manager.expand_env()?;
+        Ok(())
+    }
+}
+
+impl ExpandEnv for DurableBackendConfig {
+    fn expand_env(&mut self) -> Result<(), ConfigError> {
+        let Self::SelfHosted { db_path } = self;
+        db_path.expand_env()?;
+        Ok(())
+    }
+}
+
+impl ExpandEnv for DurableConfig {
+    fn expand_env(&mut self) -> Result<(), ConfigError> {
+        self.backend.expand_env()?;
+        Ok(())
+    }
+}
+
 impl ExpandEnv for Config {
     fn expand_env(&mut self) -> Result<(), ConfigError> {
         self.gateway.expand_env()?;
@@ -434,6 +605,10 @@ impl ExpandEnv for Config {
         self.network.expand_env()?;
         self.auth.expand_env()?;
         self.providers.expand_env()?;
+        self.secrets.expand_env()?;
+        self.crypto.expand_env()?;
+        self.agent.expand_env()?;
+        self.durable.expand_env()?;
         Ok(())
     }
 }
@@ -615,6 +790,187 @@ kimi_api_key = "${{{kimi}}}"
 
         std::fs::remove_file(&path).expect("temp config should be removed");
         std::env::remove_var(&kimi_key);
+        std::env::remove_var(&token_key);
+    }
+
+    #[test]
+    fn v5_sections_are_optional_and_default_to_self_hosted_values() {
+        let config = Config::default();
+        assert!(config.secrets.is_none());
+        assert!(config.crypto.is_none());
+        assert!(config.agent.is_none());
+        assert!(config.durable.is_none());
+
+        let secrets = SecretsConfig::default();
+        assert_eq!(
+            secrets.broker_socket,
+            PathBuf::from("~/.nexus-zt/basil/broker.sock")
+        );
+        assert_eq!(
+            secrets.credential_names.session_cookies,
+            "nexus/session-cookies"
+        );
+        assert_eq!(
+            secrets.credential_names.provider_tokens,
+            "nexus/provider-tokens"
+        );
+        assert_eq!(
+            secrets.credential_names.audit_signing_key,
+            "nexus/audit-signing-key"
+        );
+
+        let crypto = CryptoConfig::default();
+        assert!(!crypto.fips_enabled);
+        assert!(!crypto.pqc_enabled);
+
+        let agent = AgentConfig::default();
+        assert_eq!(agent.max_iterations, 20);
+        assert_eq!(agent.context_manager, ContextStrategy::Summarize);
+
+        assert_eq!(
+            DurableConfig::default().backend,
+            DurableBackendConfig::SelfHosted {
+                db_path: PathBuf::from("~/.nexus-zt/v5/durable.db")
+            }
+        );
+    }
+
+    #[test]
+    fn parses_v5_sections_from_toml() {
+        let source = r#"
+[secrets]
+broker_socket = "/run/basil/broker.sock"
+
+[secrets.credential_names]
+session_cookies = "custom/cookies"
+provider_tokens = "custom/tokens"
+audit_signing_key = "custom/audit-key"
+
+[crypto]
+fips_enabled = true
+pqc_enabled = true
+
+[agent]
+max_iterations = 12
+context_manager = "Offload"
+
+[durable]
+backend = { SelfHosted = { db_path = "/var/lib/nexus/durable.db" } }
+"#;
+        let config: Config = toml::from_str(source).expect("v5 TOML should parse");
+
+        let secrets = config.secrets.expect("secrets section should be present");
+        assert_eq!(
+            secrets.broker_socket,
+            PathBuf::from("/run/basil/broker.sock")
+        );
+        assert_eq!(secrets.credential_names.session_cookies, "custom/cookies");
+        assert_eq!(secrets.credential_names.provider_tokens, "custom/tokens");
+        assert_eq!(
+            secrets.credential_names.audit_signing_key,
+            "custom/audit-key"
+        );
+
+        let crypto = config.crypto.expect("crypto section should be present");
+        assert!(crypto.fips_enabled);
+        assert!(crypto.pqc_enabled);
+
+        let agent = config.agent.expect("agent section should be present");
+        assert_eq!(agent.max_iterations, 12);
+        assert_eq!(agent.context_manager, ContextStrategy::Offload);
+
+        let durable = config.durable.expect("durable section should be present");
+        assert_eq!(
+            durable.backend,
+            DurableBackendConfig::SelfHosted {
+                db_path: PathBuf::from("/var/lib/nexus/durable.db")
+            }
+        );
+    }
+
+    #[test]
+    fn expands_env_in_v5_nested_fields() {
+        let broker_key = test_env("V5_BROKER");
+        let cookies_key = test_env("V5_COOKIES");
+        let db_key = test_env("V5_DB");
+        std::env::set_var(&broker_key, "/tmp/broker.sock");
+        std::env::set_var(&cookies_key, "env/cookies");
+        std::env::set_var(&db_key, "/tmp/durable.db");
+
+        let source = format!(
+            r#"
+[secrets]
+broker_socket = "${{{broker}}}"
+
+[secrets.credential_names]
+session_cookies = "${{{cookies}}}"
+
+[durable]
+backend = {{ SelfHosted = {{ db_path = "${{{db}}}" }} }}
+"#,
+            broker = broker_key,
+            cookies = cookies_key,
+            db = db_key
+        );
+
+        let mut config: Config = toml::from_str(&source).expect("TOML should parse");
+        config.expand_env().expect("expansion should succeed");
+
+        let secrets = config.secrets.expect("secrets section should be present");
+        assert_eq!(secrets.broker_socket, PathBuf::from("/tmp/broker.sock"));
+        assert_eq!(secrets.credential_names.session_cookies, "env/cookies");
+
+        let durable = config.durable.expect("durable section should be present");
+        assert_eq!(
+            durable.backend,
+            DurableBackendConfig::SelfHosted {
+                db_path: PathBuf::from("/tmp/durable.db")
+            }
+        );
+
+        std::env::remove_var(&db_key);
+        std::env::remove_var(&cookies_key);
+        std::env::remove_var(&broker_key);
+    }
+
+    #[test]
+    fn load_expands_token_and_v5_secret_references() {
+        let token_key = test_env("V5_TOKEN");
+        let cookies_key = test_env("V5_LOAD_COOKIES");
+        std::env::set_var(&token_key, "token-from-env");
+        std::env::set_var(&cookies_key, "cookies-from-env");
+
+        let path = std::env::temp_dir().join(format!(
+            "nexus-zt-v5-config-{}-{}.toml",
+            std::process::id(),
+            "load"
+        ));
+        let text = format!(
+            r#"
+[gateway]
+host = "127.0.0.1"
+port = 3002
+token = "${{{token}}}"
+
+[secrets.credential_names]
+session_cookies = "${{{cookies}}}"
+"#,
+            token = token_key,
+            cookies = cookies_key
+        );
+        std::fs::write(&path, text).expect("temp config should be written");
+
+        let config = Config::load(&path).expect("config should load");
+        assert_eq!(config.gateway.token, "token-from-env");
+        let secrets = config.secrets.expect("secrets section should be present");
+        assert_eq!(secrets.credential_names.session_cookies, "cookies-from-env");
+        assert_eq!(
+            secrets.credential_names.provider_tokens,
+            "nexus/provider-tokens"
+        );
+
+        std::fs::remove_file(&path).expect("temp config should be removed");
+        std::env::remove_var(&cookies_key);
         std::env::remove_var(&token_key);
     }
 }
