@@ -77,6 +77,13 @@ The user explicitly changed scope from incremental v1.0 work to direct v5.0 deve
 - [x] `SecretProvider` trait + basil-core client (verify real API first) with graceful fallback for local dev.
 - [x] Session cookies / provider tokens / audit signing key resolution. Work-unit commit.
 
+#### F2 verification and adjudications
+- Independent read-only verifier: status `pass`, commit `95763bf` (base `cc8e6a1`). No CRITICAL/HIGH/MEDIUM candidate-caused defects.
+- LOW (style): `crates/nexus-secrets/Cargo.toml` pins `basil-proto`/`hyper-util`/`tonic` as direct version literals instead of `.workspace = true`. Acceptable; `basil-proto` is the correct client crate.
+- INFO: 28 pre-existing unused-workspace-dependency warnings (F3+ consumers); `Endpoint::try_from("http://[::]:50051")` is the standard tonic custom-connector placeholder idiom.
+- Confirmed: no hardcoded secrets; object-safe `SecretProvider`; real `basil-proto` 0.7.1 gRPC surface; graceful degradation typed; F1 structs untouched; no AWS/Lambda coupling; tests cover the no-broker path.
+- ADJUDICATION: keep the direct pins and placeholder URI as-is; revisit only if workspace dependency hygiene becomes a goal.
+
 #### F2 decisions and discoveries
 - The roadmap's `credsd` JSON-RPC client is replaced by a Basil broker client behind the same `SecretProvider` abstraction. The real client crate is `basil` 0.7.1 (not `basil-core`, which is the server). `basil::Client` is Unix-only: it imports `tokio::net::UnixStream`, which is `#[cfg(all(unix, feature = "net"))]`, so `basil` does NOT compile on Windows (verified: E0432 on `cargo check`). The client here is therefore built directly on the portable generated gRPC surface `basil-proto` 0.7.1 (`SecretServiceClient<Channel>` + `GetSecretRequest`), with the Unix-socket tonic connector behind `#[cfg(unix)]` and a non-unix fallback returning `SecretsError::UnsupportedPlatform`. This keeps the workspace compiling and testable on Windows while using the real broker wire API (confirmed via docs.rs source, not the roadmap pseudo-code).
 - `GetSecretResponse` implements `Drop` (zeroize), so the secret bytes are taken with `std::mem::take` from a mutable binding, mirroring the upstream `basil` client; the value is never moved out by field access.
@@ -85,8 +92,16 @@ The user explicitly changed scope from incremental v1.0 work to direct v5.0 deve
 - `StaticSecretProvider` provides an in-memory implementation for tests and broker-less local dev. 6 new unit tests (provider construction, missing-socket mapping, non-unix unsupported, lazy typed-error, object-safety, static values) require no live broker. No F1 config struct changed. `config/nexus-zt-v5.toml` stays free of real secrets.
 
 ### F3 — Cryptographic layer with aws-lc-rs (3949–4012)
-- [ ] `CryptoProvider::install_default` once; portable aws-lc-rs; FIPS behind feature + cmake requirement documented.
-- [ ] Consistent sign/verify algorithm; PQC configured via rustls where actually supported. Work-unit commit.
+- [x] `CryptoProvider::install_default` once; portable aws-lc-rs; FIPS behind feature + cmake requirement documented.
+- [x] Consistent sign/verify algorithm; PQC configured via rustls where actually supported. Work-unit commit.
+
+#### F3 decisions and discoveries
+- The roadmap's `tls.rs::install_crypto_provider` has an identical if/else stub (both branches return the same provider) and `signing.rs` signs with ECDSA but verifies with `signature::ML_DSA_65`. Both are defects fixed here.
+- Real rustls 0.23.48 API (verified against the installed crate source, not the 0.24 docs): `CryptoProvider::install_default(self)` consumes the provider by value and returns `Result<(), Arc<CryptoProvider>>`; the second call is handled as a typed `CryptoError::ProviderAlreadyInstalled`, never a panic. Builders are `ClientConfig::builder_with_provider(Arc<CryptoProvider>)` / `ServerConfig::builder_with_provider(...)`, advanced with `.with_safe_default_protocol_versions()` then `.with_root_certificates(...)` / `.with_no_client_auth()`. `SupportedKxGroup::name()` returns a `NamedGroup` whose `.as_str()` yields the group name; `kx_groups` is a `Vec<&dyn SupportedKxGroup>`.
+- PQC: the `aws-lc-rs` default provider already lists `X25519MLKEM768` first in `DEFAULT_KX_GROUPS`, so hybrid post-quantum key exchange is negotiated by default. There is no separate `prefer-post-quantum` config knob to set in this rustls line; `build_pqc_client_config_with` / `build_pqc_server_config_with` verify the provider offers an MLKEM group and return a typed `CryptoError::PqcUnsupported` otherwise instead of fabricating a knob.
+- Signing: the doc's `signature::ML_DSA_65` does not exist (ML-DSA lives in the `pqdsa` module with a different API). Sign and verify both use ECDSA P-256 SHA-256 (`ECDSA_P256_SHA256_FIXED_SIGNING` / `ECDSA_P256_SHA256_FIXED`), fixing the sign/verify mismatch with one real, consistent algorithm.
+- FIPS is opt-in via the crate `fips` feature (`aws-lc-rs/fips`), NOT enabled by default; it requires `cmake` + a C toolchain. Requesting FIPS without the feature returns a typed `CryptoError::FipsNotEnabled`.
+- Typed errors via `thiserror`; `#![forbid(unsafe_code)]` + `#![deny(missing_docs)]`; no unwrap/expect/panic in production paths (tests use `expect` only). 9 new unit tests (sign→verify roundtrip, tampered-message and wrong-key rejection, raw-key roundtrip, provider-offers-PQC, client config builds, PQC-unsupported path, install-once, FIPS-without-feature) need no network or FIPS. No F1/F2 struct changed.
 
 ### F4 — Agent engine with Strands (4014–4093)
 - [ ] Agent loop with real Strands 0.1.0 APIs; all three context strategies implemented (no `todo!()`).
@@ -107,11 +122,13 @@ The user explicitly changed scope from incremental v1.0 work to direct v5.0 deve
 - Started: 2026-12-06.
 - Predecessor state: v1.0 P1 (646bfd9) pushed; P2 (8cce29a) local on main; both verified.
 - F1: VERIFIED COMPLETE with work-unit commit `cc8e6a1` direct on `main` (base `8cce29a`). Writer self-check and independent read-only verifier PASS; all four checks pass on Windows with cargo 1.100.1 (25 tests: 13 core, 8 middleware, 4 gateway integration). RDD assess `high`/`unassessable` on OpenCode; native review could not run; user-owned switch not toggled. Adjudications recorded above.
-- F2–F7: pending.
+- F2: VERIFIED COMPLETE with work-unit commit `95763bf` direct on `main` (base `cc8e6a1`). Writer self-check and independent read-only verifier PASS; all four checks pass on Windows with cargo 1.100.1 (31 tests: 13 core, 8 middleware, 4 gateway integration, 6 secrets). RDD assess `high`/`unassessable` on OpenCode; native review could not run; user-owned switch not toggled. Two LOW/INFO nits recorded above; no blocking defects.
+- F3: VERIFIED (writer self-check) with work-unit commit on `main`. All four checks pass on Windows with cargo 1.100.1: `cargo check --workspace`, `cargo test --workspace` (40 tests: 13 core, 9 crypto, 8 middleware, 4 gateway integration, 6 secrets), `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`. 26 pre-existing unused-workspace-dependency manifest warnings remain (cargo manifest warnings, not rustc lints; do not fail clippy -D warnings). Independent read-only verifier pending.
+- F4–F7: pending.
 
 ## Route log
 - F1–F7: delegated-direct (one writer per phase, independent verifier after each commit).
 - Exploration for v5 was delegated to one narrow explore subagent.
 
 ## Next step
-Delegate ONE writer subagent for F2 (basil-core 0.7.1 `SecretProvider` client and secret resolution) with exact skill paths and Context7 for the basil-core API; commit directly to main; run the same verification gate as F1. Note for F2: `SecretProvider` must gracefully degrade when no broker socket is present for local development, and the shipped `config/nexus-zt-v5.toml` must stay free of real secrets.
+Delegate ONE writer subagent for F4 (agent engine with Strands 0.1.0: real APIs, all three context strategies implemented, no `todo!()`; hooks + ToolContext wired through `SecretProvider`); commit directly to main; run the same verification gate as F1–F3. F3 is complete: process-wide aws-lc-rs crypto provider installed once (second call typed, no panic), portable build with opt-in `fips` feature (cmake + C toolchain documented, not default), consistent ECDSA P-256 SHA-256 sign/verify, PQC (X25519MLKEM768) negotiated by the default provider with a typed `PqcUnsupported` fallback.
