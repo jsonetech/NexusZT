@@ -75,8 +75,9 @@ pub enum StoreError {
     #[error("capture store unavailable: {0}")]
     StoreUnavailable(String),
 
-    /// The key material was present but not a valid Fernet key.
-    #[error("capture store master key is not a valid Fernet key")]
+    /// The key material was present but was not a valid 32-byte
+    /// XChaCha20-Poly1305 master key.
+    #[error("capture store master key is not a valid 32-byte XChaCha20-Poly1305 key")]
     InvalidKey,
 
     /// The on-disk store could not be read or written.

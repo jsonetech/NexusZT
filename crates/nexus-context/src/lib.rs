@@ -45,5 +45,5 @@ pub use format_arbiter::{
     Span, ToonLimits, TtlCache, DEFAULT_AUDIT_CAPACITY, DEFAULT_AUDIT_WINDOW,
     DEFAULT_CACHE_CAPACITY, DEFAULT_CACHE_TTL, DEFAULT_THRESHOLD,
 };
-pub use prompt_preprocessor::{PreprocessedPrompt, PromptPreprocessor, Segment};
+pub use prompt_preprocessor::{scan_segments, PreprocessedPrompt, PromptPreprocessor, Segment};
 pub use token_estimator::{heuristic_token_count, Provider, TokenEstimate, TokenSavingsEstimator};

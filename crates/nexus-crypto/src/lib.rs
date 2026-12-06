@@ -91,4 +91,13 @@ pub enum CryptoError {
     /// versions.
     #[error("failed to build TLS configuration with safe default protocol versions")]
     Configuration,
+
+    /// No trust anchors could be loaded from the platform-native certificate
+    /// store, so a verifying client configuration cannot be built.
+    ///
+    /// Returned instead of silently building a client that trusts nothing (or
+    /// panicking) when the environment exposes no root certificates — for
+    /// example a minimal container with an empty `SSL_CERT_FILE`.
+    #[error("no trust anchors could be loaded from the platform-native certificate store")]
+    NoTrustAnchors,
 }

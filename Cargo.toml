@@ -68,6 +68,10 @@ strands-harness = "0.1.0"
 # v5.0 cryptographic providers. Feature selection is handled in F3.
 aws-lc-rs = "1.19.0"
 rustls = "0.23"
+# v5.0 TLS trust anchors loaded from the platform-native certificate store.
+# Already present in the lockfile as a transitive dependency; pinned to its
+# resolved major so no new download is required.
+rustls-native-certs = "0.8"
 
 # v5.0 self-hosted secret broker and durable runtime.
 basil-core = "0.7.1"

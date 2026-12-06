@@ -2911,6 +2911,7 @@ version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "rustls",
+ "rustls-native-certs",
  "thiserror",
 ]
 
@@ -2939,6 +2940,7 @@ dependencies = [
  "base64 0.22.1",
  "nexus-agent",
  "nexus-browser",
+ "nexus-context",
  "nexus-core",
  "nexus-crypto",
  "nexus-durable",

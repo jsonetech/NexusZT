@@ -96,6 +96,20 @@ impl AuditLog {
                 existing.last_seen = now;
                 return key;
             }
+            // L1 retention fix: the window expired, so the count restarts. Refresh
+            // the existing record *in place* and keep its current slot in `order`
+            // instead of pushing a duplicate key. Pushing here (the previous
+            // behavior) left a stale duplicate in the `order` deque that was never
+            // removed, so `order` could grow past `max_entries` and a stale entry
+            // could evict a still-live record early. Keeping `order` unique keeps
+            // it bounded to `max_entries` with O(1) per record. This affects
+            // retention/eviction timing only — dedup correctness (the occurrence
+            // count and the record itself) is unchanged.
+            existing.signature = signature.to_owned();
+            existing.occurrence_count = 1;
+            existing.first_seen = now;
+            existing.last_seen = now;
+            return key;
         }
         self.evict(now);
         self.records.insert(
@@ -164,6 +178,21 @@ mod tests {
         // The stale record was replaced; the count restarts at 1.
         assert_eq!(log.occurrence_count("x"), Some(1));
         assert_eq!(log.len(), 1);
+    }
+
+    #[test]
+    fn window_expiry_reinsert_does_not_duplicate_order_entries() {
+        // Regression for the L1 retention bug: a window-expiry re-insert must not
+        // leave a stale duplicate key in `order`. `order` stays unique and bounded
+        // to the number of live records.
+        let mut log = AuditLog::new(Duration::from_millis(5), 16);
+        log.record("x");
+        std::thread::sleep(Duration::from_millis(20));
+        log.record("x");
+        assert_eq!(log.occurrence_count("x"), Some(1));
+        assert_eq!(log.len(), 1);
+        assert_eq!(log.order.len(), log.records.len());
+        assert_eq!(log.order.len(), 1);
     }
 
     #[test]

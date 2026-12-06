@@ -59,16 +59,40 @@ fn pqc_kx_group(provider: &CryptoProvider) -> Option<&'static str> {
         .find(|name| name.contains("MLKEM"))
 }
 
-/// Builds a rustls client configuration that prefers post-quantum key exchange
-/// using the portable `aws-lc-rs` provider.
+/// Loads the platform-native trust anchors into a fresh [`RootCertStore`].
 ///
-/// The returned configuration uses an empty root store; callers add trust
-/// anchors before use.
+/// The platform store is read via `rustls-native-certs` (schannel on Windows,
+/// the system keychain on macOS, the OpenSSL-discovered bundle on Unix). Loading
+/// never panics: certificates that fail to parse are ignored, and when no anchor
+/// can be loaded at all a typed [`CryptoError::NoTrustAnchors`] is returned
+/// rather than handing back a store that trusts nothing.
 ///
 /// # Errors
 ///
-/// Returns [`CryptoError::PqcUnsupported`] if the provider does not offer a
-/// post-quantum key-exchange group.
+/// Returns [`CryptoError::NoTrustAnchors`] when the platform store yields zero
+/// usable root certificates.
+fn native_root_store() -> Result<RootCertStore, CryptoError> {
+    let result = rustls_native_certs::load_native_certs();
+    let mut roots = RootCertStore::empty();
+    let (added, _ignored) = roots.add_parsable_certificates(result.certs);
+    if added == 0 {
+        return Err(CryptoError::NoTrustAnchors);
+    }
+    Ok(roots)
+}
+
+/// Builds a rustls client configuration that prefers post-quantum key exchange
+/// using the portable `aws-lc-rs` provider.
+///
+/// The returned configuration trusts the platform-native root certificates (see
+/// [`native_root_store`]); it never ships an empty root store or hardcoded
+/// certificate bytes.
+///
+/// # Errors
+///
+/// - [`CryptoError::PqcUnsupported`] if the provider does not offer a
+///   post-quantum key-exchange group.
+/// - [`CryptoError::NoTrustAnchors`] if no platform trust anchors can be loaded.
 pub fn build_pqc_client_config() -> Result<ClientConfig, CryptoError> {
     build_pqc_client_config_with(crypto_provider())
 }
@@ -76,13 +100,15 @@ pub fn build_pqc_client_config() -> Result<ClientConfig, CryptoError> {
 /// Builds a rustls client configuration that prefers post-quantum key exchange
 /// using the supplied `provider`.
 ///
-/// The returned configuration uses an empty root store; callers add trust
-/// anchors before use.
+/// The returned configuration trusts the platform-native root certificates (see
+/// [`native_root_store`]); it never ships an empty root store or hardcoded
+/// certificate bytes.
 ///
 /// # Errors
 ///
-/// Returns [`CryptoError::PqcUnsupported`] if `provider` does not offer a
-/// post-quantum key-exchange group.
+/// - [`CryptoError::PqcUnsupported`] if `provider` does not offer a
+///   post-quantum key-exchange group.
+/// - [`CryptoError::NoTrustAnchors`] if no platform trust anchors can be loaded.
 pub fn build_pqc_client_config_with(
     provider: Arc<CryptoProvider>,
 ) -> Result<ClientConfig, CryptoError> {
@@ -90,10 +116,11 @@ pub fn build_pqc_client_config_with(
         return Err(CryptoError::PqcUnsupported);
     }
 
+    let roots = native_root_store()?;
     let config = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|_| CryptoError::Configuration)?
-        .with_root_certificates(RootCertStore::empty())
+        .with_root_certificates(roots)
         .with_no_client_auth();
     Ok(config)
 }
@@ -137,9 +164,25 @@ mod tests {
 
     #[test]
     fn client_config_builds_with_post_quantum() {
-        let config = build_pqc_client_config().expect("client config should build");
-        // A non-empty config implies the builder accepted the provider.
-        let _ = config;
+        // On a host with a populated native certificate store this builds a
+        // verifying config; on a host with no anchors it returns the typed
+        // `NoTrustAnchors` error. Neither path panics.
+        match build_pqc_client_config() {
+            Ok(_config) => {}
+            Err(CryptoError::NoTrustAnchors) => {}
+            Err(other) => panic!("unexpected error: {other}"),
+        }
+    }
+
+    #[test]
+    fn client_config_has_trust_anchors_or_typed_error() {
+        // The built config must carry real trust anchors loaded from the
+        // platform store, or surface a typed error when the environment has no
+        // certificates. An empty-but-Ok store is never acceptable.
+        match native_root_store() {
+            Ok(roots) => assert!(!roots.is_empty(), "root store must be non-empty"),
+            Err(error) => assert!(matches!(error, CryptoError::NoTrustAnchors)),
+        }
     }
 
     #[test]
