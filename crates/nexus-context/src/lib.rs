@@ -1,4 +1,4 @@
-//! Structured-block prompt preprocessing for the NEXUS-ZT gateway (F11).
+//! Structured-block prompt preprocessing for the NEXUS-ZT gateway (F11, F12).
 //!
 //! This crate implements the "TOON for reading, JSON for writing" policy on top
 //! of the F10 round-trip guarantee:
@@ -18,19 +18,32 @@
 //!   the `tiktoken` / `tokenizers` / `full` cargo features so the default build
 //!   stays light. A tokenizer that cannot be loaded degrades gracefully to a
 //!   typed error or the heuristic — never a panic.
+//! - [`FormatArbiter`] (F12) is a format-agnostic converter: it detects a
+//!   block's format (JSON/YAML/TOON; XML/CSV typed only), parses it safely
+//!   under a resource profile, estimates per-provider token savings, runs the
+//!   **mandatory** round-trip, and decides — auditable, multiplicative scoring —
+//!   whether to convert to TOON. On any mismatch, error, or limit violation it
+//!   returns the **original bytes unchanged**. It never panics.
 //!
-//! All failures are typed ([`ContextError`]); production paths contain no
-//! `unwrap`, `expect`, `panic!`, or `unsafe`.
+//! All failures are typed ([`ContextError`] / [`ArbiterError`]); production
+//! paths contain no `unwrap`, `expect`, `panic!`, or `unsafe`.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
 mod agent_safe;
 mod error;
+mod format_arbiter;
 mod prompt_preprocessor;
 mod token_estimator;
 
 pub use agent_safe::{EncodedBlock, Representation, ToonEncoder};
 pub use error::ContextError;
+pub use format_arbiter::{
+    exact_integer, fnv1a, line_column, ArbiterDecision, ArbiterError, ArbiterFactors,
+    ArbiterOutput, AuditLog, AuditRecord, Blocker, CacheKey, Format, FormatArbiter, RecoveryAction,
+    Span, ToonLimits, TtlCache, DEFAULT_AUDIT_CAPACITY, DEFAULT_AUDIT_WINDOW,
+    DEFAULT_CACHE_CAPACITY, DEFAULT_CACHE_TTL, DEFAULT_THRESHOLD,
+};
 pub use prompt_preprocessor::{PreprocessedPrompt, PromptPreprocessor, Segment};
 pub use token_estimator::{heuristic_token_count, Provider, TokenEstimate, TokenSavingsEstimator};

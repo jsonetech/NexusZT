@@ -1,11 +1,11 @@
 ---
 name: nexus-context
-description: Structured-block prompt preprocessing for the NEXUS-ZT gateway. Compresses only embedded JSON blocks in a user prompt to TOON (prose untouched) with a mandatory round-trip guarantee, plus an AgentSafe encoder and per-provider token-savings estimation. Use when working on prompt compression, TOON conversion of embedded data, or token accounting.
+description: Structured-block prompt preprocessing and format-agnostic conversion for the NEXUS-ZT gateway. Compresses only embedded JSON blocks to TOON (prose untouched) with a mandatory round-trip guarantee, plus an AgentSafe encoder, per-provider token-savings estimation, and a FormatArbiter that detects/parses JSON, YAML and TOON and converts to TOON only when an auditable, round-trip-safe decision allows it. Use when working on prompt compression, TOON conversion, format detection, or token accounting.
 ---
 
 # nexus-context
 
-F11 crate for the NEXUS-ZT v5.0 self-hosted gateway. It implements the
+F11/F12 crate for the NEXUS-ZT v5.0 self-hosted gateway. It implements the
 "TOON for reading, JSON for writing" policy on top of the F10 round-trip
 guarantee.
 
@@ -34,6 +34,20 @@ guarantee.
   mismatch/error. Reinforces F10.
 - `TokenSavingsEstimator` — `estimate(before, after) -> TokenEstimate`. Default
   build = char/4 heuristic. Real tokenizers are opt-in.
+- `FormatArbiter` (F12) — format-agnostic, round-trip-safe converter.
+  `arbitrate(block_id, &str) -> Result<Arc<ArbiterOutput>, ArbiterError>` (and
+  `arbitrate_bytes` / infallible `arbitrate_or_original`). It detects the input
+  format (`detect_format`: TOON marker → JSON → XML → YAML → CSV →
+  PlainText/Unknown), parses safely under a `ToonLimits` profile
+  (`agent`/`desk`/`batch`), estimates per-provider token savings, runs the
+  **mandatory** `decode(encode(v)) == v` round-trip, and produces an auditable,
+  multiplicative `ArbiterDecision` (exposes every sub-factor + blockers;
+  `should_convert(threshold)`). On any mismatch, error, or limit violation the
+  **original bytes are returned unchanged** — never a panic. XML/CSV are
+  detected and typed but not parsed/converted. Numbers can be parsed exactly
+  without `f64` (`exact_integer`). A small lazy TTL cache (`TtlCache`, composite
+  `CacheKey { block_id, format }`) and a window-deduplicating `AuditLog`
+  (inline FNV-1a) back the arbiter; both are bounded and O(1) on the hot path.
 
 ## Cargo features (default build stays light)
 

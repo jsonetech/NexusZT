@@ -16,6 +16,7 @@ full = ["tiktoken", "tokenizers"]
 
 [dependencies]
 serde_json.workspace = true
+serde_yaml.workspace = true
 thiserror.workspace = true
 toon-format.workspace = true
 # Heavy, optional tokenizer backends. They are resolved into the lockfile but
