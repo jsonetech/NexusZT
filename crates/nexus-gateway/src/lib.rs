@@ -4,6 +4,8 @@ pub mod error;
 pub mod middleware_auth;
 pub mod resilience;
 pub mod routes;
+#[cfg(windows)]
+pub mod service;
 pub mod state;
 
 pub use error::GatewayError;

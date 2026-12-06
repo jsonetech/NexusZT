@@ -1,0 +1,21 @@
+# NEXUS-ZT Gateway v5.0 - logrotate config (self-hosted profile).
+#
+# The gateway logs structured JSON to stdout/stderr; under systemd these are
+# captured by journald (no rotation needed). This template is for deployments
+# that redirect service output to a log file instead of journald.
+#
+# Install:
+#   sudo cp scripts/deploy/nexus-zt-v5.logrotate /etc/logrotate.d/nexus-zt-v5
+#
+# Adjust the log path to match your redirect target.
+
+/var/log/nexus-zt/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    su nexus-zt nexus-zt
+}
