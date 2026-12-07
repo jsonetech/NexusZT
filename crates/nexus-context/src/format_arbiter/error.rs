@@ -113,6 +113,13 @@ pub enum ArbiterError {
         /// Human-readable detail describing the mismatch or error.
         detail: String,
     },
+
+    /// The input block is empty or contains only whitespace (no verdict in vacuum).
+    #[error("empty block at byte {byte_offset}")]
+    EmptyBlock {
+        /// Byte offset where the empty block was observed.
+        byte_offset: u32,
+    },
 }
 
 impl ArbiterError {
@@ -125,7 +132,8 @@ impl ArbiterError {
             | Self::DepthLimit { byte_offset, .. }
             | Self::InvalidString { byte_offset, .. }
             | Self::BlockTooLarge { byte_offset, .. }
-            | Self::RoundtripFailed { byte_offset, .. } => *byte_offset,
+            | Self::RoundtripFailed { byte_offset, .. }
+            | Self::EmptyBlock { byte_offset } => *byte_offset,
         }
     }
 
@@ -142,8 +150,38 @@ impl ArbiterError {
             Self::InvalidString { .. } => RecoveryAction::FallbackToJson,
             Self::BlockTooLarge { .. } => RecoveryAction::SplitBlock,
             Self::RoundtripFailed { .. } => RecoveryAction::FallbackToJson,
+            Self::EmptyBlock { .. } => RecoveryAction::Abort,
         }
     }
+}
+
+/// An [`ArbiterError`] paired with its automatic source origin (C9).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{error} (at {module_path} in {file}:{line})")]
+pub struct ArbiterErrorWithOrigin {
+    /// The underlying typed arbiter error.
+    #[source]
+    pub error: ArbiterError,
+    /// Source file captured via `file!()`.
+    pub file: &'static str,
+    /// Source line captured via `line!()`.
+    pub line: u32,
+    /// Module path captured via `module_path!()`.
+    pub module_path: &'static str,
+}
+
+/// Capture an [`ArbiterError`] together with its source `file!()`, `line!()`,
+/// and `module_path!()` (C9).
+#[macro_export]
+macro_rules! toon_err {
+    ($err:expr) => {
+        $crate::ArbiterErrorWithOrigin {
+            error: $err,
+            file: file!(),
+            line: line!(),
+            module_path: module_path!(),
+        }
+    };
 }
 
 /// Compute a 1-based `(line, column)` pair for a byte offset into `input`.

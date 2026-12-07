@@ -127,11 +127,14 @@ impl PromptPreprocessor {
     /// tokens_after)` when the block is beneficial and round-trips, or `None`
     /// to keep the original region.
     fn compress_block(&self, region: &str) -> Option<(String, usize, usize)> {
-        let payload = json_payload(region).trim();
+        let payload = strip_structured_fence(region).trim();
         if payload.len() < self.min_block_size {
             return None;
         }
-        let value: Value = serde_json::from_str(payload).ok()?;
+        let value: Value = serde_json::from_str(payload).ok().or_else(|| {
+            let yaml = serde_yaml::from_str::<Value>(payload).ok()?;
+            matches!(yaml, Value::Object(_) | Value::Array(_)).then_some(yaml)
+        })?;
         if !is_beneficial(&value, self.min_array_len) {
             return None;
         }
@@ -174,7 +177,7 @@ pub fn scan_segments(input: &str) -> Vec<Segment<'_>> {
     while i < lines.len() {
         let trimmed = lines[i].trim();
 
-        if is_json_fence_open(trimmed) {
+        if is_structured_fence_open(trimmed) {
             if let Some(close) = find_fence_close(&lines, i + 1) {
                 raw.push(Raw::Block(offsets[i], offsets[close + 1]));
                 i = close + 1;
@@ -224,9 +227,10 @@ pub fn scan_segments(input: &str) -> Vec<Segment<'_>> {
         .collect()
 }
 
-/// Returns the inner JSON text of a block region, stripping a ```` ```json ````
-/// fence when present.
-fn json_payload(region: &str) -> &str {
+/// Returns the inner JSON/YAML text of a block region, stripping a
+/// ```` ```json ```` / ```` ```yaml ```` / ```` ```yml ```` fence when present.
+#[must_use]
+pub fn strip_structured_fence(region: &str) -> &str {
     let Some(nl) = region.find('\n') else {
         return region;
     };
@@ -246,12 +250,11 @@ fn trailing_newline(region: &str) -> &str {
     &region[end..]
 }
 
-fn is_json_fence_open(trimmed: &str) -> bool {
+fn is_structured_fence_open(trimmed: &str) -> bool {
     let Some(rest) = trimmed.strip_prefix("```") else {
         return false;
     };
-    // The info string must be exactly `json` (optionally with surrounding space).
-    rest.trim() == "json"
+    matches!(rest.trim(), "json" | "yaml" | "yml")
 }
 
 fn find_fence_close(lines: &[&str], from: usize) -> Option<usize> {

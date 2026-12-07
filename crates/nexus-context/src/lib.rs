@@ -34,16 +34,23 @@
 mod agent_safe;
 mod error;
 mod format_arbiter;
+pub mod lab;
 mod prompt_preprocessor;
 mod token_estimator;
 
 pub use agent_safe::{EncodedBlock, Representation, ToonEncoder};
 pub use error::ContextError;
 pub use format_arbiter::{
-    exact_integer, fnv1a, line_column, ArbiterDecision, ArbiterError, ArbiterFactors,
-    ArbiterOutput, AuditLog, AuditRecord, Blocker, CacheKey, Format, FormatArbiter, RecoveryAction,
-    Span, ToonLimits, TtlCache, DEFAULT_AUDIT_CAPACITY, DEFAULT_AUDIT_WINDOW,
+    content_hash_bytes, exact_integer, fnv1a, index_hash, line_column, ArbiterDecision,
+    ArbiterError, ArbiterErrorWithOrigin, ArbiterFactors, ArbiterOutput, AuditConfig, AuditLog,
+    AuditRecord, AuditSinks, BlockId, Blocker, CacheKey, CacheMetrics, ChangeDetector, ColumnDef,
+    ColumnType, Document, FlatEntry, FlatFrame, FlatValue, Format, FormatArbiter, FrameState,
+    KeyError, Node, NodeHandle, NodeKind, NumberNode, RecentErrorEntry, RecentErrorsRing,
+    RecoveryAction, RotatingAuditLog, RotationPolicy, Span, ToonBuilder, ToonEnvelope,
+    ToonFragment, ToonLimits, TtlCache, DEFAULT_AUDIT_CAPACITY, DEFAULT_AUDIT_WINDOW,
     DEFAULT_CACHE_CAPACITY, DEFAULT_CACHE_TTL, DEFAULT_THRESHOLD,
 };
-pub use prompt_preprocessor::{scan_segments, PreprocessedPrompt, PromptPreprocessor, Segment};
+pub use prompt_preprocessor::{
+    scan_segments, strip_structured_fence, PreprocessedPrompt, PromptPreprocessor, Segment,
+};
 pub use token_estimator::{heuristic_token_count, Provider, TokenEstimate, TokenSavingsEstimator};

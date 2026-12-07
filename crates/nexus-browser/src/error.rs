@@ -57,4 +57,8 @@ pub enum BrowserError {
         /// Underlying CDP error.
         message: String,
     },
+
+    /// Firefox/BiDi sidecar connection or protocol error.
+    #[error("firefox sidecar error: {0}")]
+    Sidecar(String),
 }

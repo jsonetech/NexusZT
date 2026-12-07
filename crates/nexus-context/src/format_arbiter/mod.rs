@@ -21,24 +21,38 @@
 //! ([`exact_integer`]), and UTF-8 is validated with `std::str::from_utf8`
 //! (never lossy) on the byte entry point.
 
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use toon_format::{decode, encode, DecodeOptions, EncodeOptions};
 
 use crate::token_estimator::{Provider, TokenEstimate, TokenSavingsEstimator};
 
 pub mod audit;
+pub mod builder;
 pub mod cache;
 pub mod decision;
+pub mod document;
 pub mod error;
 pub mod limits;
 
-pub use audit::{fnv1a, AuditLog, AuditRecord};
-pub use cache::{CacheKey, TtlCache};
+pub use audit::{
+    fnv1a, AuditConfig, AuditLog, AuditRecord, AuditSinks, RecentErrorEntry, RecentErrorsRing,
+    RotatingAuditLog, RotationPolicy,
+};
+pub use builder::{ToonBuilder, ToonFragment};
+pub use cache::{CacheKey, CacheMetrics, TtlCache};
 pub use decision::{sanitize_factor, ArbiterDecision, ArbiterFactors, Blocker};
-pub use error::{line_column, ArbiterError, RecoveryAction};
+pub use document::{
+    content_hash_bytes, index_hash, Document, FlatEntry, FlatFrame, FlatValue, FrameState, Node,
+    NodeHandle, NodeKind, NumberNode,
+};
+pub use error::{line_column, ArbiterError, ArbiterErrorWithOrigin, RecoveryAction};
 pub use limits::ToonLimits;
 
 /// Default conversion threshold: a block converts when its score is `>= 0.5`.
@@ -194,6 +208,8 @@ pub struct FormatArbiter {
     decode_options: DecodeOptions,
     cache: Mutex<TtlCache<Cached>>,
     audit: Mutex<AuditLog>,
+    recent_errors: Mutex<RecentErrorsRing>,
+    toon_disabled: AtomicBool,
 }
 
 impl Default for FormatArbiter {
@@ -218,6 +234,8 @@ impl FormatArbiter {
             decode_options: DecodeOptions::default(),
             cache: Mutex::new(TtlCache::new(DEFAULT_CACHE_TTL, DEFAULT_CACHE_CAPACITY)),
             audit: Mutex::new(AuditLog::new(DEFAULT_AUDIT_WINDOW, DEFAULT_AUDIT_CAPACITY)),
+            recent_errors: Mutex::new(RecentErrorsRing::new(100)),
+            toon_disabled: AtomicBool::new(false),
         }
     }
 
@@ -281,6 +299,14 @@ impl FormatArbiter {
     /// [`ArbiterOutput`] that keeps the original text.
     pub fn arbitrate(&self, block_id: u64, input: &str) -> Cached {
         let format = detect_format(input);
+        if self.toon_disabled.load(Ordering::Relaxed) {
+            return Ok(Arc::new(build_original(
+                input,
+                format,
+                Blocker::RoundtripFailed,
+                self.provider_weight,
+            )));
+        }
         let key = CacheKey::new(block_id, format.discriminant());
         let cfg = self.compute_cfg();
         let cached = {
@@ -296,6 +322,13 @@ impl FormatArbiter {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         audit.record(&signature);
+        if let Err(err) = &cached {
+            let mut ring = self
+                .recent_errors
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            ring.record(err.clone());
+        }
         cached
     }
 
@@ -329,6 +362,271 @@ impl FormatArbiter {
                 build_original(input, detect_format(input), blocker, self.provider_weight)
             }
         }
+    }
+
+    /// Infallible byte variant: validates strict UTF-8, then arbitrates.
+    ///
+    /// When `bytes` is not valid UTF-8 the original lossy-decoded text is
+    /// returned unchanged with a [`Blocker::RoundtripFailed`] decision; this
+    /// never panics and never surfaces an error.
+    #[must_use]
+    pub fn arbitrate_bytes_or_original(&self, block_id: u64, bytes: &[u8]) -> ArbiterOutput {
+        match std::str::from_utf8(bytes) {
+            Ok(text) => self.arbitrate_or_original(block_id, text),
+            Err(_) => build_original(
+                &String::from_utf8_lossy(bytes),
+                Format::Unknown,
+                Blocker::RoundtripFailed,
+                self.provider_weight,
+            ),
+        }
+    }
+
+    /// Introspect which format `block_id` is currently cached under, preferring
+    /// `Toon > Json > Yaml > Xml > Csv` (B5).
+    #[must_use]
+    pub fn format_of(&self, block_id: u64) -> Option<Format> {
+        let cache = self
+            .cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        [
+            Format::Toon,
+            Format::Json,
+            Format::Yaml,
+            Format::Xml,
+            Format::Csv,
+        ]
+        .into_iter()
+        .find(|f| cache.contains_format(block_id, f.discriminant()))
+    }
+
+    /// Number of entries currently held in the arbiter's cache (D15).
+    #[must_use]
+    pub fn cache_size(&self) -> usize {
+        self.cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .len()
+    }
+
+    /// Startup round-trip self-test over `fixtures` (B8).
+    ///
+    /// If any fixture fails `decode(encode(v)) == v`, this arbiter degrades to
+    /// JSON-only (`toon_disabled = true`) instead of panicking.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ArbiterError::RoundtripFailed`] after setting `toon_disabled`.
+    pub fn self_test(&self, fixtures: &[(&str, Value)]) -> Result<(), ArbiterError> {
+        for (name, expected) in fixtures {
+            let encoded = encode(expected, &self.encode_options).map_err(|err| {
+                self.toon_disabled.store(true, Ordering::Relaxed);
+                ArbiterError::RoundtripFailed {
+                    byte_offset: 0,
+                    detail: format!("self-test encode failed for '{name}': {err}"),
+                }
+            })?;
+            let decoded: Value = decode(&encoded, &self.decode_options).map_err(|err| {
+                self.toon_disabled.store(true, Ordering::Relaxed);
+                ArbiterError::RoundtripFailed {
+                    byte_offset: 0,
+                    detail: format!("self-test decode failed for '{name}': {err}"),
+                }
+            })?;
+            if &decoded != expected {
+                self.toon_disabled.store(true, Ordering::Relaxed);
+                return Err(ArbiterError::RoundtripFailed {
+                    byte_offset: 0,
+                    detail: format!("self-test round-trip mismatch for '{name}'"),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether startup self-test degraded this arbiter to original/JSON-only (B8).
+    #[must_use]
+    pub fn is_toon_disabled(&self) -> bool {
+        self.toon_disabled.load(Ordering::Relaxed)
+    }
+
+    /// Snapshot of the most recent errors recorded by this arbiter (C6).
+    #[must_use]
+    pub fn recent_errors(&self) -> Vec<RecentErrorEntry> {
+        self.recent_errors
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .snapshot()
+            .into_iter()
+            .cloned()
+            .collect()
+    }
+
+    /// Observed error rate per second across the retained ring buffer (C6).
+    #[must_use]
+    pub fn error_rate_per_second(&self) -> f64 {
+        self.recent_errors
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .rate_per_second()
+    }
+
+    /// Arbitrate `input` and wrap the resulting TOON payload in a self-describing
+    /// [`ToonEnvelope`] (B6).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ArbiterError`] if arbitration fails.
+    pub fn to_envelope(&self, block_id: u64, input: &str) -> Result<ToonEnvelope, ArbiterError> {
+        let out = self.arbitrate(block_id, input)?;
+        Ok(ToonEnvelope {
+            toon_version: "1.4".to_owned(),
+            schema: BTreeMap::new(),
+            body: out.text.clone(),
+        })
+    }
+
+    /// Parse JSON `input` with the zero-copy [`Document`] FSM and flatten it to
+    /// a [`FlatFrame`] for Prometheus/ledger/auditor consumers (B11).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ArbiterError`] on invalid UTF-8, duplicate keys, or limit
+    /// violations.
+    pub fn to_flat_frame(&self, input: &str) -> Result<FlatFrame, ArbiterError> {
+        let doc = Document::parse(input.as_bytes(), self.limits)?;
+        let root = doc
+            .root
+            .ok_or(ArbiterError::EmptyBlock { byte_offset: 0 })?;
+        Ok(doc.to_flat_frame(root))
+    }
+}
+
+/// Construction-validated block identifier (non-empty, `<= 256` bytes) (B10).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BlockId(String);
+
+impl BlockId {
+    /// Maximum allowed length in bytes.
+    pub const MAX_LEN: usize = 256;
+
+    /// Validate and construct a [`BlockId`] (B10).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KeyError::Empty`] or [`KeyError::TooLong`].
+    pub fn new(id: impl Into<String>) -> Result<Self, KeyError> {
+        let s = id.into();
+        if s.is_empty() {
+            return Err(KeyError::Empty);
+        }
+        if s.len() > Self::MAX_LEN {
+            return Err(KeyError::TooLong {
+                max: Self::MAX_LEN,
+                actual: s.len(),
+            });
+        }
+        Ok(Self(s))
+    }
+
+    /// Borrow the validated identifier string.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Validation error for [`BlockId::new`] (B10).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum KeyError {
+    /// Identifier was empty.
+    #[error("block id is empty")]
+    Empty,
+    /// Identifier exceeded [`BlockId::MAX_LEN`].
+    #[error("block id exceeds {max} bytes (got {actual})")]
+    TooLong {
+        /// Configured maximum bytes.
+        max: usize,
+        /// Actual byte length.
+        actual: usize,
+    },
+}
+
+/// Self-describing versioned envelope for persisted TOON blocks (B6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToonEnvelope {
+    /// TOON specification version (e.g. `"1.4"`).
+    pub toon_version: String,
+    /// Column definitions per named tabular array.
+    pub schema: BTreeMap<String, Vec<ColumnDef>>,
+    /// Canonical TOON payload.
+    pub body: String,
+}
+
+/// Column schema entry inside [`ToonEnvelope`] (B6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ColumnDef {
+    /// Column name.
+    pub name: String,
+    /// Column value type.
+    pub ty: ColumnType,
+}
+
+/// Column type tag inside [`ColumnDef`] (B6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ColumnType {
+    /// Integer column.
+    Int,
+    /// Floating-point column.
+    Float,
+    /// String column.
+    Str,
+    /// Boolean column.
+    Bool,
+    /// Opaque / unrecognized type preserved verbatim.
+    Opaque(String),
+}
+
+/// Raw-byte SHA-256 change detector to skip recomputing unchanged blocks (C10).
+#[derive(Debug, Clone)]
+pub struct ChangeDetector {
+    last_hash: Option<[u8; 32]>,
+    last_seen: Instant,
+}
+
+impl Default for ChangeDetector {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ChangeDetector {
+    /// Create a fresh [`ChangeDetector`].
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            last_hash: None,
+            last_seen: Instant::now(),
+        }
+    }
+
+    /// Returns `true` if `content` differs from the previous observation (C10).
+    pub fn has_changed(&mut self, content: &[u8]) -> bool {
+        let hash: [u8; 32] = Sha256::digest(content).into();
+        if self.last_hash == Some(hash) {
+            false
+        } else {
+            self.last_hash = Some(hash);
+            self.last_seen = Instant::now();
+            true
+        }
+    }
+
+    /// Timestamp of the last observed change.
+    #[must_use]
+    pub fn last_seen(&self) -> Instant {
+        self.last_seen
     }
 }
 
@@ -461,8 +759,16 @@ fn compute(input: &str, format: Format, cfg: &ComputeCfg) -> Cached {
             cfg.provider_weight,
         )));
     }
-    let value = match parse_value(input, format) {
+    let value = match parse_value(input, format, cfg.limits) {
         Ok(value) => value,
+        Err(
+            err @ (ArbiterError::DepthLimit { .. }
+            | ArbiterError::BlockTooLarge { .. }
+            | ArbiterError::DuplicateKey { .. }
+            | ArbiterError::InvalidString { .. }),
+        ) if format == Format::Json => {
+            return Err(err);
+        }
         Err(_) => {
             return Ok(Arc::new(build_original(
                 input,
@@ -512,12 +818,17 @@ fn compute(input: &str, format: Format, cfg: &ComputeCfg) -> Cached {
     }))
 }
 
-fn parse_value(input: &str, format: Format) -> Result<Value, ArbiterError> {
+fn parse_value(input: &str, format: Format, limits: ToonLimits) -> Result<Value, ArbiterError> {
     match format {
-        Format::Json => serde_json::from_str(input).map_err(|error| ArbiterError::InvalidString {
-            byte_offset: 0,
-            detail: error.to_string(),
-        }),
+        Format::Json => {
+            // Zero-copy iterative FSM pre-validation (A1, A2, A14): catches depth,
+            // node/string limits, and duplicate keys before allocating Value.
+            let _doc = Document::parse(input.as_bytes(), limits)?;
+            serde_json::from_str(input).map_err(|error| ArbiterError::InvalidString {
+                byte_offset: 0,
+                detail: error.to_string(),
+            })
+        }
         Format::Yaml => serde_yaml::from_str(input).map_err(|error| ArbiterError::InvalidString {
             byte_offset: 0,
             detail: error.to_string(),
@@ -734,6 +1045,7 @@ fn error_name(error: &ArbiterError) -> &'static str {
         ArbiterError::InvalidString { .. } => "invalid_string",
         ArbiterError::BlockTooLarge { .. } => "block_too_large",
         ArbiterError::RoundtripFailed { .. } => "roundtrip_failed",
+        ArbiterError::EmptyBlock { .. } => "empty_block",
     }
 }
 

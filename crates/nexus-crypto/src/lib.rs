@@ -35,7 +35,7 @@
 mod signing;
 mod tls;
 
-pub use signing::{verify_audit_entry, AuditSigner};
+pub use signing::{verify_audit_entry, verify_ed25519_receipt, AuditSigner, Ed25519ReceiptSigner};
 pub use tls::{
     build_pqc_client_config, build_pqc_client_config_with, build_pqc_server_config_with,
     crypto_provider, install_crypto_provider,

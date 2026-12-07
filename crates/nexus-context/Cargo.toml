@@ -15,12 +15,28 @@ tokenizers = ["dep:tokenizers"]
 full = ["tiktoken", "tokenizers"]
 
 [dependencies]
+serde.workspace = true
 serde_json.workspace = true
 serde_yaml.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 toon-format.workspace = true
+# F13 experimental format-lab metrics: a lightweight, pure-Rust Prometheus client
+# used only by the `lab` module to expose per-run counters/gauges/histograms.
+prometheus.workspace = true
 # Heavy, optional tokenizer backends. They are resolved into the lockfile but
 # only compiled when the matching feature is enabled, so the default build and
 # the default test/clippy gate never link them.
 tiktoken-rs = { workspace = true, optional = true }
 tokenizers = { workspace = true, optional = true }
+
+[[bin]]
+name = "toon-lab"
+path = "src/bin/toon-lab.rs"
+
+[dev-dependencies]
+criterion = "0.5"
+
+[[bench]]
+name = "format_lab"
+harness = false

@@ -18,6 +18,8 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+use prometheus::{IntCounter, IntGauge, Opts, Registry};
+
 /// A composite cache key: a block identifier plus a format discriminant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CacheKey {
@@ -162,6 +164,36 @@ impl<V: Clone> TtlCache<V> {
         }
     }
 
+    /// Extend the TTL of an existing live entry without reallocating (B3).
+    ///
+    /// Returns `false` if the entry is missing or already expired (in which case
+    /// it is lazily evicted).
+    pub fn touch(&mut self, key: CacheKey, additional: Duration) -> bool {
+        let now = Instant::now();
+        let Some(entry) = self.map.get_mut(&key) else {
+            return false;
+        };
+        if now.duration_since(entry.inserted) > self.ttl {
+            self.map.remove(&key);
+            return false;
+        }
+        entry.inserted = entry.inserted.checked_add(additional).unwrap_or(now);
+        entry.last_touch = now;
+        true
+    }
+
+    /// Whether `block_id` is cached under any format discriminant (B5).
+    #[must_use]
+    pub fn contains_any(&self, block_id: u64) -> bool {
+        self.map.keys().any(|k| k.block_id == block_id)
+    }
+
+    /// Whether `block_id` is cached under the exact `format` discriminant (B5).
+    #[must_use]
+    pub fn contains_format(&self, block_id: u64, format: u8) -> bool {
+        self.map.contains_key(&CacheKey::new(block_id, format))
+    }
+
     /// The cache is ephemeral; this never writes to disk.
     ///
     /// # Errors
@@ -169,6 +201,75 @@ impl<V: Clone> TtlCache<V> {
     /// Always returns `Ok(false)` (nothing was persisted).
     pub fn persist(&self) -> Result<bool, std::io::Error> {
         Ok(false)
+    }
+}
+
+/// First-class Prometheus observability for [`TtlCache`] (B7).
+pub struct CacheMetrics {
+    /// Total cache hits.
+    pub hits: IntCounter,
+    /// Total cache misses.
+    pub misses: IntCounter,
+    /// Entries evicted lazily on TTL expiry.
+    pub evicted_ttl: IntCounter,
+    /// Entries evicted due to capacity pressure.
+    pub evicted_pressure: IntCounter,
+    /// Current live entry count.
+    pub entries: IntGauge,
+    /// Estimated tokens saved across cached conversions.
+    pub estimated_tokens_saved: IntCounter,
+}
+
+impl CacheMetrics {
+    /// Register cache metrics into `registry` (B7).
+    ///
+    /// # Errors
+    ///
+    /// Returns a `prometheus::Error` if any metric fails to register.
+    pub fn new(registry: &Registry) -> Result<Self, prometheus::Error> {
+        let hits = IntCounter::with_opts(Opts::new("toon_cache_hits_total", "Cache hits"))?;
+        let misses = IntCounter::with_opts(Opts::new("toon_cache_misses_total", "Cache misses"))?;
+        let evicted_ttl = IntCounter::with_opts(Opts::new(
+            "toon_cache_evicted_ttl_total",
+            "Entries evicted by TTL",
+        ))?;
+        let evicted_pressure = IntCounter::with_opts(Opts::new(
+            "toon_cache_evicted_pressure_total",
+            "Entries evicted by pressure",
+        ))?;
+        let entries = IntGauge::with_opts(Opts::new("toon_cache_entries", "Current entries"))?;
+        let estimated_tokens_saved = IntCounter::with_opts(Opts::new(
+            "toon_tokens_saved_total",
+            "Estimated tokens saved vs JSON",
+        ))?;
+
+        registry.register(Box::new(hits.clone()))?;
+        registry.register(Box::new(misses.clone()))?;
+        registry.register(Box::new(evicted_ttl.clone()))?;
+        registry.register(Box::new(evicted_pressure.clone()))?;
+        registry.register(Box::new(entries.clone()))?;
+        registry.register(Box::new(estimated_tokens_saved.clone()))?;
+
+        Ok(Self {
+            hits,
+            misses,
+            evicted_ttl,
+            evicted_pressure,
+            entries,
+            estimated_tokens_saved,
+        })
+    }
+
+    /// Derived hit ratio in `[0.0, 1.0]`.
+    #[must_use]
+    pub fn hit_ratio(&self) -> f64 {
+        let h = self.hits.get() as f64;
+        let m = self.misses.get() as f64;
+        if h + m == 0.0 {
+            0.0
+        } else {
+            h / (h + m)
+        }
     }
 }
 

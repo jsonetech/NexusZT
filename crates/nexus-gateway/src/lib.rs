@@ -35,8 +35,11 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(routes::health::handler))
         .route("/ready", get(routes::ready::handler))
+        .route("/metrics", get(routes::metrics::handler))
         .route("/v1/chat/completions", post(routes::chat::handler))
         .route("/admin/capture", post(routes::capture::handler))
+        .route("/admin/errors", get(routes::admin::errors_handler))
+        .route("/admin/arbiter", get(routes::admin::arbiter_handler))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             middleware_auth::auth_middleware,

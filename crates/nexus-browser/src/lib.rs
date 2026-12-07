@@ -18,10 +18,14 @@
 mod chromium_pool;
 mod context_manager;
 mod error;
+mod firefox_sidecar;
+mod stealth;
 
 pub use chromium_pool::{ChromiumInstanceHandle, ChromiumPool};
 pub use context_manager::{ContextManager, ContextMeta, Protocol};
 pub use error::{BrowserError, BrowserResult};
+pub use firefox_sidecar::{BiDiCommand, FirefoxSidecarClient};
+pub use stealth::{BrowserRouter, StealthProfile};
 
 use nexus_core::config::FirefoxSidecar;
 

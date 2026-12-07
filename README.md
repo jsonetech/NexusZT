@@ -1,1 +1,126 @@
-# nexus-zt-rust
+# NEXUS-ZT Rust Gateway (v5.0 Self-Hosted)
+
+High-performance, zero-trust AI gateway written in Rust. Combines an Axum HTTP server, resilient upstream LLM routing, Strands agent orchestration, SQLite-backed durable execution, ChaCha20-Poly1305 encrypted session storage, native Chromium CDP + Firefox BiDi browser automation, WireGuard/Shadowsocks tunnel validation, and a 53-pattern **TOON (Token-Oriented Object Notation)** context optimization engine.
+
+---
+
+## Architecture Overview
+
+```mermaid
+flowchart LR
+    Client["Client / Agent"] -->|"Bearer Auth + Timeout + 10 MiB Limit"| GW["nexus-gateway (Axum + tower-resilience)"]
+    GW -->|"/v1/chat/completions"| CTX["nexus-context (FormatArbiter + PromptPreprocessor)"]
+    CTX -->|"TOON / JSON / YAML"| AG["nexus-agent (Strands + BudgetGuard)"]
+    GW -->|"Upstream LLM"| PRV["nexus-providers (NvidiaKimiClient)"]
+    GW -->|"Durable Step"| DUR["nexus-durable (SQLite agentscope-durable)"]
+    GW -->|"/admin/capture"| SEC["nexus-secrets (CaptureStore + SecretProvider)"]
+    GW --> AUTH["nexus-auth (rusqlite + ChaCha20-Poly1305)"]
+    GW --> BRW["nexus-browser (Chromium CDP + Firefox BiDi + Stealth)"]
+    GW --> NET["nexus-network (WireGuard gotatun + Shadowsocks)"]
+    GW --> CRY["nexus-crypto (aws-lc-rs TLS/PQC + ECDSA + Ed25519)"]
+```
+
+---
+
+## Workspace Crates
+
+| Crate | Responsibility |
+| --- | --- |
+| [`nexus-core`](crates/nexus-core) | TOML configuration (`Config::load`) with recursive `${ENV_VAR}` expansion and cycle detection. |
+| [`nexus-gateway`](crates/nexus-gateway) | Axum HTTP server, bearer auth middleware, `tower-resilience` (retry, circuit breaker, time limiter), Windows Service support, and operational routes. |
+| [`nexus-context`](crates/nexus-context) | Zero-copy iterative FSM `Document` parser, `ToonBuilder`, `FormatArbiter` (JSON/YAML/TOON), `PromptPreprocessor` (fenced JSON & YAML), `TokenSavingsEstimator`, and `toon-lab` 53-pattern benchmark harness. |
+| [`nexus-agent`](crates/nexus-agent) | Strands 0.1.0 agent loop, context strategies (`summarize`, `offload`, `emergency-truncate`), `SessionInjector`, `SessionTools`, and per-user `BudgetGuard`. |
+| [`nexus-auth`](crates/nexus-auth) | Encrypted SQLite session store (`rusqlite` bundled + `ChaCha20-Poly1305`) with OS keyring or file master-key resolution and lazy TTL eviction. |
+| [`nexus-browser`](crates/nexus-browser) | Native `ChromiumPool` (CDP via `chromiumoxide`), `FirefoxSidecarClient` (WebDriver BiDi), `StealthProfile` (`stygian-browser`), `BrowserRouter`, and per-user `ContextManager`. |
+| [`nexus-network`](crates/nexus-network) | Outbound tunnel manager (`NetworkManager`) validating WireGuard (`gotatun`) and Shadowsocks (`shadowsocks-rust`) transports. |
+| [`nexus-secrets`](crates/nexus-secrets) | Encrypted on-disk `CaptureStore` and `SecretProvider` gRPC client (`basil-proto`). |
+| [`nexus-crypto`](crates/nexus-crypto) | `aws-lc-rs` rustls provider (optional FIPS 140-3, X25519MLKEM768 PQC), ECDSA P-256 `AuditSigner`, and `Ed25519ReceiptSigner` (`ed25519-dalek`). |
+| [`nexus-durable`](crates/nexus-durable) | Self-hosted SQLite `DurableBackend` (`agentscope-durable-sqlite`) recording completed steps. |
+| [`nexus-providers`](crates/nexus-providers) | Upstream Kimi/NVIDIA API client (`NvidiaKimiClient`). |
+
+---
+
+## HTTP Endpoints
+
+All routes are protected by bearer token authentication (`gateway.token`), request tracing, configurable timeout, and a 10 MiB body limit:
+
+| Method & Path | Description |
+| --- | --- |
+| `GET /health` | Liveness check (`200 OK`). |
+| `GET /ready` | Subsystem readiness (`crypto`, `durable`, `secrets`, `agent`). |
+| `GET /metrics` | Prometheus text exposition (`toon_cache_hits_total`, `toon_cache_misses_total`, `toon_cache_entries`, `toon_tokens_saved_total`). |
+| `POST /v1/chat/completions` | Chat completion with opt-in `x-preprocess-structured: true` (`PromptPreprocessor`) or `x-format-arbiter: true` (persistent `FormatArbiter`), per-user `BudgetGuard`, retry layer, and durable step recording. |
+| `POST /admin/capture` | Encrypted session/cookie capture into `CaptureStore`. |
+| `GET /admin/errors` | Bounded O(1) `RecentErrorsRing` snapshot and observed `rate_per_second`. |
+| `GET /admin/arbiter` | Live `FormatArbiter` state (`toon_disabled`, `cache_size`, `cache_hit_ratio`, `network_healthy`, `auth_store_ready`). |
+
+---
+
+## Configuration
+
+Load configuration from TOML (e.g. `config/nexus-zt.toml`). Environment variables are expanded via `${VAR_NAME}`:
+
+```toml
+[gateway]
+host = "127.0.0.1"
+port = 3002
+token = "${NEXUS_GATEWAY_TOKEN}"
+max_concurrent_requests = 100
+request_timeout_secs = 120
+
+[browser]
+ephemeral = true
+max_contexts_per_user = 5
+
+[[browser.chromium_instances]]
+port = 9222
+providers = ["deepseek-web", "kimi-web"]
+
+[browser.firefox_sidecar]
+endpoint = "ws://127.0.0.1:9224/bidi"
+providers = ["gemini-web", "grok-web"]
+
+[auth]
+db_path = "~/.nexus-zt/sessions.db"
+master_key_source = "Keyring"
+```
+
+---
+
+## TOON Context Optimization & `toon-lab` (53 Patterns)
+
+`nexus-context` implements 53 audited patterns across 4 layers, all toggleable and measurable via `toon-lab`:
+
+- **Block A (`A1..A14`) — Zero-Copy Parser & Builder:** `Document<'a>` with byte `Span`s, iterative 8-state FSM (`FrameState`), generational `NodeHandle`, canonical SHA-256 `content_hash`, `ToonBuilder` FSM with `LengthMismatch` & LIFO arena, `NumberNode` exact integer parsing (`as_i128_exact`), `ToonLimits::{agent, desk, batch}`, granular `ArbiterError` with `line_column`, `ToonFragment`, `const assert!`, strict UTF-8, and duplicate-key rejection.
+- **Block B (`B1..B12`) — Cache, Envelope & Observability:** `TtlCache` with lazy eviction, `get_or_set`, `touch`, composite `(block_id, format)` keys, `format_of`, `ToonEnvelope`, `CacheMetrics` (Prometheus), startup `self_test` with safe degradation, lazy `OnceCell` buckets, validated `BlockId`, `to_flat_frame`, and ephemeral `persist() -> Ok(false)`.
+- **Block C (`C1..C12`) — Operational Layer:** Multiplicative `ArbiterDecision::compose`, `sanitize_factor`, exposed `ArbiterFactors`, 60s deduplicating `AuditLog`, exhaustive `RecoveryAction`, `RecentErrorsRing`, `RotatingAuditLog`, `AuditSinks` bitflags, `toon_err!` origin macro, `ChangeDetector` (SHA-256), multi-stage `detect_format`, and `Document::reparse` invalidation.
+- **Block D (`D1..D15`) — Quality & Verification Layer:** `run_parity_corpus`, anti-ridge `StrictPolicy`, fixed-count `GoldenHarness`, `black_box` sink + control, `BenchmarkResult` instrument-cost subtraction, `BatchedBench`, isolated `probe_corpus`, `run_refutation_suite`, `Provenance`, `check_monotonicity`, `check_scale_invariance`, independent recursive `reference_decode`, `EmptyBlock` rejection, one-shot dedup verification, and multi-tenant instance isolation.
+
+### Measured `toon-lab` Highlights
+
+- **Mixed structured corpus (`default_corpus`, 25,497 tokens):**
+  - `53/53` (`100.0%` effectiveness), **`55.16%` token savings** preserved (`25,497 -> 11,432` tokens), `p50` latency **`-40.7%`** (`1.52 ms -> 0.90 ms`), `p99` **`-45.1%`** (`125.32 ms -> 68.74 ms`), `cache_hit = 1.000`.
+- **Large real-world JSON corpus (`5.70 MB`, 1,390,734 tokens across 4 heterogeneous files):**
+  - `53/53` (`100.0%` effectiveness), `FormatArbiter` correctly detects `unif = 0.000` and preserves original JSON with `0` token regressions, while cutting multi-turn `p50` latency by **`-58.7%`** (`18.72 ms -> 7.73 ms`) and `p99` by **`-59.5%`** (`37.18 ms -> 15.06 ms`) at `+472 B` cache overhead.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full technical details.
+
+---
+
+## Build, Test & Benchmark
+
+```bash
+# Check formatting and lints across all 12 crates
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+
+# Run full workspace test suite (188 tests)
+cargo test --workspace
+
+# Run TOON experimental benchmark on default corpus
+cargo run --release -p nexus-context --bin toon-lab -- --out ./lab-out
+
+# Run TOON benchmark on custom JSON/YAML/TOON files
+cargo run --release -p nexus-context --bin toon-lab -- --out ./lab-out \
+  --file path/to/data1.json --file path/to/data2.json
+```

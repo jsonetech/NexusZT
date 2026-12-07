@@ -9,13 +9,16 @@ anyhow.workspace = true
 axum.workspace = true
 base64.workspace = true
 nexus-agent = { path = "../nexus-agent" }
+nexus-auth = { path = "../nexus-auth" }
 nexus-browser = { path = "../nexus-browser" }
 nexus-context = { path = "../nexus-context" }
 nexus-core = { path = "../nexus-core" }
 nexus-crypto = { path = "../nexus-crypto" }
 nexus-durable = { path = "../nexus-durable" }
+nexus-network = { path = "../nexus-network" }
 nexus-providers = { path = "../nexus-providers" }
 nexus-secrets = { path = "../nexus-secrets" }
+prometheus.workspace = true
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true

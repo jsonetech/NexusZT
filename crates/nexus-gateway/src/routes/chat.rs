@@ -18,7 +18,10 @@
 use std::sync::Arc;
 
 use axum::{extract::State, http::HeaderMap, response::IntoResponse, Json};
-use nexus_context::{scan_segments, FormatArbiter, PromptPreprocessor, Segment};
+use nexus_context::{
+    heuristic_token_count, scan_segments, strip_structured_fence, CacheMetrics, FormatArbiter,
+    PromptPreprocessor, Segment,
+};
 use nexus_core::config::ResilienceConfig;
 use nexus_durable::StepFn;
 use nexus_providers::{ChatMessage, NvidiaKimiClient};
@@ -149,7 +152,18 @@ struct PreprocessOutcome {
 /// `structured` runs the round-trip-safe [`PromptPreprocessor`]; `arbiter` runs
 /// the [`FormatArbiter`] over each embedded block. Both leave prose untouched and
 /// keep the original block on any round-trip failure.
+#[cfg(test)]
 fn apply_preprocessing(prompt: &str, options: PreprocessOptions) -> PreprocessOutcome {
+    let arbiter = FormatArbiter::default();
+    apply_preprocessing_with(&arbiter, None, prompt, options)
+}
+
+fn apply_preprocessing_with(
+    arbiter: &FormatArbiter,
+    cache_metrics: Option<&CacheMetrics>,
+    prompt: &str,
+    options: PreprocessOptions,
+) -> PreprocessOutcome {
     if options.structured {
         let result = PromptPreprocessor::default().preprocess(prompt);
         return PreprocessOutcome {
@@ -158,18 +172,31 @@ fn apply_preprocessing(prompt: &str, options: PreprocessOptions) -> PreprocessOu
         };
     }
     if options.arbiter {
-        let arbiter = FormatArbiter::default();
         let mut text = String::with_capacity(prompt.len());
         let mut blocks_converted = 0;
         for (index, segment) in scan_segments(prompt).into_iter().enumerate() {
             match segment {
                 Segment::Prose(prose) => text.push_str(prose),
                 Segment::JsonBlock(region) => {
-                    let output = arbiter.arbitrate_or_original(index as u64, &region);
+                    let payload = strip_structured_fence(&region).trim();
+                    let output = arbiter.arbitrate_or_original(index as u64, payload);
+                    if let Some(cm) = cache_metrics {
+                        if output.converted {
+                            cm.hits.inc();
+                            cm.estimated_tokens_saved
+                                .inc_by(output.estimate.saved as u64);
+                        } else {
+                            cm.misses.inc();
+                        }
+                    }
                     if output.converted {
                         blocks_converted += 1;
+                        text.push_str(&output.text);
+                        let end = region.trim_end_matches(['\n', '\r']).len();
+                        text.push_str(&region[end..]);
+                    } else {
+                        text.push_str(&region);
                     }
-                    text.push_str(&output.text);
                 }
             }
         }
@@ -200,10 +227,23 @@ pub async fn handler(
     //    set the effective prompt is byte-for-byte identical to `req.prompt`.
     let options = PreprocessOptions::from_headers(&headers);
     let effective_prompt = if options.is_enabled() {
-        apply_preprocessing(&req.prompt, options).text
+        apply_preprocessing_with(
+            &state.arbiter,
+            state.cache_metrics.as_deref(),
+            &req.prompt,
+            options,
+        )
+        .text
     } else {
         req.prompt.clone()
     };
+
+    // Enforce per-user token budget before invoking upstream model.
+    let estimated_tokens = u64::try_from(heuristic_token_count(&effective_prompt)).unwrap_or(0);
+    state
+        .budget
+        .check_and_reserve(&req.user_id, estimated_tokens)
+        .map_err(GatewayError::Agent)?;
 
     // 1. Produce the reply. A configured Kimi/NVIDIA provider is preferred;
     //    otherwise fall back to the Strands agent. Either path is retried.

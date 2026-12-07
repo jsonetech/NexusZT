@@ -19,6 +19,7 @@
 #![deny(missing_docs)]
 
 mod agent;
+mod budget;
 mod context;
 mod error;
 mod session_injector;
@@ -26,6 +27,7 @@ mod tools;
 mod toon;
 
 pub use agent::NexusAgent;
+pub use budget::BudgetGuard;
 pub use context::context_manager_for;
 pub use error::{AgentError, SessionToolError};
 pub use session_injector::{

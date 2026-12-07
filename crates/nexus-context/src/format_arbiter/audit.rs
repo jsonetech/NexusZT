@@ -11,7 +11,10 @@
 //! primitive.
 
 use std::collections::{HashMap, VecDeque};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+
+use super::error::ArbiterError;
 
 /// A single audit record with its deduplication counter.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,6 +146,268 @@ impl AuditLog {
             }
         }
     }
+
+    /// Snapshot all currently retained audit records.
+    #[must_use]
+    pub fn records(&self) -> Vec<&AuditRecord> {
+        self.records.values().collect()
+    }
+}
+
+/// Timestamped entry in [`RecentErrorsRing`] (C6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecentErrorEntry {
+    /// The typed arbiter error.
+    pub error: ArbiterError,
+    /// When the error was recorded.
+    pub timestamp: Instant,
+}
+
+/// Bounded O(1) ring buffer of recent errors for `/admin/errors` (C6).
+#[derive(Debug)]
+pub struct RecentErrorsRing {
+    ring: VecDeque<RecentErrorEntry>,
+    capacity: usize,
+    total_errors: u64,
+}
+
+impl RecentErrorsRing {
+    /// Create a ring buffer retaining at most `capacity` recent errors.
+    #[must_use]
+    pub fn new(capacity: usize) -> Self {
+        let cap = capacity.max(1);
+        Self {
+            ring: VecDeque::with_capacity(cap),
+            capacity: cap,
+            total_errors: 0,
+        }
+    }
+
+    /// Record an error, evicting the oldest in O(1) when full.
+    pub fn record(&mut self, error: ArbiterError) {
+        self.total_errors = self.total_errors.saturating_add(1);
+        if self.ring.len() >= self.capacity {
+            self.ring.pop_front();
+        }
+        self.ring.push_back(RecentErrorEntry {
+            error,
+            timestamp: Instant::now(),
+        });
+    }
+
+    /// Snapshot of currently retained recent errors.
+    #[must_use]
+    pub fn snapshot(&self) -> Vec<&RecentErrorEntry> {
+        self.ring.iter().collect()
+    }
+
+    /// Total errors ever recorded into this ring.
+    #[must_use]
+    pub fn total_errors(&self) -> u64 {
+        self.total_errors
+    }
+
+    /// Observed error rate per second over the retained ring window.
+    #[must_use]
+    pub fn rate_per_second(&self) -> f64 {
+        if self.ring.len() < 2 {
+            return 0.0;
+        }
+        let Some(first) = self.ring.front() else {
+            return 0.0;
+        };
+        let Some(last) = self.ring.back() else {
+            return 0.0;
+        };
+        let secs = last.timestamp.duration_since(first.timestamp).as_secs_f64();
+        if secs <= 0.0 {
+            0.0
+        } else {
+            (self.ring.len() - 1) as f64 / secs
+        }
+    }
+}
+
+/// Size-and-age rotation policy for [`RotatingAuditLog`] (C7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RotationPolicy {
+    /// Rotate when the active file reaches or exceeds this many bytes.
+    pub max_bytes: u64,
+    /// Rotate when the active file is at least this old.
+    pub max_age: Duration,
+    /// Maximum number of rotated files to retain.
+    pub max_files: u32,
+}
+
+impl RotationPolicy {
+    /// Gateway production profile: 100 MB, 1 hour, 168 files (7 days).
+    pub const GATEWAY: Self = Self {
+        max_bytes: 100 * 1024 * 1024,
+        max_age: Duration::from_secs(3600),
+        max_files: 168,
+    };
+
+    /// Debug profile: 10 MB, 5 minutes, 24 files.
+    pub const DEBUG: Self = Self {
+        max_bytes: 10 * 1024 * 1024,
+        max_age: Duration::from_secs(300),
+        max_files: 24,
+    };
+}
+
+/// Audit log rotation tracker enforcing both size and time limits (C7).
+#[derive(Debug)]
+pub struct RotatingAuditLog {
+    base_path: PathBuf,
+    current_size: u64,
+    last_rotation: Instant,
+    policy: RotationPolicy,
+    current_index: u32,
+    rotations: u64,
+}
+
+impl RotatingAuditLog {
+    /// Create a rotation tracker at `base_path` with `policy`.
+    #[must_use]
+    pub fn new(base_path: PathBuf, policy: RotationPolicy) -> Self {
+        Self {
+            base_path,
+            current_size: 0,
+            last_rotation: Instant::now(),
+            policy,
+            current_index: 0,
+            rotations: 0,
+        }
+    }
+
+    /// Whether either the size threshold or age threshold has been reached.
+    #[must_use]
+    pub fn should_rotate(&self) -> bool {
+        self.current_size >= self.policy.max_bytes
+            || self.last_rotation.elapsed() >= self.policy.max_age
+    }
+
+    /// Path of the active log segment.
+    #[must_use]
+    pub fn active_path(&self) -> PathBuf {
+        self.base_path
+            .with_extension(format!("{}.log", self.current_index))
+    }
+
+    /// Base path configured for this log.
+    #[must_use]
+    pub fn base_path(&self) -> &Path {
+        &self.base_path
+    }
+
+    /// Record `bytes_written` and rotate to the next segment when needed (C7).
+    ///
+    /// # Errors
+    ///
+    /// Returns an `std::io::Error` if writing to disk fails.
+    pub fn write_line(&mut self, line: &[u8]) -> std::io::Result<bool> {
+        let mut rotated = false;
+        if self.should_rotate() {
+            self.rotate_now()?;
+            rotated = true;
+        }
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.active_path())?;
+        file.write_all(line)?;
+        file.write_all(b"\n")?;
+        self.current_size = self.current_size.saturating_add(line.len() as u64 + 1);
+        Ok(rotated)
+    }
+
+    /// Force a rotation step, advancing the segment index modulo `max_files`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `std::io::Error` if creating the parent directory fails.
+    pub fn rotate_now(&mut self) -> std::io::Result<()> {
+        if let Some(parent) = self.base_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        let max_files = self.policy.max_files.max(1);
+        self.current_index = (self.current_index + 1) % max_files;
+        let next = self.active_path();
+        if next.exists() {
+            let _ = std::fs::remove_file(&next);
+        }
+        self.current_size = 0;
+        self.last_rotation = Instant::now();
+        self.rotations = self.rotations.saturating_add(1);
+        Ok(())
+    }
+
+    /// Total number of rotations performed.
+    #[must_use]
+    pub fn rotations(&self) -> u64 {
+        self.rotations
+    }
+}
+
+/// Bit-flags selecting which audit sinks are active (C8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AuditSinks(u8);
+
+impl AuditSinks {
+    /// Rotated file sink.
+    pub const FILE: Self = Self(0b0000_0001);
+    /// Standard output sink.
+    pub const STDOUT: Self = Self(0b0000_0010);
+    /// OpenTelemetry OTLP sink.
+    pub const OTLP: Self = Self(0b0000_0100);
+    /// Prometheus counter sink.
+    pub const PROMETHEUS: Self = Self(0b0000_1000);
+    /// All sinks enabled.
+    pub const ALL: Self = Self(0b0000_1111);
+    /// No sinks enabled.
+    pub const NONE: Self = Self(0);
+
+    /// Combine two sink sets.
+    #[must_use]
+    pub const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    /// Whether `self` contains all flags in `other`.
+    #[must_use]
+    pub const fn contains(self, other: Self) -> bool {
+        (self.0 & other.0) == other.0
+    }
+
+    /// Raw bit representation.
+    #[must_use]
+    pub const fn bits(self) -> u8 {
+        self.0
+    }
+}
+
+/// Audit sink routing configuration (C8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AuditConfig {
+    /// Enabled output sinks.
+    pub sinks: AuditSinks,
+}
+
+impl AuditConfig {
+    /// Production profile: file + OTLP + Prometheus (no stdout).
+    pub const PRODUCTION: Self = Self {
+        sinks: AuditSinks::FILE
+            .union(AuditSinks::OTLP)
+            .union(AuditSinks::PROMETHEUS),
+    };
+
+    /// Debug profile: all sinks enabled.
+    pub const DEBUG: Self = Self {
+        sinks: AuditSinks::ALL,
+    };
 }
 
 #[cfg(test)]

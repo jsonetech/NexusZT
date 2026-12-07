@@ -10,6 +10,7 @@ futures.workspace = true
 nexus-core = { path = "../nexus-core" }
 serde.workspace = true
 serde_json.workspace = true
+stygian-browser.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

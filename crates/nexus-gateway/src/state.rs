@@ -8,12 +8,16 @@
 
 use std::sync::Arc;
 
-use nexus_agent::NexusAgent;
+use nexus_agent::{BudgetGuard, NexusAgent};
+use nexus_auth::SessionStore;
 use nexus_browser::{ChromiumPool, ContextManager};
+use nexus_context::{CacheMetrics, FormatArbiter};
 use nexus_core::config::Config;
 use nexus_durable::DurableBackend;
+use nexus_network::NetworkManager;
 use nexus_providers::NvidiaKimiClient;
 use nexus_secrets::{CaptureStore, SecretProvider};
+use prometheus::Registry;
 use tokio::sync::Mutex;
 
 /// Readiness of one subsystem, reported by [`AppState::is_ready`].
@@ -73,6 +77,18 @@ pub struct AppState {
     pub contexts: Arc<ContextManager>,
     /// Encrypted on-disk capture store, if a master key source is available.
     pub capture: Option<Arc<CaptureStore>>,
+    /// Encrypted SQLite session store, if configured.
+    pub auth: Option<Arc<SessionStore>>,
+    /// Outbound network / tunnel manager.
+    pub network: Arc<NetworkManager>,
+    /// Per-user token budget guard.
+    pub budget: Arc<BudgetGuard>,
+    /// Shared format arbiter (carries persistent TtlCache, AuditLog, and RecentErrorsRing).
+    pub arbiter: Arc<FormatArbiter>,
+    /// Prometheus metrics registry exposed at `/metrics`.
+    pub metrics_registry: Arc<Registry>,
+    /// FormatArbiter cache metrics registered into `metrics_registry`.
+    pub cache_metrics: Option<Arc<CacheMetrics>>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -101,6 +117,9 @@ impl AppState {
             config.browser.max_contexts_per_user,
             config.browser.ephemeral,
         ));
+        let network = Arc::new(NetworkManager::from_config(&config.network).unwrap_or_default());
+        let metrics_registry = Arc::new(Registry::new());
+        let cache_metrics = CacheMetrics::new(&metrics_registry).ok().map(Arc::new);
         Self {
             config,
             secrets: None,
@@ -110,7 +129,27 @@ impl AppState {
             browser: None,
             contexts,
             capture: None,
+            auth: None,
+            network,
+            budget: Arc::new(BudgetGuard::new(1_000_000)),
+            arbiter: Arc::new(FormatArbiter::default()),
+            metrics_registry,
+            cache_metrics,
         }
+    }
+
+    /// Attach the encrypted SQLite session store.
+    #[must_use]
+    pub fn with_auth(mut self, auth: Arc<SessionStore>) -> Self {
+        self.auth = Some(auth);
+        self
+    }
+
+    /// Attach a custom network manager.
+    #[must_use]
+    pub fn with_network(mut self, network: Arc<NetworkManager>) -> Self {
+        self.network = network;
+        self
     }
 
     /// Attach the secret provider.

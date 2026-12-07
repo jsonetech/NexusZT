@@ -7,6 +7,9 @@
 
 use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{self, EcdsaKeyPair, KeyPair, UnparsedPublicKey};
+use ed25519_dalek::{
+    Signature as EdSignature, Signer as _, SigningKey, Verifier as _, VerifyingKey,
+};
 
 use crate::CryptoError;
 
@@ -93,6 +96,62 @@ pub fn verify_audit_entry(
     let public_key = UnparsedPublicKey::new(&signature::ECDSA_P256_SHA256_FIXED, public_key);
     public_key
         .verify(message, signature)
+        .map_err(|_| CryptoError::VerificationFailed)
+}
+
+/// Signs and verifies execution receipts with Ed25519 (`ed25519-dalek`).
+pub struct Ed25519ReceiptSigner {
+    signing_key: SigningKey,
+}
+
+impl std::fmt::Debug for Ed25519ReceiptSigner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Ed25519ReceiptSigner")
+            .finish_non_exhaustive()
+    }
+}
+
+impl Ed25519ReceiptSigner {
+    /// Generate a fresh Ed25519 signing key using `aws-lc-rs` CSPRNG.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CryptoError::KeyGenerationFailed`] if the OS RNG fails.
+    pub fn generate() -> Result<Self, CryptoError> {
+        let mut seed = [0u8; 32];
+        aws_lc_rs::rand::fill(&mut seed).map_err(|_| CryptoError::KeyGenerationFailed)?;
+        Ok(Self {
+            signing_key: SigningKey::from_bytes(&seed),
+        })
+    }
+
+    /// 32-byte Ed25519 verifying (public) key.
+    #[must_use]
+    pub fn public_key_bytes(&self) -> [u8; 32] {
+        self.signing_key.verifying_key().to_bytes()
+    }
+
+    /// Sign `payload` and return the 64-byte Ed25519 signature.
+    #[must_use]
+    pub fn sign(&self, payload: &[u8]) -> [u8; 64] {
+        self.signing_key.sign(payload).to_bytes()
+    }
+}
+
+/// Verify an Ed25519 receipt `signature` against `public_key_bytes` and `payload`.
+///
+/// # Errors
+///
+/// Returns [`CryptoError::KeyRejected`] or [`CryptoError::VerificationFailed`].
+pub fn verify_ed25519_receipt(
+    public_key_bytes: &[u8; 32],
+    payload: &[u8],
+    signature_bytes: &[u8; 64],
+) -> Result<(), CryptoError> {
+    let vk = VerifyingKey::from_bytes(public_key_bytes)
+        .map_err(|err| CryptoError::KeyRejected(err.to_string()))?;
+    let sig = EdSignature::from_bytes(signature_bytes);
+    vk.verify(payload, &sig)
         .map_err(|_| CryptoError::VerificationFailed)
 }
 

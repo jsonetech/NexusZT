@@ -15,6 +15,15 @@ pub enum AgentError {
     /// stable error type from this crate.
     #[error("strands error: {0}")]
     Strands(#[from] strands::Error),
+
+    /// Per-user token budget was exceeded.
+    #[error("token budget exceeded: max {max}, requested {requested}")]
+    BudgetExceeded {
+        /// Configured maximum tokens for the user.
+        max: u64,
+        /// Cumulative tokens requested.
+        requested: u64,
+    },
 }
 
 /// Errors produced by the session-inspection tool.

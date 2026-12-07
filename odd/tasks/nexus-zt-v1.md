@@ -31,16 +31,16 @@ The repository currently contains only the architecture roadmap. There is no run
 ## Checklist
 
 ### P1 — Workspace scaffold + configuration
-- [ ] Root `Cargo.toml` with `resolver = "2"` and real workspace dependencies.
-- [ ] Six member crates (`nexus-core`, `nexus-gateway`, `nexus-browser`, `nexus-network`, `nexus-auth`, `nexus-providers`) with minimal compiling manifests and `lib.rs`.
-- [ ] `crates/nexus-core/src/config.rs` with all config structs and `${ENV_VAR}` expansion.
-- [ ] `config/nexus-zt.toml` using environment references for secrets.
-- [ ] `cargo check --workspace` passes. Commit directly on `main`.
+- [x] Root `Cargo.toml` with `resolver = "2"` and real workspace dependencies.
+- [x] Six member crates (`nexus-core`, `nexus-gateway`, `nexus-browser`, `nexus-network`, `nexus-auth`, `nexus-providers`) with minimal compiling manifests and `lib.rs`.
+- [x] `crates/nexus-core/src/config.rs` with all config structs and `${ENV_VAR}` expansion.
+- [x] `config/nexus-zt.toml` using environment references for secrets.
+- [x] `cargo check --workspace` passes. Commit directly on `main` (646bfd9).
 
 ### P2 — Axum gateway core
-- [ ] `nexus-gateway/src/main.rs` router with `/health`, `/v1/chat/completions`, `/admin/capture`.
-- [ ] Bearer-token auth middleware, trace/timeout/body-limit layers.
-- [ ] `cargo test` for auth middleware and health handler. Commit directly on `main`.
+- [x] `nexus-gateway` router with `/health`, `/v1/chat/completions`, `/admin/capture` (chat/capture are explicit 501 stubs until P6/P5).
+- [x] Bearer-token auth middleware with constant-time comparison, trace/timeout/body-limit layers.
+- [x] `cargo test`: 8 auth unit tests + 4 integration tests; live smoke test 200/401. Committed directly on `main` (8cce29a).
 
 ### P3 — Browser pool
 - [ ] `nexus-browser` chromiumoxide CDP pool with LRU context manager.
@@ -66,11 +66,13 @@ The repository currently contains only the architecture roadmap. There is no run
 ## Progress / Verification evidence
 - Started: 2026-12-06.
 - Disk truth at start: only `docs/nexus-zt-gateway-rust.md` existed; no git repo, no Cargo project. Earlier session summary claiming scaffold files existed was incorrect and was discarded.
-- P1: pending.
-- P2–P7: pending.
+- P1: VERIFIED COMPLETE. Writer subagent created the scaffold; parent spot check re-ran `cargo check --workspace` PASS. Independent verifier PASS on commit `646bfd9` (base `b02a8d6`): `cargo test --workspace` 9/9, `cargo fmt --all -- --check` clean, `cargo clippy --workspace --all-targets -- -D warnings` clean, no secrets, `target/` untracked. Two LOW non-blocking observations: 18 expected unused-workspace-dependency warnings (P2–P7 deps pre-declared) and this task-doc staleness (now corrected). RDD assess returned high/unassessable (OpenCode runtime ineligible for immutable receipt review); native review could not run and the user-owned switch was not toggled.
+- P2: VERIFIED COMPLETE. Commit `8cce29a` direct on `main`, not yet pushed (base `646bfd9`). Parent spot check re-ran `cargo test --workspace` PASS (21 tests). RDD assess returned high/unassessable again (OpenCode runtime ineligible for immutable receipt review); native review could not run and the user-owned switch was not toggled. Independent verifier PASS: `cargo check/test/fmt/clippy --workspace` all exit 0, no secrets, no unwrap/expect/panic!/unsafe in production, Cargo.lock consistent, auth covers all routes, health shape stable, 501 stubs present. Four LOW non-blocking observations: 10 pre-existing unused-workspace-dependency warnings, hardcoded 10 MiB body limit (spec-consistent), hand-rolled constant-time compare (criteria met; `subtle::ConstantTimeEq` would be stronger), and unused `max_concurrent_requests` (spec sketch omits it too).
+- P3–P7: pending.
 
 ## Route log
-- P1: delegated-direct (writer subagent for 2+ non-trivial files). Exploration was delegated to one narrow explore subagent.
+- P1: delegated-direct (writer subagent for 2+ non-trivial files). Exploration was delegated to one narrow explore subagent. Independent verification delegated to a fresh-context general subagent.
+- P2: delegated-direct (writer subagent for 2+ non-trivial files). Independent verifier after commit.
 
 ## Next step
-Writer subagent is creating the complete P1 scaffold and running `cargo check --workspace` / `cargo test --workspace` (git operations cancelled — user owns repo initialization). Then: user's `git init` + first commit + `git push -u origin main`, followed by all subsequent commits directly on `main`.
+Delegate one writer subagent for P3: `nexus-browser` chromiumoxide CDP pool with LRU context manager, optional Firefox Playwright sidecar (`scripts/firefox_sidecar.py`), and graceful degradation when no browser binary exists. Must use Context7 for chromiumoxide 0.9 APIs. Commit directly on `main`, then independent verification. Push the accumulated P2–P7 commits to `origin/main` at the next user-authorized sync.
