@@ -3,3 +3,15 @@ name = "nexus-providers"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+
+[dependencies]
+# reqwest 0.13 renamed the `rustls-tls` feature to `rustls`. Declared here
+# directly (instead of via the workspace table, whose `rustls-tls` entry targets
+# the 0.12 name) so this crate selects the correct 0.13 TLS backend.
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

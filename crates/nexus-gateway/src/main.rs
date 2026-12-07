@@ -1,0 +1,171 @@
+//! NEXUS-ZT gateway binary (self-hosted v5 profile).
+
+use std::sync::Arc;
+
+use anyhow::Result;
+use axum::ServiceExt;
+use nexus_agent::NexusAgent;
+use nexus_core::config::Config;
+use nexus_crypto::CryptoError;
+use nexus_durable::{AgentscopeDurableBackend, DurableBackend};
+use nexus_gateway::{build_app, AppState};
+use nexus_providers::NvidiaKimiClient;
+use nexus_secrets::{BasilSecretProvider, SecretProvider, StaticSecretProvider};
+use tokio::sync::Mutex;
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
+
+/// Default model id used when `NEXUS_ZT_MODEL_ID` is unset.
+///
+/// No live model is bundled in the self-hosted profile: the agent is built with
+/// this Bedrock-style id, and if no reachable model is configured the chat
+/// endpoint returns a typed 5xx rather than panicking.
+const DEFAULT_MODEL_ID: &str = "anthropic.claude-3-5-sonnet-20241022-v2:0";
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    tracing_subscriber::registry()
+        .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
+        .with(tracing_subscriber::fmt::layer().json())
+        .init();
+
+    // On Windows, when the process is launched by the Service Control Manager
+    // (SCM), hand control to the service dispatcher and block until the service
+    // stops. When the process is NOT launched by the SCM (an ordinary console
+    // run), fall through to the regular Axum gateway bootstrap below. Non-Windows
+    // targets never compile this block and are unaffected.
+    #[cfg(windows)]
+    {
+        match nexus_gateway::service::run() {
+            Ok(()) => return Ok(()),
+            Err(err) if is_console_launch(&err) => {
+                tracing::info!(
+                    "not launched by the Service Control Manager; starting in console mode"
+                );
+            }
+            Err(err) => return Err(err.into()),
+        }
+    }
+
+    let config_path =
+        std::env::var("NEXUS_ZT_CONFIG").unwrap_or_else(|_| "config/nexus-zt.toml".to_owned());
+    let config = Config::load(&config_path)?;
+
+    // 1. Install the process-wide crypto provider before any TLS. A second call
+    //    (already installed) is tolerated.
+    if let Some(crypto) = &config.crypto {
+        match nexus_crypto::install_crypto_provider(crypto.fips_enabled) {
+            Ok(()) | Err(CryptoError::ProviderAlreadyInstalled) => {}
+            Err(err) => return Err(err.into()),
+        }
+    }
+
+    // 2. Secret provider: a lazy Basil broker client when configured, otherwise
+    //    an in-memory static provider for broker-less local runs.
+    let secrets: Arc<dyn SecretProvider> = match &config.secrets {
+        Some(cfg) => Arc::new(BasilSecretProvider::lazy(
+            cfg.broker_socket.clone(),
+            cfg.credential_names.clone(),
+        )),
+        None => Arc::new(StaticSecretProvider::default()),
+    };
+
+    // 3. Agent engine with a configurable model id.
+    let agent_cfg = config.agent.clone().unwrap_or_default();
+    let model_id =
+        std::env::var("NEXUS_ZT_MODEL_ID").unwrap_or_else(|_| DEFAULT_MODEL_ID.to_owned());
+    let agent = NexusAgent::new(&agent_cfg, Arc::clone(&secrets), model_id)?;
+    let agent = Arc::new(Mutex::new(agent));
+
+    // 4. Durable backend (self-hosted SQLite only in this profile).
+    let durable_cfg = config.durable.clone().unwrap_or_default();
+    let durable = AgentscopeDurableBackend::from_config(&durable_cfg)?;
+    let durable: Arc<dyn DurableBackend> = Arc::new(durable);
+
+    // 5. Kimi/NVIDIA provider client, built from config when both the API key
+    //    and base URL are configured. When present, the chat endpoint routes
+    //    through this real provider instead of the (model-less) agent.
+    let provider = match (
+        &config.providers.kimi_api_key,
+        &config.providers.nvidia_base_url,
+    ) {
+        (Some(key), Some(base)) if !key.is_empty() && !base.is_empty() => {
+            Some(Arc::new(NvidiaKimiClient::new(key.clone(), base.clone())))
+        }
+        _ => None,
+    };
+
+    // Capture the bind address before `config` is moved into the state.
+    let addr = format!("{}:{}", config.gateway.host, config.gateway.port);
+
+    // 6. Browser layer (F9). Start the native Chromium CDP pool best-effort:
+    //    a missing Chrome binary degrades to an empty pool and never blocks
+    //    startup. The context manager is always present (built in AppState).
+    let browser = match nexus_browser::ChromiumPool::start(&config.browser.chromium_instances).await
+    {
+        Ok(pool) if !pool.is_empty() => Some(Arc::new(pool)),
+        Ok(_) => {
+            tracing::warn!("no chromium instances launched; browser pool is empty");
+            None
+        }
+        Err(err) => {
+            tracing::warn!(error = %err, "failed to start chromium pool");
+            None
+        }
+    };
+
+    // 7. Encrypted capture store (F9, gap-analysis #3). Open the on-disk store
+    //    using the configured master-key source; a missing key source degrades
+    //    to no store (typed 503 on /admin/capture) rather than blocking startup.
+    let capture = match nexus_secrets::CaptureStore::open(
+        &config.auth.db_path,
+        &config.auth.master_key_source,
+    ) {
+        Ok(store) => Some(Arc::new(store)),
+        Err(err) => {
+            tracing::warn!(error = %err, "capture store unavailable; /admin/capture will report 503");
+            None
+        }
+    };
+
+    let state = AppState::new(config)
+        .with_secrets(secrets)
+        .with_agent(agent)
+        .with_durable(durable);
+    let state = match provider {
+        Some(provider) => state.with_provider(provider),
+        None => state,
+    };
+    let state = match browser {
+        Some(browser) => state.with_browser(browser),
+        None => state,
+    };
+    let state = match capture {
+        Some(capture) => state.with_capture(capture),
+        None => state,
+    };
+
+    let app = build_app(state)?;
+    let listener = tokio::net::TcpListener::bind(&addr).await?;
+    tracing::info!(%addr, "gateway listening");
+
+    axum::serve(listener, app.into_make_service()).await?;
+    Ok(())
+}
+
+/// Windows-only: returns `true` when [`nexus_gateway::service::run`] failed
+/// because the process was not started by the Service Control Manager.
+///
+/// `StartServiceCtrlDispatcherW` reports `ERROR_FAILED_SERVICE_CONTROLLER_CONNECT`
+/// (OS error 1063) for a normal console launch; that is the signal to continue
+/// as a console process rather than propagate the error.
+#[cfg(windows)]
+fn is_console_launch(err: &windows_service::Error) -> bool {
+    /// `ERROR_FAILED_SERVICE_CONTROLLER_CONNECT` from the Win32 API.
+    const ERROR_FAILED_SERVICE_CONTROLLER_CONNECT: i32 = 1063;
+
+    matches!(
+        err,
+        windows_service::Error::Winapi(io_err)
+            if io_err.raw_os_error() == Some(ERROR_FAILED_SERVICE_CONTROLLER_CONNECT)
+    )
+}

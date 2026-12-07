@@ -1,0 +1,64 @@
+# NEXUS-ZT Gateway v5.0 - systemd unit (self-hosted profile).
+#
+# This unit runs the `nexus-gateway` binary as a long-lived local service.
+# Placeholder paths below (WorkingDirectory, ExecStart, EnvironmentFile) MUST
+# be edited by the deployer to match the host layout. No real secrets belong in
+# this file: secrets are provided through the EnvironmentFile and, when a Basil
+# broker is configured, through the broker socket referenced by the TOML config.
+#
+# Install:
+#   sudo cp scripts/deploy/nexus-zt-v5.service /etc/systemd/system/
+#   sudo cp scripts/deploy/nexus-zt.env.template /etc/nexus-zt/nexus-zt.env
+#   sudo chmod 0600 /etc/nexus-zt/nexus-zt.env   # secrets live here
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now nexus-zt-v5
+#   journalctl -u nexus-zt-v5 -f
+
+[Unit]
+Description=NEXUS-ZT Gateway v5.0 (Rust, self-hosted)
+Documentation=file:///opt/nexus-zt-v5/docs/deployment/self-hosted.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Dedicated unprivileged service user. Create it once:
+#   sudo useradd --system --no-create-home --shell /usr/sbin/nologin nexus-zt
+User=nexus-zt
+Group=nexus-zt
+# Deployer-edited install root containing target/release/nexus-gateway and config/.
+WorkingDirectory=/opt/nexus-zt-v5
+# Point ExecStart at the built binary and select the v5 config explicitly.
+ExecStart=/opt/nexus-zt-v5/target/release/nexus-gateway
+Environment=NEXUS_ZT_CONFIG=/opt/nexus-zt-v5/config/nexus-zt-v5.toml
+Environment=RUST_LOG=info
+Environment=OTEL_SERVICE_NAME=nexus-zt-gateway-v5
+# Secrets (NEXUS_ZT_TOKEN, NVIDIA_API_KEY, WG_PRIVATE_KEY, SS_PASSWORD, ...).
+# The leading '-' makes the unit start even if the file is not yet present.
+EnvironmentFile=-/etc/nexus-zt/nexus-zt.env
+Restart=on-failure
+RestartSec=3
+# Graceful shutdown window for in-flight requests.
+TimeoutStopSec=20
+
+# --- Hardening (appropriate for a local self-hosted gateway) ---
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+# The gateway binds a local TCP port; it needs no raw network capabilities.
+CapabilityBoundingSet=
+AmbientCapabilities=
+# Read-only install tree; only the durable/auth SQLite paths need write access.
+# Grant write access to the data directory explicitly (deployer-edited path):
+ReadWritePaths=/var/lib/nexus-zt
+
+[Install]
+WantedBy=multi-user.target

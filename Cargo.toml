@@ -3,10 +3,15 @@ resolver = "2"
 members = [
     "crates/nexus-core",
     "crates/nexus-gateway",
+    "crates/nexus-secrets",
+    "crates/nexus-crypto",
+    "crates/nexus-agent",
+    "crates/nexus-auth",
+    "crates/nexus-durable",
     "crates/nexus-browser",
     "crates/nexus-network",
-    "crates/nexus-auth",
     "crates/nexus-providers",
+    "crates/nexus-context",
 ]
 
 [workspace.package]
@@ -20,26 +25,25 @@ tokio = { version = "1", features = ["full"] }
 axum = "0.8"
 tower = "0.5"
 tower-http = { version = "0.6", features = ["cors", "trace", "timeout", "limit"] }
-hyper = "1"
 
 # Serialization and configuration
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serde_yaml = "0.9"
 toml = "1"
 
-# HTTP client
-reqwest = { version = "0.13", default-features = false, features = ["rustls-tls", "json", "stream"] }
-
 # Databases
-sqlx = { version = "0.8", features = ["sqlite", "runtime-tokio", "tls-rustls"] }
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.31", features = ["bundled"] }
 
 # Cryptography and credential storage
-fernet = "0.2"
 keyring = "4"
 
-# Browser automation (native CDP via chromiumoxide)
-chromiumoxide = { version = "0.9", features = ["tokio-runtime", "fetcher", "rustls"] }
+# Browser automation (native CDP via chromiumoxide). The `fetcher`/`rustls`
+# features are intentionally NOT enabled: they pull `chromiumoxide_fetcher`,
+# which fails to compile against the resolved `zip` version, and launching a
+# system Chrome never needs the downloader. TLS for CDP is not used (local
+# loopback DevTools endpoint).
+chromiumoxide = { version = "0.9", default-features = false }
 
 # Logging and tracing
 tracing = "0.1"
@@ -51,6 +55,51 @@ thiserror = "2"
 anyhow = "1"
 async-trait = "0.1"
 futures = "0.3"
+
+# v5.0 agent SDK (developer preview, pinned to published crates.io releases).
+strands = "0.1.0"
+
+# v5.0 cryptographic providers. Feature selection is handled in F3.
+aws-lc-rs = "1.19.0"
+rustls = "0.23"
+# v5.0 TLS trust anchors loaded from the platform-native certificate store.
+# Already present in the lockfile as a transitive dependency; pinned to its
+# resolved major so no new download is required.
+rustls-native-certs = "0.8"
+
+# v5.0 self-hosted durable runtime.
+agentscope-durable = "0.3.0"
+agentscope-durable-sqlite = "0.3.0"
+
+# v5.0 resilience.
+tower-resilience = "0.13.0"
+
+# v5.0 signing, hashing and encoding utilities.
+ed25519-dalek = "3.0.0"
+sha2 = "0.11.3"
+base64 = "0.22"
+
+# v5.0 TOON (Token-Oriented Object Notation) context encoding (F10). The default
+# `cli` feature pulls a TUI/clap/tiktoken stack that the gateway never uses, so
+# it is disabled; the core `encode`/`decode` API and option types are always
+# available without it.
+toon-format = { version = "0.7.0", default-features = false }
+
+# v5.0 browser and network stack (crates.io releases, no git dependencies).
+stygian-browser = "0.17"
+gotatun = "0.10.3"
+shadowsocks-rust = "1.25.0"
+
+# v5.0 token accounting (F11). Both backends are heavy and OPTIONAL: they are
+# resolved into the lockfile but only compiled when the matching `nexus-context`
+# feature (`tiktoken` / `tokenizers`) is enabled, so the default build stays
+# light and uses the char/4 heuristic only.
+tiktoken-rs = "0.12"
+tokenizers = "0.21"
+
+# v5.0 experimental format-lab metrics (F13). Lightweight, pure-Rust Prometheus
+# client used only by the `lab` module to expose counters/gauges/histograms.
+prometheus = "0.13"
 
 [profile.release]
 lto = "thin"

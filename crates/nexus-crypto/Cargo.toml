@@ -1,0 +1,20 @@
+[package]
+name = "nexus-crypto"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aws-lc-rs = { workspace = true }
+ed25519-dalek = { workspace = true }
+rustls = { workspace = true }
+rustls-native-certs = { workspace = true }
+thiserror = { workspace = true }
+
+[features]
+default = []
+# Opt-in FIPS 140-3 build. This builds `aws-lc-rs` with its `fips` feature,
+# which requires `cmake` and a C toolchain to compile the FIPS-validated
+# AWS-LC module. It is NOT enabled in the default build; portable aws-lc-rs is
+# used otherwise.
+fips = ["aws-lc-rs/fips"]
