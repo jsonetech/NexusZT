@@ -364,6 +364,35 @@ impl FormatArbiter {
         }
     }
 
+    /// Clock-free stateless arbitration (safe for `wasm32-unknown-unknown`).
+    #[must_use]
+    pub fn arbitrate_stateless(
+        limits: ToonLimits,
+        threshold: f64,
+        min_block_size: usize,
+        min_array_len: usize,
+        input: &str,
+    ) -> ArbiterOutput {
+        let format = detect_format(input);
+        let cfg = ComputeCfg {
+            limits,
+            threshold: sanitize_factor(threshold),
+            min_block_size: min_block_size.max(1),
+            min_array_len: min_array_len.max(1),
+            provider_weight: 1.0,
+            provider: Provider::OpenAi,
+            encode_options: EncodeOptions::default(),
+            decode_options: DecodeOptions::default(),
+        };
+        match compute(input, format, &cfg) {
+            Ok(output) => (*output).clone(),
+            Err(error) => {
+                let blocker = blocker_for_error(&error);
+                build_original(input, format, blocker, 1.0)
+            }
+        }
+    }
+
     /// Infallible byte variant: validates strict UTF-8, then arbitrates.
     ///
     /// When `bytes` is not valid UTF-8 the original lossy-decoded text is
@@ -449,6 +478,11 @@ impl FormatArbiter {
     #[must_use]
     pub fn is_toon_disabled(&self) -> bool {
         self.toon_disabled.load(Ordering::Relaxed)
+    }
+
+    /// Runtime kill-switch to disable or re-enable TOON conversion.
+    pub fn set_toon_disabled(&self, disabled: bool) {
+        self.toon_disabled.store(disabled, Ordering::Relaxed);
     }
 
     /// Snapshot of the most recent errors recorded by this arbiter (C6).

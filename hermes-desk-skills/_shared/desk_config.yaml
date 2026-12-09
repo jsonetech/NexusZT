@@ -1,0 +1,56 @@
+desk_version: "2.0.0"
+universe: [XAUUSD, EURUSD, GBPUSD, USDJPY, EURGBP]
+timeframes: {bias: D1, mid: H8, tactical: H4, trigger: H1, micro: M15}
+autonomy_level: L0            # L0..L4, ver §8.1
+risk_profile: conservative    # conservative | institutional | aggressive
+risk:
+  risk_pct: [0.25, 0.50]
+  daily_dd_pct: 1.5
+  total_dd_pct: 5
+  heat_max_pct: 2
+  max_positions: 3
+  kelly_fraction: 0.10
+  min_rr_net: 1.5
+  min_ev_r: 0.15
+  margin_use_max: 0.30
+  margin_level_min_pct: 300
+  corr_cluster: 0.70
+  weekend_policy: FLAT_VIERNES
+  max_adds: 1
+data:
+  quote_max_age_s: 3
+  feed_loss_max_s: 10
+  signal_max_age_bars: 2
+  coverage_min: 0.98
+  indicator_latency_ms: 500
+signals:
+  min_conf: 70
+  p_main_min: 50
+  n_min: 50
+  n_high: 200
+  disp_atr_mult: 1.0
+  squeeze_pctl: 10
+  squeeze_bars: 6
+  sweep_bars: 3
+  vol_z: 2.0
+  entry_tol_atr: 0.15
+  sl_buf_atr: 0.25
+  trail_atr: 3.0
+  be_r: 1.0
+  time_stop_bars: 24
+news:
+  t1_pre: 30
+  t1_post: 30
+  policy: REDUCE_OR_BE
+execution:
+  max_dev_pts: 30
+  max_retries: 3
+  reconcile_s: 10
+  latency_budget_ms: 800
+  pending_ttl: "H4*2"
+  spread_mult_max: 2.5
+  atr_spike_k: 3
+learning:
+  brier_max: 0.24
+  champ_window: 100
+  cooldown_h: 4

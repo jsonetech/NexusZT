@@ -127,6 +127,30 @@ async fn main() -> Result<()> {
         }
     };
 
+    // 8. Encrypted SQLite session store (nexus-auth). Best-effort at startup:
+    //    a missing master key degrades to `auth_store_ready: false` without
+    //    blocking the gateway.
+    let auth = match nexus_auth::SessionStore::open(&config.auth) {
+        Ok(store) => Some(Arc::new(store)),
+        Err(err) => {
+            tracing::warn!(error = %err, "session store unavailable; auth_store_ready=false");
+            None
+        }
+    };
+
+    // 9. SQLite exact + semantic response cache. Best-effort at startup.
+    let response_cache = if config.cache.enabled {
+        match nexus_gateway::response_cache::ResponseCache::open(&config.cache) {
+            Ok(cache) => Some(Arc::new(cache)),
+            Err(err) => {
+                tracing::warn!(error = %err, "response cache unavailable");
+                None
+            }
+        }
+    } else {
+        None
+    };
+
     let state = AppState::new(config)
         .with_secrets(secrets)
         .with_agent(agent)
@@ -141,6 +165,14 @@ async fn main() -> Result<()> {
     };
     let state = match capture {
         Some(capture) => state.with_capture(capture),
+        None => state,
+    };
+    let state = match auth {
+        Some(auth) => state.with_auth(auth),
+        None => state,
+    };
+    let state = match response_cache {
+        Some(cache) => state.with_response_cache(cache),
         None => state,
     };
 

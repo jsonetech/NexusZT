@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>NEXUS-ZT Gateway</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="popup">
+  <h1>NEXUS-ZT Gateway v5.0</h1>
+  <div class="row" style="margin-bottom:8px;">
+    <button id="openSidePanelBtn">Open Side Panel</button>
+    <button id="openWebUiBtn" class="secondary">Open Full Web UI</button>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <input id="gwUrl" placeholder="http://127.0.0.1:3002" />
+    </div>
+    <div class="row">
+      <input id="gwToken" type="password" placeholder="Bearer token (NEXUS_ZT_TOKEN)" />
+      <button id="saveBtn">Save</button>
+      <button id="refreshBtn" class="secondary">Refresh</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Gateway &amp; Arbiter Status</h2>
+    <div class="grid">
+      <div class="kv"><div class="label">Health / Ready</div><div id="healthVal" class="value">—</div></div>
+      <div class="kv"><div class="label">Cache Size / Hit</div><div id="cacheVal" class="value">—</div></div>
+      <div class="kv"><div class="label">Network / Auth</div><div id="netVal" class="value">—</div></div>
+      <div class="kv"><div class="label">Recent Errors</div><div id="errVal" class="value">—</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Provider Session Capture</h2>
+    <div class="row">
+      <input id="userId" value="chrome-ext-user" placeholder="user_id" />
+      <button id="captureBtn">Capture Active Tab</button>
+    </div>
+    <pre id="captureOut">Ready to capture cookies from active tab -> /admin/capture</pre>
+  </div>
+
+  <div class="card">
+    <h2>TOON Preview (Gateway &amp; Offline WASM)</h2>
+    <textarea id="previewIn">[{"id":1,"name":"Alice","role":"admin"},{"id":2,"name":"Bob","role":"user"},{"id":3,"name":"Cara","role":"ops"},{"id":4,"name":"Dan","role":"dev"},{"id":5,"name":"Eve","role":"qa"}]</textarea>
+    <div class="row" style="margin-top:6px;">
+      <button id="previewGwBtn">Preview via Gateway</button>
+      <button id="previewWasmBtn" class="secondary">Compress Offline (WASM)</button>
+    </div>
+    <pre id="previewOut">Click a button to test JSON/YAML -> TOON conversion.</pre>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

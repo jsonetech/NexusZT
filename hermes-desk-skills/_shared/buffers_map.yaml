@@ -1,0 +1,16 @@
+# buffers_map.yaml  (versión controlada)
+indicators:
+  - id: "vp_pro"                    # alias interno
+    file: "Indicators\\{{nombre}}.ex5"
+    version: "{{x.y}}"
+    params: {inputs: "{{…}}"}
+    non_repaint: true               # verificado por prueba §4.5
+    warmup_bars: 500
+    timeframes: [H1, H4, H8, D1]
+    buffers:
+      - {idx: 0, name: "POC",   type: "price", empty_value: "EMPTY_VALUE", valid_when: "> 0"}
+      - {idx: 1, name: "VAH",   type: "price"}
+      - {idx: 2, name: "VAL",   type: "price"}
+      - {idx: 3, name: "SIGNAL_BUY",  type: "signal", values: {none: "EMPTY_VALUE", active: "price"}}
+      - {idx: 4, name: "SIGNAL_SELL", type: "signal"}
+      # … completar con TODOS los buffers reales (los indicadores propios pueden tener decenas)

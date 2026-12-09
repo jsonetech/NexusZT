@@ -9,8 +9,12 @@
 #![deny(missing_docs)]
 
 mod nvidia_kimi;
+pub mod web_session;
 
 pub use nvidia_kimi::{
     ChatMessage, ChatOutcome, NvidiaKimiClient, ProviderError, Usage, DEFAULT_KIMI_MODEL,
     DEFAULT_MAX_TOKENS,
+};
+pub use web_session::{
+    build_cookie_header, parse_cookie_jar, CapturedCookie, WebProviderKind, WebSessionClient,
 };

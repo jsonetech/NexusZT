@@ -60,3 +60,20 @@ context_manager = "Summarize"
 
 [durable]
 backend = { SelfHosted = { db_path = "~/.nexus-zt/v5/durable.db" } }
+
+[routing]
+max_in_flight_per_session = 1
+coalesce_in_flight = true
+smart_light_model = "deepseek-web"
+smart_heavy_model = "claude-web"
+smart_token_threshold = 600
+
+[routing.fallback_chains]
+default = ["claude-web", "chatgpt-web", "kimi-k3.1-pro"]
+
+[cache]
+enabled = true
+db_path = "~/.nexus-zt/v5/response_cache.db"
+ttl_secs = 3600
+semantic_threshold_pct = 88
+max_entries = 2000

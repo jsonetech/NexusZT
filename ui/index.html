@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <title>NEXUS-ZT — Gateway Control Center</title>
+  <link rel="manifest" href="/ui/manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">NZ</div>
+        <div>
+          <div class="brand-title">NEXUS-ZT</div>
+          <div class="brand-sub">Gateway v5.0</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button type="button" class="nav-btn active" data-view="overview">Overview &amp; Telemetry</button>
+        <button type="button" class="nav-btn" data-view="chat">Chat Playground</button>
+        <button type="button" class="nav-btn" data-view="toon">TOON Arbiter Studio</button>
+        <button type="button" class="nav-btn" data-view="capture">Sessions &amp; Capture</button>
+        <button type="button" class="nav-btn" data-view="network">Network &amp; Browsers</button>
+        <button type="button" class="nav-btn" data-view="hermes">Hermes Agent</button>
+        <button type="button" class="nav-btn" data-view="desk">Trading Desk</button>
+        <button type="button" class="nav-btn" data-view="desktop" id="nav-desktop">Desktop &amp; Logs</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button type="button" id="open-settings-btn" class="btn-secondary">Connection Settings</button>
+        <button type="button" id="theme-toggle-btn" class="btn-ghost" aria-label="Toggle color theme">Theme: Auto</button>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <div class="topbar-title">
+          <h1 id="view-heading">Overview &amp; Telemetry</h1>
+          <span id="runtime-mode-pill" class="pill pill-muted">Web UI</span>
+        </div>
+        <div class="topbar-status" aria-live="polite">
+          <span id="health-pill" class="pill pill-muted">Health: --</span>
+          <span id="ready-pill" class="pill pill-muted">Ready: --</span>
+          <button type="button" id="refresh-all-btn" class="btn-primary">Refresh</button>
+        </div>
+      </header>
+
+      <main class="content-area">
+        <!-- View 1: Overview & Telemetry -->
+        <section id="view-overview" class="view active">
+          <div class="grid-cards" id="subsystem-grid">
+            <article class="card"><h3>Crypto</h3><p class="metric-val" id="sub-crypto">--</p></article>
+            <article class="card"><h3>Durable</h3><p class="metric-val" id="sub-durable">--</p></article>
+            <article class="card"><h3>Secrets</h3><p class="metric-val" id="sub-secrets">--</p></article>
+            <article class="card"><h3>Agent</h3><p class="metric-val" id="sub-agent">--</p></article>
+            <article class="card"><h3>Network</h3><p class="metric-val" id="sub-network">--</p></article>
+            <article class="card"><h3>Auth Store</h3><p class="metric-val" id="sub-auth">--</p></article>
+            <article class="card"><h3>Capture Store</h3><p class="metric-val" id="sub-capture">--</p></article>
+            <article class="card"><h3>TOON Arbiter</h3><p class="metric-val" id="sub-arbiter">--</p></article>
+          </div>
+
+          <div class="split-grid">
+            <article class="card">
+              <div class="card-header">
+                <h2>Arbiter &amp; Prometheus Metrics</h2>
+                <button type="button" id="toggle-toon-btn" class="btn-secondary">Toggle Kill-Switch</button>
+              </div>
+              <dl class="kv-list" id="metrics-kv">
+                <div><dt>Cache Size</dt><dd id="m-cache-size">--</dd></div>
+                <div><dt>Cache Hit Ratio</dt><dd id="m-hit-ratio">--</dd></div>
+                <div><dt>Cache Hits</dt><dd id="m-hits">--</dd></div>
+                <div><dt>Cache Misses</dt><dd id="m-misses">--</dd></div>
+                <div><dt>Tokens Saved</dt><dd id="m-saved">--</dd></div>
+                <div><dt>FIPS / PQC</dt><dd id="m-crypto-flags">--</dd></div>
+                <div><dt>Response Cache</dt><dd id="m-resp-cache">--</dd></div>
+                <div><dt>Native MCP</dt><dd id="m-mcp-url">/v1/mcp</dd></div>
+              </dl>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <h2>Recent Errors</h2>
+                <span id="err-rate-badge" class="pill pill-muted">0 errors</span>
+              </div>
+              <pre id="recent-errors-pre" class="code-box">No errors recorded.</pre>
+            </article>
+          </div>
+        </section>
+
+        <!-- View 2: Chat Playground -->
+        <section id="view-chat" class="view">
+          <article class="card">
+            <div class="card-header">
+              <h2>Gateway Chat Completions (/v1/chat/completions)</h2>
+              <span id="builtin-ai-pill" class="pill pill-muted">Built-in AI: checking...</span>
+            </div>
+            <div class="form-row">
+              <label>Engine
+                <select id="chat-engine">
+                  <option value="gateway">NEXUS-ZT Gateway (/v1/chat/completions)</option>
+                  <option value="chrome-ai">Chrome Built-in AI (LanguageModel)</option>
+                </select>
+              </label>
+              <label>Model / Captured Session
+                <select id="chat-model">
+                  <option value="">Auto (Active Session / Provider)</option>
+                </select>
+              </label>
+              <label>User ID
+                <input type="text" id="chat-user-id" value="desktop-operator" />
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="chat-arbiter-opt" checked />
+                <span>x-format-arbiter: true</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="chat-preprocess-opt" checked />
+                <span>x-preprocess-structured: true</span>
+              </label>
+            </div>
+            <label>Prompt
+              <textarea id="chat-prompt" rows="5" placeholder="Enter your prompt or paste structured JSON/YAML..."></textarea>
+            </label>
+            <div class="actions-row">
+              <button type="button" id="chat-send-btn" class="btn-primary">Send Completion</button>
+              <button type="button" id="chat-stop-btn" class="btn-ghost" hidden>Stop</button>
+              <progress id="ai-download-progress" max="1" value="0" aria-label="Local model download progress" hidden></progress>
+              <span id="chat-meta" class="muted" aria-live="polite"></span>
+            </div>
+            <pre id="chat-output" class="code-box" aria-live="polite">Response will appear here...</pre>
+          </article>
+        </section>
+
+        <!-- View 3: TOON Arbiter Studio -->
+        <section id="view-toon" class="view">
+          <article class="card">
+            <div class="card-header">
+              <h2>TOON FormatArbiter Studio</h2>
+              <div class="actions-row">
+                <select id="toon-engine">
+                  <option value="gateway">Gateway (/admin/arbiter/preview)</option>
+                  <option value="wasm">Offline WASM (nexus_context_wasm)</option>
+                </select>
+                <button type="button" id="toon-sample-btn" class="btn-ghost">Load 60-row Sample</button>
+                <button type="button" id="toon-run-btn" class="btn-primary">Arbitrate &amp; Convert</button>
+              </div>
+            </div>
+            <div class="split-grid">
+              <div>
+                <label>Input (JSON / YAML / Text)
+                  <textarea id="toon-input" rows="12" placeholder='[{"id":1,"name":"alice"}]'></textarea>
+                </label>
+              </div>
+              <div>
+                <label>Arbitrated Output (<span id="toon-stats">ready</span>)
+                  <pre id="toon-output" class="code-box tall"></pre>
+                </label>
+              </div>
+            </div>
+            <div id="toon-factors" class="factors-bar"></div>
+          </article>
+        </section>
+
+        <!-- View 4: Sessions & Capture -->
+        <section id="view-capture" class="view">
+          <article class="card">
+            <div class="card-header">
+              <h2>Encrypted Session Capture (/admin/capture)</h2>
+            </div>
+            <div class="form-row">
+              <label>Provider
+                <input type="text" id="cap-provider" value="claude-web" />
+              </label>
+              <label>Account ID
+                <input type="text" id="cap-account" value="default" />
+              </label>
+              <label>User ID
+                <input type="text" id="cap-user" value="operator" />
+              </label>
+            </div>
+            <label>Cookie Payload (JSON or raw string; automatically Base64-encoded)
+              <textarea id="cap-cookies" rows="5" placeholder='[{"name":"sessionKey","value":"..."}]'></textarea>
+            </label>
+            <div class="actions-row">
+              <button type="button" id="cap-send-btn" class="btn-primary">Seal &amp; Store Capture</button>
+              <span id="cap-status" class="muted"></span>
+            </div>
+            <pre id="cap-result" class="code-box">Submit a capture payload to test CaptureStore sealing.</pre>
+          </article>
+
+          <div class="split-grid">
+            <article class="card">
+              <div class="card-header">
+                <h2>Active Captured Sessions (/admin/captures)</h2>
+                <button type="button" id="cap-refresh-btn" class="btn-secondary">Refresh List</button>
+              </div>
+              <pre id="cap-list-pre" class="code-box">Loading captures...</pre>
+            </article>
+            <article class="card">
+              <h2>Connect Hermes Agent / OpenCode (Zero API Key)</h2>
+              <pre id="hermes-snippet" class="code-box">OPENAI_BASE_URL=http://127.0.0.1:3002/v1
+OPENAI_API_KEY=&lt;your NEXUS_ZT_TOKEN&gt;
+OPENAI_MODEL=claude-web</pre>
+            </article>
+          </div>
+        </section>
+
+        <!-- View 5: Network & Browsers -->
+        <section id="view-network" class="view">
+          <div class="split-grid">
+            <article class="card">
+              <h2>Outbound Network &amp; Tunnels (/admin/network)</h2>
+              <pre id="network-json" class="code-box">Loading...</pre>
+            </article>
+            <article class="card">
+              <h2>Browser Pool &amp; Sidecar (/admin/browsers)</h2>
+              <pre id="browsers-json" class="code-box">Loading...</pre>
+            </article>
+          </div>
+        </section>
+
+        <!-- View 6: Hermes Agent Control -->
+        <section id="view-hermes" class="view">
+          <div class="split-grid">
+            <article class="card">
+              <div class="card-header">
+                <h2>Hermes TUI Gateway (hermes-gateway-v1)</h2>
+                <span id="hermes-ws-pill" class="pill pill-muted">Disconnected</span>
+              </div>
+              <div class="actions-row">
+                <button type="button" id="hermes-attach-btn" class="btn-primary">Attach (--start)</button>
+                <button type="button" id="hermes-disconnect-btn" class="btn-ghost">Disconnect</button>
+              </div>
+              <label>Prompt (prompt.submit)
+                <textarea id="hermes-ws-prompt" rows="4" placeholder="Send a task to Hermes session..."></textarea>
+              </label>
+              <div class="actions-row">
+                <button type="button" id="hermes-ws-send-btn" class="btn-primary">Submit Turn</button>
+                <button type="button" id="hermes-ws-stop-btn" class="btn-secondary">Interrupt (Stop)</button>
+              </div>
+              <div id="hermes-approval-box" class="card" hidden>
+                <strong id="hermes-approval-title">Pending Hermes Request</strong>
+                <pre id="hermes-approval-body" class="code-box"></pre>
+                <div class="actions-row">
+                  <button type="button" id="hermes-approve-once" class="btn-primary">Approve Once</button>
+                  <button type="button" id="hermes-approve-deny" class="btn-secondary">Deny</button>
+                </div>
+              </div>
+              <pre id="hermes-ws-log" class="code-box tall" aria-live="polite">Click "Attach (--start)" to connect to Hermes /api/ws...</pre>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <h2>Hermes API Server (/v1/runs)</h2>
+                <span id="hermes-run-pill" class="pill pill-muted">No active run</span>
+              </div>
+              <div class="form-row">
+                <label>Hermes API URL
+                  <input type="url" id="hermes-api-url" value="http://127.0.0.1:8642" />
+                </label>
+                <label>Hermes API Key (optional)
+                  <input type="password" id="hermes-api-key" placeholder="Bearer key" />
+                </label>
+              </div>
+              <label>Run Input / Steer Text
+                <textarea id="hermes-run-input" rows="4" placeholder="Task prompt or mid-run /steer guidance..."></textarea>
+              </label>
+              <div class="actions-row">
+                <button type="button" id="hermes-run-start-btn" class="btn-primary">Start Run</button>
+                <button type="button" id="hermes-run-poll-btn" class="btn-secondary">Poll Status</button>
+                <button type="button" id="hermes-run-steer-btn" class="btn-secondary">Steer</button>
+                <button type="button" id="hermes-run-stop-btn" class="btn-ghost">Stop Run</button>
+              </div>
+              <pre id="hermes-run-out" class="code-box tall">Hermes /v1/runs output will appear here...</pre>
+            </article>
+          </div>
+          <article class="card">
+            <h2>Hermes ~/.hermes/.env (Use NEXUS-ZT as Zero-API-Key Provider)</h2>
+            <pre id="hermes-env-snippet" class="code-box">OPENAI_BASE_URL=http://127.0.0.1:3002/v1
+OPENAI_API_KEY=&lt;your NEXUS_ZT_TOKEN&gt;
+HERMES_MODEL=auto
+API_SERVER_ENABLED=true
+API_SERVER_HOST=127.0.0.1
+API_SERVER_PORT=8642
+API_SERVER_KEY=&lt;your hermes api key&gt;
+API_SERVER_CORS_ORIGINS=http://127.0.0.1:3002</pre>
+          </article>
+        </section>
+
+        <!-- View 7: Autonomous Trading Desk & FDIA -->
+        <section id="view-desk" class="view">
+          <div class="split-grid">
+            <article class="card">
+              <div class="card-header">
+                <h2>Desk Governance &amp; Risk Gate (R-13)</h2>
+                <div>
+                  <span id="desk-kill-pill" class="pill pill-muted">Kill-Switch: --</span>
+                  <span id="desk-autonomy-pill" class="pill pill-muted">Autonomy: --</span>
+                </div>
+              </div>
+              <div class="form-row">
+                <label>Autonomy Level (L0–L4)
+                  <select id="desk-autonomy-select">
+                    <option value="L0">L0 — Shadow (No Execution)</option>
+                    <option value="L1">L1 — Advisory Only</option>
+                    <option value="L2">L2 — Paper Execution</option>
+                    <option value="L3">L3 — Live Small (0.25%)</option>
+                    <option value="L4">L4 — Live Full (0.50%)</option>
+                  </select>
+                </label>
+                <label>MCP Trading Endpoint (optional)
+                  <input type="url" id="desk-mcp-url" placeholder="http://127.0.0.1:8765/mcp" />
+                </label>
+              </div>
+              <div class="actions-row">
+                <button type="button" id="desk-autonomy-btn" class="btn-secondary">Apply Autonomy</button>
+                <button type="button" id="desk-kill-btn" class="btn-primary">Toggle Kill-Switch</button>
+                <button type="button" id="desk-cycle-btn" class="btn-secondary">Run Sample Cycle</button>
+              </div>
+              <pre id="desk-cycle-out" class="code-box tall" aria-live="polite">Desk state loading...</pre>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <h2>FDIA Fundamental Intelligence</h2>
+                <span id="desk-corpus-pill" class="pill pill-muted">Corpus: --</span>
+              </div>
+              <div class="form-row">
+                <label>Pair
+                  <input type="text" id="desk-pair" value="EURUSD" />
+                </label>
+                <label>Country / Indicator
+                  <input type="text" id="desk-macro-ind" value="US:CPI_YoY" />
+                </label>
+              </div>
+              <div class="form-row">
+                <label>Actual
+                  <input type="number" id="desk-macro-actual" step="0.01" value="3.4" />
+                </label>
+                <label>Consensus
+                  <input type="number" id="desk-macro-cons" step="0.01" value="3.1" />
+                </label>
+              </div>
+              <div class="actions-row">
+                <button type="button" id="desk-intel-btn" class="btn-primary">Analyze Macro &amp; Bias</button>
+              </div>
+              <pre id="desk-intel-out" class="code-box tall">Click "Analyze Macro &amp; Bias" to run pure-Rust FDIA ranking &amp; surprise...</pre>
+            </article>
+          </div>
+          <article class="card">
+            <div class="card-header">
+              <h2>Deterministic Trade Journal (R-14 Idempotency)</h2>
+              <button type="button" id="desk-refresh-btn" class="btn-ghost">Refresh Desk</button>
+            </div>
+            <pre id="desk-journal-pre" class="code-box">No journal entries yet.</pre>
+          </article>
+
+          <div class="split-grid">
+            <article class="card">
+              <div class="card-header">
+                <h2>FDIA Options Macro &amp; Strategy Selector</h2>
+                <span id="desk-opt-regime-pill" class="pill pill-muted">Vol Regime: --</span>
+              </div>
+              <div class="form-row">
+                <label>Underlying
+                  <input type="text" id="opt-underlying" value="SPY" />
+                </label>
+                <label>IV Rank (0–100)
+                  <input type="number" id="opt-ivr" step="0.1" value="62.0" />
+                </label>
+              </div>
+              <div class="form-row">
+                <label>Front IV (%) / Realized Vol (%)
+                  <input type="text" id="opt-iv-rv" value="22.5 / 14.5" />
+                </label>
+                <label>25d Put IV / 25d Call IV
+                  <input type="text" id="opt-skew" value="25.0 / 18.0" />
+                </label>
+              </div>
+              <div class="actions-row">
+                <button type="button" id="opt-analyze-btn" class="btn-primary">Analyze Options Macro</button>
+              </div>
+              <pre id="opt-analyze-out" class="code-box tall">Click "Analyze Options Macro" for VRP, Term Structure, Skew &amp; top strategies...</pre>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <h2>tastytrade, FINRA &amp; CME Connectors</h2>
+                <div>
+                  <span id="tt-status-pill" class="pill pill-muted">tastytrade: --</span>
+                  <span id="finra-status-pill" class="pill pill-muted">FINRA: --</span>
+                  <span id="cme-status-pill" class="pill pill-muted">CME: --</span>
+                </div>
+              </div>
+              <div class="actions-row">
+                <button type="button" id="tt-accounts-btn" class="btn-secondary">List tastytrade Accounts</button>
+                <button type="button" id="finra-short-btn" class="btn-secondary">FINRA Short Interest (SPY)</button>
+                <button type="button" id="cme-greeks-btn" class="btn-secondary">CME Options Greeks (ES)</button>
+              </div>
+              <pre id="connectors-out" class="code-box tall">Connector status &amp; responses will appear here...</pre>
+            </article>
+          </div>
+
+          <article class="card">
+            <div class="card-header">
+              <h2>CME Group Simulator (CDP Live Control)</h2>
+              <span id="cme-sim-pill" class="pill pill-muted">CDP: Ready</span>
+            </div>
+            <div class="actions-row">
+              <button type="button" id="cme-sim-summary-btn" class="btn-secondary">Read Summary</button>
+              <button type="button" id="cme-sim-cycle-btn" class="btn-primary">Run FDIA -&gt; CME Sim Cycle</button>
+              <button type="button" id="cme-sim-flatten-btn" class="btn-ghost">FLATTEN / APLANADO</button>
+            </div>
+            <pre id="cme-sim-out" class="code-box">Launch CME Simulator with scripts/launch-cme-sim-cdp.ps1 and click "Read Summary"...</pre>
+          </article>
+        </section>
+
+        <!-- View 7: Desktop & Logs -->
+        <section id="view-desktop" class="view">
+          <article class="card">
+            <div class="card-header">
+              <h2>Desktop Gateway Process Controller</h2>
+              <span id="proc-pill" class="pill pill-muted">Browser Mode</span>
+            </div>
+            <p class="muted" id="desktop-hint">Run inside the Tauri Desktop app to start, stop, and tail logs of nexus-gateway.exe directly.</p>
+            <div class="form-row">
+              <label>Config Path
+                <input type="text" id="proc-config" value="config/nexus-zt-v5.toml" />
+              </label>
+              <label>Gateway Token Env (NEXUS_ZT_TOKEN)
+                <input type="password" id="proc-token" placeholder="Optional override" />
+              </label>
+            </div>
+            <div class="actions-row">
+              <button type="button" id="proc-start-btn" class="btn-primary">Start Gateway</button>
+              <button type="button" id="proc-stop-btn" class="btn-secondary">Stop Gateway</button>
+            </div>
+            <pre id="proc-logs" class="code-box tall">Gateway process logs will stream here...</pre>
+          </article>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Settings Modal Dialog -->
+  <dialog id="settings-dialog" class="modal-dialog" closedby="any">
+    <form method="dialog" class="dialog-body">
+      <h2>Gateway Connection Settings</h2>
+      <label>Gateway Base URL
+        <input type="url" id="cfg-url" value="http://127.0.0.1:3002" required />
+      </label>
+      <label>Bearer Token (NEXUS_ZT_TOKEN)
+        <input type="password" id="cfg-token" placeholder="Enter Bearer token" />
+      </label>
+      <div class="dialog-actions">
+        <button type="button" id="cfg-cancel-btn" class="btn-ghost">Cancel</button>
+        <button type="submit" id="cfg-save-btn" class="btn-primary">Save &amp; Reconnect</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

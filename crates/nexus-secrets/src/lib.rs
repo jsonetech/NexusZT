@@ -18,4 +18,4 @@ mod store;
 pub use client::BasilSecretProvider;
 pub use error::{SecretsError, SecretsResult, StoreError, StoreResult};
 pub use provider::{SecretProvider, StaticSecretProvider};
-pub use store::{CaptureRecord, CaptureStore};
+pub use store::{CaptureMetadata, CaptureRecord, CaptureStore};

@@ -12,6 +12,8 @@ members = [
     "crates/nexus-network",
     "crates/nexus-providers",
     "crates/nexus-context",
+    "crates/nexus-context-wasm",
+    "crates/nexus-desk",
 ]
 
 [workspace.package]

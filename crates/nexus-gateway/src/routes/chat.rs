@@ -17,14 +17,20 @@
 
 use std::sync::Arc;
 
-use axum::{extract::State, http::HeaderMap, response::IntoResponse, Json};
+use axum::{
+    body::Body,
+    extract::State,
+    http::{header, HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    Json,
+};
 use nexus_context::{
     heuristic_token_count, scan_segments, strip_structured_fence, CacheMetrics, FormatArbiter,
     PromptPreprocessor, Segment,
 };
 use nexus_core::config::ResilienceConfig;
 use nexus_durable::StepFn;
-use nexus_providers::{ChatMessage, NvidiaKimiClient};
+use nexus_providers::{ChatMessage, NvidiaKimiClient, WebProviderKind, WebSessionClient};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::Mutex;
@@ -34,13 +40,84 @@ use crate::error::GatewayError;
 use crate::resilience::build_retry;
 use crate::state::AppState;
 
+/// One OpenAI-compatible message entry in `ChatRequest::messages`.
+#[derive(Debug, Deserialize)]
+pub struct IncomingMessage {
+    /// Message role (`system`, `user`, `assistant`).
+    pub role: String,
+    /// Message content as a string or array of `{ type: "text", text: "..." }` parts.
+    pub content: Value,
+}
+
 /// Request body accepted by `/v1/chat/completions`.
+///
+/// Supports both the legacy `{ user_id, prompt }` shape and the OpenAI
+/// `{ model, messages, stream, user }` shape used by Hermes Agent and OpenCode.
 #[derive(Debug, Deserialize)]
 pub struct ChatRequest {
-    /// Identifier of the end user the request is on behalf of.
-    pub user_id: String,
-    /// The prompt to run through the model.
-    pub prompt: String,
+    /// Identifier of the end user the request is on behalf of (legacy).
+    pub user_id: Option<String>,
+    /// OpenAI standard end-user field.
+    pub user: Option<String>,
+    /// Legacy single-prompt field.
+    pub prompt: Option<String>,
+    /// Target model or captured web provider (e.g. `claude-web`, `chatgpt-web`).
+    pub model: Option<String>,
+    /// OpenAI standard chat history.
+    pub messages: Option<Vec<IncomingMessage>>,
+    /// Whether to stream the response as OpenAI SSE `chat.completion.chunk` events.
+    pub stream: Option<bool>,
+    /// Optional HTTP endpoint override for custom/local web-session testing.
+    pub endpoint_override: Option<String>,
+}
+
+fn extract_content_text(content: &Value) -> String {
+    if let Some(s) = content.as_str() {
+        return s.to_owned();
+    }
+    if let Some(arr) = content.as_array() {
+        return arr
+            .iter()
+            .filter_map(|part| part.get("text").and_then(Value::as_str))
+            .collect::<Vec<_>>()
+            .join("\n");
+    }
+    content.to_string()
+}
+
+fn normalize_request(req: &ChatRequest) -> (String, Vec<ChatMessage>, String) {
+    let user_id = req
+        .user_id
+        .as_deref()
+        .or(req.user.as_deref())
+        .unwrap_or("default")
+        .to_owned();
+
+    if let Some(msgs) = req.messages.as_ref().filter(|m| !m.is_empty()) {
+        let converted: Vec<ChatMessage> = msgs
+            .iter()
+            .map(|m| {
+                let text = extract_content_text(&m.content);
+                match m.role.as_str() {
+                    "system" => ChatMessage::system(text),
+                    "assistant" => ChatMessage::assistant(text),
+                    _ => ChatMessage::user(text),
+                }
+            })
+            .collect();
+        let last_prompt = converted
+            .iter()
+            .rev()
+            .find(|m| m.role == "user")
+            .or_else(|| converted.last())
+            .map(|m| m.content.clone())
+            .unwrap_or_default();
+        return (user_id, converted, last_prompt);
+    }
+
+    let prompt = req.prompt.clone().unwrap_or_default();
+    let messages = vec![ChatMessage::user(&prompt)];
+    (user_id, messages, prompt)
 }
 
 /// Invoke the Strands agent with the retry layer, returning the model's final
@@ -216,59 +293,338 @@ pub async fn handler(
     State(state): State<AppState>,
     headers: HeaderMap,
     Json(req): Json<ChatRequest>,
-) -> Result<impl IntoResponse, GatewayError> {
+) -> Result<Response, GatewayError> {
     let durable = state
         .durable
         .clone()
         .ok_or(GatewayError::DurableUnavailable)?;
     let resilience = state.config.resilience.clone().unwrap_or_default();
+    let (user_id, mut messages, raw_prompt) = normalize_request(&req);
 
     // 0. Opt-in structured-block preprocessing (default OFF). When no header is
-    //    set the effective prompt is byte-for-byte identical to `req.prompt`.
+    //    set the effective prompt is byte-for-byte identical to the original.
     let options = PreprocessOptions::from_headers(&headers);
     let effective_prompt = if options.is_enabled() {
         apply_preprocessing_with(
             &state.arbiter,
             state.cache_metrics.as_deref(),
-            &req.prompt,
+            &raw_prompt,
             options,
         )
         .text
     } else {
-        req.prompt.clone()
+        raw_prompt.clone()
     };
+    if let Some(last_user) = messages.iter_mut().rev().find(|m| m.role == "user") {
+        last_user.content.clone_from(&effective_prompt);
+    }
 
     // Enforce per-user token budget before invoking upstream model.
     let estimated_tokens = u64::try_from(heuristic_token_count(&effective_prompt)).unwrap_or(0);
     state
         .budget
-        .check_and_reserve(&req.user_id, estimated_tokens)
+        .check_and_reserve(&user_id, estimated_tokens)
         .map_err(GatewayError::Agent)?;
 
-    // 1. Produce the reply. A configured Kimi/NVIDIA provider is preferred;
-    //    otherwise fall back to the Strands agent. Either path is retried.
-    let reply = if let Some(client) = state.provider.clone() {
-        invoke_provider_with_retry(client, effective_prompt, &resilience).await?
+    // 1. Check Response Cache (exact SHA-256 + semantic trigram) before hitting upstreams.
+    let requested_model = req.model.as_deref().unwrap_or("");
+    let cache_model_key = if requested_model.trim().is_empty() {
+        "default"
     } else {
-        let agent = state.agent.clone().ok_or(GatewayError::AgentUnavailable)?;
-        invoke_agent_with_retry(agent, effective_prompt, req.user_id.clone(), &resilience).await?
+        requested_model.trim()
+    };
+    let mut cache_header = "MISS";
+    let (reply, used_model) = if let Some(hit) = state
+        .response_cache
+        .as_ref()
+        .and_then(|c| c.lookup(cache_model_key, &effective_prompt))
+    {
+        cache_header = hit.kind.as_header();
+        (hit.reply, hit.model)
+    } else {
+        let candidates = crate::smart_router::resolve_candidate_chain(
+            requested_model,
+            &effective_prompt,
+            &state.config.routing,
+        );
+        let coalesce_key = format!("{cache_model_key}:{effective_prompt}");
+        let state_ref = &state;
+        let messages_ref = &messages;
+        let endpoint_override = req.endpoint_override.as_deref();
+        let prompt_ref = &effective_prompt;
+        let user_ref = &user_id;
+        let res_ref = &resilience;
+
+        let (text, model_used) = state
+            .session_queue
+            .run_coalesced(&coalesce_key, || async move {
+                execute_with_fallback(
+                    state_ref,
+                    &candidates,
+                    messages_ref,
+                    prompt_ref,
+                    user_ref,
+                    res_ref,
+                    endpoint_override,
+                )
+                .await
+                .map_err(|e| match e {
+                    GatewayError::AgentUnavailable | GatewayError::CaptureUnavailable => {
+                        crate::session_queue::CoalescedError::Unavailable(e.to_string())
+                    }
+                    other => crate::session_queue::CoalescedError::Upstream(other.to_string()),
+                })
+            })
+            .await
+            .map_err(|err| match err {
+                crate::session_queue::CoalescedError::Unavailable(_) => {
+                    GatewayError::AgentUnavailable
+                }
+                crate::session_queue::CoalescedError::Upstream(body) => {
+                    GatewayError::Provider(nexus_providers::ProviderError::UpstreamStatus {
+                        status: 502,
+                        body,
+                    })
+                }
+            })?;
+
+        if let Some(cache) = &state.response_cache {
+            cache.insert(cache_model_key, &effective_prompt, &text);
+        }
+        (text, model_used)
     };
 
-    // 2. Record the already-produced reply durably. The model call runs above,
-    //    outside the step closure, so a failed upstream call returns a typed
-    //    5xx without being committed to the durable ledger as an unknown step;
-    //    the step only records a reply that was actually produced. This records
-    //    the result under the step name — it is not an idempotent model-call
-    //    dedup, so a replay re-invokes the model and records the fresh reply.
-    let payload = json!({ "user_id": req.user_id, "prompt": req.prompt });
-    let recorded = reply.clone();
-    let step: StepFn =
-        Box::new(move |_payload: Value| Box::pin(async move { Ok(json!({ "reply": recorded })) }));
+    // 2. Record the already-produced reply durably.
+    let payload = json!({ "user_id": user_id, "model": used_model, "prompt": raw_prompt });
+    let completion_tokens = u64::try_from(heuristic_token_count(&reply)).unwrap_or(0);
+    let created_nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let completion_id = format!("chatcmpl-{created_nanos}");
+    let created = u64::try_from(created_nanos / 1_000_000_000).unwrap_or(0);
+    let recorded_reply = reply.clone();
+    let recorded_model = used_model.clone();
+    let recorded_id = completion_id.clone();
+    let step: StepFn = Box::new(move |_payload: Value| {
+        Box::pin(async move {
+            Ok(json!({
+                "id": recorded_id,
+                "object": "chat.completion",
+                "created": created,
+                "model": recorded_model,
+                "choices": [{
+                    "index": 0,
+                    "message": { "role": "assistant", "content": recorded_reply },
+                    "finish_reason": "stop"
+                }],
+                "usage": {
+                    "prompt_tokens": estimated_tokens,
+                    "completion_tokens": completion_tokens,
+                    "total_tokens": estimated_tokens + completion_tokens
+                },
+                "reply": recorded_reply
+            }))
+        })
+    });
     let result = durable
         .run_step("v1/chat/completions", payload, step)
         .await?;
 
-    Ok(Json(result))
+    if req.stream.unwrap_or(false) {
+        let chunk_one = json!({
+            "id": completion_id,
+            "object": "chat.completion.chunk",
+            "created": created,
+            "model": used_model,
+            "choices": [{ "index": 0, "delta": { "role": "assistant", "content": reply }, "finish_reason": null }]
+        });
+        let chunk_end = json!({
+            "id": completion_id,
+            "object": "chat.completion.chunk",
+            "created": created,
+            "model": used_model,
+            "choices": [{ "index": 0, "delta": {}, "finish_reason": "stop" }]
+        });
+        let sse_body = format!("data: {chunk_one}\n\ndata: {chunk_end}\n\ndata: [DONE]\n\n");
+        return Ok((
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, "text/event-stream; charset=utf-8"),
+                (header::HeaderName::from_static("x-cache"), cache_header),
+            ],
+            Body::from(sse_body),
+        )
+            .into_response());
+    }
+
+    let mut resp = Json(result).into_response();
+    if let Ok(val) = header::HeaderValue::from_str(cache_header) {
+        resp.headers_mut().insert("x-cache", val);
+    }
+    if let Ok(val) = header::HeaderValue::from_str(&used_model) {
+        resp.headers_mut().insert("x-routed-model", val);
+    }
+    Ok(resp)
+}
+
+async fn execute_with_fallback(
+    state: &AppState,
+    candidates: &[String],
+    messages: &[ChatMessage],
+    prompt: &str,
+    user_id: &str,
+    resilience: &ResilienceConfig,
+    endpoint_override: Option<&str>,
+) -> Result<(String, String), GatewayError> {
+    let mut last_err: Option<GatewayError> = None;
+
+    for candidate in candidates {
+        match try_execute_candidate(
+            state,
+            candidate,
+            messages,
+            prompt,
+            user_id,
+            resilience,
+            endpoint_override,
+        )
+        .await
+        {
+            Ok(ok) => return Ok(ok),
+            Err(err) => {
+                tracing::warn!(candidate = %candidate, error = %err, "candidate failed; trying fallback");
+                last_err = Some(err);
+            }
+        }
+    }
+
+    // No explicit candidate succeeded (or candidate list was empty): try default local backends.
+    if candidates.is_empty() {
+        return try_execute_default(
+            state,
+            messages,
+            prompt,
+            user_id,
+            resilience,
+            endpoint_override,
+        )
+        .await;
+    }
+
+    Err(last_err.unwrap_or(GatewayError::AgentUnavailable))
+}
+
+async fn try_execute_candidate(
+    state: &AppState,
+    candidate: &str,
+    messages: &[ChatMessage],
+    prompt: &str,
+    user_id: &str,
+    resilience: &ResilienceConfig,
+    endpoint_override: Option<&str>,
+) -> Result<(String, String), GatewayError> {
+    if candidate == "kimi-k3.1-pro" {
+        let client = state
+            .provider
+            .clone()
+            .ok_or(GatewayError::AgentUnavailable)?;
+        let text = invoke_provider_with_retry(client, prompt.to_owned(), resilience).await?;
+        return Ok((text, "kimi-k3.1-pro".to_owned()));
+    }
+    if candidate == "nexus-agent" {
+        let agent = state.agent.clone().ok_or(GatewayError::AgentUnavailable)?;
+        let text =
+            invoke_agent_with_retry(agent, prompt.to_owned(), user_id.to_owned(), resilience)
+                .await?;
+        return Ok((text, "nexus-agent".to_owned()));
+    }
+
+    let (provider_id, account_opt) = match candidate.split_once(':') {
+        Some((p, a)) => (p.trim(), Some(a.trim())),
+        None => (candidate.trim(), None),
+    };
+    if let Some(store) = &state.capture {
+        if let Some(record) = store
+            .find_latest_for_provider(provider_id, account_opt, None)
+            .await
+            .map_err(GatewayError::Capture)?
+        {
+            let session_key = format!("{}:{}", record.provider, record.account_id);
+            let _permit = state.session_queue.acquire(&session_key).await;
+            let client = WebSessionClient::new();
+            let outcome = client
+                .chat(
+                    &record.provider,
+                    &record.cookies,
+                    record.user_agent.as_deref(),
+                    messages,
+                    endpoint_override,
+                )
+                .await
+                .map_err(GatewayError::Provider)?;
+            return Ok((outcome.content, record.provider));
+        }
+    }
+
+    if WebProviderKind::is_known_web_provider(provider_id) {
+        return Err(GatewayError::CaptureUnavailable);
+    }
+
+    try_execute_default(
+        state,
+        messages,
+        prompt,
+        user_id,
+        resilience,
+        endpoint_override,
+    )
+    .await
+}
+
+async fn try_execute_default(
+    state: &AppState,
+    messages: &[ChatMessage],
+    prompt: &str,
+    user_id: &str,
+    resilience: &ResilienceConfig,
+    endpoint_override: Option<&str>,
+) -> Result<(String, String), GatewayError> {
+    if let Some(client) = state.provider.clone() {
+        let text = invoke_provider_with_retry(client, prompt.to_owned(), resilience).await?;
+        return Ok((text, "kimi-k3.1-pro".to_owned()));
+    }
+    if let Some(agent) = state.agent.clone() {
+        let text =
+            invoke_agent_with_retry(agent, prompt.to_owned(), user_id.to_owned(), resilience)
+                .await?;
+        return Ok((text, "nexus-agent".to_owned()));
+    }
+    if let Some(store) = &state.capture {
+        let meta = store.list_metadata().await.map_err(GatewayError::Capture)?;
+        if let Some(first) = meta.first() {
+            if let Some(record) = store
+                .find_latest_for_provider(&first.provider, Some(&first.account_id), None)
+                .await
+                .map_err(GatewayError::Capture)?
+            {
+                let session_key = format!("{}:{}", record.provider, record.account_id);
+                let _permit = state.session_queue.acquire(&session_key).await;
+                let client = WebSessionClient::new();
+                let outcome = client
+                    .chat(
+                        &record.provider,
+                        &record.cookies,
+                        record.user_agent.as_deref(),
+                        messages,
+                        endpoint_override,
+                    )
+                    .await
+                    .map_err(GatewayError::Provider)?;
+                return Ok((outcome.content, record.provider));
+            }
+        }
+    }
+    Err(GatewayError::AgentUnavailable)
 }
 
 #[cfg(test)]

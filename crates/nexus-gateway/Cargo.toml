@@ -6,6 +6,8 @@ license.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+chromiumoxide.workspace = true
+futures.workspace = true
 axum.workspace = true
 base64.workspace = true
 nexus-agent = { path = "../nexus-agent" }
@@ -14,14 +16,18 @@ nexus-browser = { path = "../nexus-browser" }
 nexus-context = { path = "../nexus-context" }
 nexus-core = { path = "../nexus-core" }
 nexus-crypto = { path = "../nexus-crypto" }
+nexus-desk = { path = "../nexus-desk" }
 nexus-durable = { path = "../nexus-durable" }
 nexus-network = { path = "../nexus-network" }
 nexus-providers = { path = "../nexus-providers" }
 nexus-secrets = { path = "../nexus-secrets" }
 prometheus.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+rusqlite.workspace = true
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tower = { workspace = true, features = ["util"] }
