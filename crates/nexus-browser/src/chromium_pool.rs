@@ -159,6 +159,55 @@ impl ChromiumPool {
             })
     }
 
+    /// Open a new isolated page on `port`, inject captured cookies (JSON array
+    /// of `{ name, value, domain, path, secure, http_only }`), and navigate to
+    /// `url`.
+    pub async fn create_page_with_cookies(
+        &self,
+        port: u16,
+        url: &str,
+        cookies_json: &[u8],
+    ) -> BrowserResult<Page> {
+        #[derive(serde::Deserialize)]
+        struct RawCookie {
+            name: String,
+            value: String,
+            domain: Option<String>,
+            path: Option<String>,
+            #[serde(default)]
+            secure: bool,
+            #[serde(default)]
+            http_only: bool,
+        }
+
+        let page = self.create_page(port).await?;
+        if let Ok(parsed) = serde_json::from_slice::<Vec<RawCookie>>(cookies_json) {
+            let params: Vec<chromiumoxide::cdp::browser_protocol::network::CookieParam> = parsed
+                .into_iter()
+                .map(|c| {
+                    let mut p = chromiumoxide::cdp::browser_protocol::network::CookieParam::new(
+                        c.name, c.value,
+                    );
+                    p.domain = c.domain;
+                    p.path = c.path;
+                    p.secure = Some(c.secure);
+                    p.http_only = Some(c.http_only);
+                    p
+                })
+                .collect();
+            if !params.is_empty() {
+                let _ = page.set_cookies(params).await;
+            }
+        }
+        page.goto(url)
+            .await
+            .map_err(|err| BrowserError::PageCreation {
+                port,
+                message: err.to_string(),
+            })?;
+        Ok(page)
+    }
+
     /// Resolve the port whose instance routes `provider`, if any.
     #[must_use]
     pub fn port_for_provider(&self, provider: &str) -> Option<u16> {

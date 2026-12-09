@@ -2,9 +2,19 @@
 
 use axum::extract::State;
 use axum::Json;
+use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::state::AppState;
+
+/// Request body for `POST /admin/arbiter/preview`.
+#[derive(Debug, Deserialize)]
+pub struct PreviewRequest {
+    /// Optional block id for cache keying.
+    pub block_id: Option<u64>,
+    /// Raw JSON, YAML, or TOON input to arbitrate.
+    pub input: String,
+}
 
 /// `GET /admin/errors` — bounded recent errors ring and error rate (`C6`).
 pub async fn errors_handler(State(state): State<AppState>) -> Json<Value> {
@@ -37,4 +47,197 @@ pub async fn arbiter_handler(State(state): State<AppState>) -> Json<Value> {
         "network_healthy": state.network.is_healthy(),
         "auth_store_ready": state.auth.is_some(),
     }))
+}
+
+/// `POST /admin/arbiter/preview` — dry-run `FormatArbiter` conversion without
+/// invoking an upstream LLM.
+pub async fn preview_handler(
+    State(state): State<AppState>,
+    Json(req): Json<PreviewRequest>,
+) -> Json<Value> {
+    let block_id = req.block_id.unwrap_or(1);
+    let out = state.arbiter.arbitrate_or_original(block_id, &req.input);
+    if let Some(cm) = &state.cache_metrics {
+        if out.converted {
+            cm.hits.inc();
+            cm.estimated_tokens_saved.inc_by(out.estimate.saved as u64);
+        } else {
+            cm.misses.inc();
+        }
+    }
+    let blockers: Vec<&str> = out.decision.blockers.iter().map(|b| b.as_str()).collect();
+    Json(json!({
+        "format": out.format.as_str(),
+        "converted": out.converted,
+        "text": out.text,
+        "tokens_before": out.estimate.before,
+        "tokens_after": out.estimate.after,
+        "tokens_saved": out.estimate.saved,
+        "score": out.decision.score,
+        "factors": {
+            "size": out.decision.factors.size,
+            "uniformity": out.decision.factors.uniformity,
+            "provider": out.decision.factors.provider,
+            "reliability": out.decision.factors.reliability,
+            "savings": out.decision.factors.savings,
+            "roundtrip": out.decision.factors.roundtrip,
+        },
+        "blockers": blockers,
+    }))
+}
+
+/// Optional body for `POST /admin/arbiter/toggle`.
+#[derive(Debug, Deserialize, Default)]
+pub struct ToggleArbiterRequest {
+    /// Explicit disabled state; when omitted, flips the current value.
+    pub disabled: Option<bool>,
+}
+
+/// `POST /admin/arbiter/toggle` — toggle or set the `toon_disabled` kill-switch.
+pub async fn toggle_arbiter_handler(
+    State(state): State<AppState>,
+    req: Option<Json<ToggleArbiterRequest>>,
+) -> Json<Value> {
+    let next = match req.and_then(|j| j.0.disabled) {
+        Some(v) => v,
+        None => !state.arbiter.is_toon_disabled(),
+    };
+    state.arbiter.set_toon_disabled(next);
+    Json(json!({
+        "toon_disabled": state.arbiter.is_toon_disabled(),
+    }))
+}
+
+/// `GET /admin/overview` — aggregated sanitized status across all gateway subsystems.
+pub async fn overview_handler(State(state): State<AppState>) -> Json<Value> {
+    let readiness = state.is_ready();
+    let hit_ratio = state.cache_metrics.as_ref().map_or(0.0, |m| m.hit_ratio());
+    let recent: Vec<Value> = state
+        .arbiter
+        .recent_errors()
+        .into_iter()
+        .map(|entry| {
+            json!({
+                "error": entry.error.to_string(),
+                "byte_offset": entry.error.byte_offset(),
+                "recovery": entry.error.recovery().as_str(),
+            })
+        })
+        .collect();
+    let durable_kind = if state.config.durable.is_some() {
+        "SelfHosted"
+    } else {
+        "None"
+    };
+    let fips_enabled = state.config.crypto.as_ref().is_some_and(|c| c.fips_enabled);
+    let pqc_enabled = state.config.crypto.as_ref().is_some_and(|c| c.pqc_enabled);
+    let agent_max_iterations = state.config.agent.as_ref().map(|a| a.max_iterations);
+    let context_manager = state
+        .config
+        .agent
+        .as_ref()
+        .map(|a| format!("{:?}", a.context_manager));
+    Json(json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "ready": {
+            "ready": readiness.ready,
+            "crypto": readiness.crypto.as_str(),
+            "durable": readiness.durable.as_str(),
+            "secrets": readiness.secrets.as_str(),
+            "agent": readiness.agent.as_str(),
+        },
+        "config": {
+            "host": state.config.gateway.host,
+            "port": state.config.gateway.port,
+            "max_concurrent_requests": state.config.gateway.max_concurrent_requests,
+            "request_timeout_secs": state.config.gateway.request_timeout_secs,
+            "fips_enabled": fips_enabled,
+            "pqc_enabled": pqc_enabled,
+            "agent_max_iterations": agent_max_iterations,
+            "context_manager": context_manager,
+            "durable_backend": durable_kind,
+        },
+        "arbiter": {
+            "toon_disabled": state.arbiter.is_toon_disabled(),
+            "cache_size": state.arbiter.cache_size(),
+            "cache_hit_ratio": hit_ratio,
+        },
+        "network_healthy": state.network.is_healthy(),
+        "auth_store_ready": state.auth.is_some(),
+        "capture_store_ready": state.capture.is_some(),
+        "response_cache_entries": state.response_cache.as_ref().map_or(0, |c| c.len()),
+        "errors": {
+            "count": recent.len(),
+            "rate_per_second": state.arbiter.error_rate_per_second(),
+            "recent_errors": recent,
+        }
+    }))
+}
+
+/// `GET /admin/network` — outbound WireGuard & Shadowsocks transport status.
+pub async fn network_handler(State(state): State<AppState>) -> Json<Value> {
+    Json(json!({
+        "healthy": state.network.is_healthy(),
+        "wireguard_configured": state.network.wireguard().is_some(),
+        "shadowsocks_configured": state.network.shadowsocks().is_some(),
+        "outbound_proxy_addr": state.network.outbound_proxy_addr(),
+    }))
+}
+
+/// `GET /admin/browsers` — Chromium CDP pool, ContextManager, and Firefox BiDi sidecar state.
+pub async fn browsers_handler(State(state): State<AppState>) -> Json<Value> {
+    let sidecar = state.config.browser.firefox_sidecar.as_ref().map(|s| {
+        json!({
+            "endpoint": s.endpoint,
+            "providers": s.providers,
+        })
+    });
+    Json(json!({
+        "chromium_pool_ready": state.browser.is_some(),
+        "configured_chromium_instances": state.config.browser.chromium_instances.len(),
+        "max_contexts_per_user": state.config.browser.max_contexts_per_user,
+        "ephemeral": state.config.browser.ephemeral,
+        "firefox_sidecar": sidecar,
+    }))
+}
+
+/// `GET /admin/captures` — list plaintext metadata for captured web sessions.
+pub async fn list_captures_handler(State(state): State<AppState>) -> Json<Value> {
+    let Some(store) = &state.capture else {
+        return Json(json!({
+            "available": false,
+            "captures": [],
+        }));
+    };
+    let captures = store.list_metadata().await.unwrap_or_default();
+    Json(json!({
+        "available": true,
+        "captures": captures,
+    }))
+}
+
+/// Query/body for `DELETE /admin/captures`.
+#[derive(Debug, Deserialize)]
+pub struct DeleteCaptureRequest {
+    /// Provider identifier.
+    pub provider: String,
+    /// Account identifier.
+    pub account_id: String,
+    /// User identifier.
+    pub user_id: String,
+}
+
+/// `DELETE /admin/captures` — remove a captured session from `CaptureStore`.
+pub async fn delete_capture_handler(
+    State(state): State<AppState>,
+    Json(req): Json<DeleteCaptureRequest>,
+) -> Json<Value> {
+    let Some(store) = &state.capture else {
+        return Json(json!({ "deleted": false, "reason": "capture_unavailable" }));
+    };
+    let deleted = store
+        .delete(&req.provider, &req.account_id, &req.user_id)
+        .await
+        .unwrap_or(false);
+    Json(json!({ "deleted": deleted }))
 }

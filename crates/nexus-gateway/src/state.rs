@@ -8,11 +8,17 @@
 
 use std::sync::Arc;
 
+use crate::response_cache::ResponseCache;
+use crate::session_queue::SessionQueueManager;
 use nexus_agent::{BudgetGuard, NexusAgent};
 use nexus_auth::SessionStore;
 use nexus_browser::{ChromiumPool, ContextManager};
 use nexus_context::{CacheMetrics, FormatArbiter};
 use nexus_core::config::Config;
+use nexus_desk::{
+    CmeClient, CmeConfig, DeskConfig, DeskEngine, FinraClient, FinraConfig, TastytradeClient,
+    TastytradeConfig,
+};
 use nexus_durable::DurableBackend;
 use nexus_network::NetworkManager;
 use nexus_providers::NvidiaKimiClient;
@@ -89,6 +95,18 @@ pub struct AppState {
     pub metrics_registry: Arc<Registry>,
     /// FormatArbiter cache metrics registered into `metrics_registry`.
     pub cache_metrics: Option<Arc<CacheMetrics>>,
+    /// Per-session concurrency queue & in-flight coalescer.
+    pub session_queue: Arc<SessionQueueManager>,
+    /// SQLite-backed exact + semantic response cache.
+    pub response_cache: Option<Arc<ResponseCache>>,
+    /// Pure-Rust autonomous trading & fundamental intelligence core.
+    pub desk: Arc<DeskEngine>,
+    /// Optional first-class tastytrade OAuth2 client (loaded from env vars).
+    pub tastytrade: Option<Arc<TastytradeClient>>,
+    /// Optional FINRA Developer API client (loaded from env vars).
+    pub finra: Option<Arc<FinraClient>>,
+    /// Optional CME Group REST API client (loaded from env vars).
+    pub cme: Option<Arc<CmeClient>>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -120,6 +138,26 @@ impl AppState {
         let network = Arc::new(NetworkManager::from_config(&config.network).unwrap_or_default());
         let metrics_registry = Arc::new(Registry::new());
         let cache_metrics = CacheMetrics::new(&metrics_registry).ok().map(Arc::new);
+        let session_queue = Arc::new(SessionQueueManager::new(
+            config.routing.max_in_flight_per_session,
+            config.routing.coalesce_in_flight,
+        ));
+        let desk = Arc::new(
+            DeskEngine::open_in_memory(DeskConfig::default())
+                .expect("in-memory DeskEngine initialization"),
+        );
+        let tastytrade = TastytradeConfig::from_env()
+            .ok()
+            .and_then(|cfg| TastytradeClient::new(cfg).ok())
+            .map(Arc::new);
+        let finra = FinraConfig::from_env()
+            .ok()
+            .and_then(|cfg| FinraClient::new(cfg).ok())
+            .map(Arc::new);
+        let cme = CmeConfig::from_env()
+            .ok()
+            .and_then(|cfg| CmeClient::new(cfg).ok())
+            .map(Arc::new);
         Self {
             config,
             secrets: None,
@@ -135,6 +173,12 @@ impl AppState {
             arbiter: Arc::new(FormatArbiter::default()),
             metrics_registry,
             cache_metrics,
+            session_queue,
+            response_cache: None,
+            desk,
+            tastytrade,
+            finra,
+            cme,
         }
     }
 
@@ -142,6 +186,13 @@ impl AppState {
     #[must_use]
     pub fn with_auth(mut self, auth: Arc<SessionStore>) -> Self {
         self.auth = Some(auth);
+        self
+    }
+
+    /// Attach the SQLite response cache.
+    #[must_use]
+    pub fn with_response_cache(mut self, response_cache: Arc<ResponseCache>) -> Self {
+        self.response_cache = Some(response_cache);
         self
     }
 

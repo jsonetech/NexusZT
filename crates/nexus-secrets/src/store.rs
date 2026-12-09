@@ -59,6 +59,21 @@ pub struct CaptureRecord {
     pub captured_at: f64,
 }
 
+/// Plaintext metadata for a captured session (never includes cookies).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CaptureMetadata {
+    /// Provider the session belongs to (e.g. `claude-web`).
+    pub provider: String,
+    /// Account identifier within the provider.
+    pub account_id: String,
+    /// End user the session was captured for.
+    pub user_id: String,
+    /// Optional user-agent string captured alongside the cookies.
+    pub user_agent: Option<String>,
+    /// Unix timestamp (seconds) at which the session was captured.
+    pub captured_at: f64,
+}
+
 /// The on-disk representation: a map of composite key to stored entry.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct StoreFile {
@@ -69,6 +84,12 @@ struct StoreFile {
 struct StoredEntry {
     /// Base64 of `nonce (24 bytes) || ciphertext`.
     sealed: String,
+    #[serde(default)]
+    provider: String,
+    #[serde(default)]
+    account_id: String,
+    #[serde(default)]
+    user_id: String,
     user_agent: Option<String>,
     captured_at: f64,
 }
@@ -148,6 +169,9 @@ impl CaptureStore {
             key,
             StoredEntry {
                 sealed,
+                provider: record.provider,
+                account_id: record.account_id,
+                user_id: record.user_id,
                 user_agent: record.user_agent,
                 captured_at: record.captured_at,
             },
@@ -182,6 +206,73 @@ impl CaptureStore {
             user_id: user_id.to_owned(),
             cookies,
             user_agent: entry.user_agent.clone(),
+            captured_at: entry.captured_at,
+        }))
+    }
+
+    /// List plaintext metadata for every captured session in the store.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed [`StoreError`] if the store file cannot be read or parsed.
+    pub async fn list_metadata(&self) -> StoreResult<Vec<CaptureMetadata>> {
+        let file = self.read_file().await?;
+        let mut out: Vec<CaptureMetadata> = file
+            .entries
+            .into_values()
+            .filter(|e| !e.provider.is_empty())
+            .map(|e| CaptureMetadata {
+                provider: e.provider,
+                account_id: e.account_id,
+                user_id: e.user_id,
+                user_agent: e.user_agent,
+                captured_at: e.captured_at,
+            })
+            .collect();
+        out.sort_by(|a, b| {
+            b.captured_at
+                .partial_cmp(&a.captured_at)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        Ok(out)
+    }
+
+    /// Find and decrypt the most recently captured session matching `provider`
+    /// (and optionally `account_id` / `user_id`).
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed [`StoreError`] if the store file cannot be read or the
+    /// matching ciphertext fails to authenticate.
+    pub async fn find_latest_for_provider(
+        &self,
+        provider: &str,
+        account_id: Option<&str>,
+        user_id: Option<&str>,
+    ) -> StoreResult<Option<CaptureRecord>> {
+        let file = self.read_file().await?;
+        let best = file
+            .entries
+            .into_values()
+            .filter(|e| e.provider == provider)
+            .filter(|e| account_id.is_none_or(|a| e.account_id == a))
+            .filter(|e| user_id.is_none_or(|u| e.user_id == u))
+            .max_by(|a, b| {
+                a.captured_at
+                    .partial_cmp(&b.captured_at)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+
+        let Some(entry) = best else {
+            return Ok(None);
+        };
+        let cookies = self.open_sealed(&entry.sealed)?;
+        Ok(Some(CaptureRecord {
+            provider: entry.provider,
+            account_id: entry.account_id,
+            user_id: entry.user_id,
+            cookies,
+            user_agent: entry.user_agent,
             captured_at: entry.captured_at,
         }))
     }

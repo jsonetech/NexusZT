@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>NEXUS-ZT DevTools Panel</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="row" style="justify-content: space-between;">
+    <h1>NEXUS-ZT Live Telemetry &amp; TOON Inspector</h1>
+    <button id="reloadBtn">Refresh Telemetry</button>
+  </div>
+
+  <div class="card">
+    <h2>Arbiter &amp; Readiness</h2>
+    <pre id="statusPre">Loading...</pre>
+  </div>
+
+  <div class="card">
+    <h2>Prometheus Metrics (GET /metrics)</h2>
+    <pre id="metricsPre">Loading...</pre>
+  </div>
+
+  <div class="card">
+    <h2>Recent Errors (GET /admin/errors)</h2>
+    <pre id="errorsPre">Loading...</pre>
+  </div>
+
+  <script src="panel.js"></script>
+</body>
+</html>

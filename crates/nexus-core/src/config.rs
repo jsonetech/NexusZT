@@ -7,6 +7,7 @@
 //! error after a bounded number of expansions.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 const MAX_EXPANSION_DEPTH: usize = 16;
@@ -79,6 +80,10 @@ pub struct Config {
     /// (circuit breaker, time limiter, retry). Optional so existing v1 configs
     /// keep loading unchanged.
     pub resilience: Option<ResilienceConfig>,
+    /// Multi-provider routing, per-session concurrency, and fallback chains.
+    pub routing: RoutingConfig,
+    /// Exact + semantic SQLite response cache settings.
+    pub cache: ResponseCacheConfig,
 }
 
 impl Config {
@@ -94,7 +99,102 @@ impl Config {
             source,
         })?;
         config.expand_env()?;
+        config.expand_tilde_paths();
         Ok(config)
+    }
+
+    /// Expand leading `~/` or `~\` in filesystem paths using `USERPROFILE` / `HOME`.
+    fn expand_tilde_paths(&mut self) {
+        self.auth.db_path = expand_tilde(&self.auth.db_path);
+        if let MasterKeySource::File(path) = &mut self.auth.master_key_source {
+            *path = expand_tilde(path);
+        }
+        if let Some(secrets) = &mut self.secrets {
+            secrets.broker_socket = expand_tilde(&secrets.broker_socket);
+        }
+        if let Some(durable) = &mut self.durable {
+            let DurableBackendConfig::SelfHosted { db_path } = &mut durable.backend;
+            *db_path = expand_tilde(db_path);
+        }
+        self.cache.db_path = expand_tilde(&self.cache.db_path);
+    }
+}
+
+fn expand_tilde(path: &Path) -> PathBuf {
+    let raw = path.to_string_lossy();
+    let rest = if raw == "~" {
+        ""
+    } else if let Some(s) = raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\")) {
+        s
+    } else {
+        return path.to_path_buf();
+    };
+    let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) else {
+        return path.to_path_buf();
+    };
+    let mut base = PathBuf::from(home);
+    if !rest.is_empty() {
+        base.push(rest);
+    }
+    base
+}
+
+/// Multi-provider routing, per-session concurrency, and fallback chains.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RoutingConfig {
+    /// Maximum concurrent in-flight requests per `(provider, account_id)` session.
+    pub max_in_flight_per_session: usize,
+    /// Whether identical concurrent in-flight requests coalesce onto one upstream call.
+    pub coalesce_in_flight: bool,
+    /// Declarative fallback chains keyed by requested model/alias (plus `"default"`).
+    pub fallback_chains: BTreeMap<String, Vec<String>>,
+    /// Target model for lightweight prompts when `model = "auto"` / `"smart"`.
+    pub smart_light_model: String,
+    /// Target model for complex/code prompts when `model = "auto"` / `"smart"`.
+    pub smart_heavy_model: String,
+    /// Token threshold above which Smart Routing picks `smart_heavy_model`.
+    pub smart_token_threshold: usize,
+}
+
+impl Default for RoutingConfig {
+    fn default() -> Self {
+        Self {
+            max_in_flight_per_session: 1,
+            coalesce_in_flight: true,
+            fallback_chains: BTreeMap::new(),
+            smart_light_model: "deepseek-web".to_owned(),
+            smart_heavy_model: "claude-web".to_owned(),
+            smart_token_threshold: 600,
+        }
+    }
+}
+
+/// Exact + semantic SQLite response cache settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ResponseCacheConfig {
+    /// Whether response caching is enabled.
+    pub enabled: bool,
+    /// Path to the SQLite response cache database (`~` is expanded).
+    pub db_path: PathBuf,
+    /// Entry time-to-live, in seconds.
+    pub ttl_secs: u64,
+    /// Semantic trigram cosine similarity threshold in percent (`0..=100`, `100` = exact only).
+    pub semantic_threshold_pct: u8,
+    /// Maximum number of cached entries retained in SQLite.
+    pub max_entries: usize,
+}
+
+impl Default for ResponseCacheConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            db_path: PathBuf::from("~/.nexus-zt/v5/response_cache.db"),
+            ttl_secs: 3600,
+            semantic_threshold_pct: 88,
+            max_entries: 2000,
+        }
     }
 }
 

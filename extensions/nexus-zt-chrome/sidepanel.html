@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>NEXUS-ZT Side Panel</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    body.sidepanel { width: auto; min-width: 300px; padding: 12px; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .tab-btn { flex: 1; padding: 6px 8px; font-size: 12px; }
+    .tab-btn.active { background: #38bdf8; color: #082f49; }
+    .pane { display: none; }
+    .pane.active { display: block; }
+  </style>
+</head>
+<body class="sidepanel">
+  <h1>NEXUS-ZT Companion</h1>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-pane="overview">Overview</button>
+    <button class="tab-btn" data-pane="chat">Chat</button>
+    <button class="tab-btn" data-pane="toon">TOON</button>
+    <button class="tab-btn" data-pane="capture">Capture</button>
+  </div>
+
+  <div id="pane-overview" class="pane active">
+    <div class="card">
+      <div class="row">
+        <button id="spRefreshBtn">Refresh Overview</button>
+        <button id="spToggleArbiterBtn" class="secondary">Toggle Kill-Switch</button>
+      </div>
+      <pre id="spOverviewOut">Loading gateway overview...</pre>
+    </div>
+  </div>
+
+  <div id="pane-chat" class="pane">
+    <div class="card">
+      <input id="spChatUser" value="chrome-ext-user" placeholder="user_id" style="margin-bottom:6px;" />
+      <textarea id="spChatPrompt" placeholder="Ask NEXUS-ZT Gateway (/v1/chat/completions)..."></textarea>
+      <div class="row" style="margin-top:6px;">
+        <button id="spChatSendBtn">Send (Gateway)</button>
+        <button id="spChatLocalBtn" class="secondary">Local LanguageModel</button>
+      </div>
+      <pre id="spChatOut">Ready.</pre>
+    </div>
+  </div>
+
+  <div id="pane-toon" class="pane">
+    <div class="card">
+      <textarea id="spToonIn" placeholder="Paste JSON/YAML or right-click page selection..."></textarea>
+      <div class="row" style="margin-top:6px;">
+        <button id="spToonWasmBtn">WASM Offline</button>
+        <button id="spToonGwBtn" class="secondary">Gateway Preview</button>
+      </div>
+      <pre id="spToonOut">Ready.</pre>
+    </div>
+  </div>
+
+  <div id="pane-capture" class="pane">
+    <div class="card">
+      <div class="row">
+        <input id="spCapUser" value="chrome-ext-user" placeholder="user_id" />
+        <input id="spCapAccount" value="default" placeholder="account_id" />
+      </div>
+      <div class="row" style="margin-top:6px;">
+        <button id="spCapBtn">Capture Active Tab Cookies</button>
+      </div>
+      <pre id="spCapOut">Ready to seal active tab cookies -> /admin/capture</pre>
+    </div>
+  </div>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>
