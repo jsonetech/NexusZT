@@ -139,7 +139,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         tokio::spawn(async move {
                             let stop_reason = tokio::select! {
                                 _ = cancel_rx => "cancelled",
-                                _ = tokio::time::sleep(Duration::from_secs(12)) => "end_turn",
+                                _ = tokio::time::sleep(Duration::from_secs(3)) => "end_turn",
                             };
                             if let Ok(mut map) = cancels_done.lock() {
                                 map.remove(&sid);
