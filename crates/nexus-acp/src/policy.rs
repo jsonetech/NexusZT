@@ -4,11 +4,15 @@
 //! - C1: The returned `optionId` MUST exist in `options[]`.
 //! - C2: Never decide based on `title` or option `name`.
 //! - C4: Return `Cancelled` only when the turn is cancelled.
+//! - Fail-closed: dependency failures (`B0`, `P0`, `R0`, `S0`, `S1`) yield `Ask`.
 
 #![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
+
+use crate::receipt::{canonical, sha256_hex};
+use crate::spi::{BudgetState, TurnCounters};
 
 /// All canonical `ToolKind` values defined by the ACP specification.
 pub const SPEC_TOOL_KINDS: [&str; 10] = [
@@ -24,6 +28,21 @@ pub const SPEC_TOOL_KINDS: [&str; 10] = [
     "other",
 ];
 
+/// Launch-time policy profile selected by the composition root (never from agent claims).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PolicyProfile {
+    /// Shadow canary mode: forwards all requests untouched (`Ask`) while recording shadow verdicts.
+    Observe,
+    /// Read/search/think only in roots; all writes and execute commands are denied.
+    Observer,
+    /// Read/search/think/edit/move in roots allowed; execute/fetch/switch_mode ask.
+    #[default]
+    Developer,
+    /// Read/edit/move in roots and bounded execute allowed.
+    Operator,
+}
+
 /// Policy decision outcome for an intercepted ACP request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -38,7 +57,7 @@ pub enum Decision {
     Cancelled,
 }
 
-/// Deterministic verdict produced by [`decide`] or [`decide_elicitation`].
+/// Deterministic verdict produced by [`decide_with_context`], [`decide`], or [`decide_elicitation`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Verdict {
     /// Decision outcome.
@@ -49,18 +68,42 @@ pub struct Verdict {
     pub rule_id: &'static str,
 }
 
-/// Per-turn execution budget counters.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Budget {
-    /// Total tool calls evaluated in the current turn.
-    pub tool_calls: u32,
-    /// Total `execute` tool calls evaluated in the current turn.
-    pub execute: u32,
+/// Backward-compatible alias for [`TurnCounters`].
+pub type Budget = TurnCounters;
+
+/// Runtime dependency context passed to [`decide_with_context`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DecisionContext {
+    /// Whether the turn has been cancelled (`$/cancel_request`).
+    pub turn_cancelled: bool,
+    /// Read-only budget snapshot from [`crate::spi::BudgetView`].
+    pub budget_state: BudgetState,
+    /// Whether the upstream circuit breaker is open or half-open.
+    pub breaker_open: bool,
+    /// Whether `PolicySource::snapshot()` succeeded.
+    pub policy_available: bool,
+}
+
+impl Default for DecisionContext {
+    fn default() -> Self {
+        Self {
+            turn_cancelled: false,
+            budget_state: BudgetState::Available {
+                ceiling_units: u64::MAX,
+                spent_units: 0,
+            },
+            breaker_open: false,
+            policy_available: true,
+        }
+    }
 }
 
 /// Policy configuration for the ACP policy gate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Policy {
+    /// Launch-time profile (`observer`, `developer`, `operator`).
+    #[serde(default)]
+    pub profile: PolicyProfile,
     /// Allowed workspace root paths.
     pub root_set: Vec<String>,
     /// Maximum tool calls allowed per turn before budget denial.
@@ -72,6 +115,7 @@ pub struct Policy {
 impl Default for Policy {
     fn default() -> Self {
         Self {
+            profile: PolicyProfile::Developer,
             root_set: Vec::new(),
             max_tool_calls_per_turn: 32,
             max_execute_per_turn: 4,
@@ -121,6 +165,28 @@ impl Policy {
     }
 }
 
+/// Computes a collision-free verdict cache key binding all contextual axes.
+#[must_use]
+pub fn verdict_cache_key(
+    profile: PolicyProfile,
+    policy_hash: &str,
+    request_hash: &str,
+    counters: &TurnCounters,
+    breaker_open: bool,
+    turn_epoch: u64,
+) -> String {
+    let payload = json!({
+        "profile": profile,
+        "policyHash": policy_hash,
+        "requestHash": request_hash,
+        "toolCalls": counters.tool_calls,
+        "execute": counters.execute,
+        "breakerOpen": breaker_open,
+        "turnEpoch": turn_epoch,
+    });
+    sha256_hex(&canonical(&payload))
+}
+
 /// Lexically normalizes `/` vs `\` and resolves `.` / `..` segments to prevent traversal.
 fn normalize_path(raw: &str) -> String {
     let replaced = raw.replace('\\', "/");
@@ -154,14 +220,79 @@ fn normalize_path(raw: &str) -> String {
     format!("{prefix}{}", stack.join("/"))
 }
 
-/// Evaluates an ACP `session/request_permission` payload deterministically.
+/// Evaluates an ACP `session/request_permission` payload deterministically with default context.
 #[must_use]
-pub fn decide(params: &Value, budget: &Budget, turn_cancelled: bool, policy: &Policy) -> Verdict {
-    if turn_cancelled {
+pub fn decide(
+    params: &Value,
+    budget: &TurnCounters,
+    turn_cancelled: bool,
+    policy: &Policy,
+) -> Verdict {
+    let ctx = DecisionContext {
+        turn_cancelled,
+        ..DecisionContext::default()
+    };
+    decide_with_context(params, budget, &ctx, policy)
+}
+
+/// Evaluates an ACP `session/request_permission` payload with full fail-closed dependency context.
+#[must_use]
+pub fn decide_with_context(
+    params: &Value,
+    counters: &TurnCounters,
+    ctx: &DecisionContext,
+    policy: &Policy,
+) -> Verdict {
+    if ctx.turn_cancelled {
         return Verdict {
             decision: Decision::Cancelled,
             option_id: None,
             rule_id: "C4.turn_cancelled",
+        };
+    }
+
+    if !ctx.policy_available {
+        return Verdict {
+            decision: Decision::Ask,
+            option_id: None,
+            rule_id: "P0.policy_unavailable",
+        };
+    }
+
+    if ctx.breaker_open {
+        return Verdict {
+            decision: Decision::Ask,
+            option_id: None,
+            rule_id: "R0.breaker_open",
+        };
+    }
+
+    match ctx.budget_state {
+        BudgetState::Unavailable => {
+            return Verdict {
+                decision: Decision::Ask,
+                option_id: None,
+                rule_id: "B0.budget_unavailable",
+            };
+        }
+        BudgetState::Available {
+            ceiling_units,
+            spent_units,
+        } if spent_units >= ceiling_units => {
+            return Verdict {
+                decision: Decision::Ask,
+                option_id: None,
+                rule_id: "B0.budget_ceiling_reached",
+            };
+        }
+        BudgetState::Available { .. } => {}
+    }
+
+    if policy.profile == PolicyProfile::Observe {
+        return Verdict {
+            decision: Decision::Ask,
+            option_id: None,
+            rule_id: "O0.observe_shadow",
         };
     }
 
@@ -185,7 +316,7 @@ pub fn decide(params: &Value, budget: &Budget, turn_cancelled: bool, policy: &Po
     };
 
     // 1) Per-turn budget checks.
-    if budget.tool_calls >= policy.max_tool_calls_per_turn {
+    if counters.tool_calls >= policy.max_tool_calls_per_turn {
         return match pick(&["reject_once"]) {
             Some(opt) => Verdict {
                 decision: Decision::Deny,
@@ -200,7 +331,7 @@ pub fn decide(params: &Value, budget: &Budget, turn_cancelled: bool, policy: &Po
         };
     }
 
-    if kind == "execute" && budget.execute >= policy.max_execute_per_turn {
+    if kind == "execute" && counters.execute >= policy.max_execute_per_turn {
         return match pick(&["reject_once"]) {
             Some(opt) => Verdict {
                 decision: Decision::Deny,
@@ -215,7 +346,7 @@ pub fn decide(params: &Value, budget: &Budget, turn_cancelled: bool, policy: &Po
         };
     }
 
-    // 2) Sensitive paths always override root allowlists.
+    // 2) Sensitive paths always override root allowlists and profiles.
     if paths.iter().any(|p| policy.is_sensitive_path(p)) {
         return match pick(&["reject_once"]) {
             Some(opt) => Verdict {
@@ -231,7 +362,8 @@ pub fn decide(params: &Value, budget: &Budget, turn_cancelled: bool, policy: &Po
         };
     }
 
-    // 3) Exhaustive ToolKind classification (fixes F1: edit/move -> K4.write_in_roots).
+    // 3) Exhaustive ToolKind classification (fixes F1: edit/move -> K4.write_in_roots)
+    //    modulated by launch-time PolicyProfile.
     match kind {
         "delete" => match pick(&["reject_once"]) {
             Some(opt) => Verdict {
@@ -246,6 +378,20 @@ pub fn decide(params: &Value, budget: &Budget, turn_cancelled: bool, policy: &Po
             },
         },
         "edit" | "move" => {
+            if policy.profile == PolicyProfile::Observer {
+                return match pick(&["reject_once"]) {
+                    Some(opt) => Verdict {
+                        decision: Decision::Deny,
+                        option_id: Some(opt),
+                        rule_id: "K5.observer_deny",
+                    },
+                    None => Verdict {
+                        decision: Decision::Ask,
+                        option_id: None,
+                        rule_id: "K5.no_reject_option",
+                    },
+                };
+            }
             if paths.is_empty() || !paths.iter().all(|p| policy.in_roots(p)) {
                 Verdict {
                     decision: Decision::Ask,
@@ -267,7 +413,38 @@ pub fn decide(params: &Value, budget: &Budget, turn_cancelled: bool, policy: &Po
                 }
             }
         }
-        "execute" | "fetch" | "switch_mode" | "other" => Verdict {
+        "execute" => match policy.profile {
+            PolicyProfile::Observer => match pick(&["reject_once"]) {
+                Some(opt) => Verdict {
+                    decision: Decision::Deny,
+                    option_id: Some(opt),
+                    rule_id: "K6.observer_deny_execute",
+                },
+                None => Verdict {
+                    decision: Decision::Ask,
+                    option_id: None,
+                    rule_id: "K6.no_reject_option",
+                },
+            },
+            PolicyProfile::Observe | PolicyProfile::Developer => Verdict {
+                decision: Decision::Ask,
+                option_id: None,
+                rule_id: "K2.ask_kind",
+            },
+            PolicyProfile::Operator => match pick(&["allow_once"]) {
+                Some(opt) => Verdict {
+                    decision: Decision::Allow,
+                    option_id: Some(opt),
+                    rule_id: "K7.operator_execute_allow",
+                },
+                None => Verdict {
+                    decision: Decision::Ask,
+                    option_id: None,
+                    rule_id: "K2.ask_kind",
+                },
+            },
+        },
+        "fetch" | "switch_mode" | "other" => Verdict {
             decision: Decision::Ask,
             option_id: None,
             rule_id: "K2.ask_kind",
@@ -303,10 +480,6 @@ pub fn decide(params: &Value, budget: &Budget, turn_cancelled: bool, policy: &Po
 }
 
 /// Evaluates an ACP `elicitation/create` payload deterministically.
-///
-/// Elicitation requests are always forwarded to the human (`E1.elicitation_ask`)
-/// unless the requested schema attempts to harvest raw secrets/credentials
-/// (`E1.elicitation_deny`).
 #[must_use]
 pub fn decide_elicitation(params: &Value, turn_cancelled: bool) -> Verdict {
     if turn_cancelled {

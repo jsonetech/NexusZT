@@ -86,6 +86,10 @@ pub fn build_router(state: AppState) -> Router {
             post(routes::admin::verify_acp_receipt_handler),
         )
         .route(
+            "/admin/acp/correlation",
+            get(routes::admin::acp_correlation_handler),
+        )
+        .route(
             "/admin/acp-hub/agents",
             get(routes::acp_hub::list_agents_handler),
         )
@@ -108,6 +112,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/admin/acp-hub/presets",
             post(routes::acp_hub::apply_preset_handler),
+        )
+        .route(
+            "/admin/acp-hub/sync",
+            post(routes::acp_hub::sync_registry_handler),
         )
         .layer(middleware::from_fn_with_state(
             state.clone(),

@@ -1,0 +1,109 @@
+{
+  "vectors": [
+    {
+      "canonical": "{\"alg\":\"Ed25519\",\"breakerOpen\":false,\"budgetUsed\":{\"execute\":0,\"toolCalls\":0},\"decidedBy\":\"policy\",\"finalOutcome\":{\"optionId\":\"allow-once\",\"outcome\":\"selected\"},\"kid\":\"fe812c12f3ab4ce6\",\"optionId\":\"allow-once\",\"policyHash\":\"6a3447ef96e11c0fb39a11eecaaf4d181f7afe4a0de5bd343e8bb9cdc3276184\",\"policyVerdict\":\"allow\",\"prevHash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"redaction\":\"root-relative\",\"requestHash\":\"687ac5ad9f256b6999b930f7453397156b893773a52bda39b3f7ce4940fe5ce7\",\"ruleId\":\"K4.write_in_roots\",\"seq\":0,\"sessionId\":\"sess-001\",\"toolCallId\":\"tc-001\",\"toolKind\":\"edit\",\"ts\":\"2026-12-11T00:00:00Z\",\"v\":\"1.1\"}",
+      "payloadSha256": "4d5153cbaae9a9e8fa91d3faeba9cd79fc25f2f10502196acbacf312764267df",
+      "signatureHex": "3a1eff0bb2fcb1f045522a952bfda2deca784f2f9c871709b3d03272328182ca0b2381610b65479697a2b8c048192d1fcedcc3f90abd39d6e116f71e974fea01",
+      "publicKeyHex": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+      "kid": "fe812c12f3ab4ce6",
+      "alg": "Ed25519",
+      "receipt": {
+        "v": "1.1",
+        "ts": "2026-12-11T00:00:00Z",
+        "kid": "fe812c12f3ab4ce6",
+        "alg": "Ed25519",
+        "sessionId": "sess-001",
+        "toolCallId": "tc-001",
+        "seq": 0,
+        "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "toolKind": "edit",
+        "policyHash": "6a3447ef96e11c0fb39a11eecaaf4d181f7afe4a0de5bd343e8bb9cdc3276184",
+        "requestHash": "687ac5ad9f256b6999b930f7453397156b893773a52bda39b3f7ce4940fe5ce7",
+        "policyVerdict": "allow",
+        "ruleId": "K4.write_in_roots",
+        "decidedBy": "policy",
+        "finalOutcome": {
+          "outcome": "selected",
+          "optionId": "allow-once"
+        },
+        "optionId": "allow-once",
+        "budgetUsed": {
+          "toolCalls": 0,
+          "execute": 0
+        },
+        "breakerOpen": false,
+        "redaction": "root-relative"
+      }
+    },
+    {
+      "canonical": "{\"alg\":\"Ed25519\",\"breakerOpen\":false,\"budgetUsed\":{\"execute\":0,\"toolCalls\":0},\"decidedBy\":\"policy\",\"finalOutcome\":{\"optionId\":\"allow-once\",\"outcome\":\"selected\"},\"kid\":\"fe812c12f3ab4ce6\",\"optionId\":\"allow-once\",\"policyHash\":\"6a3447ef96e11c0fb39a11eecaaf4d181f7afe4a0de5bd343e8bb9cdc3276184\",\"policyVerdict\":\"allow\",\"prevHash\":\"4d5153cbaae9a9e8fa91d3faeba9cd79fc25f2f10502196acbacf312764267df\",\"redaction\":\"root-relative\",\"requestHash\":\"687ac5ad9f256b6999b930f7453397156b893773a52bda39b3f7ce4940fe5ce7\",\"ruleId\":\"K4.write_in_roots\",\"seq\":1,\"sessionId\":\"sess-001\",\"toolCallId\":\"tc-001\",\"toolKind\":\"edit\",\"ts\":\"2026-12-11T00:00:00Z\",\"v\":\"1.1\"}",
+      "payloadSha256": "de65572cd5dee4b0537c064e736eb279026fa4fd95ab202908e07f0b162baf3e",
+      "signatureHex": "7ab60543ac8188fc058bd0aa8180fa0d7fcb634287712e427f43925ec7db81c84ff139c113f35fd3e464deb42ce22f393b470466956083a07d0ac09533015201",
+      "publicKeyHex": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+      "kid": "fe812c12f3ab4ce6",
+      "alg": "Ed25519",
+      "receipt": {
+        "v": "1.1",
+        "ts": "2026-12-11T00:00:00Z",
+        "kid": "fe812c12f3ab4ce6",
+        "alg": "Ed25519",
+        "sessionId": "sess-001",
+        "toolCallId": "tc-001",
+        "seq": 1,
+        "prevHash": "4d5153cbaae9a9e8fa91d3faeba9cd79fc25f2f10502196acbacf312764267df",
+        "toolKind": "edit",
+        "policyHash": "6a3447ef96e11c0fb39a11eecaaf4d181f7afe4a0de5bd343e8bb9cdc3276184",
+        "requestHash": "687ac5ad9f256b6999b930f7453397156b893773a52bda39b3f7ce4940fe5ce7",
+        "policyVerdict": "allow",
+        "ruleId": "K4.write_in_roots",
+        "decidedBy": "policy",
+        "finalOutcome": {
+          "outcome": "selected",
+          "optionId": "allow-once"
+        },
+        "optionId": "allow-once",
+        "budgetUsed": {
+          "toolCalls": 0,
+          "execute": 0
+        },
+        "breakerOpen": false,
+        "redaction": "root-relative"
+      }
+    },
+    {
+      "canonical": "{\"alg\":\"Ed25519\",\"breakerOpen\":false,\"budgetUsed\":{\"execute\":0,\"toolCalls\":0},\"decidedBy\":\"policy\",\"finalOutcome\":{\"optionId\":\"allow-once\",\"outcome\":\"selected\"},\"kid\":\"fe812c12f3ab4ce6\",\"optionId\":\"allow-once\",\"policyHash\":\"6a3447ef96e11c0fb39a11eecaaf4d181f7afe4a0de5bd343e8bb9cdc3276184\",\"policyVerdict\":\"allow\",\"prevHash\":\"de65572cd5dee4b0537c064e736eb279026fa4fd95ab202908e07f0b162baf3e\",\"redaction\":\"root-relative\",\"requestHash\":\"687ac5ad9f256b6999b930f7453397156b893773a52bda39b3f7ce4940fe5ce7\",\"ruleId\":\"K4.write_in_roots\",\"seq\":2,\"sessionId\":\"sess-001\",\"toolCallId\":\"tc-001\",\"toolKind\":\"edit\",\"ts\":\"2026-12-11T00:00:00Z\",\"v\":\"1.1\"}",
+      "payloadSha256": "b4aac21f88e9f2fe02ae21a101812032c4da5597af1362ff8a379eb9e722c5e3",
+      "signatureHex": "7a1af4acb8b295ffa8256b8f7bbc33f7152244ca94104b91e9b4aa5637923f5edd335492ea076a8849b200c3f8c937a951ea1784012518a87c9be7b403e3e10a",
+      "publicKeyHex": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+      "kid": "fe812c12f3ab4ce6",
+      "alg": "Ed25519",
+      "receipt": {
+        "v": "1.1",
+        "ts": "2026-12-11T00:00:00Z",
+        "kid": "fe812c12f3ab4ce6",
+        "alg": "Ed25519",
+        "sessionId": "sess-001",
+        "toolCallId": "tc-001",
+        "seq": 2,
+        "prevHash": "de65572cd5dee4b0537c064e736eb279026fa4fd95ab202908e07f0b162baf3e",
+        "toolKind": "edit",
+        "policyHash": "6a3447ef96e11c0fb39a11eecaaf4d181f7afe4a0de5bd343e8bb9cdc3276184",
+        "requestHash": "687ac5ad9f256b6999b930f7453397156b893773a52bda39b3f7ce4940fe5ce7",
+        "policyVerdict": "allow",
+        "ruleId": "K4.write_in_roots",
+        "decidedBy": "policy",
+        "finalOutcome": {
+          "outcome": "selected",
+          "optionId": "allow-once"
+        },
+        "optionId": "allow-once",
+        "budgetUsed": {
+          "toolCalls": 0,
+          "execute": 0
+        },
+        "breakerOpen": false,
+        "redaction": "root-relative"
+      }
+    }
+  ]
+}
