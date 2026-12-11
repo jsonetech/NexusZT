@@ -196,10 +196,12 @@ where
             parents.insert(child_sid.to_owned(), parent_sid.to_owned());
         }
         if let Ok(mut chains) = self.chains.lock() {
-            chains.entry(child_sid.to_owned()).or_insert_with(|| ChainState {
-                seq: 0,
-                prev_hash: GENESIS_PREV_HASH.to_owned(),
-            });
+            chains
+                .entry(child_sid.to_owned())
+                .or_insert_with(|| ChainState {
+                    seq: 0,
+                    prev_hash: GENESIS_PREV_HASH.to_owned(),
+                });
         }
     }
 

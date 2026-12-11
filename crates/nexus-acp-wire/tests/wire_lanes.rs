@@ -441,7 +441,10 @@ fn test_gate(
 #[tokio::test]
 async fn fs_and_terminal_without_permission_emit_observed_protocol_receipts() {
     let sink = Arc::new(MemSink::default());
-    let gate = test_gate(Policy::with_roots(vec!["/workspace".to_owned()]), Arc::clone(&sink));
+    let gate = test_gate(
+        Policy::with_roots(vec!["/workspace".to_owned()]),
+        Arc::clone(&sink),
+    );
 
     let fs_req = json!({
         "sessionId": "sess-obs-1",
@@ -454,7 +457,9 @@ async fn fs_and_terminal_without_permission_emit_observed_protocol_receipts() {
         "args": ["test"]
     });
 
-    let (v1, r1) = gate.evaluate_and_record("fs/write_text_file", &fs_req).await;
+    let (v1, r1) = gate
+        .evaluate_and_record("fs/write_text_file", &fs_req)
+        .await;
     let (v2, r2) = gate.evaluate_and_record("terminal/create", &term_req).await;
 
     assert_eq!(v1.decision, Decision::Allow);
@@ -475,7 +480,10 @@ async fn fs_and_terminal_without_permission_emit_observed_protocol_receipts() {
 #[tokio::test]
 async fn terminal_tool_call_without_locations_hits_explicit_rule() {
     let sink = Arc::new(MemSink::default());
-    let gate = test_gate(Policy::with_roots(vec!["/workspace".to_owned()]), Arc::clone(&sink));
+    let gate = test_gate(
+        Policy::with_roots(vec!["/workspace".to_owned()]),
+        Arc::clone(&sink),
+    );
 
     let exec_no_loc = json!({
         "sessionId": "sess-noloc-1",
@@ -502,7 +510,10 @@ async fn terminal_tool_call_without_locations_hits_explicit_rule() {
 #[tokio::test]
 async fn replay_of_same_session_tool_call_and_hash_does_not_duplicate_receipt() {
     let sink = Arc::new(MemSink::default());
-    let gate = test_gate(Policy::with_roots(vec!["/workspace".to_owned()]), Arc::clone(&sink));
+    let gate = test_gate(
+        Policy::with_roots(vec!["/workspace".to_owned()]),
+        Arc::clone(&sink),
+    );
 
     let req1 = json!({
         "sessionId": "sess-rep-1",
@@ -548,7 +559,10 @@ async fn replay_of_same_session_tool_call_and_hash_does_not_duplicate_receipt() 
 #[tokio::test]
 async fn fork_and_subagent_sessions_keep_valid_independent_chains() {
     let sink = Arc::new(MemSink::default());
-    let gate = test_gate(Policy::with_roots(vec!["/workspace".to_owned()]), Arc::clone(&sink));
+    let gate = test_gate(
+        Policy::with_roots(vec!["/workspace".to_owned()]),
+        Arc::clone(&sink),
+    );
 
     gate.register_fork_session("sess-parent", "sess-fork");
     gate.register_subagent_session("sess-parent", "sess-child");
@@ -585,6 +599,12 @@ async fn fork_and_subagent_sessions_keep_valid_independent_chains() {
     assert!(verify_receipt_strict(&rp, Some(GENESIS_PREV_HASH)).is_ok());
     assert!(verify_receipt_strict(&rf, Some(GENESIS_PREV_HASH)).is_ok());
     assert!(verify_receipt_strict(&rc, Some(GENESIS_PREV_HASH)).is_ok());
-    assert_eq!(gate.parent_session_of("sess-fork").as_deref(), Some("sess-parent"));
-    assert_eq!(gate.parent_session_of("sess-child").as_deref(), Some("sess-parent"));
+    assert_eq!(
+        gate.parent_session_of("sess-fork").as_deref(),
+        Some("sess-parent")
+    );
+    assert_eq!(
+        gate.parent_session_of("sess-child").as_deref(),
+        Some("sess-parent")
+    );
 }

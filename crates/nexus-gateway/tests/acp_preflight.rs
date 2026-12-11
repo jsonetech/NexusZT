@@ -35,7 +35,9 @@ fn acp_agent_initialize_advertises_terminal_or_agent_auth_method() {
     let stdout = child.stdout.take().expect("child stdout");
     let mut reader = BufReader::new(stdout);
     let mut line = String::new();
-    let n = reader.read_line(&mut line).expect("read initialize response");
+    let n = reader
+        .read_line(&mut line)
+        .expect("read initialize response");
     assert!(n > 0, "expected JSON-RPC initialize response on stdout");
 
     let msg: Value = serde_json::from_str(line.trim()).expect("valid JSON-RPC response");
@@ -47,12 +49,9 @@ fn acp_agent_initialize_advertises_terminal_or_agent_auth_method() {
         !auth_methods.is_empty(),
         "result.authMethods must not be empty"
     );
-    let has_supported_type = auth_methods.iter().any(|m| {
-        matches!(
-            m["type"].as_str(),
-            Some("terminal") | Some("agent")
-        )
-    });
+    let has_supported_type = auth_methods
+        .iter()
+        .any(|m| matches!(m["type"].as_str(), Some("terminal") | Some("agent")));
     assert!(
         has_supported_type,
         "authMethods must include type 'terminal' or 'agent', got: {auth_methods:?}"
@@ -60,5 +59,8 @@ fn acp_agent_initialize_advertises_terminal_or_agent_auth_method() {
 
     drop(reader);
     let status = child.wait().expect("wait for acp-agent exit on stdin EOF");
-    assert!(status.success(), "acp-agent must exit cleanly on EOF: {status}");
+    assert!(
+        status.success(),
+        "acp-agent must exit cleanly on EOF: {status}"
+    );
 }
