@@ -273,13 +273,21 @@ async fn run_acp_mode() -> Result<()> {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| state_dir.join("acp-receipts.jsonl"));
 
-    nexus_acp::run_stdio_proxy(
-        nexus_acp::ProxyConfig {
-            policy,
-            receipt_log_path: Some(receipt_log_path),
-        },
-        signer,
-    )
-    .await
-    .map_err(|e| anyhow::anyhow!("{e}"))
+    let chains = nexus_acp::ReceiptStore::new(&receipt_log_path)
+        .load_last_chains()
+        .unwrap_or_default();
+
+    let gate = nexus_acp_wire::PolicyGate::try_new(
+        std::env::var("NEXUS_ACP_TENANT").unwrap_or_else(|_| "default".to_owned()),
+        Arc::new(nexus_acp_nexus::StaticBudgetView::default()),
+        Arc::new(nexus_acp_wire::SystemClock),
+        Arc::new(nexus_acp_wire::StaticPolicySource::new(policy)),
+        Arc::new(nexus_acp_nexus::CryptoReceiptSigner::new(signer)),
+        Arc::new(nexus_acp_nexus::FileReceiptSink::new(receipt_log_path)),
+    )?
+    .with_initial_chains(chains);
+
+    nexus_acp_wire::run_stdio_proxy(gate)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))
 }

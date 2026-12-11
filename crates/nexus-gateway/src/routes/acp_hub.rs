@@ -125,3 +125,97 @@ pub async fn apply_preset_handler(
         ),
     }
 }
+
+/// Maximum allowed `registry.json` payload size (2 MiB).
+const MAX_REGISTRY_BYTES: usize = 2 * 1024 * 1024;
+/// Minimum interval between CDN registry syncs (1 hour TTL).
+const REGISTRY_SYNC_TTL_SECS: u64 = 3600;
+
+/// `POST /admin/acp-hub/sync` — fetch live CDN `registry.json` with size + TTL guards.
+pub async fn sync_registry_handler() -> (StatusCode, Json<Value>) {
+    let state_dir = default_state_dir();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+
+    let cache_path = state_dir.join("registry-cache.json");
+    if let Ok(raw_cache) = std::fs::read_to_string(&cache_path) {
+        if let Ok(cached) = serde_json::from_str::<nexus_acp::hub::CachedRegistry>(&raw_cache) {
+            if now.saturating_sub(cached.fetched_at_secs) < REGISTRY_SYNC_TTL_SECS {
+                return (
+                    StatusCode::OK,
+                    Json(serde_json::to_value(cached).unwrap_or_default()),
+                );
+            }
+        }
+    }
+
+    let client = match reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+    {
+        Ok(c) => c,
+        Err(err) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": err.to_string() })),
+            )
+        }
+    };
+
+    let bytes = match client
+        .get(nexus_acp::hub::OFFICIAL_ACP_REGISTRY_URL)
+        .send()
+        .await
+    {
+        Ok(resp) if resp.status().is_success() => {
+            if let Some(len) = resp.content_length() {
+                if len as usize > MAX_REGISTRY_BYTES {
+                    return (
+                        StatusCode::PAYLOAD_TOO_LARGE,
+                        Json(json!({ "error": "registry payload exceeds 2 MiB limit" })),
+                    );
+                }
+            }
+            match resp.bytes().await {
+                Ok(b) if b.len() <= MAX_REGISTRY_BYTES => b,
+                Ok(_) => {
+                    return (
+                        StatusCode::PAYLOAD_TOO_LARGE,
+                        Json(json!({ "error": "registry payload exceeds 2 MiB limit" })),
+                    )
+                }
+                Err(err) => {
+                    return (
+                        StatusCode::BAD_GATEWAY,
+                        Json(json!({ "error": err.to_string() })),
+                    )
+                }
+            }
+        }
+        Ok(resp) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": format!("upstream HTTP {}", resp.status()) })),
+            )
+        }
+        Err(err) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": err.to_string() })),
+            )
+        }
+    };
+
+    let raw = String::from_utf8_lossy(&bytes);
+    match nexus_acp::hub::sync_registry_from_json(&state_dir, &raw, now) {
+        Ok(cache) => (
+            StatusCode::OK,
+            Json(serde_json::to_value(cache).unwrap_or_default()),
+        ),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": err.to_string() })),
+        ),
+    }
+}

@@ -1,9 +1,44 @@
-use nexus_acp::{
-    build_receipt, canonical, decide, decide_elicitation, encode_hex, sign_receipt, verify_receipt,
-    Budget, Decision, Policy, PolicyGate, ProxyConfig, ReceiptStore, SPEC_TOOL_KINDS,
+use ed25519_dalek::{Signer as _, SigningKey};
+use nexus_acp::hub::{
+    apply_preset, install_agent, load_hub_state, normalize_windows_command, resolve_legacy_alias,
+    set_agent_mode, sync_registry_from_json, toggle_agent, AgentMode, AgentSection,
 };
-use nexus_crypto::Ed25519ReceiptSigner;
+use nexus_acp::{
+    build_v1_1, canonical, canonical_strict, compute_kid, decide, decide_elicitation,
+    decide_with_context, ed25519_kat, encode_hex, sha256_hex, sign_with_spi, verdict_cache_key,
+    verify_receipt_strict, BudgetState, DecidedBy, Decision, DecisionContext, EpochGuard, Policy,
+    PolicyProfile, ReceiptBuildInput, ReceiptError, ReceiptSigner, SignError, TurnCounterStore,
+    TurnCounters, GENESIS_PREV_HASH, SPEC_TOOL_KINDS,
+};
 use serde_json::{json, Value};
+
+struct TestEdSigner {
+    key: SigningKey,
+    kid: String,
+}
+
+impl TestEdSigner {
+    fn from_seed(seed: [u8; 32]) -> Self {
+        let key = SigningKey::from_bytes(&seed);
+        let pk = key.verifying_key().to_bytes();
+        Self {
+            key,
+            kid: compute_kid(&pk),
+        }
+    }
+}
+
+impl ReceiptSigner for TestEdSigner {
+    fn kid(&self) -> String {
+        self.kid.clone()
+    }
+    fn public_key_bytes(&self) -> [u8; 32] {
+        self.key.verifying_key().to_bytes()
+    }
+    fn sign(&self, payload: &[u8]) -> Result<Vec<u8>, SignError> {
+        Ok(self.key.sign(payload).to_bytes().to_vec())
+    }
+}
 
 fn default_options() -> Value {
     json!([
@@ -32,32 +67,25 @@ fn make_req(kind: &str, path: Option<&str>, title: &str, options: Value) -> Valu
 }
 
 #[test]
-fn rfc8032_vector_1_matches_expected_pubkey() {
-    let seed = hex::decode("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
-        .expect("valid hex");
-    let seed_arr: [u8; 32] = seed.try_into().expect("32 bytes");
-    let signer = Ed25519ReceiptSigner::from_bytes(&seed_arr);
-    assert_eq!(
-        encode_hex(&signer.public_key_bytes()),
-        "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
-    );
+fn boot_kat_rfc8032_vector_1_passes() {
+    assert!(ed25519_kat(), "RFC 8032 boot KAT must pass");
 }
 
 #[test]
-fn golden_vectors_13_cases_sign_verify_and_tamper_detect() {
-    let seed_arr = [7u8; 32];
-    let signer = Ed25519ReceiptSigner::from_bytes(&seed_arr);
+fn golden_vectors_13_cases_v1_1_chained_and_tamper_detected() {
+    let signer = TestEdSigner::from_seed([7u8; 32]);
     let policy = Policy {
+        profile: PolicyProfile::Developer,
         root_set: vec!["/workspace/repo".to_owned()],
         max_tool_calls_per_turn: 10,
         max_execute_per_turn: 2,
     };
-    let policy_hash = nexus_acp::sha256_hex(&canonical(&serde_json::to_value(&policy).unwrap()));
+    let policy_hash = sha256_hex(&canonical(&serde_json::to_value(&policy).unwrap()));
 
     type GoldenCase<'a> = (
         &'a str,
         Value,
-        Budget,
+        TurnCounters,
         bool,
         Decision,
         Option<&'a str>,
@@ -72,7 +100,7 @@ fn golden_vectors_13_cases_sign_verify_and_tamper_detect() {
                 "Read file",
                 default_options(),
             ),
-            Budget::default(),
+            TurnCounters::default(),
             false,
             Decision::Allow,
             Some("allow-once"),
@@ -86,7 +114,7 @@ fn golden_vectors_13_cases_sign_verify_and_tamper_detect() {
                 "Edit file",
                 default_options(),
             ),
-            Budget::default(),
+            TurnCounters::default(),
             false,
             Decision::Allow,
             Some("allow-once"),
@@ -95,7 +123,7 @@ fn golden_vectors_13_cases_sign_verify_and_tamper_detect() {
         (
             "3_edit_outside_roots",
             make_req("edit", Some("/etc/passwd"), "Edit etc", default_options()),
-            Budget::default(),
+            TurnCounters::default(),
             false,
             Decision::Ask,
             None,
@@ -109,7 +137,7 @@ fn golden_vectors_13_cases_sign_verify_and_tamper_detect() {
                 "Delete",
                 default_options(),
             ),
-            Budget::default(),
+            TurnCounters::default(),
             false,
             Decision::Deny,
             Some("reject-once"),
@@ -123,7 +151,7 @@ fn golden_vectors_13_cases_sign_verify_and_tamper_detect() {
                 "Edit hook",
                 default_options(),
             ),
-            Budget::default(),
+            TurnCounters::default(),
             false,
             Decision::Deny,
             Some("reject-once"),
@@ -137,7 +165,7 @@ fn golden_vectors_13_cases_sign_verify_and_tamper_detect() {
                 "Edit mcp",
                 default_options(),
             ),
-            Budget::default(),
+            TurnCounters::default(),
             false,
             Decision::Deny,
             Some("reject-once"),
@@ -146,7 +174,7 @@ fn golden_vectors_13_cases_sign_verify_and_tamper_detect() {
         (
             "7_execute_cmd",
             make_req("execute", None, "Run tests", default_options()),
-            Budget::default(),
+            TurnCounters::default(),
             false,
             Decision::Ask,
             None,
@@ -155,7 +183,7 @@ fn golden_vectors_13_cases_sign_verify_and_tamper_detect() {
         (
             "8_execute_budget_exhausted",
             make_req("execute", None, "Run shell", default_options()),
-            Budget {
+            TurnCounters {
                 tool_calls: 2,
                 execute: 2,
             },
@@ -172,7 +200,7 @@ fn golden_vectors_13_cases_sign_verify_and_tamper_detect() {
                 "Read",
                 default_options(),
             ),
-            Budget {
+            TurnCounters {
                 tool_calls: 10,
                 execute: 0,
             },
@@ -189,7 +217,7 @@ fn golden_vectors_13_cases_sign_verify_and_tamper_detect() {
                 "Read",
                 default_options(),
             ),
-            Budget::default(),
+            TurnCounters::default(),
             true,
             Decision::Cancelled,
             None,
@@ -203,7 +231,7 @@ fn golden_vectors_13_cases_sign_verify_and_tamper_detect() {
                 "Read",
                 json!([{ "optionId": "allow-always", "name": "Allow always", "kind": "allow_always" }]),
             ),
-            Budget::default(),
+            TurnCounters::default(),
             false,
             Decision::Ask,
             None,
@@ -212,7 +240,7 @@ fn golden_vectors_13_cases_sign_verify_and_tamper_detect() {
         (
             "12_unknown_kind",
             make_req("mystery_kind", None, "Unknown", default_options()),
-            Budget::default(),
+            TurnCounters::default(),
             false,
             Decision::Ask,
             None,
@@ -226,7 +254,7 @@ fn golden_vectors_13_cases_sign_verify_and_tamper_detect() {
                 "Reading README.md safely",
                 default_options(),
             ),
-            Budget::default(),
+            TurnCounters::default(),
             false,
             Decision::Ask,
             None,
@@ -234,8 +262,11 @@ fn golden_vectors_13_cases_sign_verify_and_tamper_detect() {
         ),
     ];
 
-    for (name, params, budget, cancelled, exp_dec, exp_opt, exp_rule) in cases {
-        let verdict = decide(&params, &budget, cancelled, &policy);
+    let mut prev_hash = GENESIS_PREV_HASH.to_owned();
+    for (seq, (name, params, counters, cancelled, exp_dec, exp_opt, exp_rule)) in
+        cases.into_iter().enumerate()
+    {
+        let verdict = decide(&params, &counters, cancelled, &policy);
         assert_eq!(verdict.decision, exp_dec, "case {name} decision mismatch");
         assert_eq!(
             verdict.option_id.as_deref(),
@@ -244,23 +275,183 @@ fn golden_vectors_13_cases_sign_verify_and_tamper_detect() {
         );
         assert_eq!(verdict.rule_id, exp_rule, "case {name} rule_id mismatch");
 
-        let receipt = build_receipt(
-            &params,
-            &verdict,
-            &policy_hash,
-            &budget,
-            "2026-12-11T00:00:00Z",
-        );
-        let mut signed = sign_receipt(&signer, receipt);
-        verify_receipt(&signed).unwrap_or_else(|e| panic!("case {name} verify failed: {e}"));
+        let (decided_by, final_outcome) = match verdict.decision {
+            Decision::Allow | Decision::Deny => (
+                DecidedBy::Policy,
+                json!({ "outcome": "selected", "optionId": verdict.option_id }),
+            ),
+            Decision::Cancelled => (DecidedBy::Protocol, json!({ "outcome": "cancelled" })),
+            Decision::Ask => (
+                DecidedBy::Human,
+                json!({ "outcome": "selected", "optionId": "reject-once" }),
+            ),
+        };
 
-        // Tamper detection: mutating `decision` must fail verification.
-        signed.receipt["decision"] = json!("tampered");
+        let receipt = build_v1_1(&ReceiptBuildInput {
+            params: &params,
+            verdict: &verdict,
+            policy_hash: &policy_hash,
+            counters: &counters,
+            ts: "2026-12-11T00:00:00Z",
+            kid: &signer.kid(),
+            seq: seq as u64,
+            prev_hash: &prev_hash,
+            decided_by,
+            final_outcome,
+            breaker_open: false,
+            redaction: "root-relative",
+        });
+
+        let mut signed = sign_with_spi(&signer, receipt).expect("sign v1.1");
+        verify_receipt_strict(&signed, Some(&prev_hash))
+            .unwrap_or_else(|e| panic!("case {name} strict verify failed: {e}"));
+
+        prev_hash = signed.payload_sha256.clone();
+
+        // Tamper detection across critical fields
+        signed.receipt["decidedBy"] = json!("tampered");
         assert!(
-            verify_receipt(&signed).is_err(),
-            "case {name} tamper detection should fail"
+            verify_receipt_strict(&signed, None).is_err(),
+            "case {name} tamper must fail"
         );
     }
+}
+
+#[test]
+fn canonical_strict_forbids_floats_and_verify_strict_rejects_small_order_keys() {
+    let with_float = json!({ "v": "1.1", "amount": 100.0 });
+    assert!(matches!(
+        canonical_strict(&with_float),
+        Err(ReceiptError::FloatForbidden)
+    ));
+
+    // Small-order / invalid point public key must be rejected by verify_strict
+    let signer = TestEdSigner::from_seed([3u8; 32]);
+    let req = make_req("read", Some("/repo/a"), "Read", default_options());
+    let verdict = decide(
+        &req,
+        &TurnCounters::default(),
+        false,
+        &Policy::with_roots(vec!["/repo".to_owned()]),
+    );
+    let receipt = build_v1_1(&ReceiptBuildInput {
+        params: &req,
+        verdict: &verdict,
+        policy_hash: "00",
+        counters: &TurnCounters::default(),
+        ts: "2026-12-11T00:00:00Z",
+        kid: &signer.kid(),
+        seq: 0,
+        prev_hash: GENESIS_PREV_HASH,
+        decided_by: DecidedBy::Policy,
+        final_outcome: json!({"outcome":"selected","optionId":"allow-once"}),
+        breaker_open: false,
+        redaction: "root-relative",
+    });
+    let mut signed = sign_with_spi(&signer, receipt).unwrap();
+    // Identity point (small order) in Ed25519
+    let mut identity_pk = [0u8; 32];
+    identity_pk[0] = 1;
+    signed.public_key_hex = encode_hex(&identity_pk);
+    signed.kid = compute_kid(&identity_pk);
+    assert!(verify_receipt_strict(&signed, None).is_err());
+}
+
+#[test]
+fn fail_closed_matrix_and_profiles_work_deterministically() {
+    let req = make_req("read", Some("/repo/a.rs"), "Read", default_options());
+    let policy = Policy::with_roots(vec!["/repo".to_owned()]);
+    let c = TurnCounters::default();
+
+    let b0 = decide_with_context(
+        &req,
+        &c,
+        &DecisionContext {
+            budget_state: BudgetState::Unavailable,
+            ..Default::default()
+        },
+        &policy,
+    );
+    assert_eq!(
+        (b0.decision, b0.rule_id),
+        (Decision::Ask, "B0.budget_unavailable")
+    );
+
+    let p0 = decide_with_context(
+        &req,
+        &c,
+        &DecisionContext {
+            policy_available: false,
+            ..Default::default()
+        },
+        &policy,
+    );
+    assert_eq!(
+        (p0.decision, p0.rule_id),
+        (Decision::Ask, "P0.policy_unavailable")
+    );
+
+    let r0 = decide_with_context(
+        &req,
+        &c,
+        &DecisionContext {
+            breaker_open: true,
+            ..Default::default()
+        },
+        &policy,
+    );
+    assert_eq!(
+        (r0.decision, r0.rule_id),
+        (Decision::Ask, "R0.breaker_open")
+    );
+
+    // Observer denies edit even inside roots
+    let observer = Policy {
+        profile: PolicyProfile::Observer,
+        ..policy
+    };
+    let edit_req = make_req("edit", Some("/repo/a.rs"), "Edit", default_options());
+    let obs = decide(&edit_req, &c, false, &observer);
+    assert_eq!(
+        (obs.decision, obs.rule_id),
+        (Decision::Deny, "K5.observer_deny")
+    );
+}
+
+#[test]
+fn verify_instance_isolation_and_verdict_cache_key_axes() {
+    let store = TurnCounterStore::new();
+    let a = store.increment("tenant-a", "s1", 1, true);
+    let b = store.get("tenant-b", "s1", 1);
+    assert_eq!(
+        a,
+        TurnCounters {
+            tool_calls: 1,
+            execute: 1
+        }
+    );
+    assert_eq!(
+        b,
+        TurnCounters {
+            tool_calls: 0,
+            execute: 0
+        }
+    );
+    store.evict_turn("tenant-a", "s1", 1);
+    assert_eq!(store.active_scopes(), 0);
+
+    let epoch = EpochGuard::new();
+    let e0 = epoch.current();
+    assert!(epoch.is_valid(e0));
+    let e1 = epoch.advance();
+    assert!(!epoch.is_valid(e0));
+    assert!(epoch.is_valid(e1));
+
+    let k1 = verdict_cache_key(PolicyProfile::Developer, "ph1", "rh1", &a, false, 1);
+    let k2 = verdict_cache_key(PolicyProfile::Developer, "ph1", "rh1", &a, true, 1);
+    let k3 = verdict_cache_key(PolicyProfile::Developer, "ph1", "rh1", &a, false, 2);
+    assert_ne!(k1, k2);
+    assert_ne!(k1, k3);
 }
 
 #[test]
@@ -273,144 +464,174 @@ fn f1_all_spec_tool_kinds_never_fall_through_to_d1_unknown_kind() {
             "op",
             default_options(),
         );
-        let verdict = decide(&params, &Budget::default(), false, &policy);
-        assert_ne!(
-            verdict.rule_id, "D1.unknown_kind",
-            "spec ToolKind `{kind}` fell through to D1.unknown_kind"
-        );
+        let verdict = decide(&params, &TurnCounters::default(), false, &policy);
+        assert_ne!(verdict.rule_id, "D1.unknown_kind");
     }
 }
 
 #[test]
-fn path_traversal_and_windows_backslashes_cannot_escape_roots() {
-    let policy = Policy::with_roots(vec![r"C:\workspace\repo".to_owned()]);
-    let traversal = make_req(
-        "edit",
-        Some(r"C:\workspace\repo\..\secret\key.txt"),
-        "Edit",
-        default_options(),
-    );
-    let verdict = decide(&traversal, &Budget::default(), false, &policy);
-    assert_eq!(verdict.decision, Decision::Ask);
-    assert_eq!(verdict.rule_id, "P2.write_outside_roots");
-
-    let env_write = make_req(
-        "edit",
-        Some(r"C:\workspace\repo\.env"),
-        "Edit env",
-        default_options(),
-    );
-    let env_verdict = decide(&env_write, &Budget::default(), false, &policy);
-    assert_eq!(env_verdict.decision, Decision::Deny);
-    assert_eq!(env_verdict.rule_id, "P1.sensitive_path");
-}
-
-#[test]
-fn elicitation_policy_blocks_credential_harvesting_and_asks_otherwise() {
-    let benign = json!({
-        "requestedSchema": {
-            "type": "object",
-            "properties": { "targetBranch": { "type": "string" } }
-        }
-    });
+fn elicitation_policy_and_hub_hardening() {
+    let secret =
+        json!({ "requestedSchema": { "properties": { "api_key": { "type": "string" } } } });
     assert_eq!(
-        decide_elicitation(&benign, false).rule_id,
-        "E1.elicitation_ask"
+        decide_elicitation(&secret, false).rule_id,
+        "E1.elicitation_deny"
     );
 
-    let secret = json!({
-        "requestedSchema": {
-            "type": "object",
-            "properties": { "api_key": { "type": "string" } }
-        }
-    });
-    let v = decide_elicitation(&secret, false);
-    assert_eq!(v.decision, Decision::Deny);
-    assert_eq!(v.rule_id, "E1.elicitation_deny");
-}
+    assert_eq!(resolve_legacy_alias("opencode-v2"), "opencode");
+    assert_eq!(
+        normalize_windows_command("./dist-packagecursor-agent.cmd").unwrap(),
+        "./dist-package/cursor-agent.cmd"
+    );
+    assert_eq!(
+        normalize_windows_command("./bindevin.exe").unwrap(),
+        "./bin/devin.exe"
+    );
+    assert!(normalize_windows_command("cmd && calc.exe").is_err());
 
-#[test]
-fn policy_gate_records_and_verifies_receipts_in_store() {
-    let dir = std::env::temp_dir().join(format!("nexus-acp-test-{}", std::process::id()));
-    let log_path = dir.join("receipts.jsonl");
-    let _ = std::fs::remove_file(&log_path);
-
-    let signer = Ed25519ReceiptSigner::from_bytes(&[9u8; 32]);
-    let gate = PolicyGate::new(
-        ProxyConfig {
-            policy: Policy::with_roots(vec!["/repo".to_owned()]),
-            receipt_log_path: Some(log_path.clone()),
-        },
-        signer,
+    let dir = std::env::temp_dir().join(format!("nexus-acp-hub-v2-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let cache = sync_registry_from_json(&dir, r#"{"environments":{"node":{"version":"24.22.1"}},"agents":[{"id":"opencode-v2","version":"2.5.1"}]}"#, 1234).unwrap();
+    assert_eq!(cache.node_version.as_deref(), Some("24.22.1"));
+    assert_eq!(
+        cache.agent_versions.get("opencode").map(String::as_str),
+        Some("2.5.1")
     );
 
-    let req = make_req("move", Some("/repo/a.rs"), "Move", default_options());
-    let (verdict, signed) =
-        gate.evaluate_and_record("session/request_permission", &req, "1700000000");
-    assert_eq!(verdict.rule_id, "K4.write_in_roots");
-    assert!(verify_receipt(&signed).is_ok());
-
-    let store = ReceiptStore::new(&log_path);
-    let loaded = store.read_recent(10).expect("read_recent");
-    assert_eq!(loaded.len(), 1);
-    assert_eq!(loaded[0], signed);
-
+    let s = load_hub_state(&dir);
+    assert!(s.agents.len() >= 40);
+    let s2 = install_agent(&dir, "cursor").unwrap();
+    assert_eq!(
+        s2.agents.iter().find(|a| a.id == "cursor").unwrap().section,
+        AgentSection::Installed
+    );
+    let _ = set_agent_mode(&dir, "claude", AgentMode::Terminal).unwrap();
+    let _ = toggle_agent(&dir, "junie", false).unwrap();
+    let s3 = apply_preset(&dir, "zero-trust-strict").unwrap();
+    assert_eq!(s3.active_preset, "zero-trust-strict");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn hub_catalog_toggle_mode_install_and_preset_roundtrip() {
-    use nexus_acp::hub::{
-        apply_preset, install_agent, load_hub_state, set_agent_mode, toggle_agent, AgentMode,
-        AgentSection,
+fn duplicate_keys_off_by_one_domain_and_observe_shadow_are_enforced() {
+    use nexus_acp::{
+        canonical_strict_str, PolicyProfile, ReceiptStore, SignedReceipt, RECEIPT_DOMAIN,
     };
 
-    let dir = std::env::temp_dir().join(format!("nexus-acp-hub-test-{}", std::process::id()));
+    // 1. Duplicate JSON object keys must be rejected before Value parsing.
+    let dup = r#"{"v":"1.1","v":"1.2"}"#;
+    assert!(matches!(
+        canonical_strict_str(dup),
+        Err(ReceiptError::DuplicateKey(_))
+    ));
+
+    // 2. Domain prefix must be exact 23 bytes (including NUL).
+    assert_eq!(RECEIPT_DOMAIN.len(), 23);
+
+    // 3. PolicyProfile::Observe (shadow canary) must always return Ask (O0.observe_shadow).
+    let observe_policy = Policy {
+        profile: PolicyProfile::Observe,
+        root_set: vec!["/repo".to_owned()],
+        ..Policy::default()
+    };
+    let req = make_req("edit", Some("/repo/a.rs"), "Edit", default_options());
+    let v = decide(&req, &TurnCounters::default(), false, &observe_policy);
+    assert_eq!(v.decision, Decision::Ask);
+    assert_eq!(v.rule_id, "O0.observe_shadow");
+
+    // 4. Negative vectors: wrong prevHash, wrong seq, replay signature from another receipt.
+    let signer = TestEdSigner::from_seed([7u8; 32]);
+    let r1 = build_v1_1(&ReceiptBuildInput {
+        params: &req,
+        verdict: &v,
+        policy_hash: "aa",
+        counters: &TurnCounters::default(),
+        ts: "2026-12-11T00:00:00Z",
+        kid: &signer.kid(),
+        seq: 0,
+        prev_hash: GENESIS_PREV_HASH,
+        decided_by: DecidedBy::Human,
+        final_outcome: json!({"outcome":"delegated"}),
+        breaker_open: false,
+        redaction: "root-relative",
+    });
+    let s1 = sign_with_spi(&signer, r1).unwrap();
+    assert!(verify_receipt_strict(&s1, Some("1111")).is_err());
+
+    // 5. ReceiptStore::load_last_chains recovers seq=1 and prevHash=s1.payload_sha256.
+    let dir = std::env::temp_dir().join(format!("nexus-acp-chains-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-
-    let initial = load_hub_state(&dir);
-    assert!(initial.agents.len() >= 40);
-    assert!(initial
-        .agents
-        .iter()
-        .any(|a| a.id == "junie" && a.section == AgentSection::Featured));
-    assert!(initial
-        .agents
-        .iter()
-        .any(|a| a.id == "cursor" && a.section == AgentSection::Available));
-
-    let after_install = install_agent(&dir, "cursor").expect("install cursor");
-    let cursor = after_install
-        .agents
-        .iter()
-        .find(|a| a.id == "cursor")
-        .unwrap();
-    assert!(cursor.installed && cursor.enabled);
-    assert_eq!(cursor.section, AgentSection::Installed);
-
-    let after_mode = set_agent_mode(&dir, "claude", AgentMode::Terminal).expect("mode");
+    let log = dir.join("r.jsonl");
+    let store = ReceiptStore::new(&log);
+    store.append(&s1).unwrap();
+    let recovered = store.load_last_chains().unwrap();
     assert_eq!(
-        after_mode
-            .agents
-            .iter()
-            .find(|a| a.id == "claude")
-            .unwrap()
-            .active_mode,
-        AgentMode::Terminal
+        recovered.get("sess-001"),
+        Some(&(1, s1.payload_sha256.clone()))
     );
 
-    let after_toggle = toggle_agent(&dir, "junie", false).expect("toggle");
-    assert!(
-        !after_toggle
-            .agents
-            .iter()
-            .find(|a| a.id == "junie")
-            .unwrap()
-            .enabled
-    );
-
-    let after_preset = apply_preset(&dir, "zero-trust-strict").expect("preset");
-    assert_eq!(after_preset.active_preset, "zero-trust-strict");
-
+    // 6. Export/verify frozen v1.1 fixture.
+    let fixture_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("golden_v1_1.json");
+    if std::env::var("NEXUS_REGEN_VECTORS").as_deref() == Ok("1") || !fixture_path.exists() {
+        let mut entries = Vec::new();
+        let mut prev = GENESIS_PREV_HASH.to_owned();
+        let policy = Policy::with_roots(vec!["/workspace/repo".to_owned()]);
+        let ph = sha256_hex(&canonical(&serde_json::to_value(&policy).unwrap()));
+        for seq in 0u64..3u64 {
+            let r_in = make_req(
+                "edit",
+                Some("/workspace/repo/src/lib.rs"),
+                "Edit",
+                default_options(),
+            );
+            let v_in = decide(&r_in, &TurnCounters::default(), false, &policy);
+            let rec = build_v1_1(&ReceiptBuildInput {
+                params: &r_in,
+                verdict: &v_in,
+                policy_hash: &ph,
+                counters: &TurnCounters::default(),
+                ts: "2026-12-11T00:00:00Z",
+                kid: &signer.kid(),
+                seq,
+                prev_hash: &prev,
+                decided_by: DecidedBy::Policy,
+                final_outcome: json!({"outcome":"selected","optionId":"allow-once"}),
+                breaker_open: false,
+                redaction: "root-relative",
+            });
+            let canon_str = String::from_utf8(canonical_strict(&rec).unwrap()).unwrap();
+            let signed = sign_with_spi(&signer, rec).unwrap();
+            prev = signed.payload_sha256.clone();
+            entries.push(json!({
+                "canonical": canon_str,
+                "payloadSha256": signed.payload_sha256,
+                "signatureHex": signed.signature_hex,
+                "publicKeyHex": signed.public_key_hex,
+                "kid": signed.kid,
+                "alg": signed.alg,
+                "receipt": signed.receipt,
+            }));
+        }
+        if let Some(p) = fixture_path.parent() {
+            let _ = std::fs::create_dir_all(p);
+        }
+        std::fs::write(
+            &fixture_path,
+            serde_json::to_string_pretty(&json!({ "vectors": entries })).unwrap(),
+        )
+        .unwrap();
+    } else {
+        let raw = std::fs::read_to_string(&fixture_path).unwrap();
+        let parsed: Value = serde_json::from_str(&raw).unwrap();
+        let mut prev = GENESIS_PREV_HASH.to_owned();
+        for item in parsed["vectors"].as_array().unwrap() {
+            let signed: SignedReceipt = serde_json::from_value(item.clone()).unwrap();
+            verify_receipt_strict(&signed, Some(&prev)).unwrap();
+            prev = signed.payload_sha256;
+        }
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

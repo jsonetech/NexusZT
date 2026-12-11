@@ -173,6 +173,9 @@ pub enum HubError {
     /// Preset id does not exist.
     #[error("unknown ACP preset id: {0}")]
     UnknownPreset(String),
+    /// Malformed or unsafe executable command path.
+    #[error("invalid ACP agent command: {0}")]
+    InvalidCommand(String),
     /// File system error.
     #[error("ACP Hub I/O error: {0}")]
     Io(#[from] std::io::Error),
@@ -968,4 +971,101 @@ pub fn apply_preset(state_dir: &Path, preset_id: &str) -> Result<AcpHubState, Hu
     fs::write(policy_path, serde_json::to_string_pretty(&policy)?)?;
 
     Ok(load_hub_state(state_dir))
+}
+
+/// Official ACP Registry CDN URL.
+pub const OFFICIAL_ACP_REGISTRY_URL: &str =
+    "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
+
+/// Resolves legacy ACP registry IDs to their canonical agent ID.
+#[must_use]
+pub fn resolve_legacy_alias(id: &str) -> &str {
+    match id {
+        "opencode-v2" => "opencode",
+        "kimi-cli" => "kimi-code",
+        other => other,
+    }
+}
+
+/// Defensively validates and normalizes upstream Windows executable paths
+/// (e.g., `./dist-packagecursor-agent.cmd` or `./bindevin.exe`) and rejects
+/// shell metacharacters.
+///
+/// # Errors
+///
+/// Returns [`HubError::InvalidCommand`] if the command is empty or contains
+/// unsafe shell characters.
+pub fn normalize_windows_command(raw: &str) -> Result<String, HubError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(HubError::InvalidCommand("empty command".to_owned()));
+    }
+    if trimmed.contains(['&', '|', ';', '`', '$', '>', '<', '\n', '\r']) {
+        return Err(HubError::InvalidCommand(format!(
+            "unsafe shell metacharacters in command: {trimmed}"
+        )));
+    }
+    if let Some(rest) = trimmed.strip_prefix("./dist-package") {
+        if !rest.starts_with('/') && !rest.starts_with('\\') {
+            return Ok(format!("./dist-package/{rest}"));
+        }
+    }
+    if let Some(rest) = trimmed.strip_prefix("./bin") {
+        if !rest.starts_with('/') && !rest.starts_with('\\') && !rest.is_empty() {
+            return Ok(format!("./bin/{rest}"));
+        }
+    }
+    Ok(trimmed.to_owned())
+}
+
+/// Cached CDN registry payload persisted at `~/.nexus-zt/registry-cache.json`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CachedRegistry {
+    /// Unix timestamp (seconds) when the registry was fetched.
+    pub fetched_at_secs: u64,
+    /// Optional pinned Node environment metadata from `environments.node`.
+    #[serde(default)]
+    pub node_version: Option<String>,
+    /// Agent version overrides discovered from the live CDN `registry.json`.
+    #[serde(default)]
+    pub agent_versions: BTreeMap<String, String>,
+}
+
+/// Parses a live CDN `registry.json` document and persists it into `registry-cache.json`.
+///
+/// # Errors
+///
+/// Returns [`HubError`] if JSON parsing or file writing fails.
+pub fn sync_registry_from_json(
+    state_dir: &Path,
+    raw_json: &str,
+    now_secs: u64,
+) -> Result<CachedRegistry, HubError> {
+    let parsed: serde_json::Value = serde_json::from_str(raw_json)?;
+    let node_version = parsed["environments"]["node"]["version"]
+        .as_str()
+        .map(str::to_owned);
+
+    let mut agent_versions = BTreeMap::new();
+    if let Some(arr) = parsed["agents"].as_array() {
+        for item in arr {
+            if let (Some(id), Some(ver)) = (item["id"].as_str(), item["version"].as_str()) {
+                let canonical_id = resolve_legacy_alias(id).to_owned();
+                agent_versions.insert(canonical_id, ver.to_owned());
+            }
+        }
+    }
+
+    let cache = CachedRegistry {
+        fetched_at_secs: now_secs,
+        node_version,
+        agent_versions,
+    };
+    fs::create_dir_all(state_dir)?;
+    fs::write(
+        state_dir.join("registry-cache.json"),
+        serde_json::to_string_pretty(&cache)?,
+    )?;
+    Ok(cache)
 }

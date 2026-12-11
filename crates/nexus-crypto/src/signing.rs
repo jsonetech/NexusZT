@@ -7,9 +7,7 @@
 
 use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{self, EcdsaKeyPair, KeyPair, UnparsedPublicKey};
-use ed25519_dalek::{
-    Signature as EdSignature, Signer as _, SigningKey, Verifier as _, VerifyingKey,
-};
+use ed25519_dalek::{Signature as EdSignature, Signer as _, SigningKey, VerifyingKey};
 
 use crate::CryptoError;
 
@@ -167,7 +165,7 @@ pub fn verify_ed25519_receipt(
     let vk = VerifyingKey::from_bytes(public_key_bytes)
         .map_err(|err| CryptoError::KeyRejected(err.to_string()))?;
     let sig = EdSignature::from_bytes(signature_bytes);
-    vk.verify(payload, &sig)
+    vk.verify_strict(payload, &sig)
         .map_err(|_| CryptoError::VerificationFailed)
 }
 

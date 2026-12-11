@@ -9,6 +9,8 @@ anyhow.workspace = true
 axum.workspace = true
 base64.workspace = true
 nexus-acp = { path = "../nexus-acp" }
+nexus-acp-nexus = { path = "../nexus-acp-nexus" }
+nexus-acp-wire = { path = "../nexus-acp-wire" }
 nexus-agent = { path = "../nexus-agent" }
 nexus-auth = { path = "../nexus-auth" }
 nexus-context = { path = "../nexus-context" }

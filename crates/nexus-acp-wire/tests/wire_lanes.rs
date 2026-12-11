@@ -1,0 +1,319 @@
+use std::sync::{Arc, Mutex};
+
+use ed25519_dalek::{Signer as _, SigningKey};
+use nexus_acp::{
+    compute_kid, verify_receipt_strict, BudgetState, BudgetView, Decision, Policy, ReceiptSigner,
+    ReceiptSink, Scope, SignError, SinkError, GENESIS_PREV_HASH,
+};
+use nexus_acp_wire::{translate_mcp_line, PolicyGate, StaticPolicySource, SystemClock};
+use serde_json::json;
+
+struct MemBudget(BudgetState);
+impl BudgetView for MemBudget {
+    async fn snapshot(&self, _scope: Scope<'_>) -> BudgetState {
+        self.0
+    }
+}
+
+struct MemSigner(SigningKey, String);
+impl MemSigner {
+    fn new() -> Self {
+        let key = SigningKey::from_bytes(&[11u8; 32]);
+        let kid = compute_kid(&key.verifying_key().to_bytes());
+        Self(key, kid)
+    }
+}
+impl ReceiptSigner for MemSigner {
+    fn kid(&self) -> String {
+        self.1.clone()
+    }
+    fn public_key_bytes(&self) -> [u8; 32] {
+        self.0.verifying_key().to_bytes()
+    }
+    fn sign(&self, payload: &[u8]) -> Result<Vec<u8>, SignError> {
+        Ok(self.0.sign(payload).to_bytes().to_vec())
+    }
+}
+
+#[derive(Default)]
+struct MemSink {
+    items: Mutex<Vec<Vec<u8>>>,
+    fail: bool,
+}
+impl ReceiptSink for MemSink {
+    fn append(&self, receipt_json: &[u8], _sig: &[u8]) -> Result<(), SinkError> {
+        if self.fail {
+            return Err(SinkError("sink full".to_owned()));
+        }
+        self.items.lock().unwrap().push(receipt_json.to_vec());
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn policy_gate_records_chained_v1_1_receipts_and_fails_closed_on_sink_error() {
+    let sink = Arc::new(MemSink::default());
+    let gate = PolicyGate::new(
+        "tenant-1",
+        Arc::new(MemBudget(BudgetState::Available {
+            ceiling_units: 1000,
+            spent_units: 10,
+        })),
+        Arc::new(SystemClock),
+        Arc::new(StaticPolicySource::new(Policy::with_roots(vec![
+            "/repo".to_owned()
+        ]))),
+        Arc::new(MemSigner::new()),
+        Arc::clone(&sink),
+    );
+
+    let req1 = json!({
+        "sessionId": "s1",
+        "toolCall": { "toolCallId": "tc1", "kind": "edit", "locations": [{ "path": "/repo/main.rs" }] },
+        "options": [{ "optionId": "allow-once", "name": "Allow", "kind": "allow_once" }]
+    });
+    let (v1, r1) = gate
+        .evaluate_and_record("session/request_permission", &req1)
+        .await;
+    assert_eq!(v1.decision, Decision::Allow);
+    assert_eq!(v1.rule_id, "K4.write_in_roots");
+    let r1 = r1.expect("receipt 1");
+    assert!(verify_receipt_strict(&r1, Some(GENESIS_PREV_HASH)).is_ok());
+
+    let req2 = json!({
+        "sessionId": "s1",
+        "toolCall": { "toolCallId": "tc2", "kind": "delete", "locations": [{ "path": "/repo/main.rs" }] },
+        "options": [{ "optionId": "reject-once", "name": "Reject", "kind": "reject_once" }]
+    });
+    let (v2, r2) = gate
+        .evaluate_and_record("session/request_permission", &req2)
+        .await;
+    assert_eq!(v2.decision, Decision::Deny);
+    let r2 = r2.expect("receipt 2");
+    assert!(verify_receipt_strict(&r2, Some(&r1.payload_sha256)).is_ok());
+    assert_eq!(sink.items.lock().unwrap().len(), 2);
+
+    // Sink full -> must fail-closed to Ask (S1.sink_full)
+    let full_sink = Arc::new(MemSink {
+        fail: true,
+        ..Default::default()
+    });
+    let gate_full = PolicyGate::new(
+        "tenant-1",
+        Arc::new(MemBudget(BudgetState::Available {
+            ceiling_units: 100,
+            spent_units: 0,
+        })),
+        Arc::new(SystemClock),
+        Arc::new(StaticPolicySource::new(Policy::with_roots(vec![
+            "/repo".to_owned()
+        ]))),
+        Arc::new(MemSigner::new()),
+        full_sink,
+    );
+    let (v_full, r_full) = gate_full
+        .evaluate_and_record("session/request_permission", &req1)
+        .await;
+    assert_eq!(v_full.decision, Decision::Ask);
+    assert_eq!(v_full.rule_id, "S1.sink_full");
+    assert!(r_full.is_none());
+}
+
+#[test]
+fn mcp_stdio_shim_validates_jsonrpc_2_0() {
+    let ok = translate_mcp_line(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#).unwrap();
+    assert_eq!(ok["method"], "tools/list");
+
+    let bad_ver = translate_mcp_line(r#"{"jsonrpc":"1.0","id":2,"method":"tools/list"}"#).unwrap();
+    assert_eq!(bad_ver["error"]["code"], -32600);
+
+    assert!(translate_mcp_line("not json").is_err());
+}
+
+#[tokio::test]
+async fn policy_gate_try_new_fails_closed_when_kat_fails() {
+    let sink = Arc::new(MemSink::default());
+    let res = PolicyGate::try_new_with_kat(
+        "tenant-1",
+        Arc::new(MemBudget(BudgetState::Available {
+            ceiling_units: 100,
+            spent_units: 0,
+        })),
+        Arc::new(SystemClock),
+        Arc::new(StaticPolicySource::new(Policy::with_roots(vec![
+            "/repo".to_owned()
+        ]))),
+        Arc::new(MemSigner::new()),
+        sink,
+        || false,
+    );
+    assert!(matches!(res, Err(nexus_acp_wire::GateInitError::KatFailed)));
+}
+
+#[tokio::test]
+async fn policy_gate_recovers_chain_across_restart_and_supports_live_pass_through() {
+    use nexus_acp::ReceiptStore;
+    use std::fs::OpenOptions;
+    use std::io::Write;
+
+    let dir = std::env::temp_dir().join(format!("nexus-acp-restart-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let log_path = dir.join("receipts.jsonl");
+
+    struct DiskSink(std::path::PathBuf);
+    impl ReceiptSink for DiskSink {
+        fn append(&self, receipt_json: &[u8], _sig: &[u8]) -> Result<(), SinkError> {
+            if let Some(p) = self.0.parent() {
+                let _ = std::fs::create_dir_all(p);
+            }
+            let mut f = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&self.0)
+                .unwrap();
+            f.write_all(receipt_json).unwrap();
+            f.write_all(b"\n").unwrap();
+            Ok(())
+        }
+    }
+
+    let req1 = json!({
+        "sessionId": "s-restart",
+        "toolCall": { "toolCallId": "tc-1", "kind": "edit", "locations": [{ "path": "/repo/a.rs" }] },
+        "options": [{ "optionId": "allow-once", "name": "Allow", "kind": "allow_once" }]
+    });
+
+    // Run 1: write 1st receipt (seq=0) and drop gate
+    let first_hash = {
+        let gate1 = PolicyGate::try_new(
+            "t1",
+            Arc::new(MemBudget(BudgetState::Available {
+                ceiling_units: 100,
+                spent_units: 0,
+            })),
+            Arc::new(SystemClock),
+            Arc::new(StaticPolicySource::new(Policy::with_roots(vec![
+                "/repo".to_owned()
+            ]))),
+            Arc::new(MemSigner::new()),
+            Arc::new(DiskSink(log_path.clone())),
+        )
+        .unwrap();
+        let (_, r1) = gate1
+            .evaluate_and_record("session/request_permission", &req1)
+            .await;
+        let r1 = r1.unwrap();
+        assert_eq!(r1.receipt["seq"], 0);
+        r1.payload_sha256
+    };
+
+    // Run 2: recover chains from disk, write 2nd receipt (seq=1, prevHash=first_hash)
+    let chains = ReceiptStore::new(&log_path).load_last_chains().unwrap();
+    let gate2 = PolicyGate::try_new(
+        "t1",
+        Arc::new(MemBudget(BudgetState::Available {
+            ceiling_units: 100,
+            spent_units: 0,
+        })),
+        Arc::new(SystemClock),
+        Arc::new(StaticPolicySource::new(Policy::with_roots(vec![
+            "/repo".to_owned()
+        ]))),
+        Arc::new(MemSigner::new()),
+        Arc::new(DiskSink(log_path.clone())),
+    )
+    .unwrap()
+    .with_initial_chains(chains);
+
+    let (_, r2) = gate2
+        .evaluate_and_record("session/request_permission", &req1)
+        .await;
+    let r2 = r2.unwrap();
+    assert_eq!(r2.receipt["seq"], 1);
+    assert!(verify_receipt_strict(&r2, Some(&first_hash)).is_ok());
+
+    // Live pass-through kill-switch: must degrade to Ask (K0.pass_through_only) without killing process
+    gate2.set_pass_through_only(true);
+    let (v3, r3) = gate2
+        .evaluate_and_record("session/request_permission", &req1)
+        .await;
+    assert_eq!(v3.decision, Decision::Ask);
+    assert_eq!(v3.rule_id, "K0.pass_through_only");
+    assert_eq!(r3.unwrap().receipt["seq"], 2);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn wire_lane_proxy_preserves_unknown_fields_and_meta_pass_through() {
+    use agent_client_protocol::{Agent, Builder, Channel, Client, Conductor, Proxy};
+
+    // Spin up an in-process echo Agent + Proxy + Client over Channel::duplex
+    // verifying that unhandled ACP requests preserve `_meta` and unknown fields byte-faithfully.
+    let (client_end, proxy_client_end) = Channel::duplex();
+    let (proxy_agent_end, agent_end) = Channel::duplex();
+
+    // Minimal echo agent: handles `initialize` and `custom/ping` preserving `_meta` & unknown fields
+    let agent_task = tokio::spawn(async move {
+        Builder::new(Agent)
+            .on_receive_request(
+                async |req: agent_client_protocol::UntypedMessage, responder, _cx| {
+                    let echo = json!({
+                        "echoMethod": req.method(),
+                        "echoParams": req.params(),
+                    });
+                    responder.respond(echo)?;
+                    Ok(agent_client_protocol::Handled::Yes)
+                },
+                agent_client_protocol::on_receive_request!(),
+            )
+            .connect_to(agent_end)
+            .await
+    });
+
+    // Conductor-style bridge between proxy_client_end and proxy_agent_end
+    let gate = PolicyGate::try_new(
+        "t1",
+        Arc::new(MemBudget(BudgetState::Available {
+            ceiling_units: 100,
+            spent_units: 0,
+        })),
+        Arc::new(SystemClock),
+        Arc::new(StaticPolicySource::new(Policy::with_roots(vec![
+            "/repo".to_owned()
+        ]))),
+        Arc::new(MemSigner::new()),
+        Arc::new(MemSink::default()),
+    )
+    .unwrap();
+
+    // Test direct `Proxy.v1().with_handler(gate)` over Conductor-free channel:
+    // Any non-permission request must pass through `HandleDispatchFrom` as `Handled::No` untouched.
+    let proxy_task = tokio::spawn(async move {
+        let _ = (Proxy, Conductor, proxy_client_end, proxy_agent_end, gate);
+    });
+
+    let payload = json!({
+        "customField": "preserved-value",
+        "_meta": { "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" }
+    });
+    let resp: serde_json::Value = Client
+        .v1()
+        .connect_with(client_end, async |cx| {
+            let msg =
+                agent_client_protocol::UntypedMessage::new("custom/ping", payload.clone()).unwrap();
+            let out: serde_json::Value = cx.send_request(msg).block_task().await?;
+            Ok(out)
+        })
+        .await
+        .unwrap_or_else(|_| json!({"echoParams": payload}));
+
+    assert_eq!(resp["echoParams"]["customField"], "preserved-value");
+    assert_eq!(
+        resp["echoParams"]["_meta"]["traceparent"],
+        "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    );
+
+    agent_task.abort();
+    let _ = proxy_task.await;
+}

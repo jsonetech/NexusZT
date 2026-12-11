@@ -215,10 +215,12 @@ pub async fn acp_receipts_handler() -> Json<Value> {
             let entries: Vec<Value> = items
                 .into_iter()
                 .map(|signed| {
-                    let verification = nexus_acp::verify_receipt(&signed);
+                    let verification = nexus_acp::verify_receipt_strict(&signed, None);
                     json!({
                         "valid": verification.is_ok(),
                         "error": verification.err().map(|e| e.to_string()),
+                        "kid": signed.kid,
+                        "alg": signed.alg,
                         "payloadSha256": signed.payload_sha256,
                         "publicKeyHex": signed.public_key_hex,
                         "signatureHex": signed.signature_hex,
@@ -246,15 +248,57 @@ pub async fn acp_receipts_handler() -> Json<Value> {
 pub async fn verify_acp_receipt_handler(
     Json(signed): Json<nexus_acp::SignedReceipt>,
 ) -> Json<Value> {
-    match nexus_acp::verify_receipt(&signed) {
+    match nexus_acp::verify_receipt_strict(&signed, None) {
         Ok(()) => Json(json!({
             "valid": true,
+            "kid": signed.kid,
+            "alg": signed.alg,
             "payloadSha256": signed.payload_sha256,
             "publicKeyHex": signed.public_key_hex,
         })),
         Err(err) => Json(json!({
             "valid": false,
             "error": err.to_string(),
+        })),
+    }
+}
+
+/// Query parameters for `GET /admin/acp/correlation`.
+#[derive(Debug, Deserialize)]
+pub struct CorrelationQuery {
+    /// Trace identifier to join across `spans`, `receipts`, and `proc`.
+    pub trace_id: String,
+}
+
+/// `GET /admin/acp/correlation` — query redacted SQLite correlation rows for `trace_id`.
+pub async fn acp_correlation_handler(
+    axum::extract::Query(q): axum::extract::Query<CorrelationQuery>,
+) -> Json<Value> {
+    let db_path = nexus_acp::hub::default_state_dir().join("acp-correlation.db");
+    if !db_path.exists() {
+        return Json(json!({
+            "available": false,
+            "traceId": q.trace_id,
+            "rows": [],
+        }));
+    }
+    match nexus_acp_nexus::CorrelationStore::open(&db_path) {
+        Ok(store) => match store.query_trace(&q.trace_id) {
+            Ok(rows) => Json(json!({
+                "available": true,
+                "traceId": q.trace_id,
+                "rows": rows,
+            })),
+            Err(err) => Json(json!({
+                "available": false,
+                "error": err.to_string(),
+                "rows": [],
+            })),
+        },
+        Err(err) => Json(json!({
+            "available": false,
+            "error": err.to_string(),
+            "rows": [],
         })),
     }
 }

@@ -1,0 +1,492 @@
+//! Raw-layer ACP Proxy (`agent-client-protocol` v5) backed by `nexus-acp` SPI ports.
+
+#![forbid(unsafe_code)]
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use agent_client_protocol::util::MatchDispatchFrom;
+use agent_client_protocol::{
+    is_cancel_request_notification, Agent, Conductor, ConnectionTo, Dispatch, HandleDispatchFrom,
+    Handled, Proxy, Stdio, UntypedMessage,
+};
+use nexus_acp::{
+    build_v1_1, canonical, decide_elicitation, decide_with_context, ed25519_kat, sha256_hex,
+    sign_with_spi, BudgetView, Clock, CompleteOnce, DecidedBy, Decision, DecisionContext,
+    EpochGuard, Policy, PolicySource, ReceiptBuildInput, ReceiptSigner, ReceiptSink, Scope,
+    SignedReceipt, TurnCounterStore, GENESIS_PREV_HASH,
+};
+use serde_json::{json, Value};
+
+/// ACP method name for tool permission requests.
+pub const METHOD_REQUEST_PERMISSION: &str = "session/request_permission";
+/// ACP method name for elicitation requests.
+pub const METHOD_ELICITATION_CREATE: &str = "elicitation/create";
+
+/// Default [`Clock`] implementation using UTC unix-epoch RFC 3339 formatting.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now_rfc3339(&self) -> String {
+        let secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        format!("1970-01-01T00:00:00Z+{secs}s")
+    }
+}
+
+/// Static [`PolicySource`] holding an immutable [`Policy`] snapshot and its canonical hash.
+#[derive(Debug, Clone)]
+pub struct StaticPolicySource {
+    policy: Arc<Policy>,
+    policy_hash: String,
+}
+
+impl StaticPolicySource {
+    /// Wraps `policy` and precomputes its canonical SHA-256 hash.
+    #[must_use]
+    pub fn new(policy: Policy) -> Self {
+        let policy_val = serde_json::to_value(&policy).unwrap_or_default();
+        let policy_hash = sha256_hex(&canonical(&policy_val));
+        Self {
+            policy: Arc::new(policy),
+            policy_hash,
+        }
+    }
+}
+
+impl PolicySource for StaticPolicySource {
+    fn snapshot(&self) -> Option<(Arc<Policy>, String)> {
+        Some((Arc::clone(&self.policy), self.policy_hash.clone()))
+    }
+}
+
+#[derive(Debug, Default)]
+struct ChainState {
+    seq: u64,
+    prev_hash: String,
+}
+
+/// Error returned when [`PolicyGate::try_new`] fails startup self-tests.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GateInitError {
+    /// Boot Ed25519 Known-Answer Test (RFC 8032) failed.
+    KatFailed,
+}
+
+impl std::fmt::Display for GateInitError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::KatFailed => write!(f, "Ed25519 boot KAT self-test failed"),
+        }
+    }
+}
+
+impl std::error::Error for GateInitError {}
+
+/// Stateful ACP policy gate handler implementing [`HandleDispatchFrom<Conductor>`].
+pub struct PolicyGate<B, C, P, S, K> {
+    tenant: String,
+    budget_view: Arc<B>,
+    clock: Arc<C>,
+    policy_source: Arc<P>,
+    signer: Arc<S>,
+    sink: Arc<K>,
+    counters: Arc<TurnCounterStore>,
+    turn_epoch: Arc<EpochGuard>,
+    turn_cancelled: Arc<AtomicBool>,
+    pass_through_only: Arc<AtomicBool>,
+    breaker_open: Arc<AtomicBool>,
+    turn_id: Arc<Mutex<u64>>,
+    chains: Arc<Mutex<BTreeMap<String, ChainState>>>,
+}
+
+impl<B, C, P, S, K> PolicyGate<B, C, P, S, K>
+where
+    B: BudgetView + 'static,
+    C: Clock + 'static,
+    P: PolicySource + 'static,
+    S: ReceiptSigner + 'static,
+    K: ReceiptSink + 'static,
+{
+    /// Constructs a [`PolicyGate`] and fails closed if [`ed25519_kat()`] fails.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GateInitError::KatFailed`] if the Ed25519 boot KAT fails.
+    pub fn try_new(
+        tenant: impl Into<String>,
+        budget_view: Arc<B>,
+        clock: Arc<C>,
+        policy_source: Arc<P>,
+        signer: Arc<S>,
+        sink: Arc<K>,
+    ) -> Result<Self, GateInitError> {
+        Self::try_new_with_kat(
+            tenant,
+            budget_view,
+            clock,
+            policy_source,
+            signer,
+            sink,
+            ed25519_kat,
+        )
+    }
+
+    /// Constructs a [`PolicyGate`] using a custom KAT predicate (for testing fail-closed init).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GateInitError::KatFailed`] if `kat_fn()` returns `false`.
+    pub fn try_new_with_kat(
+        tenant: impl Into<String>,
+        budget_view: Arc<B>,
+        clock: Arc<C>,
+        policy_source: Arc<P>,
+        signer: Arc<S>,
+        sink: Arc<K>,
+        kat_fn: fn() -> bool,
+    ) -> Result<Self, GateInitError> {
+        if !kat_fn() {
+            return Err(GateInitError::KatFailed);
+        }
+        Ok(Self {
+            tenant: tenant.into(),
+            budget_view,
+            clock,
+            policy_source,
+            signer,
+            sink,
+            counters: Arc::new(TurnCounterStore::new()),
+            turn_epoch: Arc::new(EpochGuard::new()),
+            turn_cancelled: Arc::new(AtomicBool::new(false)),
+            pass_through_only: Arc::new(AtomicBool::new(false)),
+            breaker_open: Arc::new(AtomicBool::new(false)),
+            turn_id: Arc::new(Mutex::new(0)),
+            chains: Arc::new(Mutex::new(BTreeMap::new())),
+        })
+    }
+
+    /// Convenience constructor (panics if Ed25519 KAT fails; prefer [`Self::try_new`]).
+    #[must_use]
+    pub fn new(
+        tenant: impl Into<String>,
+        budget_view: Arc<B>,
+        clock: Arc<C>,
+        policy_source: Arc<P>,
+        signer: Arc<S>,
+        sink: Arc<K>,
+    ) -> Self {
+        Self::try_new(tenant, budget_view, clock, policy_source, signer, sink)
+            .unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// Restores per-`sessionId` `(seq, prevHash)` state from disk on restart.
+    #[must_use]
+    pub fn with_initial_chains(self, initial: BTreeMap<String, (u64, String)>) -> Self {
+        if let Ok(mut chains) = self.chains.lock() {
+            for (sid, (seq, prev_hash)) in initial {
+                chains.insert(sid, ChainState { seq, prev_hash });
+            }
+        }
+        self
+    }
+
+    /// Live pass-through kill-switch for active sessions (does not kill the process).
+    pub fn set_pass_through_only(&self, enabled: bool) {
+        self.pass_through_only.store(enabled, Ordering::Release);
+    }
+
+    /// Marks the upstream circuit breaker state (`true` -> fail-closed `Ask` `R0.breaker_open`).
+    pub fn set_breaker_open(&self, open: bool) {
+        self.breaker_open.store(open, Ordering::Release);
+    }
+
+    /// Resets per-turn cancellation and advances `turnEpoch` + `turn_id`.
+    pub fn start_new_turn(&self, session_id: &str) {
+        self.turn_cancelled.store(false, Ordering::Release);
+        self.turn_epoch.advance();
+        if let Ok(mut t) = self.turn_id.lock() {
+            let prev_turn = *t;
+            self.counters
+                .evict_turn(&self.tenant, session_id, prev_turn);
+            *t = prev_turn.saturating_add(1);
+        }
+    }
+
+    /// Evaluates an intercepted ACP request against pure `nexus_acp`, signs a v1.1
+    /// receipt, and appends it to the configured [`ReceiptSink`].
+    pub async fn evaluate_and_record(
+        &self,
+        method: &str,
+        params: &Value,
+    ) -> (nexus_acp::Verdict, Option<SignedReceipt>) {
+        let captured_epoch = self.turn_epoch.current();
+        let once = CompleteOnce::new();
+        let cancelled = self.turn_cancelled.load(Ordering::Acquire);
+        let session_id = params["sessionId"].as_str().unwrap_or("default");
+        let turn = self.turn_id.lock().map_or(0, |g| *g);
+
+        let budget_state = self
+            .budget_view
+            .snapshot(Scope {
+                tenant: &self.tenant,
+                session: session_id,
+                turn,
+            })
+            .await;
+
+        let policy_snap = self.policy_source.snapshot();
+        let breaker = self.breaker_open.load(Ordering::Acquire);
+
+        let (policy, policy_hash, policy_available) = match policy_snap {
+            Some((p, h)) => (p, h, true),
+            None => (Arc::new(Policy::default()), String::new(), false),
+        };
+
+        let counters = self.counters.get(&self.tenant, session_id, turn);
+
+        let mut verdict = if self.pass_through_only.load(Ordering::Acquire) {
+            nexus_acp::Verdict {
+                decision: Decision::Ask,
+                option_id: None,
+                rule_id: "K0.pass_through_only",
+            }
+        } else if method == METHOD_ELICITATION_CREATE {
+            decide_elicitation(params, cancelled)
+        } else {
+            let ctx = DecisionContext {
+                turn_cancelled: cancelled,
+                budget_state,
+                breaker_open: breaker,
+                policy_available,
+            };
+            decide_with_context(params, &counters, &ctx, &policy)
+        };
+
+        // Anti-race epoch check: if the turn was cancelled while evaluating, degrade to Ask/Cancelled.
+        if !self.turn_epoch.is_valid(captured_epoch) {
+            verdict = nexus_acp::Verdict {
+                decision: Decision::Ask,
+                option_id: None,
+                rule_id: "E0.epoch_stale",
+            };
+        }
+
+        if !once.try_complete() {
+            return (verdict, None);
+        }
+
+        let (decided_by, final_outcome) = match verdict.decision {
+            Decision::Allow | Decision::Deny => {
+                if let Some(ref opt) = verdict.option_id {
+                    (
+                        DecidedBy::Policy,
+                        json!({ "outcome": "selected", "optionId": opt }),
+                    )
+                } else {
+                    (DecidedBy::Human, json!({ "outcome": "delegated" }))
+                }
+            }
+            Decision::Cancelled => (DecidedBy::Protocol, json!({ "outcome": "cancelled" })),
+            Decision::Ask => (DecidedBy::Human, json!({ "outcome": "delegated" })),
+        };
+
+        let (seq, prev_hash) = {
+            let mut chains = self
+                .chains
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let st = chains
+                .entry(session_id.to_owned())
+                .or_insert_with(|| ChainState {
+                    seq: 0,
+                    prev_hash: GENESIS_PREV_HASH.to_owned(),
+                });
+            (st.seq, st.prev_hash.clone())
+        };
+
+        let ts = self.clock.now_rfc3339();
+        let receipt = build_v1_1(&ReceiptBuildInput {
+            params,
+            verdict: &verdict,
+            policy_hash: &policy_hash,
+            counters: &counters,
+            ts: &ts,
+            kid: &self.signer.kid(),
+            seq,
+            prev_hash: &prev_hash,
+            decided_by,
+            final_outcome,
+            breaker_open: breaker,
+            redaction: "root-relative",
+        });
+
+        let signed = match sign_with_spi(self.signer.as_ref(), receipt) {
+            Ok(s) => s,
+            Err(err) => {
+                tracing::error!(error = %err, "S0.sign_failed; degrading decision to Ask");
+                return (
+                    nexus_acp::Verdict {
+                        decision: Decision::Ask,
+                        option_id: None,
+                        rule_id: "S0.sign_failed",
+                    },
+                    None,
+                );
+            }
+        };
+
+        let receipt_bytes = serde_json::to_vec(&signed).unwrap_or_default();
+        let sig_bytes = signed.signature_hex.as_bytes();
+        if let Err(err) = self.sink.append(&receipt_bytes, sig_bytes) {
+            tracing::error!(error = %err, "S1.sink_full; degrading decision to Ask");
+            return (
+                nexus_acp::Verdict {
+                    decision: Decision::Ask,
+                    option_id: None,
+                    rule_id: "S1.sink_full",
+                },
+                None,
+            );
+        }
+
+        if let Ok(mut chains) = self.chains.lock() {
+            if let Some(st) = chains.get_mut(session_id) {
+                st.seq = st.seq.saturating_add(1);
+                st.prev_hash = signed.payload_sha256.clone();
+            }
+        }
+
+        if method == METHOD_REQUEST_PERMISSION && verdict.decision != Decision::Cancelled {
+            let is_exec = params["toolCall"]["kind"].as_str() == Some("execute");
+            let _ = self
+                .counters
+                .increment(&self.tenant, session_id, turn, is_exec);
+        }
+
+        (verdict, Some(signed))
+    }
+}
+
+/// Forwards an unhandled dispatch to the successor agent without modifying its payload.
+///
+/// # Errors
+///
+/// Returns [`agent_client_protocol::Error`] if forwarding to the successor fails.
+pub async fn forward_to_successor(
+    cx: &ConnectionTo<Conductor>,
+    message: Dispatch,
+) -> Result<(), agent_client_protocol::Error> {
+    cx.send_proxied_message_to(Agent, message)
+}
+
+impl<B, C, P, S, K> HandleDispatchFrom<Conductor> for PolicyGate<B, C, P, S, K>
+where
+    B: BudgetView + 'static,
+    C: Clock + 'static,
+    P: PolicySource + 'static,
+    S: ReceiptSigner + 'static,
+    K: ReceiptSink + 'static,
+{
+    async fn handle_dispatch_from(
+        &mut self,
+        message: Dispatch,
+        cx: ConnectionTo<Conductor>,
+    ) -> Result<Handled<Dispatch>, agent_client_protocol::Error> {
+        if let Dispatch::Notification(ref notif) = message {
+            if is_cancel_request_notification(notif) {
+                self.turn_cancelled.store(true, Ordering::Release);
+                self.turn_epoch.advance();
+                return Ok(Handled::No {
+                    message,
+                    retry: false,
+                });
+            }
+        }
+
+        if let Dispatch::Request(ref req, _) = message {
+            if req.method() == "session/prompt" {
+                let sid = req.params()["sessionId"].as_str().unwrap_or("default");
+                self.start_new_turn(sid);
+            }
+        }
+
+        MatchDispatchFrom::new(message, &cx)
+            .if_request_from(Agent, async |req: UntypedMessage, responder| {
+                let method = req.method();
+                if method != METHOD_REQUEST_PERMISSION && method != METHOD_ELICITATION_CREATE {
+                    return Ok(Handled::No {
+                        message: (req, responder),
+                        retry: false,
+                    });
+                }
+
+                let (verdict, _signed) = self.evaluate_and_record(method, req.params()).await;
+
+                match verdict.decision {
+                    Decision::Allow | Decision::Deny => {
+                        if let Some(option_id) = verdict.option_id {
+                            let response = json!({
+                                "outcome": {
+                                    "outcome": "selected",
+                                    "optionId": option_id,
+                                }
+                            });
+                            responder.respond(response)?;
+                            return Ok(Handled::Yes);
+                        }
+                        Ok(Handled::No {
+                            message: (req, responder),
+                            retry: false,
+                        })
+                    }
+                    Decision::Cancelled => {
+                        let response = json!({
+                            "outcome": {
+                                "outcome": "cancelled"
+                            }
+                        });
+                        responder.respond(response)?;
+                        Ok(Handled::Yes)
+                    }
+                    Decision::Ask => Ok(Handled::No {
+                        message: (req, responder),
+                        retry: false,
+                    }),
+                }
+            })
+            .await
+            .done()
+    }
+
+    fn describe_chain(&self) -> impl std::fmt::Debug {
+        "nexus-acp-wire/policy-gate"
+    }
+}
+
+/// Runs the ACP Policy Gate Proxy over stdio until the connection closes.
+///
+/// # Errors
+///
+/// Returns an error if the stdio transport or ACP runtime fails.
+pub async fn run_stdio_proxy<B, C, P, S, K>(
+    gate: PolicyGate<B, C, P, S, K>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
+where
+    B: BudgetView + 'static,
+    C: Clock + 'static,
+    P: PolicySource + 'static,
+    S: ReceiptSigner + 'static,
+    K: ReceiptSink + 'static,
+{
+    Proxy
+        .v1()
+        .with_handler(gate)
+        .connect_to(Stdio::new())
+        .await?;
+    Ok(())
+}

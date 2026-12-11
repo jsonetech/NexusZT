@@ -1,4 +1,5 @@
-//! Canonical JSON serialization, SHA-256 hashing, and Ed25519 receipt signing.
+//! Canonical JSON serialization (zero-float), SHA-256 hashing, v1.1 Ed25519
+//! receipt signing with domain separation, `verify_strict`, and boot KAT.
 
 #![forbid(unsafe_code)]
 
@@ -7,16 +8,43 @@ use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 
-use nexus_crypto::{verify_ed25519_receipt, Ed25519ReceiptSigner};
+use ed25519_dalek::{Signature as EdSignature, Signer as _, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::policy::{Budget, Decision, Verdict};
+use crate::policy::{Decision, Verdict};
+use crate::spi::{ReceiptSigner, TurnCounters};
 
-/// Errors produced during receipt signing, verification, or persistence.
+/// Pinned receipt schema version (`v1.1`).
+pub const RECEIPT_VERSION: &str = "1.1";
+/// Domain separation prefix applied before signing/verifying v1.1 receipts.
+pub const RECEIPT_DOMAIN: &[u8] = b"nexus-acp/receipt/v1.1\0";
+/// 64-zero genesis `prevHash` for `seq == 0`.
+pub const GENESIS_PREV_HASH: &str =
+    "0000000000000000000000000000000000000000000000000000000000000000";
+
+/// Who actually made the final decision returned on the wire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecidedBy {
+    /// Policy engine decided automatically (`allow` or `deny`).
+    Policy,
+    /// Human operator decided (`policyVerdict == "ask"`).
+    Human,
+    /// Protocol-level cancellation (`$/cancel_request`).
+    Protocol,
+}
+
+/// Errors produced during receipt canonicalization, signing, verification, or persistence.
 #[derive(Debug, thiserror::Error)]
 pub enum ReceiptError {
+    /// A JSON float was encountered (forbidden for cross-language canonical determinism).
+    #[error("floating-point numbers are forbidden in canonical receipts")]
+    FloatForbidden,
+    /// Duplicate JSON object key encountered during strict parse.
+    #[error("duplicate JSON key forbidden in canonical receipts: {0}")]
+    DuplicateKey(String),
     /// Failed to decode hex-encoded key or signature.
     #[error("invalid hex encoding: {0}")]
     InvalidHex(String),
@@ -28,10 +56,10 @@ pub enum ReceiptError {
         /// Actual decoded byte length.
         actual: usize,
     },
-    /// Ed25519 signature or payload hash verification failed.
+    /// Ed25519 signature, schema, or hash verification failed.
     #[error("receipt verification failed: {0}")]
     VerificationFailed(String),
-    /// File I/O or JSON serialization error.
+    /// File I/O error.
     #[error("receipt store I/O error: {0}")]
     Io(#[from] std::io::Error),
     /// JSON parsing error.
@@ -39,33 +67,175 @@ pub enum ReceiptError {
     Json(#[from] serde_json::Error),
 }
 
-/// Signed audit receipt emitted for an intercepted ACP decision.
+/// Detached signed v1.1 audit receipt envelope.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SignedReceipt {
-    /// Canonical receipt payload.
+    /// Canonical v1.1 receipt payload.
     pub receipt: Value,
-    /// Lowercase hex SHA-256 of `canonical(&receipt)`.
+    /// Lowercase hex SHA-256 of `canonical_strict(&receipt)`.
     pub payload_sha256: String,
-    /// Lowercase hex 64-byte Ed25519 signature over `canonical(&receipt)`.
+    /// Lowercase hex 64-byte Ed25519 signature over `RECEIPT_DOMAIN || canonical_strict(&receipt)`.
     pub signature_hex: String,
     /// Lowercase hex 32-byte Ed25519 verifying key.
     pub public_key_hex: String,
+    /// 16-char lowercase hex key id (`SHA-256(pubkey)[0..8]`).
+    pub kid: String,
+    /// Pinned algorithm (`"Ed25519"`).
+    pub alg: String,
 }
 
-/// Recursively sorts all JSON object keys lexicographically and serializes without whitespace.
+/// Computes the 16-char lowercase hex `kid` (`SHA-256(pubkey)[0..8]`).
+#[must_use]
+pub fn compute_kid(pubkey: &[u8; 32]) -> String {
+    let digest = Sha256::digest(pubkey);
+    encode_hex(&digest[..8])
+}
+
+/// Recursively sorts all JSON object keys lexicographically without whitespace,
+/// rejecting any floating-point number.
+///
+/// # Errors
+///
+/// Returns [`ReceiptError::FloatForbidden`] if any JSON number is a float.
+pub fn canonical_strict(v: &Value) -> Result<Vec<u8>, ReceiptError> {
+    let sorted = sort_and_check_value(v)?;
+    Ok(serde_json::to_vec(&sorted)?)
+}
+
+/// Parses raw JSON text, rejecting duplicate object keys and floats, and
+/// returns canonical sorted UTF-8 bytes without whitespace.
+///
+/// # Errors
+///
+/// Returns [`ReceiptError::DuplicateKey`], [`ReceiptError::FloatForbidden`], or
+/// [`ReceiptError::Json`].
+pub fn canonical_strict_str(raw_json: &str) -> Result<Vec<u8>, ReceiptError> {
+    check_no_duplicate_keys(raw_json)?;
+    let val: Value = serde_json::from_str(raw_json)?;
+    canonical_strict(&val)
+}
+
+fn check_no_duplicate_keys(raw: &str) -> Result<(), ReceiptError> {
+    use std::collections::BTreeSet;
+    enum Frame {
+        Obj {
+            keys: BTreeSet<String>,
+            expect_key: bool,
+        },
+        Arr,
+    }
+
+    let bytes = raw.as_bytes();
+    let mut i = 0;
+    let mut stack: Vec<Frame> = Vec::new();
+
+    while i < bytes.len() {
+        match bytes[i] {
+            b' ' | b'\t' | b'\n' | b'\r' => i += 1,
+            b'{' => {
+                stack.push(Frame::Obj {
+                    keys: BTreeSet::new(),
+                    expect_key: true,
+                });
+                i += 1;
+            }
+            b'}' => {
+                stack.pop();
+                i += 1;
+            }
+            b'[' => {
+                stack.push(Frame::Arr);
+                i += 1;
+            }
+            b']' => {
+                stack.pop();
+                i += 1;
+            }
+            b',' => {
+                if let Some(Frame::Obj { expect_key, .. }) = stack.last_mut() {
+                    *expect_key = true;
+                }
+                i += 1;
+            }
+            b':' => {
+                if let Some(Frame::Obj { expect_key, .. }) = stack.last_mut() {
+                    *expect_key = false;
+                }
+                i += 1;
+            }
+            b'"' => {
+                let start = i;
+                i += 1;
+                while i < bytes.len() {
+                    if bytes[i] == b'\\' {
+                        i += 2;
+                    } else if bytes[i] == b'"' {
+                        i += 1;
+                        break;
+                    } else {
+                        i += 1;
+                    }
+                }
+                if let Some(Frame::Obj { keys, expect_key }) = stack.last_mut() {
+                    if *expect_key {
+                        let key_slice = &raw[start..i];
+                        let decoded: String = serde_json::from_str(key_slice)?;
+                        if !keys.insert(decoded.clone()) {
+                            return Err(ReceiptError::DuplicateKey(decoded));
+                        }
+                    }
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    Ok(())
+}
+
+/// Best-effort canonical JSON serialization (for internal cache keys).
 #[must_use]
 pub fn canonical(v: &Value) -> Vec<u8> {
-    let sorted = sort_value(v);
+    let sorted = sort_value_lenient(v);
     serde_json::to_vec(&sorted).unwrap_or_default()
 }
 
-fn sort_value(v: &Value) -> Value {
+fn sort_and_check_value(v: &Value) -> Result<Value, ReceiptError> {
+    match v {
+        Value::Number(n) => {
+            if !n.is_i64() && !n.is_u64() {
+                return Err(ReceiptError::FloatForbidden);
+            }
+            Ok(Value::Number(n.clone()))
+        }
+        Value::Object(map) => {
+            let mut btree = BTreeMap::new();
+            for (k, val) in map {
+                btree.insert(k.clone(), sort_and_check_value(val)?);
+            }
+            let mut ordered = Map::new();
+            for (k, val) in btree {
+                ordered.insert(k, val);
+            }
+            Ok(Value::Object(ordered))
+        }
+        Value::Array(arr) => {
+            let mut out = Vec::with_capacity(arr.len());
+            for item in arr {
+                out.push(sort_and_check_value(item)?);
+            }
+            Ok(Value::Array(out))
+        }
+        other => Ok(other.clone()),
+    }
+}
+
+fn sort_value_lenient(v: &Value) -> Value {
     match v {
         Value::Object(map) => {
             let mut btree = BTreeMap::new();
             for (k, val) in map {
-                btree.insert(k.clone(), sort_value(val));
+                btree.insert(k.clone(), sort_value_lenient(val));
             }
             let mut ordered = Map::new();
             for (k, val) in btree {
@@ -73,7 +243,7 @@ fn sort_value(v: &Value) -> Value {
             }
             Value::Object(ordered)
         }
-        Value::Array(arr) => Value::Array(arr.iter().map(sort_value).collect()),
+        Value::Array(arr) => Value::Array(arr.iter().map(sort_value_lenient).collect()),
         other => other.clone(),
     }
 }
@@ -84,64 +254,156 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     encode_hex(&Sha256::digest(bytes))
 }
 
-/// Builds the canonical v1 audit receipt JSON payload.
+/// Computes `RECEIPT_DOMAIN || canonical_strict(receipt)`.
+///
+/// # Errors
+///
+/// Returns [`ReceiptError`] if `receipt` contains floats or fails serialization.
+pub fn domain_separated_bytes(receipt: &Value) -> Result<Vec<u8>, ReceiptError> {
+    let canon = canonical_strict(receipt)?;
+    let mut out = Vec::with_capacity(RECEIPT_DOMAIN.len() + canon.len());
+    out.extend_from_slice(RECEIPT_DOMAIN);
+    out.extend_from_slice(&canon);
+    Ok(out)
+}
+
+/// Input parameters for constructing a v1.1 audit receipt.
+pub struct ReceiptBuildInput<'a> {
+    /// Raw ACP request `params`.
+    pub params: &'a Value,
+    /// Policy verdict.
+    pub verdict: &'a Verdict,
+    /// Canonical SHA-256 hex of the active policy.
+    pub policy_hash: &'a str,
+    /// Per-turn counters at decision time.
+    pub counters: &'a TurnCounters,
+    /// RFC 3339 UTC timestamp from injected [`crate::spi::Clock`].
+    pub ts: &'a str,
+    /// Signer `kid` (hex16).
+    pub kid: &'a str,
+    /// Per-session sequence number (`>= 0`).
+    pub seq: u64,
+    /// Canonical SHA-256 hex of the previous receipt (or [`GENESIS_PREV_HASH`]).
+    pub prev_hash: &'a str,
+    /// Who actually decided on the wire.
+    pub decided_by: DecidedBy,
+    /// Final outcome object returned on the wire.
+    pub final_outcome: Value,
+    /// Whether the upstream circuit breaker was open.
+    pub breaker_open: bool,
+    /// Redaction mode (`"root-relative"` or `"hash-only"`).
+    pub redaction: &'a str,
+}
+
+/// Builds a v1.1 audit receipt JSON payload.
 #[must_use]
-pub fn build(
-    params: &Value,
-    verdict: &Verdict,
-    policy_hash: &str,
-    budget: &Budget,
-    ts: &str,
-) -> Value {
-    let decision_str = match verdict.decision {
+pub fn build_v1_1(input: &ReceiptBuildInput<'_>) -> Value {
+    let verdict_str = match input.verdict.decision {
         Decision::Allow => "allow",
         Decision::Deny => "deny",
         Decision::Ask => "ask",
         Decision::Cancelled => "cancelled",
     };
 
+    let decided_by_str = match input.decided_by {
+        DecidedBy::Policy => "policy",
+        DecidedBy::Human => "human",
+        DecidedBy::Protocol => "protocol",
+    };
+
     serde_json::json!({
-        "v": 1,
-        "ts": ts,
-        "sessionId": params["sessionId"],
-        "toolCallId": params["toolCall"]["toolCallId"],
-        "decision": decision_str,
-        "optionId": verdict.option_id,
-        "ruleId": verdict.rule_id,
-        "toolKind": params["toolCall"]["kind"],
-        "policyHash": policy_hash,
-        "requestHash": sha256_hex(&canonical(params)),
+        "v": RECEIPT_VERSION,
+        "ts": input.ts,
+        "kid": input.kid,
+        "alg": "Ed25519",
+        "sessionId": input.params["sessionId"],
+        "toolCallId": input.params["toolCall"]["toolCallId"],
+        "seq": input.seq,
+        "prevHash": input.prev_hash,
+        "toolKind": input.params["toolCall"]["kind"],
+        "policyHash": input.policy_hash,
+        "requestHash": sha256_hex(&canonical(input.params)),
+        "policyVerdict": verdict_str,
+        "ruleId": input.verdict.rule_id,
+        "decidedBy": decided_by_str,
+        "finalOutcome": input.final_outcome,
+        "optionId": input.verdict.option_id,
         "budgetUsed": {
-            "toolCalls": budget.tool_calls,
-            "execute": budget.execute,
-        }
+            "toolCalls": input.counters.tool_calls,
+            "execute": input.counters.execute,
+        },
+        "breakerOpen": input.breaker_open,
+        "redaction": input.redaction,
     })
 }
 
-/// Signs `receipt` using `signer` over `canonical(&receipt)`.
-#[must_use]
-pub fn sign_receipt(signer: &Ed25519ReceiptSigner, receipt: Value) -> SignedReceipt {
-    let canon = canonical(&receipt);
+/// Signs a v1.1 `receipt` using a [`ReceiptSigner`] SPI implementation.
+///
+/// # Errors
+///
+/// Returns [`ReceiptError`] if canonicalization fails (e.g. float found) or signing fails.
+pub fn sign_with_spi(
+    signer: &dyn ReceiptSigner,
+    receipt: Value,
+) -> Result<SignedReceipt, ReceiptError> {
+    let canon = canonical_strict(&receipt)?;
     let payload_sha256 = sha256_hex(&canon);
-    let sig = signer.sign(&canon);
+    let mut domain_bytes = Vec::with_capacity(RECEIPT_DOMAIN.len() + canon.len());
+    domain_bytes.extend_from_slice(RECEIPT_DOMAIN);
+    domain_bytes.extend_from_slice(&canon);
+
+    let sig = signer
+        .sign(&domain_bytes)
+        .map_err(|e| ReceiptError::VerificationFailed(e.to_string()))?;
     let pk = signer.public_key_bytes();
 
-    SignedReceipt {
+    Ok(SignedReceipt {
         receipt,
         payload_sha256,
         signature_hex: encode_hex(&sig),
         public_key_hex: encode_hex(&pk),
-    }
+        kid: signer.kid(),
+        alg: "Ed25519".to_owned(),
+    })
 }
 
-/// Verifies both the SHA-256 payload digest and the Ed25519 signature of `signed`.
+/// Verifies a v1.1 [`SignedReceipt`] strictly (`verify_strict`, zero-float canonicalization,
+/// domain separation, `kid` match, `policyVerdict=="ask"` coherence, and optional `prevHash`).
 ///
 /// # Errors
 ///
-/// Returns [`ReceiptError`] if decoding fails, the payload hash mismatches, or
-/// the Ed25519 signature is invalid.
-pub fn verify_receipt(signed: &SignedReceipt) -> Result<(), ReceiptError> {
-    let canon = canonical(&signed.receipt);
+/// Returns [`ReceiptError`] if any check fails.
+pub fn verify_receipt_strict(
+    signed: &SignedReceipt,
+    expected_prev_hash: Option<&str>,
+) -> Result<(), ReceiptError> {
+    if signed.receipt["v"].as_str() != Some(RECEIPT_VERSION) {
+        return Err(ReceiptError::VerificationFailed(
+            "unsupported receipt version (expected 1.1)".to_owned(),
+        ));
+    }
+    if signed.alg != "Ed25519" || signed.receipt["alg"].as_str() != Some("Ed25519") {
+        return Err(ReceiptError::VerificationFailed(
+            "invalid receipt algorithm (expected Ed25519)".to_owned(),
+        ));
+    }
+    if let Some(prev) = expected_prev_hash {
+        if signed.receipt["prevHash"].as_str() != Some(prev) {
+            return Err(ReceiptError::VerificationFailed(
+                "prevHash chain mismatch".to_owned(),
+            ));
+        }
+    }
+    if signed.receipt["policyVerdict"].as_str() == Some("ask") {
+        let by = signed.receipt["decidedBy"].as_str();
+        if by != Some("human") && by != Some("protocol") {
+            return Err(ReceiptError::VerificationFailed(
+                "policyVerdict=ask must have decidedBy in {human, protocol}".to_owned(),
+            ));
+        }
+    }
+
+    let canon = canonical_strict(&signed.receipt)?;
     let expected_hash = sha256_hex(&canon);
     if expected_hash != signed.payload_sha256 {
         return Err(ReceiptError::VerificationFailed(
@@ -156,6 +418,10 @@ pub fn verify_receipt(signed: &SignedReceipt) -> Result<(), ReceiptError> {
             expected: 32,
             actual: v.len(),
         })?;
+    let expected_kid = compute_kid(&pk);
+    if signed.kid != expected_kid || signed.receipt["kid"].as_str() != Some(expected_kid.as_str()) {
+        return Err(ReceiptError::VerificationFailed("kid mismatch".to_owned()));
+    }
 
     let sig_bytes = decode_hex(&signed.signature_hex)?;
     let sig: [u8; 64] = sig_bytes
@@ -165,8 +431,52 @@ pub fn verify_receipt(signed: &SignedReceipt) -> Result<(), ReceiptError> {
             actual: v.len(),
         })?;
 
-    verify_ed25519_receipt(&pk, &canon, &sig)
-        .map_err(|err| ReceiptError::VerificationFailed(err.to_string()))
+    let mut domain_bytes = Vec::with_capacity(RECEIPT_DOMAIN.len() + canon.len());
+    domain_bytes.extend_from_slice(RECEIPT_DOMAIN);
+    domain_bytes.extend_from_slice(&canon);
+
+    let vk = VerifyingKey::from_bytes(&pk)
+        .map_err(|err| ReceiptError::VerificationFailed(err.to_string()))?;
+    let ed_sig = EdSignature::from_bytes(&sig);
+    vk.verify_strict(&domain_bytes, &ed_sig)
+        .map_err(|_| ReceiptError::VerificationFailed("Ed25519 verify_strict failed".to_owned()))
+}
+
+/// Boot Known-Answer Test (RFC 8032 §7.1 Vector 1) verifying the linked Ed25519
+/// cryptographic primitive before accepting traffic.
+///
+/// The RFC 8032 test seed is used exclusively for this self-test and never for
+/// signing production receipts.
+#[must_use]
+pub fn ed25519_kat() -> bool {
+    const RFC8032_V1_SEED: [u8; 32] = [
+        0x9d, 0x61, 0xb1, 0x9d, 0xef, 0xfd, 0x5a, 0x60, 0xba, 0x84, 0x4a, 0xf4, 0x92, 0xec, 0x2c,
+        0xc4, 0x44, 0x49, 0xc5, 0x69, 0x7b, 0x32, 0x69, 0x19, 0x70, 0x3b, 0xac, 0x03, 0x1c, 0xae,
+        0x7f, 0x60,
+    ];
+    const RFC8032_V1_PUB: [u8; 32] = [
+        0xd7, 0x5a, 0x98, 0x01, 0x82, 0xb1, 0x0a, 0xb7, 0xd5, 0x4b, 0xfe, 0xd3, 0xc9, 0x64, 0x07,
+        0x3a, 0x0e, 0xe1, 0x72, 0xf3, 0xda, 0xa6, 0x23, 0x25, 0xaf, 0x02, 0x1a, 0x68, 0xf7, 0x07,
+        0x51, 0x1a,
+    ];
+    const RFC8032_V1_SIG_EMPTY: [u8; 64] = [
+        0xe5, 0x56, 0x43, 0x00, 0xc3, 0x60, 0xac, 0x72, 0x90, 0x86, 0xe2, 0xcc, 0x80, 0x6e, 0x82,
+        0x8a, 0x84, 0x87, 0x7f, 0x1e, 0xb8, 0xe5, 0xd9, 0x74, 0xd8, 0x73, 0xe0, 0x65, 0x22, 0x49,
+        0x01, 0x55, 0x5f, 0xb8, 0x82, 0x15, 0x90, 0xa3, 0x3b, 0xac, 0xc6, 0x1e, 0x39, 0x70, 0x1c,
+        0xf9, 0xb4, 0x6b, 0xd2, 0x5b, 0xf5, 0xf0, 0x59, 0x5b, 0xbe, 0x24, 0x65, 0x51, 0x41, 0x43,
+        0x8e, 0x7a, 0x10, 0x0b,
+    ];
+
+    let sk = SigningKey::from_bytes(&RFC8032_V1_SEED);
+    let vk = sk.verifying_key();
+    if vk.to_bytes() != RFC8032_V1_PUB {
+        return false;
+    }
+    let sig = sk.sign(b"");
+    if sig.to_bytes() != RFC8032_V1_SIG_EMPTY {
+        return false;
+    }
+    vk.verify_strict(b"", &sig).is_ok()
 }
 
 /// Append-only JSONL store for signed ACP receipts.
@@ -192,8 +502,7 @@ impl ReceiptStore {
     ///
     /// # Errors
     ///
-    /// Returns [`ReceiptError`] if creating parent directories, serializing, or
-    /// writing fails.
+    /// Returns [`ReceiptError`] if creating parent directories, serializing, or writing fails.
     pub fn append(&self, receipt: &SignedReceipt) -> Result<(), ReceiptError> {
         if let Some(parent) = self.path.parent() {
             if !parent.as_os_str().is_empty() {
@@ -232,6 +541,39 @@ impl ReceiptStore {
         items.reverse();
         items.truncate(limit);
         Ok(items)
+    }
+
+    /// Scans the JSONL store and recovers the next `(seq, prevHash)` per `sessionId`
+    /// so receipt chains remain unbroken across process restarts.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReceiptError`] if reading or parsing fails.
+    pub fn load_last_chains(&self) -> Result<BTreeMap<String, (u64, String)>, ReceiptError> {
+        let mut chains = BTreeMap::new();
+        if !self.path.exists() {
+            return Ok(chains);
+        }
+        let file = fs::File::open(&self.path)?;
+        let reader = BufReader::new(file);
+        for line in reader.lines() {
+            let line = line?;
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let signed: SignedReceipt = serde_json::from_str(trimmed)?;
+            if let (Some(sid), Some(seq)) = (
+                signed.receipt["sessionId"].as_str(),
+                signed.receipt["seq"].as_u64(),
+            ) {
+                chains.insert(
+                    sid.to_owned(),
+                    (seq.saturating_add(1), signed.payload_sha256),
+                );
+            }
+        }
+        Ok(chains)
     }
 }
 
