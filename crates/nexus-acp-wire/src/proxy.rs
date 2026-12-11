@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -109,6 +109,8 @@ pub struct PolicyGate<B, C, P, S, K> {
     breaker_open: Arc<AtomicBool>,
     turn_id: Arc<Mutex<u64>>,
     chains: Arc<Mutex<BTreeMap<String, ChainState>>>,
+    seen_replays: Arc<Mutex<HashSet<String>>>,
+    session_parents: Arc<Mutex<BTreeMap<String, String>>>,
 }
 
 impl<B, C, P, S, K> PolicyGate<B, C, P, S, K>
@@ -174,7 +176,40 @@ where
             breaker_open: Arc::new(AtomicBool::new(false)),
             turn_id: Arc::new(Mutex::new(0)),
             chains: Arc::new(Mutex::new(BTreeMap::new())),
+            seen_replays: Arc::new(Mutex::new(HashSet::new())),
+            session_parents: Arc::new(Mutex::new(BTreeMap::new())),
         })
+    }
+
+    /// Registers an independent `ChainState` for a forked session and records its parent.
+    pub fn register_fork_session(&self, parent_sid: &str, child_sid: &str) {
+        self.register_child_session(parent_sid, child_sid);
+    }
+
+    /// Registers an independent `ChainState` for a subagent session and records its parent.
+    pub fn register_subagent_session(&self, parent_sid: &str, child_sid: &str) {
+        self.register_child_session(parent_sid, child_sid);
+    }
+
+    fn register_child_session(&self, parent_sid: &str, child_sid: &str) {
+        if let Ok(mut parents) = self.session_parents.lock() {
+            parents.insert(child_sid.to_owned(), parent_sid.to_owned());
+        }
+        if let Ok(mut chains) = self.chains.lock() {
+            chains.entry(child_sid.to_owned()).or_insert_with(|| ChainState {
+                seq: 0,
+                prev_hash: GENESIS_PREV_HASH.to_owned(),
+            });
+        }
+    }
+
+    /// Returns the recorded parent `sessionId` for a forked or subagent session, if any.
+    #[must_use]
+    pub fn parent_session_of(&self, sid: &str) -> Option<String> {
+        self.session_parents
+            .lock()
+            .ok()
+            .and_then(|parents| parents.get(sid).cloned())
     }
 
     /// Convenience constructor (panics if Ed25519 KAT fails; prefer [`Self::try_new`]).
@@ -382,6 +417,24 @@ where
             return (verdict, None);
         }
 
+        let tool_call_id = params["toolCall"]["toolCallId"].as_str().unwrap_or("");
+        if !tool_call_id.is_empty() {
+            let req_hash = sha256_hex(&canonical(params));
+            let replay_key = sha256_hex(&canonical(&json!({
+                "sessionId": session_id,
+                "toolCallId": tool_call_id,
+                "requestHash": req_hash,
+                "policyHash": policy_hash,
+            })));
+            let mut seen = self
+                .seen_replays
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !seen.insert(replay_key) {
+                return (verdict, None);
+            }
+        }
+
         let is_observe = policy.profile == nexus_acp::PolicyProfile::Observe && !pass_through;
         let (decided_by, final_outcome) = if is_observed_op && !pass_through {
             (
@@ -527,12 +580,30 @@ where
                     retry: false,
                 });
             }
+            if notif.method() == "session/update" {
+                let upd = &notif.params()["update"];
+                if upd["sessionUpdate"].as_str() == Some("subagent_update") {
+                    if let (Some(parent), Some(child)) = (
+                        notif.params()["sessionId"].as_str(),
+                        upd["sessionId"].as_str(),
+                    ) {
+                        self.register_subagent_session(parent, child);
+                    }
+                }
+            }
         }
 
         if let Dispatch::Request(ref req, _) = message {
             if req.method() == "session/prompt" {
                 let sid = req.params()["sessionId"].as_str().unwrap_or("default");
                 self.start_new_turn(sid);
+            } else if req.method() == "session/fork" {
+                if let (Some(parent), Some(child)) = (
+                    req.params()["sessionId"].as_str(),
+                    req.params()["forkedSessionId"].as_str(),
+                ) {
+                    self.register_fork_session(parent, child);
+                }
             }
         }
 
@@ -581,6 +652,8 @@ where
                     let breaker_open = Arc::clone(&self.breaker_open);
                     let turn_id = Arc::clone(&self.turn_id);
                     let chains = Arc::clone(&self.chains);
+                    let seen_replays = Arc::clone(&self.seen_replays);
+                    let session_parents = Arc::clone(&self.session_parents);
 
                     let sent = cx
                         .prepare_request_to(Client, req)
@@ -605,6 +678,8 @@ where
                             breaker_open,
                             turn_id,
                             chains,
+                            seen_replays,
+                            session_parents,
                         };
                         let _ = shadow_gate
                             .evaluate_with_outcome_and_record(

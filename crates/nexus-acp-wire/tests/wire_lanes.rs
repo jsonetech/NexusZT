@@ -498,3 +498,93 @@ async fn terminal_tool_call_without_locations_hits_explicit_rule() {
     assert_eq!(verdict.decision, Decision::Ask);
     assert_eq!(verdict.rule_id, "K2.missing_locations_ask");
 }
+
+#[tokio::test]
+async fn replay_of_same_session_tool_call_and_hash_does_not_duplicate_receipt() {
+    let sink = Arc::new(MemSink::default());
+    let gate = test_gate(Policy::with_roots(vec!["/workspace".to_owned()]), Arc::clone(&sink));
+
+    let req1 = json!({
+        "sessionId": "sess-rep-1",
+        "toolCall": {
+            "toolCallId": "tc-rep-1",
+            "kind": "edit",
+            "locations": [{ "path": "/workspace/a.rs" }]
+        },
+        "options": [{ "optionId": "allow-once", "name": "Allow", "kind": "allow_once" }]
+    });
+    let req2 = json!({
+        "sessionId": "sess-rep-1",
+        "toolCall": {
+            "toolCallId": "tc-rep-2",
+            "kind": "edit",
+            "locations": [{ "path": "/workspace/b.rs" }]
+        },
+        "options": [{ "optionId": "allow-once", "name": "Allow", "kind": "allow_once" }]
+    });
+
+    let (_v1, r1) = gate
+        .evaluate_and_record("session/request_permission", &req1)
+        .await;
+    let r1 = r1.expect("initial request emits receipt");
+    assert_eq!(r1.receipt["seq"], 0);
+
+    // Replay of identical (sessionId, toolCallId, requestHash) must not duplicate receipt or advance seq.
+    let (_v_dup, r_dup) = gate
+        .evaluate_and_record("session/request_permission", &req1)
+        .await;
+    assert!(r_dup.is_none(), "replayed request must be deduplicated");
+    assert_eq!(sink.items.lock().unwrap().len(), 1);
+
+    // Next distinct toolCallId continues cleanly at seq=1 chained to r1.
+    let (_v2, r2) = gate
+        .evaluate_and_record("session/request_permission", &req2)
+        .await;
+    let r2 = r2.expect("distinct request emits receipt");
+    assert_eq!(r2.receipt["seq"], 1);
+    assert!(verify_receipt_strict(&r2, Some(&r1.payload_sha256)).is_ok());
+}
+
+#[tokio::test]
+async fn fork_and_subagent_sessions_keep_valid_independent_chains() {
+    let sink = Arc::new(MemSink::default());
+    let gate = test_gate(Policy::with_roots(vec!["/workspace".to_owned()]), Arc::clone(&sink));
+
+    gate.register_fork_session("sess-parent", "sess-fork");
+    gate.register_subagent_session("sess-parent", "sess-child");
+
+    let mk = |sid: &str, tc: &str| {
+        json!({
+            "sessionId": sid,
+            "toolCall": {
+                "toolCallId": tc,
+                "kind": "edit",
+                "locations": [{ "path": "/workspace/lib.rs" }]
+            },
+            "options": [{ "optionId": "allow-once", "name": "Allow", "kind": "allow_once" }]
+        })
+    };
+
+    let (_vp, rp) = gate
+        .evaluate_and_record("session/request_permission", &mk("sess-parent", "tc-p"))
+        .await;
+    let (_vf, rf) = gate
+        .evaluate_and_record("session/request_permission", &mk("sess-fork", "tc-f"))
+        .await;
+    let (_vc, rc) = gate
+        .evaluate_and_record("session/request_permission", &mk("sess-child", "tc-c"))
+        .await;
+
+    let rp = rp.expect("parent receipt");
+    let rf = rf.expect("fork receipt");
+    let rc = rc.expect("child receipt");
+
+    assert_eq!(rp.receipt["seq"], 0);
+    assert_eq!(rf.receipt["seq"], 0);
+    assert_eq!(rc.receipt["seq"], 0);
+    assert!(verify_receipt_strict(&rp, Some(GENESIS_PREV_HASH)).is_ok());
+    assert!(verify_receipt_strict(&rf, Some(GENESIS_PREV_HASH)).is_ok());
+    assert!(verify_receipt_strict(&rc, Some(GENESIS_PREV_HASH)).is_ok());
+    assert_eq!(gate.parent_session_of("sess-fork").as_deref(), Some("sess-parent"));
+    assert_eq!(gate.parent_session_of("sess-child").as_deref(), Some("sess-parent"));
+}
