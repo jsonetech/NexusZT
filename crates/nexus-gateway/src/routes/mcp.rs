@@ -1,6 +1,6 @@
 //! Native Model Context Protocol (MCP) JSON-RPC 2.0 endpoint (`POST /v1/mcp`).
 //!
-//! Exposes gateway capabilities (`nexus_arbitrate_toon`, `nexus_list_captures`,
+//! Exposes gateway capabilities (`nexus_arbitrate_toon`, `nexus_list_acp_agents`,
 //! `nexus_gateway_overview`) as MCP tools for Hermes Agent, OpenCode, and
 //! Claude Code.
 
@@ -74,8 +74,8 @@ pub async fn handler(State(state): State<AppState>, Json(req): Json<McpRequest>)
                         }
                     },
                     {
-                        "name": "nexus_list_captures",
-                        "description": "List captured web-LLM session metadata (provider, account_id, user_id) available for zero-API-key routing.",
+                        "name": "nexus_list_acp_agents",
+                        "description": "List ACP Hub agents (featured, installed, available) with enabled state and Chat/Terminal mode.",
                         "inputSchema": { "type": "object", "properties": {} }
                     },
                     {
@@ -122,14 +122,11 @@ pub async fn handler(State(state): State<AppState>, Json(req): Json<McpRequest>)
                         }),
                     )
                 }
-                "nexus_list_captures" => {
-                    let captures = match &state.capture {
-                        Some(store) => store.list_metadata().await.unwrap_or_default(),
-                        None => Vec::new(),
-                    };
+                "nexus_list_acp_agents" => {
+                    let hub = nexus_acp::hub::load_hub_state_default();
                     let payload = json!({
-                        "available": state.capture.is_some(),
-                        "captures": captures,
+                        "available": true,
+                        "agents": hub.agents,
                     });
                     ok_rpc(
                         id,
@@ -147,7 +144,7 @@ pub async fn handler(State(state): State<AppState>, Json(req): Json<McpRequest>)
                         "durable": r.durable.as_str(),
                         "agent": r.agent.as_str(),
                         "network_healthy": state.network.is_healthy(),
-                        "capture_store_ready": state.capture.is_some(),
+                        "acp_hub_ready": true,
                         "response_cache_entries": state.response_cache.as_ref().map_or(0, |c| c.len()),
                     });
                     ok_rpc(

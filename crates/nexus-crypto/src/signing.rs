@@ -118,11 +118,27 @@ impl Ed25519ReceiptSigner {
     ///
     /// Returns [`CryptoError::KeyGenerationFailed`] if the OS RNG fails.
     pub fn generate() -> Result<Self, CryptoError> {
+        let (_seed, signer) = Self::generate_with_seed()?;
+        Ok(signer)
+    }
+
+    /// Generate a fresh Ed25519 signing key and return both the raw 32-byte seed and signer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CryptoError::KeyGenerationFailed`] if the OS RNG fails.
+    pub fn generate_with_seed() -> Result<([u8; 32], Self), CryptoError> {
         let mut seed = [0u8; 32];
         aws_lc_rs::rand::fill(&mut seed).map_err(|_| CryptoError::KeyGenerationFailed)?;
-        Ok(Self {
-            signing_key: SigningKey::from_bytes(&seed),
-        })
+        Ok((seed, Self::from_bytes(&seed)))
+    }
+
+    /// Build a signer from a raw 32-byte Ed25519 secret seed.
+    #[must_use]
+    pub fn from_bytes(seed: &[u8; 32]) -> Self {
+        Self {
+            signing_key: SigningKey::from_bytes(seed),
+        }
     }
 
     /// 32-byte Ed25519 verifying (public) key.

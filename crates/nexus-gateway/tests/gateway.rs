@@ -183,70 +183,45 @@ async fn chat_without_agent_is_typed_unavailable() {
 }
 
 #[tokio::test]
-async fn capture_without_store_is_typed_unavailable() {
-    // No capture store wired: the endpoint must return a typed 503, never panic.
-    let response = build_router(test_state("secret"))
-        .oneshot(json_request(
-            "POST",
-            "/admin/capture",
-            "secret",
-            json!({
-                "provider": "deepseek",
-                "account_id": "acct-1",
-                "user_id": "user-1",
-                "cookies": "Y29va2llLWphcg==",
-                "user_agent": "UA/1.0"
-            }),
-        ))
-        .await
-        .expect("router should respond");
+async fn acp_hub_lists_agents_and_models_without_capture() {
+    let router = build_router(test_state("secret"));
 
-    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-    let body = json_body(response).await;
-    assert_eq!(body["error"], "capture_unavailable");
+    let hub_res = router
+        .clone()
+        .oneshot(request("GET", "/admin/acp-hub/agents", Some("secret")))
+        .await
+        .expect("acp hub responds");
+    assert_eq!(hub_res.status(), StatusCode::OK);
+    let hub_json = json_body(hub_res).await;
+    let agents = hub_json["agents"].as_array().expect("agents array");
+    assert!(agents.len() >= 40);
+    assert!(agents
+        .iter()
+        .any(|a| a["id"] == "junie" && a["section"] == "featured"));
+    assert!(agents
+        .iter()
+        .any(|a| a["id"] == "claude" && a["enabled"] == true));
+
+    let models_res = router
+        .oneshot(request("GET", "/v1/models", Some("secret")))
+        .await
+        .expect("models responds");
+    assert_eq!(models_res.status(), StatusCode::OK);
+    let models_json = json_body(models_res).await;
+    let ids: Vec<&str> = models_json["data"]
+        .as_array()
+        .expect("data array")
+        .iter()
+        .filter_map(|m| m["id"].as_str())
+        .collect();
+    assert!(ids.contains(&"acp/claude"));
+    assert!(ids.contains(&"acp/junie"));
 }
 
 #[tokio::test]
-async fn capture_persists_and_reads_back_with_store() {
-    use nexus_core::config::MasterKeySource;
-
-    let dir = tempfile::tempdir().expect("temp dir");
-    let store = nexus_secrets::CaptureStore::open(
-        dir.path().join("sessions.json"),
-        &MasterKeySource::File(dir.path().join("master.key")),
-    )
-    .expect("capture store should open");
-
-    let mut config = Config::default();
-    config.gateway.token = "secret".to_owned();
-    let state = AppState::new(config).with_capture(Arc::new(store));
-
-    let response = build_router(state)
-        .oneshot(json_request(
-            "POST",
-            "/admin/capture",
-            "secret",
-            json!({
-                "provider": "deepseek",
-                "account_id": "acct-1",
-                "user_id": "user-1",
-                "cookies": "Y29va2llLWphcg==",
-                "user_agent": "UA/1.0"
-            }),
-        ))
-        .await
-        .expect("router should respond");
-
-    assert_eq!(response.status(), StatusCode::OK);
-    let body = json_body(response).await;
-    assert_eq!(body["status"], "captured");
-    assert_eq!(body["provider"], "deepseek");
-}
-
-#[tokio::test]
-async fn capture_requires_authentication() {
+async fn acp_hub_requires_authentication() {
     let response = build_router(test_state("secret"))
-        .oneshot(request("POST", "/admin/capture", None))
+        .oneshot(request("GET", "/admin/acp-hub/agents", None))
         .await
         .expect("router should respond");
 
@@ -382,115 +357,31 @@ async fn admin_orchestration_endpoints_return_status() {
 }
 
 #[tokio::test]
-async fn openai_models_and_captured_web_session_chat_round_trip() {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpListener;
-
-    let dir = tempfile::tempdir().expect("tempdir");
-    let store = Arc::new(
-        nexus_secrets::CaptureStore::open(
-            dir.path().join("captures.json"),
-            &nexus_core::config::MasterKeySource::File(dir.path().join("master.key")),
-        )
-        .expect("capture store opens"),
-    );
-    let state = test_state("secret")
-        .with_durable(Arc::new(FakeDurable))
-        .with_capture(store);
-    let router = build_router(state);
-
-    // 1. Capture a web session via POST /admin/capture.
-    let cap_body = json!({
-        "provider": "claude-web",
-        "account_id": "work",
-        "user_id": "hermes",
-        "cookies": base64::Engine::encode(
-            &base64::engine::general_purpose::STANDARD,
-            br#"[{"name":"sessionKey","value":"sk-ant-web-123"}]"#,
-        ),
-        "user_agent": "HermesAgent/1.0"
-    });
-    let cap_res = router
-        .clone()
-        .oneshot(json_request("POST", "/admin/capture", "secret", cap_body))
-        .await
-        .expect("capture responds");
-    assert_eq!(cap_res.status(), StatusCode::OK);
-
-    // 2. Verify GET /v1/models lists claude-web and claude-web:work.
-    let models_res = router
-        .clone()
-        .oneshot(request("GET", "/v1/models", Some("secret")))
-        .await
-        .expect("models responds");
-    assert_eq!(models_res.status(), StatusCode::OK);
-    let models_json = json_body(models_res).await;
-    let ids: Vec<&str> = models_json["data"]
-        .as_array()
-        .expect("data array")
-        .iter()
-        .filter_map(|m| m["id"].as_str())
-        .collect();
-    assert!(ids.contains(&"claude-web"));
-    assert!(ids.contains(&"claude-web:work"));
-
-    // 3. Verify GET /admin/captures lists metadata without cookies.
-    let list_res = router
-        .clone()
-        .oneshot(request("GET", "/admin/captures", Some("secret")))
-        .await
-        .expect("captures responds");
-    assert_eq!(list_res.status(), StatusCode::OK);
-    let list_json = json_body(list_res).await;
-    assert_eq!(list_json["captures"][0]["provider"], "claude-web");
-
-    // 4. Spin up a local HTTP mock web-LLM endpoint and invoke /v1/chat/completions
-    //    with OpenAI { model, messages } format.
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-    let addr = listener.local_addr().expect("addr");
-    let mock_server = tokio::spawn(async move {
-        let (mut sock, _) = listener.accept().await.expect("accept");
-        let mut buf = vec![0u8; 4096];
-        let n = sock.read(&mut buf).await.expect("read");
-        let req_txt = String::from_utf8_lossy(&buf[..n]).to_string();
-        assert!(req_txt
-            .to_ascii_lowercase()
-            .contains("cookie: sessionkey=sk-ant-web-123"));
-        let body = r#"{"choices":[{"message":{"role":"assistant","content":"ok from captured claude-web"}}]}"#;
-        let resp = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-            body.len(),
-            body
-        );
-        sock.write_all(resp.as_bytes()).await.expect("write");
-    });
-
-    let chat_body = json!({
-        "model": "claude-web:work",
-        "user": "hermes",
-        "messages": [
-            { "role": "user", "content": "Hello from Hermes Agent!" }
-        ],
-        "endpoint_override": format!("http://{addr}/chat")
-    });
-    let chat_res = router
+async fn mcp_lists_acp_agents_tool() {
+    let router = build_router(test_state("secret"));
+    let res = router
         .oneshot(json_request(
             "POST",
-            "/v1/chat/completions",
+            "/v1/mcp",
             "secret",
-            chat_body,
+            json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                    "name": "nexus_list_acp_agents",
+                    "arguments": {}
+                }
+            }),
         ))
         .await
-        .expect("chat responds");
-    assert_eq!(chat_res.status(), StatusCode::OK);
-    let chat_json = json_body(chat_res).await;
-    assert_eq!(chat_json["object"], "chat.completion");
-    assert_eq!(chat_json["model"], "claude-web");
-    assert_eq!(
-        chat_json["choices"][0]["message"]["content"],
-        "ok from captured claude-web"
-    );
-    mock_server.await.expect("mock server");
+        .expect("mcp responds");
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = json_body(res).await;
+    assert_eq!(body["result"]["isError"], false);
+    let text = body["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("junie"));
+    assert!(text.contains("claude"));
 }
 
 #[tokio::test]

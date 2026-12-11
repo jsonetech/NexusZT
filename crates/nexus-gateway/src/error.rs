@@ -37,14 +37,6 @@ pub enum GatewayError {
     /// A resilience layer could not be built from configuration.
     #[error("resilience layer misconfigured: {0}")]
     Resilience(String),
-
-    /// The encrypted capture store is not wired into the shared state.
-    #[error("capture store is not configured")]
-    CaptureUnavailable,
-
-    /// Persisting a captured session failed.
-    #[error("capture store error: {0}")]
-    Capture(#[from] nexus_secrets::StoreError),
 }
 
 impl GatewayError {
@@ -57,8 +49,6 @@ impl GatewayError {
             Self::Provider(_) => (StatusCode::BAD_GATEWAY, "provider_error"),
             Self::Durable(_) => (StatusCode::INTERNAL_SERVER_ERROR, "durable_error"),
             Self::Resilience(_) => (StatusCode::INTERNAL_SERVER_ERROR, "resilience_error"),
-            Self::CaptureUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "capture_unavailable"),
-            Self::Capture(_) => (StatusCode::INTERNAL_SERVER_ERROR, "capture_error"),
         }
     }
 }

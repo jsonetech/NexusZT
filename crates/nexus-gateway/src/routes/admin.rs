@@ -164,7 +164,7 @@ pub async fn overview_handler(State(state): State<AppState>) -> Json<Value> {
         },
         "network_healthy": state.network.is_healthy(),
         "auth_store_ready": state.auth.is_some(),
-        "capture_store_ready": state.capture.is_some(),
+        "acp_hub_enabled_count": nexus_acp::hub::load_hub_state_default().agents.iter().filter(|a| a.enabled).count(),
         "response_cache_entries": state.response_cache.as_ref().map_or(0, |c| c.len()),
         "errors": {
             "count": recent.len(),
@@ -184,60 +184,77 @@ pub async fn network_handler(State(state): State<AppState>) -> Json<Value> {
     }))
 }
 
-/// `GET /admin/browsers` — Chromium CDP pool, ContextManager, and Firefox BiDi sidecar state.
-pub async fn browsers_handler(State(state): State<AppState>) -> Json<Value> {
-    let sidecar = state.config.browser.firefox_sidecar.as_ref().map(|s| {
-        json!({
-            "endpoint": s.endpoint,
-            "providers": s.providers,
-        })
-    });
+/// `GET /admin/browsers` — Browser pool disabled (ACP Hub mode).
+pub async fn browsers_handler() -> Json<Value> {
     Json(json!({
-        "chromium_pool_ready": state.browser.is_some(),
-        "configured_chromium_instances": state.config.browser.chromium_instances.len(),
-        "max_contexts_per_user": state.config.browser.max_contexts_per_user,
-        "ephemeral": state.config.browser.ephemeral,
-        "firefox_sidecar": sidecar,
+        "chromium_pool_ready": false,
+        "acp_hub_enabled": true,
     }))
 }
 
-/// `GET /admin/captures` — list plaintext metadata for captured web sessions.
-pub async fn list_captures_handler(State(state): State<AppState>) -> Json<Value> {
-    let Some(store) = &state.capture else {
-        return Json(json!({
+/// Resolves the default ACP receipt JSONL log path.
+fn default_acp_receipt_log_path() -> std::path::PathBuf {
+    if let Ok(path) = std::env::var("NEXUS_ACP_RECEIPT_LOG") {
+        if !path.trim().is_empty() {
+            return std::path::PathBuf::from(path);
+        }
+    }
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    home.join(".nexus-zt").join("acp-receipts.jsonl")
+}
+
+/// `GET /admin/acp/receipts` — inspect recent Ed25519-signed ACP receipts and their verification status.
+pub async fn acp_receipts_handler() -> Json<Value> {
+    let path = default_acp_receipt_log_path();
+    let store = nexus_acp::ReceiptStore::new(&path);
+    match store.read_recent(50) {
+        Ok(items) => {
+            let entries: Vec<Value> = items
+                .into_iter()
+                .map(|signed| {
+                    let verification = nexus_acp::verify_receipt(&signed);
+                    json!({
+                        "valid": verification.is_ok(),
+                        "error": verification.err().map(|e| e.to_string()),
+                        "payloadSha256": signed.payload_sha256,
+                        "publicKeyHex": signed.public_key_hex,
+                        "signatureHex": signed.signature_hex,
+                        "receipt": signed.receipt,
+                    })
+                })
+                .collect();
+            Json(json!({
+                "available": true,
+                "path": path.to_string_lossy(),
+                "count": entries.len(),
+                "receipts": entries,
+            }))
+        }
+        Err(err) => Json(json!({
             "available": false,
-            "captures": [],
-        }));
-    };
-    let captures = store.list_metadata().await.unwrap_or_default();
-    Json(json!({
-        "available": true,
-        "captures": captures,
-    }))
+            "path": path.to_string_lossy(),
+            "error": err.to_string(),
+            "receipts": [],
+        })),
+    }
 }
 
-/// Query/body for `DELETE /admin/captures`.
-#[derive(Debug, Deserialize)]
-pub struct DeleteCaptureRequest {
-    /// Provider identifier.
-    pub provider: String,
-    /// Account identifier.
-    pub account_id: String,
-    /// User identifier.
-    pub user_id: String,
-}
-
-/// `DELETE /admin/captures` — remove a captured session from `CaptureStore`.
-pub async fn delete_capture_handler(
-    State(state): State<AppState>,
-    Json(req): Json<DeleteCaptureRequest>,
+/// `POST /admin/acp/receipts/verify` — verify an Ed25519-signed ACP receipt payload.
+pub async fn verify_acp_receipt_handler(
+    Json(signed): Json<nexus_acp::SignedReceipt>,
 ) -> Json<Value> {
-    let Some(store) = &state.capture else {
-        return Json(json!({ "deleted": false, "reason": "capture_unavailable" }));
-    };
-    let deleted = store
-        .delete(&req.provider, &req.account_id, &req.user_id)
-        .await
-        .unwrap_or(false);
-    Json(json!({ "deleted": deleted }))
+    match nexus_acp::verify_receipt(&signed) {
+        Ok(()) => Json(json!({
+            "valid": true,
+            "payloadSha256": signed.payload_sha256,
+            "publicKeyHex": signed.public_key_hex,
+        })),
+        Err(err) => Json(json!({
+            "valid": false,
+            "error": err.to_string(),
+        })),
+    }
 }

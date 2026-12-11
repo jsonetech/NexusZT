@@ -43,11 +43,6 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/models", get(routes::models::handler))
         .route("/v1/chat/completions", post(routes::chat::handler))
         .route("/v1/mcp", post(routes::mcp::handler))
-        .route("/admin/capture", post(routes::capture::handler))
-        .route(
-            "/admin/captures",
-            get(routes::admin::list_captures_handler).delete(routes::admin::delete_capture_handler),
-        )
         .route("/admin/errors", get(routes::admin::errors_handler))
         .route("/admin/arbiter", get(routes::admin::arbiter_handler))
         .route(
@@ -82,6 +77,38 @@ pub fn build_router(state: AppState) -> Router {
         .route("/admin/overview", get(routes::admin::overview_handler))
         .route("/admin/network", get(routes::admin::network_handler))
         .route("/admin/browsers", get(routes::admin::browsers_handler))
+        .route(
+            "/admin/acp/receipts",
+            get(routes::admin::acp_receipts_handler),
+        )
+        .route(
+            "/admin/acp/receipts/verify",
+            post(routes::admin::verify_acp_receipt_handler),
+        )
+        .route(
+            "/admin/acp-hub/agents",
+            get(routes::acp_hub::list_agents_handler),
+        )
+        .route(
+            "/admin/acp-hub/agents/{id}/toggle",
+            post(routes::acp_hub::toggle_agent_handler),
+        )
+        .route(
+            "/admin/acp-hub/agents/{id}/mode",
+            post(routes::acp_hub::set_mode_handler),
+        )
+        .route(
+            "/admin/acp-hub/agents/{id}/install",
+            post(routes::acp_hub::install_agent_handler),
+        )
+        .route(
+            "/admin/acp-hub/config",
+            get(routes::acp_hub::get_config_handler).put(routes::acp_hub::put_config_handler),
+        )
+        .route(
+            "/admin/acp-hub/presets",
+            post(routes::acp_hub::apply_preset_handler),
+        )
         .layer(middleware::from_fn_with_state(
             state.clone(),
             middleware_auth::auth_middleware,

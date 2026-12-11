@@ -1,0 +1,971 @@
+//! Native ACP Hub catalog, local binary detection, presets, and `acp.json` persistence.
+
+#![forbid(unsafe_code)]
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::policy::Policy;
+
+/// Section in the ACP Hub UI (matches JetBrains ACP Hub).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentSection {
+    /// Featured first-party/tier-1 ACP agents (Junie, Claude, Codex, Copilot).
+    Featured,
+    /// Installed / locally provisioned ACP agents.
+    Installed,
+    /// Available ACP Registry agents ready to install.
+    Available,
+}
+
+/// Active interaction mode for an ACP agent.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentMode {
+    /// Interactive ACP Chat protocol mode.
+    #[default]
+    Chat,
+    /// Terminal / CLI ACP mode.
+    Terminal,
+}
+
+/// Policy preset selectable via "Manage Presets...".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpPreset {
+    /// Preset identifier.
+    pub id: String,
+    /// Display name.
+    pub name: String,
+    /// Short description.
+    pub description: String,
+    /// Maximum tool calls per turn.
+    pub max_tool_calls_per_turn: u32,
+    /// Maximum execute calls per turn.
+    pub max_execute_per_turn: u32,
+}
+
+/// Single ACP agent entry returned by the ACP Hub.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpAgentEntry {
+    /// Unique agent identifier.
+    pub id: String,
+    /// Display name.
+    pub name: String,
+    /// Version string (e.g. `v0.117.0`).
+    pub version: String,
+    /// Short description.
+    pub description: String,
+    /// Author or organization.
+    pub author: String,
+    /// External homepage / docs URL.
+    pub homepage_url: String,
+    /// Executable command name or path.
+    pub command: String,
+    /// Default CLI arguments to launch the agent in ACP mode.
+    pub args: Vec<String>,
+    /// Hub section (`featured`, `installed`, `available`).
+    pub section: AgentSection,
+    /// Whether the agent supports Terminal mode in addition to Chat.
+    pub supports_terminal: bool,
+    /// Whether the agent is installed (detected on PATH or provisioned in `acp.json`).
+    pub installed: bool,
+    /// Whether the agent is currently enabled in the Hub.
+    pub enabled: bool,
+    /// Active interaction mode (`chat` or `terminal`).
+    pub active_mode: AgentMode,
+    /// Whether the binary was detected locally on `PATH`.
+    pub detected_on_path: bool,
+}
+
+/// Per-agent persisted override stored inside `acp.json`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpAgentConfigOverride {
+    /// Whether the agent is enabled.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Whether the agent is marked installed/provisioned.
+    #[serde(default)]
+    pub installed: bool,
+    /// Selected interaction mode.
+    #[serde(default)]
+    pub mode: AgentMode,
+    /// Optional custom executable override.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// Optional custom arguments override.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub args: Option<Vec<String>>,
+}
+
+/// Persisted `acp.json` configuration file (`~/.nexus-zt/acp.json`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpConfigFile {
+    /// Schema version.
+    #[serde(default = "default_version")]
+    pub version: u32,
+    /// Active policy preset id.
+    #[serde(default = "default_preset_id")]
+    pub active_preset: String,
+    /// Per-agent configuration overrides keyed by agent id.
+    #[serde(default)]
+    pub agents: BTreeMap<String, AcpAgentConfigOverride>,
+}
+
+fn default_version() -> u32 {
+    1
+}
+
+fn default_preset_id() -> String {
+    "workspace-dev".to_owned()
+}
+
+impl Default for AcpConfigFile {
+    fn default() -> Self {
+        let mut agents = BTreeMap::new();
+        for id in ["junie", "claude", "codex", "github-copilot"] {
+            agents.insert(
+                id.to_owned(),
+                AcpAgentConfigOverride {
+                    enabled: true,
+                    installed: true,
+                    mode: AgentMode::Chat,
+                    command: None,
+                    args: None,
+                },
+            );
+        }
+        Self {
+            version: 1,
+            active_preset: default_preset_id(),
+            agents,
+        }
+    }
+}
+
+/// Full ACP Hub state returned to the UI and MCP tools.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpHubState {
+    /// Path to `acp.json`.
+    pub acp_json_path: String,
+    /// Active policy preset id.
+    pub active_preset: String,
+    /// Available presets.
+    pub presets: Vec<AcpPreset>,
+    /// Full list of agents across Featured, Installed, and Available.
+    pub agents: Vec<AcpAgentEntry>,
+}
+
+/// Errors returned by ACP Hub operations.
+#[derive(Debug, thiserror::Error)]
+pub enum HubError {
+    /// Agent id does not exist in the catalog.
+    #[error("unknown ACP agent id: {0}")]
+    UnknownAgent(String),
+    /// Preset id does not exist.
+    #[error("unknown ACP preset id: {0}")]
+    UnknownPreset(String),
+    /// File system error.
+    #[error("ACP Hub I/O error: {0}")]
+    Io(#[from] std::io::Error),
+    /// JSON parse/serialization error.
+    #[error("ACP Hub JSON error: {0}")]
+    Json(#[from] serde_json::Error),
+}
+
+/// Returns the default ACP state directory (`~/.nexus-zt` or `NEXUS_ACP_STATE_DIR`).
+#[must_use]
+pub fn default_state_dir() -> PathBuf {
+    if let Ok(dir) = std::env::var("NEXUS_ACP_STATE_DIR") {
+        if !dir.trim().is_empty() {
+            return PathBuf::from(dir);
+        }
+    }
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    home.join(".nexus-zt")
+}
+
+/// Built-in policy presets.
+#[must_use]
+pub fn builtin_presets() -> Vec<AcpPreset> {
+    vec![
+        AcpPreset {
+            id: "zero-trust-strict".to_owned(),
+            name: "Zero-Trust Strict".to_owned(),
+            description: "Read/search only in roots; all writes and execute commands require explicit approval.".to_owned(),
+            max_tool_calls_per_turn: 16,
+            max_execute_per_turn: 0,
+        },
+        AcpPreset {
+            id: "workspace-dev".to_owned(),
+            name: "Workspace Dev".to_owned(),
+            description: "Auto-allow read/edit/move inside workspace roots; ask on execute and external paths.".to_owned(),
+            max_tool_calls_per_turn: 32,
+            max_execute_per_turn: 4,
+        },
+        AcpPreset {
+            id: "sandbox-full".to_owned(),
+            name: "Sandbox Full".to_owned(),
+            description: "Expanded per-turn budgets for isolated sandbox or CI evaluation runs.".to_owned(),
+            max_tool_calls_per_turn: 64,
+            max_execute_per_turn: 16,
+        },
+    ]
+}
+
+struct CatalogDef {
+    id: &'static str,
+    name: &'static str,
+    version: &'static str,
+    description: &'static str,
+    author: &'static str,
+    homepage_url: &'static str,
+    command: &'static str,
+    args: &'static [&'static str],
+    section: AgentSection,
+    supports_terminal: bool,
+}
+
+const CATALOG: &[CatalogDef] = &[
+    // --- Featured (4) ---
+    CatalogDef {
+        id: "junie",
+        name: "Junie",
+        version: "v4231.4.0",
+        description: "AI Coding Agent by JetBrains",
+        author: "JetBrains",
+        homepage_url: "https://www.jetbrains.com/junie/",
+        command: "junie",
+        args: &["acp"],
+        section: AgentSection::Featured,
+        supports_terminal: true,
+    },
+    CatalogDef {
+        id: "claude",
+        name: "Claude",
+        version: "v0.117.0",
+        description: "ACP wrapper for Anthropic's Claude",
+        author: "Anthropic / Zed",
+        homepage_url: "https://github.com/zed-industries/claude-code-acp",
+        command: "claude-code-acp",
+        args: &[],
+        section: AgentSection::Featured,
+        supports_terminal: true,
+    },
+    CatalogDef {
+        id: "codex",
+        name: "Codex",
+        version: "v2.13.0",
+        description: "ACP adapter for OpenAI's coding assistant",
+        author: "OpenAI / Zed",
+        homepage_url: "https://github.com/zed-industries/codex-acp",
+        command: "codex-acp",
+        args: &[],
+        section: AgentSection::Featured,
+        supports_terminal: true,
+    },
+    CatalogDef {
+        id: "github-copilot",
+        name: "GitHub Copilot",
+        version: "v1.579.0",
+        description: "GitHub's AI pair programmer",
+        author: "GitHub",
+        homepage_url: "https://github.com/features/copilot",
+        command: "copilot",
+        args: &["--acp"],
+        section: AgentSection::Featured,
+        supports_terminal: true,
+    },
+    // --- Installed / Registry Catalog (18) ---
+    CatalogDef {
+        id: "opencode",
+        name: "OpenCode",
+        version: "v2.5.1",
+        description: "The open source coding agent",
+        author: "OpenCode",
+        homepage_url: "https://opencode.ai",
+        command: "opencode",
+        args: &["acp"],
+        section: AgentSection::Installed,
+        supports_terminal: true,
+    },
+    CatalogDef {
+        id: "agoragentic",
+        name: "Agoragentic",
+        version: "v1.3.0",
+        description: "Agent marketplace with 174+ AI capabilities",
+        author: "Agoragentic",
+        homepage_url: "https://agoragentic.com",
+        command: "agoragentic-acp",
+        args: &[],
+        section: AgentSection::Installed,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "codebuddy-code",
+        name: "Codebuddy Code",
+        version: "v2.190.0",
+        description: "Tencent Cloud's official intelligent coding tool",
+        author: "Tencent Cloud",
+        homepage_url: "https://copilot.tencent.com",
+        command: "codebuddy",
+        args: &["--acp"],
+        section: AgentSection::Installed,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "bob",
+        name: "Bob",
+        version: "v2.1.0",
+        description: "IBM Bob is your AI-Powered Development Partner",
+        author: "IBM",
+        homepage_url: "https://ibm.com",
+        command: "bob-acp",
+        args: &[],
+        section: AgentSection::Installed,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "deepagents",
+        name: "DeepAgents",
+        version: "v0.1.7",
+        description: "Batteries-included AI coding and general purpose agent",
+        author: "LangChain",
+        homepage_url: "https://github.com/langchain-ai/deepagents",
+        command: "deepagents",
+        args: &["acp"],
+        section: AgentSection::Installed,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "glm-agent",
+        name: "GLM Agent",
+        version: "v1.19.0",
+        description: "ACP agent powered by Zhipu AI's GLM Coding Plan",
+        author: "Zhipu AI",
+        homepage_url: "https://z.ai",
+        command: "glm-agent",
+        args: &["acp"],
+        section: AgentSection::Installed,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "cline",
+        name: "Cline",
+        version: "v3.0.76",
+        description: "Autonomous coding agent CLI - capable of creating/editing files",
+        author: "Cline",
+        homepage_url: "https://cline.bot",
+        command: "cline",
+        args: &["--acp"],
+        section: AgentSection::Installed,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "factory-droid",
+        name: "Factory Droid",
+        version: "v1.31.0",
+        description: "Factory Droid - AI coding agent powered by Factory AI",
+        author: "Factory AI",
+        homepage_url: "https://factory.ai",
+        command: "droid",
+        args: &["acp"],
+        section: AgentSection::Installed,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "google-antigravity",
+        name: "Google Antigravity",
+        version: "v1.5.2",
+        description: "Google's AI coding agent",
+        author: "Google",
+        homepage_url: "https://antigravity.google",
+        command: "agy",
+        args: &["acp"],
+        section: AgentSection::Installed,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "goose",
+        name: "goose",
+        version: "v1.62.0",
+        description: "A local, extensible, open source AI agent that automates tasks",
+        author: "Block",
+        homepage_url: "https://block.github.io/goose",
+        command: "goose",
+        args: &["acp"],
+        section: AgentSection::Installed,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "grok-build",
+        name: "Grok Build",
+        version: "v1.0.110",
+        description: "xAI's coding agent and CLI",
+        author: "xAI",
+        homepage_url: "https://x.ai",
+        command: "grok",
+        args: &["acp"],
+        section: AgentSection::Installed,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "kilo",
+        name: "Kilo",
+        version: "v7.8.32",
+        description: "The open source coding agent",
+        author: "Kilo Code",
+        homepage_url: "https://kilo.ai",
+        command: "kilo",
+        args: &["acp"],
+        section: AgentSection::Installed,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "kimi-code",
+        name: "Kimi Code",
+        version: "v2.10.0",
+        description: "Moonshot AI's next-gen coding agent",
+        author: "Moonshot AI",
+        homepage_url: "https://kimi.ai",
+        command: "kimi",
+        args: &["acp"],
+        section: AgentSection::Installed,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "minimax-code",
+        name: "MiniMax Code",
+        version: "v0.8.8",
+        description: "MiniMax Code is an AI coding agent with Agent Client Protocol",
+        author: "MiniMax",
+        homepage_url: "https://minimax.io",
+        command: "minimax-code",
+        args: &["acp"],
+        section: AgentSection::Installed,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "mistral-vibe",
+        name: "Mistral Vibe",
+        version: "v3.2.1",
+        description: "Mistral's open-source coding assistant",
+        author: "Mistral AI",
+        homepage_url: "https://mistral.ai",
+        command: "vibe",
+        args: &["acp"],
+        section: AgentSection::Installed,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "opencode-legacy",
+        name: "OpenCode (legacy ID)",
+        version: "v2.5.1",
+        description: "Compatibility entry for existing opencode-v2 installations",
+        author: "OpenCode",
+        homepage_url: "https://opencode.ai",
+        command: "opencode",
+        args: &["acp"],
+        section: AgentSection::Installed,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "pi-acp",
+        name: "pi ACP",
+        version: "v0.0.36",
+        description: "ACP adapter for pi coding agent",
+        author: "pi",
+        homepage_url: "https://github.com/pi-acp",
+        command: "pi-acp",
+        args: &[],
+        section: AgentSection::Installed,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "qwen-code",
+        name: "Qwen Code",
+        version: "v0.29.8",
+        description: "Alibaba's Qwen coding assistant",
+        author: "Alibaba",
+        homepage_url: "https://qwenlm.github.io",
+        command: "qwen",
+        args: &["--acp"],
+        section: AgentSection::Installed,
+        supports_terminal: false,
+    },
+    // --- Available (22) ---
+    CatalogDef {
+        id: "amp",
+        name: "Amp",
+        version: "v0.13.0",
+        description: "ACP wrapper for Amp - the frontier coding agent",
+        author: "tao12345666333",
+        homepage_url: "https://github.com/tao12345666333",
+        command: "amp-acp",
+        args: &[],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "auggie-cli",
+        name: "Auggie CLI",
+        version: "v0.37.0",
+        description: "Augment Code's powerful software agent",
+        author: "Augment Code",
+        homepage_url: "https://augmentcode.com",
+        command: "auggie",
+        args: &["--acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "autohand-code",
+        name: "Autohand Code",
+        version: "v0.9.14",
+        description: "Autohand Code CLI with native ACP support",
+        author: "Autohand AI",
+        homepage_url: "https://github.com/autohandai/code-cli",
+        command: "autohand",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "cortex-code",
+        name: "Cortex Code",
+        version: "v1.0.73",
+        description: "Snowflake's Cortex Code coding agent",
+        author: "Snowflake",
+        homepage_url: "https://docs.snowflake.com/en/user-guide/cortex-code",
+        command: "cortex",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "corust-agent",
+        name: "Corust Agent",
+        version: "v0.6.0",
+        description: "Co-building with a seasoned Rust partner",
+        author: "Corust AI",
+        homepage_url: "https://corust.ai",
+        command: "corust",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "crow-cli",
+        name: "crow-cli",
+        version: "v0.1.52",
+        description: "Minimal ACP Native Coding Agent",
+        author: "Thomas Wood",
+        homepage_url: "https://crow-ai.dev",
+        command: "crow-cli",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "cursor",
+        name: "Cursor",
+        version: "v2026.12.04",
+        description: "Cursor's coding agent",
+        author: "Cursor",
+        homepage_url: "https://cursor.com/docs/cli/acp",
+        command: "cursor-agent",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "devin",
+        name: "Devin",
+        version: "v3000.17.16",
+        description: "Devin CLI coding agent by Cognition",
+        author: "Cognition",
+        homepage_url: "https://docs.devin.ai/cli",
+        command: "devin",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "dimcode",
+        name: "DimCode",
+        version: "v0.5.38",
+        description: "A coding agent that puts leading models at your command",
+        author: "ArcShips",
+        homepage_url: "https://dimagent.cn",
+        command: "dimcode",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "dirac",
+        name: "Dirac",
+        version: "v0.6.5",
+        description: "Reduces API costs by more than 50%, produces better patches",
+        author: "Dirac Delta Labs",
+        homepage_url: "https://dirac.run",
+        command: "dirac",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "gitlab-duo",
+        name: "GitLab Duo",
+        version: "v10.9.0",
+        description: "Use the GitLab Duo CLI as a coding agent in your editor",
+        author: "GitLab",
+        homepage_url: "https://docs.gitlab.com/user/gitlab_duo_cli/use/",
+        command: "gitlab-duo",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "harn",
+        name: "Harn",
+        version: "v0.10.204",
+        description: "Harn runs .harn agent pipelines as a native ACP coding agent",
+        author: "Burin Labs",
+        homepage_url: "https://harnlang.com",
+        command: "harn",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "kimchi",
+        name: "Kimchi",
+        version: "v1.51.0",
+        description: "Coding agent powered by multi-model orchestration",
+        author: "Kimchi",
+        homepage_url: "https://kimchi.dev",
+        command: "kimchi",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "kimi-cli-legacy",
+        name: "Kimi CLI (Legacy)",
+        version: "v1.52.0",
+        description: "Archived by Moonshot AI. Use Kimi Code instead",
+        author: "Moonshot AI",
+        homepage_url: "https://moonshotai.github.io/kimi-cli",
+        command: "kimi-cli",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "kiro-cli",
+        name: "Kiro CLI",
+        version: "v3.10.1",
+        description: "The Kiro coding agent",
+        author: "Amazon",
+        homepage_url: "https://kiro.dev/docs/cli/acp",
+        command: "kiro-cli",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "muse-code",
+        name: "Muse Code",
+        version: "v1.4.28",
+        description: "Meta's coding agent, built for Muse Spark",
+        author: "Meta",
+        homepage_url: "https://dev.meta.ai/docs/muse-code",
+        command: "muse-code",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "nova",
+        name: "Nova",
+        version: "v1.1.70",
+        description: "Nova by Compass AI - a fully-fledged software engineer",
+        author: "Compass AI",
+        homepage_url: "https://compassap.ai/portfolio/nova.html",
+        command: "nova-acp",
+        args: &[],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "poolside",
+        name: "Poolside",
+        version: "v1.0.16",
+        description: "Poolside's coding agent",
+        author: "Poolside",
+        homepage_url: "https://poolside.ai",
+        command: "poolside",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "qoder-cli",
+        name: "Qoder CLI",
+        version: "v1.1.109",
+        description: "AI coding assistant with agentic capabilities",
+        author: "Qoder AI",
+        homepage_url: "https://qoder.com",
+        command: "qoder",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "sigit-code",
+        name: "siGit Code",
+        version: "v1.7.11",
+        description: "Local-first coding agent. Runs entirely on your machine",
+        author: "smbCloud",
+        homepage_url: "https://github.com/getsigit/sigit",
+        command: "sigit",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "stakpak",
+        name: "Stakpak",
+        version: "v0.3.88",
+        description: "Open-source DevOps agent in Rust with enterprise guardrails",
+        author: "Stakpak Team",
+        homepage_url: "https://stakpak.dev",
+        command: "stakpak",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+    CatalogDef {
+        id: "vt-code",
+        name: "VT Code",
+        version: "v0.96.14",
+        description: "An open-source coding agent with LLM-native code tools",
+        author: "vinhnx",
+        homepage_url: "https://github.com/vinhnx/VTCode",
+        command: "vtcode",
+        args: &["acp"],
+        section: AgentSection::Available,
+        supports_terminal: false,
+    },
+];
+
+/// Checks whether a binary exists on the current `PATH`.
+#[must_use]
+pub fn is_command_on_path(cmd: &str) -> bool {
+    let Some(path_var) = std::env::var_os("PATH") else {
+        return false;
+    };
+    for dir in std::env::split_paths(&path_var) {
+        let candidate = dir.join(cmd);
+        if candidate.is_file() {
+            return true;
+        }
+        #[cfg(windows)]
+        for ext in ["exe", "cmd", "bat"] {
+            let with_ext = dir.join(format!("{cmd}.{ext}"));
+            if with_ext.is_file() {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Loads `acp.json` from `state_dir` or returns defaults if absent.
+#[must_use]
+pub fn load_acp_config(state_dir: &Path) -> AcpConfigFile {
+    let path = state_dir.join("acp.json");
+    if let Ok(raw) = fs::read_to_string(&path) {
+        if let Ok(parsed) = serde_json::from_str::<AcpConfigFile>(&raw) {
+            return parsed;
+        }
+    }
+    AcpConfigFile::default()
+}
+
+/// Persists `acp.json` into `state_dir`.
+///
+/// # Errors
+///
+/// Returns [`HubError`] if directory creation or writing fails.
+pub fn save_acp_config(state_dir: &Path, cfg: &AcpConfigFile) -> Result<(), HubError> {
+    fs::create_dir_all(state_dir)?;
+    let path = state_dir.join("acp.json");
+    fs::write(path, serde_json::to_string_pretty(cfg)?)?;
+    Ok(())
+}
+
+/// Loads the full ACP Hub state using the default state directory.
+#[must_use]
+pub fn load_hub_state_default() -> AcpHubState {
+    load_hub_state(&default_state_dir())
+}
+
+/// Builds the full ACP Hub state by merging the built-in catalog, `PATH`
+/// detection, and `acp.json` overrides.
+#[must_use]
+pub fn load_hub_state(state_dir: &Path) -> AcpHubState {
+    let cfg = load_acp_config(state_dir);
+    let acp_json_path = state_dir.join("acp.json").to_string_lossy().into_owned();
+
+    let agents = CATALOG
+        .iter()
+        .map(|def| {
+            let ov = cfg.agents.get(def.id);
+            let command = ov
+                .and_then(|o| o.command.clone())
+                .unwrap_or_else(|| def.command.to_owned());
+            let args = ov
+                .and_then(|o| o.args.clone())
+                .unwrap_or_else(|| def.args.iter().map(|s| (*s).to_owned()).collect());
+            let detected = is_command_on_path(&command);
+            let installed = ov.is_some_and(|o| o.installed)
+                || def.section != AgentSection::Available
+                || detected;
+            let section = if def.section == AgentSection::Featured {
+                AgentSection::Featured
+            } else if installed {
+                AgentSection::Installed
+            } else {
+                AgentSection::Available
+            };
+            let enabled = ov.is_some_and(|o| o.enabled);
+            let active_mode = ov.map_or(AgentMode::Chat, |o| o.mode);
+
+            AcpAgentEntry {
+                id: def.id.to_owned(),
+                name: def.name.to_owned(),
+                version: def.version.to_owned(),
+                description: def.description.to_owned(),
+                author: def.author.to_owned(),
+                homepage_url: def.homepage_url.to_owned(),
+                command,
+                args,
+                section,
+                supports_terminal: def.supports_terminal,
+                installed,
+                enabled,
+                active_mode,
+                detected_on_path: detected,
+            }
+        })
+        .collect();
+
+    AcpHubState {
+        acp_json_path,
+        active_preset: cfg.active_preset,
+        presets: builtin_presets(),
+        agents,
+    }
+}
+
+/// Toggles an agent's `enabled` state in `acp.json`.
+///
+/// # Errors
+///
+/// Returns [`HubError::UnknownAgent`] if `agent_id` is not in the catalog, or
+/// an I/O / JSON error if saving fails.
+pub fn toggle_agent(
+    state_dir: &Path,
+    agent_id: &str,
+    enabled: bool,
+) -> Result<AcpHubState, HubError> {
+    if !CATALOG.iter().any(|c| c.id == agent_id) {
+        return Err(HubError::UnknownAgent(agent_id.to_owned()));
+    }
+    let mut cfg = load_acp_config(state_dir);
+    let entry = cfg.agents.entry(agent_id.to_owned()).or_default();
+    entry.enabled = enabled;
+    if enabled {
+        entry.installed = true;
+    }
+    save_acp_config(state_dir, &cfg)?;
+    Ok(load_hub_state(state_dir))
+}
+
+/// Switches an agent's active mode (`chat` or `terminal`) in `acp.json`.
+///
+/// # Errors
+///
+/// Returns [`HubError::UnknownAgent`] if `agent_id` is not in the catalog.
+pub fn set_agent_mode(
+    state_dir: &Path,
+    agent_id: &str,
+    mode: AgentMode,
+) -> Result<AcpHubState, HubError> {
+    if !CATALOG.iter().any(|c| c.id == agent_id) {
+        return Err(HubError::UnknownAgent(agent_id.to_owned()));
+    }
+    let mut cfg = load_acp_config(state_dir);
+    let entry = cfg.agents.entry(agent_id.to_owned()).or_default();
+    entry.mode = mode;
+    save_acp_config(state_dir, &cfg)?;
+    Ok(load_hub_state(state_dir))
+}
+
+/// Marks an available ACP agent as installed and enabled in `acp.json`.
+///
+/// # Errors
+///
+/// Returns [`HubError::UnknownAgent`] if `agent_id` is not in the catalog.
+pub fn install_agent(state_dir: &Path, agent_id: &str) -> Result<AcpHubState, HubError> {
+    if !CATALOG.iter().any(|c| c.id == agent_id) {
+        return Err(HubError::UnknownAgent(agent_id.to_owned()));
+    }
+    let mut cfg = load_acp_config(state_dir);
+    let entry = cfg.agents.entry(agent_id.to_owned()).or_default();
+    entry.installed = true;
+    entry.enabled = true;
+    save_acp_config(state_dir, &cfg)?;
+    Ok(load_hub_state(state_dir))
+}
+
+/// Applies a policy preset by id and updates `acp.json` + `acp-policy.json`.
+///
+/// # Errors
+///
+/// Returns [`HubError::UnknownPreset`] if `preset_id` does not exist.
+pub fn apply_preset(state_dir: &Path, preset_id: &str) -> Result<AcpHubState, HubError> {
+    let presets = builtin_presets();
+    let Some(preset) = presets.into_iter().find(|p| p.id == preset_id) else {
+        return Err(HubError::UnknownPreset(preset_id.to_owned()));
+    };
+
+    let mut cfg = load_acp_config(state_dir);
+    cfg.active_preset = preset.id;
+    save_acp_config(state_dir, &cfg)?;
+
+    let policy_path = state_dir.join("acp-policy.json");
+    let mut policy = if let Ok(raw) = fs::read_to_string(&policy_path) {
+        serde_json::from_str::<Policy>(&raw).unwrap_or_default()
+    } else {
+        Policy::default()
+    };
+    policy.max_tool_calls_per_turn = preset.max_tool_calls_per_turn;
+    policy.max_execute_per_turn = preset.max_execute_per_turn;
+    fs::write(policy_path, serde_json::to_string_pretty(&policy)?)?;
+
+    Ok(load_hub_state(state_dir))
+}

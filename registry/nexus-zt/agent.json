@@ -1,0 +1,37 @@
+{
+  "$schema": "https://cdn.agentclientprotocol.com/registry/v1/agent.schema.json",
+  "id": "nexus-zt",
+  "name": "NEXUS-ZT ACP Policy Gate",
+  "version": "0.1.0",
+  "description": "Deterministic ACP policy gate proxy with Ed25519-signed audit receipts for tool permissions and elicitations.",
+  "authors": [
+    "NEXUS-ZT Contributors"
+  ],
+  "license": "Apache-2.0",
+  "repository": "https://github.com/sonetperez/nexus-zt-rust",
+  "icon": "./icon.svg",
+  "distribution": {
+    "binary": {
+      "windows-x86_64": {
+        "cmd": "nexus-gateway.exe",
+        "args": [
+          "acp"
+        ],
+        "env": {
+          "NEXUS_ACP_RECEIPT_LOG": "${HOME}/.nexus-zt/acp-receipts.jsonl"
+        }
+      }
+    }
+  },
+  "authMethods": [
+    {
+      "id": "terminal-auth",
+      "name": "Terminal Setup",
+      "description": "Provision Ed25519 receipt signing key and workspace root policy via nexus-gateway --setup",
+      "type": "terminal",
+      "args": [
+        "--setup"
+      ]
+    }
+  ]
+}
