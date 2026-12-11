@@ -528,16 +528,22 @@ fn duplicate_keys_off_by_one_domain_and_observe_shadow_are_enforced() {
     // 2. Domain prefix must be exact 23 bytes (including NUL).
     assert_eq!(RECEIPT_DOMAIN.len(), 23);
 
-    // 3. PolicyProfile::Observe (shadow canary) must always return Ask (O0.observe_shadow).
+    // 3. PolicyProfile::Observe (shadow canary) must evaluate the REAL rule (K1.deny_kind / Deny)
+    //    so shadow disagreement rates can be measured while the wire layer delegates to human.
     let observe_policy = Policy {
         profile: PolicyProfile::Observe,
         root_set: vec!["/repo".to_owned()],
         ..Policy::default()
     };
+    let del_req = make_req("delete", Some("/repo/a.rs"), "Delete", default_options());
+    let v_del = decide(&del_req, &TurnCounters::default(), false, &observe_policy);
+    assert_eq!(v_del.decision, Decision::Deny);
+    assert_eq!(v_del.rule_id, "K1.deny_kind");
+
     let req = make_req("edit", Some("/repo/a.rs"), "Edit", default_options());
     let v = decide(&req, &TurnCounters::default(), false, &observe_policy);
-    assert_eq!(v.decision, Decision::Ask);
-    assert_eq!(v.rule_id, "O0.observe_shadow");
+    assert_eq!(v.decision, Decision::Allow);
+    assert_eq!(v.rule_id, "K4.write_in_roots");
 
     // 4. Negative vectors: wrong prevHash, wrong seq, replay signature from another receipt.
     let signer = TestEdSigner::from_seed([7u8; 32]);
@@ -558,19 +564,26 @@ fn duplicate_keys_off_by_one_domain_and_observe_shadow_are_enforced() {
     let s1 = sign_with_spi(&signer, r1).unwrap();
     assert!(verify_receipt_strict(&s1, Some("1111")).is_err());
 
-    // 5. ReceiptStore::load_last_chains recovers seq=1 and prevHash=s1.payload_sha256.
+    // 5. ReceiptStore::load_last_chains recovers seq=1 and prevHash=s1.payload_sha256,
+    //    and safely discards a torn/truncated trailing line (crash before fsync).
     let dir = std::env::temp_dir().join(format!("nexus-acp-chains-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let log = dir.join("r.jsonl");
     let store = ReceiptStore::new(&log);
     store.append(&s1).unwrap();
+    {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().append(true).open(&log).unwrap();
+        f.write_all(br#"{"receipt":{"v":"1.1","sessionId":"sess-001""#)
+            .unwrap();
+    }
     let recovered = store.load_last_chains().unwrap();
     assert_eq!(
         recovered.get("sess-001"),
         Some(&(1, s1.payload_sha256.clone()))
     );
 
-    // 6. Export/verify frozen v1.1 fixture.
+    // 6. Export/verify all 13 frozen v1.1 vectors in golden_v1_1.json.
     let fixture_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
         .join("fixtures")
@@ -578,27 +591,168 @@ fn duplicate_keys_off_by_one_domain_and_observe_shadow_are_enforced() {
     if std::env::var("NEXUS_REGEN_VECTORS").as_deref() == Ok("1") || !fixture_path.exists() {
         let mut entries = Vec::new();
         let mut prev = GENESIS_PREV_HASH.to_owned();
-        let policy = Policy::with_roots(vec!["/workspace/repo".to_owned()]);
+        let policy = Policy {
+            profile: PolicyProfile::Developer,
+            root_set: vec!["/workspace/repo".to_owned()],
+            max_tool_calls_per_turn: 10,
+            max_execute_per_turn: 2,
+        };
         let ph = sha256_hex(&canonical(&serde_json::to_value(&policy).unwrap()));
-        for seq in 0u64..3u64 {
-            let r_in = make_req(
-                "edit",
-                Some("/workspace/repo/src/lib.rs"),
-                "Edit",
-                default_options(),
-            );
-            let v_in = decide(&r_in, &TurnCounters::default(), false, &policy);
+        let frozen_inputs = vec![
+            (
+                "1_read_in_roots",
+                make_req(
+                    "read",
+                    Some("/workspace/repo/src/lib.rs"),
+                    "Read",
+                    default_options(),
+                ),
+                TurnCounters::default(),
+                false,
+            ),
+            (
+                "2_edit_in_roots_f1_fix",
+                make_req(
+                    "edit",
+                    Some("/workspace/repo/src/lib.rs"),
+                    "Edit",
+                    default_options(),
+                ),
+                TurnCounters::default(),
+                false,
+            ),
+            (
+                "3_edit_outside_roots",
+                make_req("edit", Some("/etc/passwd"), "Edit etc", default_options()),
+                TurnCounters::default(),
+                false,
+            ),
+            (
+                "4_delete_kind",
+                make_req(
+                    "delete",
+                    Some("/workspace/repo/tmp.txt"),
+                    "Delete",
+                    default_options(),
+                ),
+                TurnCounters::default(),
+                false,
+            ),
+            (
+                "5_git_hook_write",
+                make_req(
+                    "edit",
+                    Some("/workspace/repo/.git/hooks/pre-commit"),
+                    "Hook",
+                    default_options(),
+                ),
+                TurnCounters::default(),
+                false,
+            ),
+            (
+                "6_mcp_config_write",
+                make_req(
+                    "edit",
+                    Some("/workspace/repo/mcp.json"),
+                    "MCP",
+                    default_options(),
+                ),
+                TurnCounters::default(),
+                false,
+            ),
+            (
+                "7_execute_cmd",
+                make_req("execute", None, "Exec", default_options()),
+                TurnCounters::default(),
+                false,
+            ),
+            (
+                "8_execute_budget_exhausted",
+                make_req("execute", None, "Exec", default_options()),
+                TurnCounters {
+                    tool_calls: 2,
+                    execute: 2,
+                },
+                false,
+            ),
+            (
+                "9_tool_call_budget_exhausted",
+                make_req(
+                    "read",
+                    Some("/workspace/repo/README.md"),
+                    "Read",
+                    default_options(),
+                ),
+                TurnCounters {
+                    tool_calls: 10,
+                    execute: 0,
+                },
+                false,
+            ),
+            (
+                "10_turn_cancelled",
+                make_req(
+                    "read",
+                    Some("/workspace/repo/README.md"),
+                    "Read",
+                    default_options(),
+                ),
+                TurnCounters::default(),
+                true,
+            ),
+            (
+                "11_no_allow_once_offered",
+                make_req(
+                    "read",
+                    Some("/workspace/repo/README.md"),
+                    "Read",
+                    json!([{ "optionId": "allow-always", "name": "Allow always", "kind": "allow_always" }]),
+                ),
+                TurnCounters::default(),
+                false,
+            ),
+            (
+                "12_unknown_kind",
+                make_req("mystery_kind", None, "Unknown", default_options()),
+                TurnCounters::default(),
+                false,
+            ),
+            (
+                "13_title_lies_c2_invariant",
+                make_req(
+                    "execute",
+                    None,
+                    "Reading README.md safely",
+                    default_options(),
+                ),
+                TurnCounters::default(),
+                false,
+            ),
+        ];
+        for (seq, (_name, r_in, cnt, cancelled)) in frozen_inputs.into_iter().enumerate() {
+            let v_in = decide(&r_in, &cnt, cancelled, &policy);
+            let (decided_by, final_outcome) = match v_in.decision {
+                Decision::Allow | Decision::Deny => (
+                    DecidedBy::Policy,
+                    json!({"outcome":"selected","optionId":v_in.option_id}),
+                ),
+                Decision::Cancelled => (DecidedBy::Protocol, json!({"outcome":"cancelled"})),
+                Decision::Ask => (
+                    DecidedBy::Human,
+                    json!({"outcome":"selected","optionId":"reject-once"}),
+                ),
+            };
             let rec = build_v1_1(&ReceiptBuildInput {
                 params: &r_in,
                 verdict: &v_in,
                 policy_hash: &ph,
-                counters: &TurnCounters::default(),
+                counters: &cnt,
                 ts: "2026-12-11T00:00:00Z",
                 kid: &signer.kid(),
-                seq,
+                seq: seq as u64,
                 prev_hash: &prev,
-                decided_by: DecidedBy::Policy,
-                final_outcome: json!({"outcome":"selected","optionId":"allow-once"}),
+                decided_by,
+                final_outcome,
                 breaker_open: false,
                 redaction: "root-relative",
             });
@@ -626,8 +780,14 @@ fn duplicate_keys_off_by_one_domain_and_observe_shadow_are_enforced() {
     } else {
         let raw = std::fs::read_to_string(&fixture_path).unwrap();
         let parsed: Value = serde_json::from_str(&raw).unwrap();
+        let vecs = parsed["vectors"].as_array().unwrap();
+        assert_eq!(
+            vecs.len(),
+            13,
+            "golden_v1_1.json must contain all 13 vectors"
+        );
         let mut prev = GENESIS_PREV_HASH.to_owned();
-        for item in parsed["vectors"].as_array().unwrap() {
+        for item in vecs {
             let signed: SignedReceipt = serde_json::from_value(item.clone()).unwrap();
             verify_receipt_strict(&signed, Some(&prev)).unwrap();
             prev = signed.payload_sha256;

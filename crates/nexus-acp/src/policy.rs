@@ -288,14 +288,6 @@ pub fn decide_with_context(
         BudgetState::Available { .. } => {}
     }
 
-    if policy.profile == PolicyProfile::Observe {
-        return Verdict {
-            decision: Decision::Ask,
-            option_id: None,
-            rule_id: "O0.observe_shadow",
-        };
-    }
-
     let tc = &params["toolCall"];
     let kind = tc["kind"].as_str().unwrap_or("");
     let paths: Vec<&str> = tc["locations"]

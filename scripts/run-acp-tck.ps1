@@ -14,6 +14,9 @@ if ($AuthMethod -ne "") {
     $authFlags = @("--auth-method", $AuthMethod)
 }
 
+# shell-words inside agent-client-protocol-conductor treats `\` as an escape char on Windows.
+$agentPosix = $AgentCommand -replace '\\', '/'
+
 Write-Host "==> Lane A (baseline agent)"
 uvx --from "git+https://github.com/agentclientprotocol/acp-tck@$TckTag" acp-tck `
     --report-json "$OutDir/report-A.json" --timeout 90 --test-timeout 300 @authFlags -- $AgentCommand
@@ -21,22 +24,26 @@ uvx --from "git+https://github.com/agentclientprotocol/acp-tck@$TckTag" acp-tck 
 Write-Host "==> Lane B (conductor + agent)"
 uvx --from "git+https://github.com/agentclientprotocol/acp-tck@$TckTag" acp-tck `
     --report-json "$OutDir/report-B.json" --timeout 90 --test-timeout 300 @authFlags -- `
-    agent-client-protocol-conductor agent $AgentCommand
+    agent-client-protocol-conductor agent $agentPosix
 
 Write-Host "==> Lane C (conductor + nexus-acp-proxy + agent)"
 cargo build --release -p nexus-acp-nexus --bin nexus-acp-proxy
-$proxyBin = (Resolve-Path "target/release/nexus-acp-proxy.exe").Path
+$proxyBin = ((Resolve-Path "target/release/nexus-acp-proxy.exe").Path) -replace '\\', '/'
 uvx --from "git+https://github.com/agentclientprotocol/acp-tck@$TckTag" acp-tck `
     --report-json "$OutDir/report-C.json" --timeout 90 --test-timeout 300 @authFlags -- `
-    agent-client-protocol-conductor agent $proxyBin $AgentCommand
+    agent-client-protocol-conductor agent $proxyBin $agentPosix
 
-Write-Host "==> Diffing B -> C (redacted: requirement_id + status only)"
+Write-Host "==> Diffing B -> C (redacted: id + status + tier_counts only)"
 python -c @"
 import json, sys
+a = json.load(open('$OutDir/report-A.json'))
 b = json.load(open('$OutDir/report-B.json'))
 c = json.load(open('$OutDir/report-C.json'))
-b_map = {r['requirement_id']: r['status'] for r in b.get('requirements', [])}
-c_map = {r['requirement_id']: r['status'] for r in c.get('requirements', [])}
+print('Lane A:', a.get('verdict', {}).get('tier_counts'))
+print('Lane B:', b.get('verdict', {}).get('tier_counts'))
+print('Lane C:', c.get('verdict', {}).get('tier_counts'))
+b_map = {r['id']: r['status'] for r in b.get('requirements', [])}
+c_map = {r['id']: r['status'] for r in c.get('requirements', [])}
 regressions = [k for k, v in b_map.items() if v == 'PASS' and c_map.get(k) == 'FAIL']
 b_skip = sum(1 for v in b_map.values() if v == 'SKIPPED')
 c_skip = sum(1 for v in c_map.values() if v == 'SKIPPED')

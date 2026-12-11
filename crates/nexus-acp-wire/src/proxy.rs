@@ -9,8 +9,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use agent_client_protocol::util::MatchDispatchFrom;
 use agent_client_protocol::{
-    is_cancel_request_notification, Agent, Conductor, ConnectionTo, Dispatch, HandleDispatchFrom,
-    Handled, Proxy, Stdio, UntypedMessage,
+    is_cancel_request_notification, Agent, Client, Conductor, ConnectionTo, Dispatch,
+    HandleDispatchFrom, Handled, Proxy, Stdio, UntypedMessage,
 };
 use nexus_acp::{
     build_v1_1, canonical, decide_elicitation, decide_with_context, ed25519_kat, sha256_hex,
@@ -196,8 +196,82 @@ where
     }
 
     /// Live pass-through kill-switch for active sessions (does not kill the process).
-    pub fn set_pass_through_only(&self, enabled: bool) {
+    ///
+    /// Computes a distinct effective `policyHash` and emits a signed `K0.mode_transition`
+    /// audit receipt so mode switches are never silent in the audit trail.
+    pub fn set_pass_through_only(&self, enabled: bool) -> Option<SignedReceipt> {
         self.pass_through_only.store(enabled, Ordering::Release);
+        self.emit_mode_transition_receipt("default", enabled)
+    }
+
+    fn emit_mode_transition_receipt(
+        &self,
+        session_id: &str,
+        pass_through: bool,
+    ) -> Option<SignedReceipt> {
+        let base_hash = self
+            .policy_source
+            .snapshot()
+            .map_or_else(String::new, |(_, h)| h);
+        let eff_hash = Self::effective_policy_hash(&base_hash, pass_through);
+        let (seq, prev_hash) = {
+            let mut chains = self
+                .chains
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let st = chains
+                .entry(session_id.to_owned())
+                .or_insert_with(|| ChainState {
+                    seq: 0,
+                    prev_hash: GENESIS_PREV_HASH.to_owned(),
+                });
+            (st.seq, st.prev_hash.clone())
+        };
+        let params = json!({
+            "sessionId": session_id,
+            "toolCall": { "toolCallId": "__mode_transition__", "kind": "other" }
+        });
+        let verdict = nexus_acp::Verdict {
+            decision: Decision::Ask,
+            option_id: None,
+            rule_id: "K0.mode_transition",
+        };
+        let receipt = build_v1_1(&ReceiptBuildInput {
+            params: &params,
+            verdict: &verdict,
+            policy_hash: &eff_hash,
+            counters: &nexus_acp::TurnCounters::default(),
+            ts: &self.clock.now_rfc3339(),
+            kid: &self.signer.kid(),
+            seq,
+            prev_hash: &prev_hash,
+            decided_by: DecidedBy::Protocol,
+            final_outcome: json!({ "outcome": "selected", "mode": if pass_through { "pass_through_only" } else { "enforcing" } }),
+            breaker_open: self.breaker_open.load(Ordering::Acquire),
+            redaction: "root-relative",
+        });
+        let signed = sign_with_spi(self.signer.as_ref(), receipt).ok()?;
+        let receipt_bytes = serde_json::to_vec(&signed).unwrap_or_default();
+        self.sink
+            .append(&receipt_bytes, signed.signature_hex.as_bytes())
+            .ok()?;
+        if let Ok(mut chains) = self.chains.lock() {
+            if let Some(st) = chains.get_mut(session_id) {
+                st.seq = st.seq.saturating_add(1);
+                st.prev_hash = signed.payload_sha256.clone();
+            }
+        }
+        Some(signed)
+    }
+
+    fn effective_policy_hash(base_hash: &str, pass_through: bool) -> String {
+        if !pass_through {
+            return base_hash.to_owned();
+        }
+        sha256_hex(&canonical(&json!({
+            "basePolicyHash": base_hash,
+            "mode": "pass_through_only"
+        })))
     }
 
     /// Marks the upstream circuit breaker state (`true` -> fail-closed `Ask` `R0.breaker_open`).
@@ -224,6 +298,18 @@ where
         method: &str,
         params: &Value,
     ) -> (nexus_acp::Verdict, Option<SignedReceipt>) {
+        self.evaluate_with_outcome_and_record(method, params, None)
+            .await
+    }
+
+    /// Evaluates an intercepted ACP request and records a v1.1 receipt using an
+    /// optional observed human/client `finalOutcome` (`selected` or `cancelled`).
+    pub async fn evaluate_with_outcome_and_record(
+        &self,
+        method: &str,
+        params: &Value,
+        observed_outcome: Option<Value>,
+    ) -> (nexus_acp::Verdict, Option<SignedReceipt>) {
         let captured_epoch = self.turn_epoch.current();
         let once = CompleteOnce::new();
         let cancelled = self.turn_cancelled.load(Ordering::Acquire);
@@ -242,14 +328,16 @@ where
         let policy_snap = self.policy_source.snapshot();
         let breaker = self.breaker_open.load(Ordering::Acquire);
 
-        let (policy, policy_hash, policy_available) = match policy_snap {
+        let pass_through = self.pass_through_only.load(Ordering::Acquire);
+        let (policy, base_policy_hash, policy_available) = match policy_snap {
             Some((p, h)) => (p, h, true),
             None => (Arc::new(Policy::default()), String::new(), false),
         };
+        let policy_hash = Self::effective_policy_hash(&base_policy_hash, pass_through);
 
         let counters = self.counters.get(&self.tenant, session_id, turn);
 
-        let mut verdict = if self.pass_through_only.load(Ordering::Acquire) {
+        let mut verdict = if pass_through {
             nexus_acp::Verdict {
                 decision: Decision::Ask,
                 option_id: None,
@@ -280,19 +368,33 @@ where
             return (verdict, None);
         }
 
-        let (decided_by, final_outcome) = match verdict.decision {
-            Decision::Allow | Decision::Deny => {
-                if let Some(ref opt) = verdict.option_id {
-                    (
-                        DecidedBy::Policy,
-                        json!({ "outcome": "selected", "optionId": opt }),
-                    )
-                } else {
-                    (DecidedBy::Human, json!({ "outcome": "delegated" }))
+        let is_observe = policy.profile == nexus_acp::PolicyProfile::Observe && !pass_through;
+        let (decided_by, final_outcome) = if is_observe {
+            (
+                DecidedBy::Human,
+                observed_outcome.unwrap_or_else(|| json!({ "outcome": "delegated" })),
+            )
+        } else {
+            match verdict.decision {
+                Decision::Allow | Decision::Deny => {
+                    if let Some(ref opt) = verdict.option_id {
+                        (
+                            DecidedBy::Policy,
+                            json!({ "outcome": "selected", "optionId": opt }),
+                        )
+                    } else {
+                        (
+                            DecidedBy::Human,
+                            observed_outcome.unwrap_or_else(|| json!({ "outcome": "delegated" })),
+                        )
+                    }
                 }
+                Decision::Cancelled => (DecidedBy::Protocol, json!({ "outcome": "cancelled" })),
+                Decision::Ask => (
+                    DecidedBy::Human,
+                    observed_outcome.unwrap_or_else(|| json!({ "outcome": "delegated" })),
+                ),
             }
-            Decision::Cancelled => (DecidedBy::Protocol, json!({ "outcome": "cancelled" })),
-            Decision::Ask => (DecidedBy::Human, json!({ "outcome": "delegated" })),
         };
 
         let (seq, prev_hash) = {
@@ -423,6 +525,65 @@ where
                         message: (req, responder),
                         retry: false,
                     });
+                }
+
+                let is_observe = self
+                    .policy_source
+                    .snapshot()
+                    .is_some_and(|(p, _)| p.profile == nexus_acp::PolicyProfile::Observe);
+
+                if is_observe {
+                    // Forward to Client untouched while observing the real human outcome for shadow calibration.
+                    let method_owned = method.to_owned();
+                    let params_owned = req.params().clone();
+                    let tenant = self.tenant.clone();
+                    let budget_view = Arc::clone(&self.budget_view);
+                    let clock = Arc::clone(&self.clock);
+                    let policy_source = Arc::clone(&self.policy_source);
+                    let signer = Arc::clone(&self.signer);
+                    let sink = Arc::clone(&self.sink);
+                    let counters = Arc::clone(&self.counters);
+                    let turn_epoch = Arc::clone(&self.turn_epoch);
+                    let turn_cancelled = Arc::clone(&self.turn_cancelled);
+                    let pass_through_only = Arc::clone(&self.pass_through_only);
+                    let breaker_open = Arc::clone(&self.breaker_open);
+                    let turn_id = Arc::clone(&self.turn_id);
+                    let chains = Arc::clone(&self.chains);
+
+                    let sent = cx
+                        .prepare_request_to(Client, req)
+                        .forwarded_from(&responder);
+                    sent.on_receiving_result(async move |result: Result<Value, _>| {
+                        let observed = result
+                            .as_ref()
+                            .ok()
+                            .and_then(|v| v.get("outcome").cloned())
+                            .or_else(|| Some(json!({ "outcome": "cancelled" })));
+                        let shadow_gate = PolicyGate {
+                            tenant,
+                            budget_view,
+                            clock,
+                            policy_source,
+                            signer,
+                            sink,
+                            counters,
+                            turn_epoch,
+                            turn_cancelled,
+                            pass_through_only,
+                            breaker_open,
+                            turn_id,
+                            chains,
+                        };
+                        let _ = shadow_gate
+                            .evaluate_with_outcome_and_record(
+                                &method_owned,
+                                &params_owned,
+                                observed,
+                            )
+                            .await;
+                        responder.respond_with_result(result)
+                    })?;
+                    return Ok(Handled::Yes);
                 }
 
                 let (verdict, _signed) = self.evaluate_and_record(method, req.params()).await;

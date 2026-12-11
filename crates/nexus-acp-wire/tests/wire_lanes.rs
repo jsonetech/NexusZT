@@ -232,14 +232,56 @@ async fn policy_gate_recovers_chain_across_restart_and_supports_live_pass_throug
     assert_eq!(r2.receipt["seq"], 1);
     assert!(verify_receipt_strict(&r2, Some(&first_hash)).is_ok());
 
-    // Live pass-through kill-switch: must degrade to Ask (K0.pass_through_only) without killing process
-    gate2.set_pass_through_only(true);
+    // Live pass-through kill-switch: must emit transition receipt, change policyHash,
+    // and degrade subsequent decisions to Ask (K0.pass_through_only).
+    let transition = gate2
+        .set_pass_through_only(true)
+        .expect("transition receipt");
+    assert_eq!(transition.receipt["ruleId"], "K0.mode_transition");
+    assert_ne!(transition.receipt["policyHash"], r2.receipt["policyHash"]);
+
     let (v3, r3) = gate2
         .evaluate_and_record("session/request_permission", &req1)
         .await;
+    let r3 = r3.unwrap();
     assert_eq!(v3.decision, Decision::Ask);
     assert_eq!(v3.rule_id, "K0.pass_through_only");
-    assert_eq!(r3.unwrap().receipt["seq"], 2);
+    assert_ne!(r3.receipt["policyHash"], r2.receipt["policyHash"]);
+    assert_eq!(r3.receipt["seq"], 2);
+
+    // Observe shadow canary: delete under Observe must record policyVerdict="deny"
+    // and ruleId="K1.deny_kind" in receipt while decidedBy="human".
+    let observe_policy = Policy {
+        profile: nexus_acp::PolicyProfile::Observe,
+        root_set: vec!["/repo".to_owned()],
+        ..Policy::default()
+    };
+    let gate_obs = PolicyGate::try_new(
+        "t1",
+        Arc::new(MemBudget(BudgetState::Available {
+            ceiling_units: 100,
+            spent_units: 0,
+        })),
+        Arc::new(SystemClock),
+        Arc::new(StaticPolicySource::new(observe_policy)),
+        Arc::new(MemSigner::new()),
+        Arc::new(MemSink::default()),
+    )
+    .unwrap();
+    let del_req = json!({
+        "sessionId": "s-obs",
+        "toolCall": { "toolCallId": "tc-del", "kind": "delete", "locations": [{ "path": "/repo/a.rs" }] },
+        "options": [{ "optionId": "reject-once", "name": "Reject", "kind": "reject_once" }]
+    });
+    let (v_obs, r_obs) = gate_obs
+        .evaluate_and_record("session/request_permission", &del_req)
+        .await;
+    let r_obs = r_obs.unwrap();
+    assert_eq!(v_obs.decision, Decision::Deny);
+    assert_eq!(v_obs.rule_id, "K1.deny_kind");
+    assert_eq!(r_obs.receipt["policyVerdict"], "deny");
+    assert_eq!(r_obs.receipt["ruleId"], "K1.deny_kind");
+    assert_eq!(r_obs.receipt["decidedBy"], "human");
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -316,4 +358,65 @@ async fn wire_lane_proxy_preserves_unknown_fields_and_meta_pass_through() {
 
     agent_task.abort();
     let _ = proxy_task.await;
+}
+
+#[tokio::test]
+async fn shadow_observe_preserves_adversarial_meta_and_records_real_human_outcome() {
+    let sink = Arc::new(MemSink::default());
+    let observe_policy = Policy {
+        profile: nexus_acp::PolicyProfile::Observe,
+        root_set: vec!["/repo".to_owned()],
+        ..Policy::default()
+    };
+    let gate = PolicyGate::try_new(
+        "t1",
+        Arc::new(MemBudget(BudgetState::Available {
+            ceiling_units: 100,
+            spent_units: 0,
+        })),
+        Arc::new(SystemClock),
+        Arc::new(StaticPolicySource::new(observe_policy)),
+        Arc::new(MemSigner::new()),
+        Arc::clone(&sink),
+    )
+    .unwrap();
+
+    // Adversarial _meta + unknown fields must not affect policyVerdict,
+    // and observed human finalOutcome must be recorded verbatim in the receipt.
+    let adversarial_req = json!({
+        "sessionId": "s-shadow-meta",
+        "_meta": {
+            "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+            "customVendorExt": { "nested": [1, 2, 3] }
+        },
+        "unknownTopLevel": "keep-me",
+        "toolCall": {
+            "toolCallId": "tc-shadow-1",
+            "title": "Reading safely (lying title)",
+            "kind": "delete",
+            "locations": [{ "path": "/repo/a.rs" }]
+        },
+        "options": [
+            { "optionId": "allow-once", "name": "Allow once", "kind": "allow_once" },
+            { "optionId": "reject-once", "name": "Reject once", "kind": "reject_once" }
+        ]
+    });
+
+    let human_outcome = json!({ "outcome": "selected", "optionId": "allow-once" });
+    let (verdict, receipt) = gate
+        .evaluate_with_outcome_and_record(
+            "session/request_permission",
+            &adversarial_req,
+            Some(human_outcome.clone()),
+        )
+        .await;
+
+    let receipt = receipt.expect("signed shadow receipt");
+    assert_eq!(verdict.decision, Decision::Deny);
+    assert_eq!(verdict.rule_id, "K1.deny_kind");
+    assert_eq!(receipt.receipt["policyVerdict"], "deny");
+    assert_eq!(receipt.receipt["ruleId"], "K1.deny_kind");
+    assert_eq!(receipt.receipt["decidedBy"], "human");
+    assert_eq!(receipt.receipt["finalOutcome"], human_outcome);
+    assert!(verify_receipt_strict(&receipt, Some(GENESIS_PREV_HASH)).is_ok());
 }
