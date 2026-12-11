@@ -3,6 +3,8 @@
 //! - Returns distinct `sessionId`s on `session/new` (satisfies `ACP-SESSION-002`).
 //! - Emits `session/request_permission` when asked to create/write a file in `cwd`
 //!   and obeys `reject_once` / unknown `optionId` (exercises `ACP-PERM-001` & `002`).
+//! - Supports `session/cancel` for long/cancelable prompts (`ACP-CANCEL-001`, `002`,
+//!   and `ACP-JSONRPC-007`).
 
 #![forbid(unsafe_code)]
 
@@ -10,17 +12,41 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use agent_client_protocol::{Agent, Handled, Stdio, UntypedMessage};
 use serde_json::{json, Value};
+use tokio::sync::oneshot;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let next_id = Arc::new(AtomicU64::new(1));
     let session_cwds: Arc<Mutex<BTreeMap<String, PathBuf>>> = Arc::new(Mutex::new(BTreeMap::new()));
+    let in_flight_cancels: Arc<Mutex<BTreeMap<String, oneshot::Sender<()>>>> =
+        Arc::new(Mutex::new(BTreeMap::new()));
+    let cancels_for_notif = Arc::clone(&in_flight_cancels);
 
     Agent
         .v1()
+        .on_receive_notification(
+            async move |notif: UntypedMessage, cx| {
+                if notif.method() == "session/cancel" {
+                    if let Some(sid) = notif.params()["sessionId"].as_str() {
+                        if let Ok(mut map) = cancels_for_notif.lock() {
+                            if let Some(tx) = map.remove(sid) {
+                                let _ = tx.send(());
+                            }
+                        }
+                    }
+                    return Ok(Handled::Yes);
+                }
+                Ok(Handled::No {
+                    message: (notif, cx),
+                    retry: false,
+                })
+            },
+            agent_client_protocol::on_receive_notification!(),
+        )
         .on_receive_request(
             async move |req: UntypedMessage, responder, cx| match req.method() {
                 "initialize" => {
@@ -92,6 +118,37 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         return Ok(Handled::Yes);
                     }
 
+                    if is_cancelable_prompt(&prompt_text) {
+                        let (cancel_tx, cancel_rx) = oneshot::channel::<()>();
+                        if let Ok(mut map) = in_flight_cancels.lock() {
+                            map.insert(sid.clone(), cancel_tx);
+                        }
+                        if let Ok(update_msg) = UntypedMessage::new(
+                            "session/update",
+                            json!({
+                                "sessionId": sid,
+                                "update": {
+                                    "sessionUpdate": "agent_message_chunk",
+                                    "content": { "type": "text", "text": "Working on cancelable task..." }
+                                }
+                            }),
+                        ) {
+                            let _ = cx.send_notification(update_msg);
+                        }
+                        let cancels_done = Arc::clone(&in_flight_cancels);
+                        tokio::spawn(async move {
+                            let stop_reason = tokio::select! {
+                                _ = cancel_rx => "cancelled",
+                                _ = tokio::time::sleep(Duration::from_secs(12)) => "end_turn",
+                            };
+                            if let Ok(mut map) = cancels_done.lock() {
+                                map.remove(&sid);
+                            }
+                            let _ = responder.respond(json!({ "stopReason": stop_reason }));
+                        });
+                        return Ok(Handled::Yes);
+                    }
+
                     responder.respond(json!({ "stopReason": "end_turn" }))?;
                     Ok(Handled::Yes)
                 }
@@ -117,6 +174,14 @@ fn extract_prompt_text(params: &Value) -> String {
                 .join(" ")
         })
         .unwrap_or_default()
+}
+
+fn is_cancelable_prompt(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    lower.contains("cancel")
+        || lower.contains("long")
+        || lower.contains("sleep")
+        || lower.contains("background")
 }
 
 fn detect_target_filename(text: &str) -> Option<String> {
