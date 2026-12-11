@@ -10,6 +10,6 @@ pub mod proxy;
 
 pub use mcp_stdio_shim::{translate_mcp_line, McpShimError};
 pub use proxy::{
-    forward_to_successor, run_stdio_proxy, GateInitError, PolicyGate, StaticPolicySource,
-    SystemClock,
+    forward_to_successor, run_stdio_agent, run_stdio_proxy, GateInitError, PolicyGate,
+    StaticPolicySource, SystemClock,
 };

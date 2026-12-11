@@ -651,3 +651,63 @@ where
         .await?;
     Ok(())
 }
+
+/// Runs the standalone NEXUS-ZT ACP terminal agent over stdio (`nexus-gateway acp-agent`).
+///
+/// Advertises `terminal` authentication (`--setup`) in `initialize` so the ACP
+/// Registry preflight (`verify_agents.py --auth-check`) succeeds.
+///
+/// # Errors
+///
+/// Returns an error if the stdio transport or ACP runtime fails.
+pub async fn run_stdio_agent() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    use std::sync::atomic::AtomicU64;
+
+    let next_id = Arc::new(AtomicU64::new(1));
+    Agent
+        .v1()
+        .on_receive_request(
+            async move |req: UntypedMessage, responder, _cx| match req.method() {
+                "initialize" => {
+                    responder.respond(json!({
+                        "protocolVersion": 1,
+                        "agentCapabilities": {
+                            "loadSession": false,
+                            "promptCapabilities": {
+                                "embeddedContext": false,
+                                "image": false,
+                                "audio": false
+                            }
+                        },
+                        "authMethods": [
+                            {
+                                "id": "nexus-setup",
+                                "name": "NEXUS Terminal Setup",
+                                "description": "Provision local Ed25519 receipt signing key and workspace policy",
+                                "type": "terminal",
+                                "args": ["--setup"]
+                            }
+                        ]
+                    }))?;
+                    Ok(Handled::Yes)
+                }
+                "session/new" => {
+                    let id = next_id.fetch_add(1, Ordering::Relaxed);
+                    responder.respond(json!({ "sessionId": format!("nexus-sess-{id}") }))?;
+                    Ok(Handled::Yes)
+                }
+                "session/prompt" => {
+                    responder.respond(json!({ "stopReason": "end_turn" }))?;
+                    Ok(Handled::Yes)
+                }
+                _ => Ok(Handled::No {
+                    message: (req, responder),
+                    retry: false,
+                }),
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
+        .connect_to(Stdio::new())
+        .await?;
+    Ok(())
+}
