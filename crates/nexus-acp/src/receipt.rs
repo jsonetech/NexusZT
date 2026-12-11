@@ -543,30 +543,56 @@ impl ReceiptStore {
         Ok(items)
     }
 
-    /// Scans the JSONL store and recovers the next `(seq, prevHash)` per `sessionId`
-    /// so receipt chains remain unbroken across process restarts.
+    /// Scans the JSONL store, validates `prevHash` links per `sessionId`, and
+    /// recovers the next `(seq, prevHash)` per `sessionId` so receipt chains
+    /// remain unbroken across process restarts.
+    ///
+    /// If the **final** line is truncated/torn (e.g., crash before `fsync`), it
+    /// is safely discarded and recovery falls back to the last valid receipt.
     ///
     /// # Errors
     ///
-    /// Returns [`ReceiptError`] if reading or parsing fails.
+    /// Returns [`ReceiptError`] if reading fails or an interior receipt is corrupt.
     pub fn load_last_chains(&self) -> Result<BTreeMap<String, (u64, String)>, ReceiptError> {
-        let mut chains = BTreeMap::new();
+        let mut chains: BTreeMap<String, (u64, String)> = BTreeMap::new();
         if !self.path.exists() {
             return Ok(chains);
         }
         let file = fs::File::open(&self.path)?;
         let reader = BufReader::new(file);
-        for line in reader.lines() {
-            let line = line?;
-            let trimmed = line.trim();
-            if trimmed.is_empty() {
-                continue;
+        let non_empty: Vec<String> = reader
+            .lines()
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .map(|l| l.trim().to_owned())
+            .filter(|l| !l.is_empty())
+            .collect();
+
+        let total = non_empty.len();
+        for (idx, line) in non_empty.iter().enumerate() {
+            let is_last = idx + 1 == total;
+            let signed: SignedReceipt = match serde_json::from_str(line) {
+                Ok(s) => s,
+                Err(err) => {
+                    if is_last {
+                        break;
+                    }
+                    return Err(ReceiptError::Json(err));
+                }
+            };
+
+            let sid = signed.receipt["sessionId"].as_str().unwrap_or("");
+            let expected_prev = chains
+                .get(sid)
+                .map_or(GENESIS_PREV_HASH, |(_, h)| h.as_str());
+            if let Err(err) = verify_receipt_strict(&signed, Some(expected_prev)) {
+                if is_last {
+                    break;
+                }
+                return Err(err);
             }
-            let signed: SignedReceipt = serde_json::from_str(trimmed)?;
-            if let (Some(sid), Some(seq)) = (
-                signed.receipt["sessionId"].as_str(),
-                signed.receipt["seq"].as_u64(),
-            ) {
+
+            if let Some(seq) = signed.receipt["seq"].as_u64() {
                 chains.insert(
                     sid.to_owned(),
                     (seq.saturating_add(1), signed.payload_sha256),
