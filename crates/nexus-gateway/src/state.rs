@@ -15,10 +15,6 @@ use nexus_auth::SessionStore;
 use nexus_browser::{ChromiumPool, ContextManager};
 use nexus_context::{CacheMetrics, FormatArbiter};
 use nexus_core::config::Config;
-use nexus_desk::{
-    CmeClient, CmeConfig, DeskConfig, DeskEngine, FinraClient, FinraConfig, TastytradeClient,
-    TastytradeConfig,
-};
 use nexus_durable::DurableBackend;
 use nexus_network::NetworkManager;
 use nexus_providers::NvidiaKimiClient;
@@ -99,14 +95,6 @@ pub struct AppState {
     pub session_queue: Arc<SessionQueueManager>,
     /// SQLite-backed exact + semantic response cache.
     pub response_cache: Option<Arc<ResponseCache>>,
-    /// Pure-Rust autonomous trading & fundamental intelligence core.
-    pub desk: Arc<DeskEngine>,
-    /// Optional first-class tastytrade OAuth2 client (loaded from env vars).
-    pub tastytrade: Option<Arc<TastytradeClient>>,
-    /// Optional FINRA Developer API client (loaded from env vars).
-    pub finra: Option<Arc<FinraClient>>,
-    /// Optional CME Group REST API client (loaded from env vars).
-    pub cme: Option<Arc<CmeClient>>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -142,22 +130,6 @@ impl AppState {
             config.routing.max_in_flight_per_session,
             config.routing.coalesce_in_flight,
         ));
-        let desk = Arc::new(
-            DeskEngine::open_in_memory(DeskConfig::default())
-                .expect("in-memory DeskEngine initialization"),
-        );
-        let tastytrade = TastytradeConfig::from_env()
-            .ok()
-            .and_then(|cfg| TastytradeClient::new(cfg).ok())
-            .map(Arc::new);
-        let finra = FinraConfig::from_env()
-            .ok()
-            .and_then(|cfg| FinraClient::new(cfg).ok())
-            .map(Arc::new);
-        let cme = CmeConfig::from_env()
-            .ok()
-            .and_then(|cfg| CmeClient::new(cfg).ok())
-            .map(Arc::new);
         Self {
             config,
             secrets: None,
@@ -175,10 +147,6 @@ impl AppState {
             cache_metrics,
             session_queue,
             response_cache: None,
-            desk,
-            tastytrade,
-            finra,
-            cme,
         }
     }
 

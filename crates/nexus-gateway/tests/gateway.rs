@@ -607,7 +607,7 @@ async fn mcp_endpoint_initialize_list_and_call_tools() {
     let list_json = json_body(list_res).await;
     assert_eq!(
         list_json["result"]["tools"].as_array().map(Vec::len),
-        Some(7)
+        Some(3)
     );
 
     let call_res = router
@@ -630,110 +630,4 @@ async fn mcp_endpoint_initialize_list_and_call_tools() {
     assert_eq!(call_res.status(), StatusCode::OK);
     let call_json = json_body(call_res).await;
     assert_eq!(call_json["result"]["isError"], false);
-}
-
-#[tokio::test]
-async fn desk_routes_state_intelligence_kill_switch_and_cycle() {
-    let router = build_router(test_state("secret"));
-
-    // 1. GET /v1/desk/state
-    let state_req = Request::builder()
-        .method("GET")
-        .uri("/v1/desk/state")
-        .header("authorization", "Bearer secret")
-        .body(Body::empty())
-        .expect("req");
-    let state_res = router.clone().oneshot(state_req).await.expect("state");
-    assert_eq!(state_res.status(), StatusCode::OK);
-    let state_json = json_body(state_res).await;
-    assert_eq!(state_json["kill_switch"], false);
-    assert_eq!(state_json["autonomy_level"], "L0");
-
-    // 2. POST /v1/desk/intelligence/analyze
-    let intel_res = router
-        .clone()
-        .oneshot(json_request(
-            "POST",
-            "/v1/desk/intelligence/analyze",
-            "secret",
-            json!({
-                "pair": "EURUSD",
-                "currencies": [
-                    { "currency": "EUR", "rate_score": 7.5, "growth_score": 6.5, "inflation_score": 6.0, "flow_score": 7.0, "trade_score": 6.0, "positioning_score": 6.5 },
-                    { "currency": "USD", "rate_score": 5.0, "growth_score": 5.0, "inflation_score": 5.0, "flow_score": 5.0, "trade_score": 4.5, "positioning_score": 5.0 }
-                ],
-                "macro_release": { "country": "US", "indicator": "CPI_YoY", "actual": 3.4, "consensus": 3.1, "previous": 3.1, "historical_std": 0.15 }
-            }),
-        ))
-        .await
-        .expect("intel");
-    assert_eq!(intel_res.status(), StatusCode::OK);
-    let intel_json = json_body(intel_res).await;
-    assert_eq!(intel_json["pair"], "EURUSD");
-    assert_eq!(intel_json["macro_surprise"]["impact_hawkish"], true);
-    assert!(intel_json["pair_bias"]["differential"].is_number());
-
-    // 3. POST /v1/desk/cycle in L0 shadow mode
-    let cycle_res = router
-        .clone()
-        .oneshot(json_request(
-            "POST",
-            "/v1/desk/cycle",
-            "secret",
-            json!({
-                "snapshot": {
-                    "snapshot_id": "snap-e2e-1",
-                    "data_hash": "deadbeef",
-                    "quote_age_s": 1,
-                    "spread_mult": 1.0,
-                    "symbol": "EURUSD",
-                    "bid": 1.0850,
-                    "ask": 1.0851
-                },
-                "account": {
-                    "balance": 10000.0,
-                    "equity": 10000.0,
-                    "margin_level_pct": 500.0,
-                    "daily_dd_pct": 0.1,
-                    "total_dd_pct": 0.2,
-                    "open_heat_pct": 0.0,
-                    "open_positions": 0
-                },
-                "plan": {
-                    "client_order_id": "plan-e2e-1",
-                    "symbol": "EURUSD",
-                    "side": "BUY",
-                    "entry_price": 1.0851,
-                    "stop_loss": 1.0821,
-                    "take_profit": 1.0941,
-                    "lots": 0.10,
-                    "risk_pct": 0.5,
-                    "rr_net": 3.0,
-                    "ev_r": 0.45,
-                    "ica_score": 0.72,
-                    "strategy_id": "london_sweep",
-                    "snapshot_id": "snap-e2e-1"
-                }
-            }),
-        ))
-        .await
-        .expect("cycle");
-    assert_eq!(cycle_res.status(), StatusCode::OK);
-    let cycle_json = json_body(cycle_res).await;
-    assert_eq!(cycle_json["report"]["mode"], "L0");
-    assert_eq!(cycle_json["report"]["executed"], false);
-
-    // 4. POST /v1/desk/kill-switch
-    let ks_res = router
-        .oneshot(json_request(
-            "POST",
-            "/v1/desk/kill-switch",
-            "secret",
-            json!({ "active": true }),
-        ))
-        .await
-        .expect("ks");
-    assert_eq!(ks_res.status(), StatusCode::OK);
-    let ks_json = json_body(ks_res).await;
-    assert_eq!(ks_json["kill_switch"], true);
 }

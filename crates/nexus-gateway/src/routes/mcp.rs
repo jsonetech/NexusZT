@@ -5,12 +5,9 @@
 //! Claude Code.
 
 use axum::{extract::State, Json};
-use nexus_desk::intelligence::{analyze_options_macro, OptionsMacroInput};
-use nexus_desk::AutonomyLevel;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::cme_sim::{self, CmeSimOrderRequest};
 use crate::state::AppState;
 
 /// JSON-RPC 2.0 request envelope accepted by `POST /v1/mcp`.
@@ -85,56 +82,6 @@ pub async fn handler(State(state): State<AppState>, Json(req): Json<McpRequest>)
                         "name": "nexus_gateway_overview",
                         "description": "Return gateway subsystem readiness, arbiter cache stats, and response cache entry count.",
                         "inputSchema": { "type": "object", "properties": {} }
-                    },
-                    {
-                        "name": "desk_fdia_options_analyze",
-                        "description": "Run FDIA options-oriented macro, VRP, term structure, and skew analysis to rank top options strategies.",
-                        "inputSchema": {
-                            "type": "object",
-                            "properties": {
-                                "macro_input": { "type": "object", "description": "OptionsMacroInput payload" }
-                            },
-                            "required": ["macro_input"]
-                        }
-                    },
-                    {
-                        "name": "desk_cme_sim_summary",
-                        "description": "Read Practice/Challenge funds, P/L, Margin, and Available balance from the live CME Group Simulator over CDP.",
-                        "inputSchema": {
-                            "type": "object",
-                            "properties": {
-                                "cdp_url": { "type": "string" }
-                            }
-                        }
-                    },
-                    {
-                        "name": "desk_cme_sim_positions",
-                        "description": "Read open positions from the live CME Group Simulator over CDP.",
-                        "inputSchema": {
-                            "type": "object",
-                            "properties": {
-                                "cdp_url": { "type": "string" }
-                            }
-                        }
-                    },
-                    {
-                        "name": "desk_cme_sim_trade",
-                        "description": "Submit or shadow-simulate (L0) a Futures/Options order on the live CME Group Simulator, governed by Kill-Switch R-13.",
-                        "inputSchema": {
-                            "type": "object",
-                            "properties": {
-                                "instrument_mode": { "type": "string" },
-                                "side": { "type": "string" },
-                                "quantity": { "type": "integer" },
-                                "order_type": { "type": "string" },
-                                "time_in_force": { "type": "string" },
-                                "limit_price": { "type": "number" },
-                                "put_call": { "type": "string" },
-                                "strike_price": { "type": "number" },
-                                "cdp_url": { "type": "string" }
-                            },
-                            "required": ["instrument_mode", "side", "quantity", "order_type"]
-                        }
                     }
                 ]
             }),
@@ -210,96 +157,6 @@ pub async fn handler(State(state): State<AppState>, Json(req): Json<McpRequest>)
                             "content": [{ "type": "text", "text": payload.to_string() }]
                         }),
                     )
-                }
-                "desk_fdia_options_analyze" => {
-                    let raw = args
-                        .get("macro_input")
-                        .cloned()
-                        .unwrap_or_else(|| args.clone());
-                    match serde_json::from_value::<OptionsMacroInput>(raw) {
-                        Ok(input) => {
-                            let analysis = analyze_options_macro(&input);
-                            ok_rpc(
-                                id,
-                                json!({
-                                    "isError": false,
-                                    "content": [{ "type": "text", "text": json!(analysis).to_string() }]
-                                }),
-                            )
-                        }
-                        Err(e) => err_rpc(id, -32602, &format!("invalid macro_input: {e}")),
-                    }
-                }
-                "desk_cme_sim_summary" => {
-                    let cdp = args.get("cdp_url").and_then(Value::as_str);
-                    match cme_sim::get_account_summary(cdp).await {
-                        Ok(val) => ok_rpc(
-                            id,
-                            json!({
-                                "isError": false,
-                                "content": [{ "type": "text", "text": val.to_string() }]
-                            }),
-                        ),
-                        Err(e) => ok_rpc(
-                            id,
-                            json!({
-                                "isError": true,
-                                "content": [{ "type": "text", "text": e.to_string() }]
-                            }),
-                        ),
-                    }
-                }
-                "desk_cme_sim_positions" => {
-                    let cdp = args.get("cdp_url").and_then(Value::as_str);
-                    match cme_sim::list_positions(cdp).await {
-                        Ok(val) => ok_rpc(
-                            id,
-                            json!({
-                                "isError": false,
-                                "content": [{ "type": "text", "text": val.to_string() }]
-                            }),
-                        ),
-                        Err(e) => ok_rpc(
-                            id,
-                            json!({
-                                "isError": true,
-                                "content": [{ "type": "text", "text": e.to_string() }]
-                            }),
-                        ),
-                    }
-                }
-                "desk_cme_sim_trade" => {
-                    if state.desk.is_kill_switch_active() {
-                        return ok_rpc(
-                            id,
-                            json!({
-                                "isError": true,
-                                "content": [{ "type": "text", "text": "R-13: human kill-switch is active" }]
-                            }),
-                        );
-                    }
-                    match serde_json::from_value::<CmeSimOrderRequest>(args.clone()) {
-                        Ok(order_req) => {
-                            let dry_run = state.desk.autonomy_level() == AutonomyLevel::L0;
-                            match cme_sim::submit_order(&order_req, dry_run).await {
-                                Ok(val) => ok_rpc(
-                                    id,
-                                    json!({
-                                        "isError": false,
-                                        "content": [{ "type": "text", "text": val.to_string() }]
-                                    }),
-                                ),
-                                Err(e) => ok_rpc(
-                                    id,
-                                    json!({
-                                        "isError": true,
-                                        "content": [{ "type": "text", "text": e.to_string() }]
-                                    }),
-                                ),
-                            }
-                        }
-                        Err(e) => err_rpc(id, -32602, &format!("invalid order arguments: {e}")),
-                    }
                 }
                 other => err_rpc(id, -32602, &format!("unknown tool: {other}")),
             }

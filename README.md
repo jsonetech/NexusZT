@@ -37,7 +37,6 @@ flowchart LR
 | [`nexus-crypto`](crates/nexus-crypto) | `aws-lc-rs` rustls provider (optional FIPS 140-3, X25519MLKEM768 PQC), ECDSA P-256 `AuditSigner`, and `Ed25519ReceiptSigner` (`ed25519-dalek`). |
 | [`nexus-durable`](crates/nexus-durable) | Self-hosted SQLite `DurableBackend` (`agentscope-durable-sqlite`) recording completed steps. |
 | [`nexus-providers`](crates/nexus-providers) | Upstream Kimi/NVIDIA API client (`NvidiaKimiClient`). |
-| [`nexus-desk`](crates/nexus-desk) | Pure-Rust autonomous trading & FDIA options intelligence core (`RiskManager` `R-01`–`R-16`, `L0`–`L4` autonomy, `tastytrade` OAuth2, `FINRA`, `CME` REST API, and SQLite `trade_journal` + `CorpusStore`). |
 
 ---
 
@@ -49,13 +48,6 @@ All routes are protected by bearer token authentication (`gateway.token`), reque
 | --- | --- |
 | `GET /health` | Liveness check (`200 OK`). |
 | `GET /ready` | Subsystem readiness (`crypto`, `durable`, `secrets`, `agent`). |
-| `POST /v1/mcp` | Native JSON-RPC 2.0 MCP server (7 tools including `desk_fdia_options_analyze`, `desk_cme_sim_summary`, `desk_cme_sim_positions`, `desk_cme_sim_trade`). |
-| `GET /v1/desk/state` | Current Kill-Switch (`R-13`), Autonomy (`L0`–`L4`), Risk config, and Trade Journal. |
-| `POST /v1/desk/options/analyze` | FDIA options-macro, VRP, term structure, skew, and strategy selector + `RiskManager`. |
-| `GET/POST /v1/desk/tastytrade/*` | Sandbox-first OAuth2 client (`accounts`, `balances`, `positions`, `transactions`, `option-chains`, `orders/dry-run`, `orders`). |
-| `GET/POST /v1/desk/finra/*` | FINRA Developer API (`equityShortInterest`, `regShoDaily`, `weeklySummary`). |
-| `GET/POST /v1/desk/cme/*` | CME Group REST API (`options-analytics`, `option-series`, `trading-hours`, `settlements`, `volume-oi`). |
-| `POST /v1/desk/cme-sim/*` | Live Chrome CDP driver for CME Group Trading Simulator (`summary`, `positions`, `orders`, `options-grid`, `trade`, `run-cycle`, `flatten-all`, `cancel-all`). |
 | `GET /metrics` | Prometheus text exposition (`toon_cache_hits_total`, `toon_cache_misses_total`, `toon_cache_entries`, `toon_tokens_saved_total`). |
 | `POST /v1/chat/completions` | Chat completion with opt-in `x-preprocess-structured: true` (`PromptPreprocessor`) or `x-format-arbiter: true` (persistent `FormatArbiter`), per-user `BudgetGuard`, retry layer, and durable step recording. |
 | `POST /admin/capture` | Encrypted session/cookie capture into `CaptureStore`. |
