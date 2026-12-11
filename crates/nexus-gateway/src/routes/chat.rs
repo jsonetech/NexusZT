@@ -30,7 +30,7 @@ use nexus_context::{
 };
 use nexus_core::config::ResilienceConfig;
 use nexus_durable::StepFn;
-use nexus_providers::{ChatMessage, NvidiaKimiClient, WebProviderKind, WebSessionClient};
+use nexus_providers::{ChatMessage, NvidiaKimiClient};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::Mutex;
@@ -369,7 +369,7 @@ pub async fn handler(
                 )
                 .await
                 .map_err(|e| match e {
-                    GatewayError::AgentUnavailable | GatewayError::CaptureUnavailable => {
+                    GatewayError::AgentUnavailable => {
                         crate::session_queue::CoalescedError::Unavailable(e.to_string())
                     }
                     other => crate::session_queue::CoalescedError::Upstream(other.to_string()),
@@ -539,37 +539,6 @@ async fn try_execute_candidate(
         return Ok((text, "nexus-agent".to_owned()));
     }
 
-    let (provider_id, account_opt) = match candidate.split_once(':') {
-        Some((p, a)) => (p.trim(), Some(a.trim())),
-        None => (candidate.trim(), None),
-    };
-    if let Some(store) = &state.capture {
-        if let Some(record) = store
-            .find_latest_for_provider(provider_id, account_opt, None)
-            .await
-            .map_err(GatewayError::Capture)?
-        {
-            let session_key = format!("{}:{}", record.provider, record.account_id);
-            let _permit = state.session_queue.acquire(&session_key).await;
-            let client = WebSessionClient::new();
-            let outcome = client
-                .chat(
-                    &record.provider,
-                    &record.cookies,
-                    record.user_agent.as_deref(),
-                    messages,
-                    endpoint_override,
-                )
-                .await
-                .map_err(GatewayError::Provider)?;
-            return Ok((outcome.content, record.provider));
-        }
-    }
-
-    if WebProviderKind::is_known_web_provider(provider_id) {
-        return Err(GatewayError::CaptureUnavailable);
-    }
-
     try_execute_default(
         state,
         messages,
@@ -583,11 +552,11 @@ async fn try_execute_candidate(
 
 async fn try_execute_default(
     state: &AppState,
-    messages: &[ChatMessage],
+    _messages: &[ChatMessage],
     prompt: &str,
     user_id: &str,
     resilience: &ResilienceConfig,
-    endpoint_override: Option<&str>,
+    _endpoint_override: Option<&str>,
 ) -> Result<(String, String), GatewayError> {
     if let Some(client) = state.provider.clone() {
         let text = invoke_provider_with_retry(client, prompt.to_owned(), resilience).await?;
@@ -598,31 +567,6 @@ async fn try_execute_default(
             invoke_agent_with_retry(agent, prompt.to_owned(), user_id.to_owned(), resilience)
                 .await?;
         return Ok((text, "nexus-agent".to_owned()));
-    }
-    if let Some(store) = &state.capture {
-        let meta = store.list_metadata().await.map_err(GatewayError::Capture)?;
-        if let Some(first) = meta.first() {
-            if let Some(record) = store
-                .find_latest_for_provider(&first.provider, Some(&first.account_id), None)
-                .await
-                .map_err(GatewayError::Capture)?
-            {
-                let session_key = format!("{}:{}", record.provider, record.account_id);
-                let _permit = state.session_queue.acquire(&session_key).await;
-                let client = WebSessionClient::new();
-                let outcome = client
-                    .chat(
-                        &record.provider,
-                        &record.cookies,
-                        record.user_agent.as_deref(),
-                        messages,
-                        endpoint_override,
-                    )
-                    .await
-                    .map_err(GatewayError::Provider)?;
-                return Ok((outcome.content, record.provider));
-            }
-        }
     }
     Err(GatewayError::AgentUnavailable)
 }

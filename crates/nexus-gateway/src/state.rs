@@ -12,13 +12,12 @@ use crate::response_cache::ResponseCache;
 use crate::session_queue::SessionQueueManager;
 use nexus_agent::{BudgetGuard, NexusAgent};
 use nexus_auth::SessionStore;
-use nexus_browser::{ChromiumPool, ContextManager};
 use nexus_context::{CacheMetrics, FormatArbiter};
 use nexus_core::config::Config;
 use nexus_durable::DurableBackend;
 use nexus_network::NetworkManager;
 use nexus_providers::NvidiaKimiClient;
-use nexus_secrets::{CaptureStore, SecretProvider};
+use nexus_secrets::SecretProvider;
 use prometheus::Registry;
 use tokio::sync::Mutex;
 
@@ -73,12 +72,6 @@ pub struct AppState {
     pub durable: Option<Arc<dyn DurableBackend>>,
     /// The Kimi/NVIDIA provider client, if configured.
     pub provider: Option<Arc<NvidiaKimiClient>>,
-    /// Native Chromium CDP pool, if configured and at least one instance launched.
-    pub browser: Option<Arc<ChromiumPool>>,
-    /// Per-user browser context manager (always present; tracks context metadata).
-    pub contexts: Arc<ContextManager>,
-    /// Encrypted on-disk capture store, if a master key source is available.
-    pub capture: Option<Arc<CaptureStore>>,
     /// Encrypted SQLite session store, if configured.
     pub auth: Option<Arc<SessionStore>>,
     /// Outbound network / tunnel manager.
@@ -105,9 +98,6 @@ impl std::fmt::Debug for AppState {
             .field("agent", &self.agent.is_some())
             .field("durable", &self.durable.is_some())
             .field("provider", &self.provider.is_some())
-            .field("browser", &self.browser.as_ref().map(|p| p.len()))
-            .field("contexts", &self.contexts.max_per_user())
-            .field("capture", &self.capture.as_ref().map(|c| c.path()))
             .finish()
     }
 }
@@ -119,10 +109,6 @@ impl AppState {
     /// with the `with_*` builders. A state built this way reports not-ready.
     #[must_use]
     pub fn new(config: Config) -> Self {
-        let contexts = Arc::new(ContextManager::new(
-            config.browser.max_contexts_per_user,
-            config.browser.ephemeral,
-        ));
         let network = Arc::new(NetworkManager::from_config(&config.network).unwrap_or_default());
         let metrics_registry = Arc::new(Registry::new());
         let cache_metrics = CacheMetrics::new(&metrics_registry).ok().map(Arc::new);
@@ -136,9 +122,6 @@ impl AppState {
             agent: None,
             durable: None,
             provider: None,
-            browser: None,
-            contexts,
-            capture: None,
             auth: None,
             network,
             budget: Arc::new(BudgetGuard::new(1_000_000)),
@@ -196,20 +179,6 @@ impl AppState {
     #[must_use]
     pub fn with_provider(mut self, provider: Arc<NvidiaKimiClient>) -> Self {
         self.provider = Some(provider);
-        self
-    }
-
-    /// Attach the native Chromium CDP pool.
-    #[must_use]
-    pub fn with_browser(mut self, browser: Arc<ChromiumPool>) -> Self {
-        self.browser = Some(browser);
-        self
-    }
-
-    /// Attach the encrypted capture store.
-    #[must_use]
-    pub fn with_capture(mut self, capture: Arc<CaptureStore>) -> Self {
-        self.capture = Some(capture);
         self
     }
 

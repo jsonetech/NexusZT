@@ -35,13 +35,13 @@ async function refreshAll() {
   }
 
   try {
-    const [overview, network, browsers, metrics, models, captures] = await Promise.all([
+    const [overview, network, browsers, metrics, models, acpHub] = await Promise.all([
       gwRequest("/admin/overview"),
       gwRequest("/admin/network"),
       gwRequest("/admin/browsers"),
       gwRequest("/metrics"),
       gwRequest("/v1/models"),
-      gwRequest("/admin/captures"),
+      gwRequest("/admin/acp-hub/agents"),
     ]);
 
     if (overview.ok && overview.json) {
@@ -53,7 +53,7 @@ async function refreshAll() {
       $("sub-agent").textContent = ov.ready?.agent || "--";
       $("sub-network").textContent = ov.network_healthy ? "healthy" : "degraded";
       $("sub-auth").textContent = ov.auth_store_ready ? "ready" : "unavailable";
-      $("sub-capture").textContent = ov.capture_store_ready ? "ready" : "unavailable";
+      $("sub-acp-hub").textContent = `${ov.acp_hub_enabled_count ?? 0} enabled`;
       $("sub-arbiter").textContent = ov.arbiter?.toon_disabled ? "disabled" : "active";
 
       $("m-cache-size").textContent = String(ov.arbiter?.cache_size ?? "--");
@@ -99,13 +99,11 @@ async function refreshAll() {
       sel.value = prev;
     }
 
-    if (captures.ok && captures.json) {
-      $("cap-list-pre").textContent = captures.json.captures?.length
-        ? JSON.stringify(captures.json.captures, null, 2)
-        : "No captured web sessions stored yet. Capture from the Chrome extension or form above.";
+    if (acpHub.ok && acpHub.json) {
+      cachedAcpHub = acpHub.json;
+      renderAcpHub();
     }
     const { gatewayUrl } = loadSettings();
-    $("hermes-snippet").textContent = `OPENAI_BASE_URL=${gatewayUrl}/v1\nOPENAI_API_KEY=<your NEXUS_ZT_TOKEN>\nOPENAI_MODEL=auto\nNEXUS_MCP_URL=${gatewayUrl}/v1/mcp`;
     $("hermes-env-snippet").textContent = `OPENAI_BASE_URL=${gatewayUrl}/v1\nOPENAI_API_KEY=<your NEXUS_ZT_TOKEN>\nHERMES_MODEL=auto\nAPI_SERVER_ENABLED=true\nAPI_SERVER_HOST=127.0.0.1\nAPI_SERVER_PORT=8642\nAPI_SERVER_KEY=<your hermes api key>\nAPI_SERVER_CORS_ORIGINS=${gatewayUrl}`;
   } catch (err) {
     setPill($("ready-pill"), "Gateway unreachable", "err");
@@ -300,22 +298,132 @@ async function runToonPreview() {
   }
 }
 
-async function runCapture() {
-  const payload = {
-    provider: $("cap-provider").value.trim() || "claude-web",
-    account_id: $("cap-account").value.trim() || "default",
-    user_id: $("cap-user").value.trim() || "operator",
-    cookies: encodeBase64Utf8($("cap-cookies").value),
-    user_agent: navigator.userAgent,
-  };
-  $("cap-status").textContent = "Sending...";
-  try {
-    const res = await gwRequest("/admin/capture", { method: "POST", body: JSON.stringify(payload) });
-    $("cap-status").textContent = `HTTP ${res.status}`;
-    $("cap-result").textContent = res.json ? JSON.stringify(res.json, null, 2) : res.text;
-  } catch (err) {
-    $("cap-status").textContent = "Failed";
-    $("cap-result").textContent = String(err);
+let cachedAcpHub = null;
+
+function renderAcpHub() {
+  if (!cachedAcpHub) return;
+  const query = ($("acp-search")?.value || "").trim().toLowerCase();
+  const agents = (cachedAcpHub.agents || []).filter((a) => {
+    if (!query) return true;
+    return (
+      a.name.toLowerCase().includes(query) ||
+      a.description.toLowerCase().includes(query) ||
+      a.author.toLowerCase().includes(query) ||
+      a.id.toLowerCase().includes(query)
+    );
+  });
+
+  const featuredEl = $("acp-featured-grid");
+  const installedEl = $("acp-installed-grid");
+  const availableEl = $("acp-available-grid");
+  featuredEl.replaceChildren();
+  installedEl.replaceChildren();
+  availableEl.replaceChildren();
+
+  for (const agent of agents) {
+    const card = document.createElement("article");
+    card.className = "acp-card";
+
+    const head = document.createElement("div");
+    head.className = "acp-card-head";
+
+    const title = document.createElement("div");
+    title.className = "acp-card-title";
+    title.textContent = agent.name;
+    const ver = document.createElement("span");
+    ver.className = "acp-badge";
+    ver.textContent = agent.version;
+    title.appendChild(ver);
+    head.appendChild(title);
+
+    if (agent.section === "available") {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "acp-install-btn";
+      btn.textContent = "Install";
+      btn.addEventListener("click", async () => {
+        const res = await gwRequest(`/admin/acp-hub/agents/${agent.id}/install`, { method: "POST", body: "{}" });
+        if (res.ok && res.json) {
+          cachedAcpHub = res.json;
+          renderAcpHub();
+          refreshAll();
+        }
+      });
+      head.appendChild(btn);
+    } else {
+      const swLabel = document.createElement("label");
+      swLabel.className = "acp-switch";
+      const sw = document.createElement("input");
+      sw.type = "checkbox";
+      sw.checked = Boolean(agent.enabled);
+      sw.addEventListener("change", async () => {
+        const res = await gwRequest(`/admin/acp-hub/agents/${agent.id}/toggle`, {
+          method: "POST",
+          body: JSON.stringify({ enabled: sw.checked }),
+        });
+        if (res.ok && res.json) {
+          cachedAcpHub = res.json;
+          renderAcpHub();
+          refreshAll();
+        }
+      });
+      const slider = document.createElement("span");
+      slider.className = "acp-slider";
+      swLabel.append(sw, slider);
+      head.appendChild(swLabel);
+    }
+    card.appendChild(head);
+
+    if (agent.supportsTerminal && agent.section === "featured") {
+      const modes = document.createElement("div");
+      modes.className = "acp-modes";
+      for (const m of ["chat", "terminal"]) {
+        const lbl = document.createElement("label");
+        lbl.className = "acp-mode-opt";
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = `acp-mode-${agent.id}`;
+        radio.checked = agent.activeMode === m;
+        radio.addEventListener("change", async () => {
+          const res = await gwRequest(`/admin/acp-hub/agents/${agent.id}/mode`, {
+            method: "POST",
+            body: JSON.stringify({ mode: m }),
+          });
+          if (res.ok && res.json) {
+            cachedAcpHub = res.json;
+            renderAcpHub();
+          }
+        });
+        const span = document.createElement("span");
+        span.textContent = m === "chat" ? `Chat — ${agent.description}` : "Terminal";
+        lbl.append(radio, span);
+        modes.appendChild(lbl);
+      }
+      card.appendChild(modes);
+    } else {
+      const desc = document.createElement("p");
+      desc.className = "acp-desc";
+      desc.textContent = agent.description;
+      card.appendChild(desc);
+
+      const meta = document.createElement("div");
+      meta.className = "acp-meta-row";
+      const author = document.createElement("span");
+      author.className = "acp-badge";
+      author.textContent = agent.author;
+      const link = document.createElement("a");
+      link.href = agent.homepageUrl;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      link.className = "acp-link";
+      link.textContent = "Docs \u2197";
+      meta.append(author, link);
+      card.appendChild(meta);
+    }
+
+    if (agent.section === "featured") featuredEl.appendChild(card);
+    else if (agent.section === "installed") installedEl.appendChild(card);
+    else availableEl.appendChild(card);
   }
 }
 
@@ -463,8 +571,69 @@ function wireEvents() {
     const rows = Array.from({ length: 60 }, (_, i) => ({ id: i + 1, name: `user_${i + 1}`, role: "engineer", department: "platform" }));
     $("toon-input").value = JSON.stringify(rows, null, 2);
   });
-  $("cap-send-btn").addEventListener("click", runCapture);
-  $("cap-refresh-btn").addEventListener("click", refreshAll);
+  $("acp-search").addEventListener("input", renderAcpHub);
+  $("acp-presets-btn").addEventListener("click", () => {
+    const list = $("acp-presets-list");
+    list.replaceChildren();
+    for (const p of cachedAcpHub?.presets || []) {
+      const row = document.createElement("div");
+      row.className = "acp-preset-item";
+      const info = document.createElement("div");
+      info.innerHTML = `<strong>${p.name}</strong><div class="acp-desc">${p.description}</div>`;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = cachedAcpHub?.activePreset === p.id ? "btn-primary" : "btn-secondary";
+      btn.textContent = cachedAcpHub?.activePreset === p.id ? "Active" : "Apply";
+      btn.addEventListener("click", async () => {
+        const res = await gwRequest("/admin/acp-hub/presets", {
+          method: "POST",
+          body: JSON.stringify({ preset_id: p.id }),
+        });
+        if (res.ok && res.json) {
+          cachedAcpHub = res.json;
+          $("acp-presets-dialog").close();
+          renderAcpHub();
+        }
+      });
+      row.append(info, btn);
+      list.appendChild(row);
+    }
+    $("acp-presets-dialog").showModal();
+  });
+  $("acp-presets-close").addEventListener("click", () => $("acp-presets-dialog").close());
+  $("acp-edit-json-btn").addEventListener("click", async () => {
+    const res = await gwRequest("/admin/acp-hub/config");
+    if (res.ok && res.json) {
+      $("acp-json-path").textContent = res.json.path || "acp.json";
+      $("acp-json-editor").value = JSON.stringify(res.json.config, null, 2);
+      $("acp-json-dialog").showModal();
+    }
+  });
+  $("acp-json-cancel").addEventListener("click", () => $("acp-json-dialog").close());
+  $("acp-json-save").addEventListener("click", async () => {
+    try {
+      const parsed = JSON.parse($("acp-json-editor").value);
+      const res = await gwRequest("/admin/acp-hub/config", {
+        method: "PUT",
+        body: JSON.stringify(parsed),
+      });
+      if (res.ok && res.json) {
+        cachedAcpHub = res.json;
+        $("acp-json-dialog").close();
+        renderAcpHub();
+        refreshAll();
+      }
+    } catch (err) {
+      alert(`Invalid acp.json: ${err}`);
+    }
+  });
+  $("acp-receipts-btn").addEventListener("click", async () => {
+    $("acp-receipts-pre").textContent = "Loading receipts...";
+    $("acp-receipts-dialog").showModal();
+    const res = await gwRequest("/admin/acp/receipts");
+    $("acp-receipts-pre").textContent = res.ok && res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
+  });
+  $("acp-receipts-close").addEventListener("click", () => $("acp-receipts-dialog").close());
 
   $("hermes-attach-btn").addEventListener("click", attachHermesGateway);
   $("hermes-disconnect-btn").addEventListener("click", () => hermesWs?.close());

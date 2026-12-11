@@ -23,6 +23,12 @@ const DEFAULT_MODEL_ID: &str = "anthropic.claude-3-5-sonnet-20241022-v2:0";
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    match std::env::args().nth(1).as_deref() {
+        Some("--setup") => return run_acp_setup(),
+        Some("acp") => return run_acp_mode().await,
+        _ => {}
+    }
+
     tracing_subscriber::registry()
         .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
         .with(tracing_subscriber::fmt::layer().json())
@@ -97,37 +103,7 @@ async fn main() -> Result<()> {
     // Capture the bind address before `config` is moved into the state.
     let addr = format!("{}:{}", config.gateway.host, config.gateway.port);
 
-    // 6. Browser layer (F9). Start the native Chromium CDP pool best-effort:
-    //    a missing Chrome binary degrades to an empty pool and never blocks
-    //    startup. The context manager is always present (built in AppState).
-    let browser = match nexus_browser::ChromiumPool::start(&config.browser.chromium_instances).await
-    {
-        Ok(pool) if !pool.is_empty() => Some(Arc::new(pool)),
-        Ok(_) => {
-            tracing::warn!("no chromium instances launched; browser pool is empty");
-            None
-        }
-        Err(err) => {
-            tracing::warn!(error = %err, "failed to start chromium pool");
-            None
-        }
-    };
-
-    // 7. Encrypted capture store (F9, gap-analysis #3). Open the on-disk store
-    //    using the configured master-key source; a missing key source degrades
-    //    to no store (typed 503 on /admin/capture) rather than blocking startup.
-    let capture = match nexus_secrets::CaptureStore::open(
-        &config.auth.db_path,
-        &config.auth.master_key_source,
-    ) {
-        Ok(store) => Some(Arc::new(store)),
-        Err(err) => {
-            tracing::warn!(error = %err, "capture store unavailable; /admin/capture will report 503");
-            None
-        }
-    };
-
-    // 8. Encrypted SQLite session store (nexus-auth). Best-effort at startup:
+    // 6. Encrypted SQLite session store (nexus-auth). Best-effort at startup:
     //    a missing master key degrades to `auth_store_ready: false` without
     //    blocking the gateway.
     let auth = match nexus_auth::SessionStore::open(&config.auth) {
@@ -157,14 +133,6 @@ async fn main() -> Result<()> {
         .with_durable(durable);
     let state = match provider {
         Some(provider) => state.with_provider(provider),
-        None => state,
-    };
-    let state = match browser {
-        Some(browser) => state.with_browser(browser),
-        None => state,
-    };
-    let state = match capture {
-        Some(capture) => state.with_capture(capture),
         None => state,
     };
     let state = match auth {
@@ -200,4 +168,118 @@ fn is_console_launch(err: &windows_service::Error) -> bool {
         windows_service::Error::Winapi(io_err)
             if io_err.raw_os_error() == Some(ERROR_FAILED_SERVICE_CONTROLLER_CONNECT)
     )
+}
+
+fn acp_state_dir() -> std::path::PathBuf {
+    if let Ok(dir) = std::env::var("NEXUS_ACP_STATE_DIR") {
+        if !dir.trim().is_empty() {
+            return std::path::PathBuf::from(dir);
+        }
+    }
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    home.join(".nexus-zt")
+}
+
+/// Terminal Auth provisioning (`nexus-gateway --setup`).
+///
+/// Creates/loads the Ed25519 receipt signing keypair and default workspace
+/// root policy under `~/.nexus-zt/` without printing any secret material.
+fn run_acp_setup() -> Result<()> {
+    let state_dir = acp_state_dir();
+    std::fs::create_dir_all(&state_dir)?;
+
+    let key_path = state_dir.join("acp-signing-key.hex");
+    let signer = if key_path.exists() {
+        let raw = std::fs::read_to_string(&key_path)?;
+        let decoded = nexus_acp::decode_hex(raw.trim())?;
+        let seed: [u8; 32] = decoded.try_into().map_err(|_| {
+            anyhow::anyhow!("invalid 32-byte Ed25519 seed in {}", key_path.display())
+        })?;
+        nexus_crypto::Ed25519ReceiptSigner::from_bytes(&seed)
+    } else {
+        let (seed, signer) = nexus_crypto::Ed25519ReceiptSigner::generate_with_seed()?;
+        std::fs::write(&key_path, nexus_acp::encode_hex(&seed))?;
+        signer
+    };
+
+    let policy_path = state_dir.join("acp-policy.json");
+    if !policy_path.exists() {
+        let cwd = std::env::current_dir()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| ".".to_owned());
+        let policy = nexus_acp::Policy::with_roots(vec![cwd]);
+        std::fs::write(&policy_path, serde_json::to_string_pretty(&policy)?)?;
+    }
+
+    let pub_hex = nexus_acp::encode_hex(&signer.public_key_bytes());
+    let receipt_log = state_dir.join("acp-receipts.jsonl");
+    println!("NEXUS-ZT ACP setup complete.");
+    println!("Public key : {pub_hex}");
+    println!("Policy file: {}", policy_path.display());
+    println!("Receipt log: {}", receipt_log.display());
+    Ok(())
+}
+
+/// Runs the ACP Policy Gate Proxy over stdio (`nexus-gateway acp`).
+async fn run_acp_mode() -> Result<()> {
+    // Reserve stdout exclusively for ACP JSON-RPC 2.0 frames; route logs to stderr.
+    tracing_subscriber::registry()
+        .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn")))
+        .with(
+            tracing_subscriber::fmt::layer()
+                .json()
+                .with_writer(std::io::stderr),
+        )
+        .init();
+
+    let state_dir = acp_state_dir();
+    let key_path = state_dir.join("acp-signing-key.hex");
+    let signer = if key_path.exists() {
+        let raw = std::fs::read_to_string(&key_path)?;
+        let decoded = nexus_acp::decode_hex(raw.trim())?;
+        let seed: [u8; 32] = decoded.try_into().map_err(|_| {
+            anyhow::anyhow!("invalid 32-byte Ed25519 seed in {}", key_path.display())
+        })?;
+        nexus_crypto::Ed25519ReceiptSigner::from_bytes(&seed)
+    } else {
+        nexus_crypto::Ed25519ReceiptSigner::generate()?
+    };
+
+    let policy_path = state_dir.join("acp-policy.json");
+    let policy = if policy_path.exists() {
+        let raw = std::fs::read_to_string(&policy_path)?;
+        serde_json::from_str::<nexus_acp::Policy>(&raw)?
+    } else if let Ok(roots) = std::env::var("NEXUS_ACP_ROOTS") {
+        let list = roots
+            .split([';', ','])
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect();
+        nexus_acp::Policy::with_roots(list)
+    } else {
+        let cwd = std::env::current_dir()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| ".".to_owned());
+        nexus_acp::Policy::with_roots(vec![cwd])
+    };
+
+    let receipt_log_path = std::env::var("NEXUS_ACP_RECEIPT_LOG")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| state_dir.join("acp-receipts.jsonl"));
+
+    nexus_acp::run_stdio_proxy(
+        nexus_acp::ProxyConfig {
+            policy,
+            receipt_log_path: Some(receipt_log_path),
+        },
+        signer,
+    )
+    .await
+    .map_err(|e| anyhow::anyhow!("{e}"))
 }

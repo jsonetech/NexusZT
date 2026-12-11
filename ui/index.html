@@ -23,7 +23,7 @@
         <button type="button" class="nav-btn active" data-view="overview">Overview &amp; Telemetry</button>
         <button type="button" class="nav-btn" data-view="chat">Chat Playground</button>
         <button type="button" class="nav-btn" data-view="toon">TOON Arbiter Studio</button>
-        <button type="button" class="nav-btn" data-view="capture">Sessions &amp; Capture</button>
+        <button type="button" class="nav-btn" data-view="acp-hub">ACP Hub</button>
         <button type="button" class="nav-btn" data-view="network">Network &amp; Browsers</button>
         <button type="button" class="nav-btn" data-view="hermes">Hermes Agent</button>
         <button type="button" class="nav-btn" data-view="desktop" id="nav-desktop">Desktop &amp; Logs</button>
@@ -58,7 +58,7 @@
             <article class="card"><h3>Agent</h3><p class="metric-val" id="sub-agent">--</p></article>
             <article class="card"><h3>Network</h3><p class="metric-val" id="sub-network">--</p></article>
             <article class="card"><h3>Auth Store</h3><p class="metric-val" id="sub-auth">--</p></article>
-            <article class="card"><h3>Capture Store</h3><p class="metric-val" id="sub-capture">--</p></article>
+            <article class="card"><h3>ACP Hub</h3><p class="metric-val" id="sub-acp-hub">--</p></article>
             <article class="card"><h3>TOON Arbiter</h3><p class="metric-val" id="sub-arbiter">--</p></article>
           </div>
 
@@ -164,48 +164,67 @@
           </article>
         </section>
 
-        <!-- View 4: Sessions & Capture -->
-        <section id="view-capture" class="view">
-          <article class="card">
-            <div class="card-header">
-              <h2>Encrypted Session Capture (/admin/capture)</h2>
+        <!-- View 4: Native ACP Hub (JetBrains-style) -->
+        <section id="view-acp-hub" class="view">
+          <div class="acp-toolbar">
+            <input type="search" id="acp-search" class="acp-search-input" placeholder="Search agents..." aria-label="Search ACP agents" />
+            <div class="acp-toolbar-actions">
+              <button type="button" id="acp-receipts-btn" class="btn-secondary">Ed25519 Receipts</button>
+              <button type="button" id="acp-presets-btn" class="btn-secondary">Manage Presets...</button>
             </div>
-            <div class="form-row">
-              <label>Provider
-                <input type="text" id="cap-provider" value="claude-web" />
-              </label>
-              <label>Account ID
-                <input type="text" id="cap-account" value="default" />
-              </label>
-              <label>User ID
-                <input type="text" id="cap-user" value="operator" />
-              </label>
-            </div>
-            <label>Cookie Payload (JSON or raw string; automatically Base64-encoded)
-              <textarea id="cap-cookies" rows="5" placeholder='[{"name":"sessionKey","value":"..."}]'></textarea>
-            </label>
-            <div class="actions-row">
-              <button type="button" id="cap-send-btn" class="btn-primary">Seal &amp; Store Capture</button>
-              <span id="cap-status" class="muted"></span>
-            </div>
-            <pre id="cap-result" class="code-box">Submit a capture payload to test CaptureStore sealing.</pre>
-          </article>
-
-          <div class="split-grid">
-            <article class="card">
-              <div class="card-header">
-                <h2>Active Captured Sessions (/admin/captures)</h2>
-                <button type="button" id="cap-refresh-btn" class="btn-secondary">Refresh List</button>
-              </div>
-              <pre id="cap-list-pre" class="code-box">Loading captures...</pre>
-            </article>
-            <article class="card">
-              <h2>Connect Hermes Agent / OpenCode (Zero API Key)</h2>
-              <pre id="hermes-snippet" class="code-box">OPENAI_BASE_URL=http://127.0.0.1:3002/v1
-OPENAI_API_KEY=&lt;your NEXUS_ZT_TOKEN&gt;
-OPENAI_MODEL=claude-web</pre>
-            </article>
           </div>
+
+          <div class="acp-section">
+            <h2 class="acp-section-title">Featured</h2>
+            <div id="acp-featured-grid" class="acp-grid"></div>
+          </div>
+
+          <div class="acp-section">
+            <h2 class="acp-section-title">Installed</h2>
+            <div id="acp-installed-grid" class="acp-grid"></div>
+          </div>
+
+          <div class="acp-section">
+            <h2 class="acp-section-title">Available</h2>
+            <div id="acp-available-grid" class="acp-grid"></div>
+          </div>
+
+          <footer class="acp-footer">
+            <a href="https://agentclientprotocol.com" target="_blank" rel="noreferrer" class="acp-link">Powered by ACP &#8599;</a>
+            <button type="button" id="acp-edit-json-btn" class="btn-ghost">Edit acp.json</button>
+          </footer>
+
+          <dialog id="acp-presets-dialog" class="modal">
+            <form method="dialog" class="modal-form">
+              <h2>Manage ACP Policy Presets</h2>
+              <div id="acp-presets-list" class="acp-presets-list"></div>
+              <div class="modal-actions">
+                <button type="button" id="acp-presets-close" class="btn-secondary">Close</button>
+              </div>
+            </form>
+          </dialog>
+
+          <dialog id="acp-json-dialog" class="modal">
+            <form method="dialog" class="modal-form">
+              <h2>Edit acp.json</h2>
+              <p class="muted" id="acp-json-path"></p>
+              <textarea id="acp-json-editor" rows="14" class="code-box"></textarea>
+              <div class="modal-actions">
+                <button type="button" id="acp-json-cancel" class="btn-secondary">Cancel</button>
+                <button type="button" id="acp-json-save" class="btn-primary">Save acp.json</button>
+              </div>
+            </form>
+          </dialog>
+
+          <dialog id="acp-receipts-dialog" class="modal">
+            <form method="dialog" class="modal-form">
+              <h2>ACP Ed25519 Audit Receipts</h2>
+              <pre id="acp-receipts-pre" class="code-box">Loading receipts...</pre>
+              <div class="modal-actions">
+                <button type="button" id="acp-receipts-close" class="btn-secondary">Close</button>
+              </div>
+            </form>
+          </dialog>
         </section>
 
         <!-- View 5: Network & Browsers -->
