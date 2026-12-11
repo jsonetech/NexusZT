@@ -420,3 +420,81 @@ async fn shadow_observe_preserves_adversarial_meta_and_records_real_human_outcom
     assert_eq!(receipt.receipt["finalOutcome"], human_outcome);
     assert!(verify_receipt_strict(&receipt, Some(GENESIS_PREV_HASH)).is_ok());
 }
+
+fn test_gate(
+    policy: Policy,
+    sink: Arc<MemSink>,
+) -> PolicyGate<MemBudget, SystemClock, StaticPolicySource, MemSigner, MemSink> {
+    PolicyGate::new(
+        "tenant-1",
+        Arc::new(MemBudget(BudgetState::Available {
+            ceiling_units: 1000,
+            spent_units: 10,
+        })),
+        Arc::new(SystemClock),
+        Arc::new(StaticPolicySource::new(policy)),
+        Arc::new(MemSigner::new()),
+        sink,
+    )
+}
+
+#[tokio::test]
+async fn fs_and_terminal_without_permission_emit_observed_protocol_receipts() {
+    let sink = Arc::new(MemSink::default());
+    let gate = test_gate(Policy::with_roots(vec!["/workspace".to_owned()]), Arc::clone(&sink));
+
+    let fs_req = json!({
+        "sessionId": "sess-obs-1",
+        "path": "/workspace/src/main.rs",
+        "content": "fn main() {}\n"
+    });
+    let term_req = json!({
+        "sessionId": "sess-obs-1",
+        "command": "cargo",
+        "args": ["test"]
+    });
+
+    let (v1, r1) = gate.evaluate_and_record("fs/write_text_file", &fs_req).await;
+    let (v2, r2) = gate.evaluate_and_record("terminal/create", &term_req).await;
+
+    assert_eq!(v1.decision, Decision::Allow);
+    assert_eq!(v1.rule_id, "O1.observed_operation");
+    assert_eq!(v2.decision, Decision::Allow);
+    assert_eq!(v2.rule_id, "O1.observed_operation");
+
+    let r1 = r1.expect("fs/write_text_file must emit observed receipt");
+    let r2 = r2.expect("terminal/create must emit observed receipt");
+    assert_eq!(r1.receipt["decidedBy"], "protocol");
+    assert_eq!(r1.receipt["finalOutcome"]["outcome"], "observed");
+    assert_eq!(r2.receipt["decidedBy"], "protocol");
+    assert_eq!(r2.receipt["finalOutcome"]["outcome"], "observed");
+    assert!(verify_receipt_strict(&r1, Some(GENESIS_PREV_HASH)).is_ok());
+    assert!(verify_receipt_strict(&r2, Some(&r1.payload_sha256)).is_ok());
+}
+
+#[tokio::test]
+async fn terminal_tool_call_without_locations_hits_explicit_rule() {
+    let sink = Arc::new(MemSink::default());
+    let gate = test_gate(Policy::with_roots(vec!["/workspace".to_owned()]), Arc::clone(&sink));
+
+    let exec_no_loc = json!({
+        "sessionId": "sess-noloc-1",
+        "toolCall": {
+            "toolCallId": "tc-term-1",
+            "title": "Run terminal command",
+            "kind": "execute",
+            "locations": [],
+            "content": [{ "type": "terminal", "terminalId": "term-1" }]
+        },
+        "options": [
+            { "optionId": "allow-once", "name": "Allow once", "kind": "allow_once" },
+            { "optionId": "reject-once", "name": "Reject once", "kind": "reject_once" }
+        ]
+    });
+
+    let (verdict, _receipt) = gate
+        .evaluate_and_record("session/request_permission", &exec_no_loc)
+        .await;
+    assert_eq!(verdict.decision, Decision::Ask);
+    assert_eq!(verdict.rule_id, "K2.missing_locations_ask");
+}

@@ -418,11 +418,21 @@ pub fn decide_with_context(
                     rule_id: "K6.no_reject_option",
                 },
             },
-            PolicyProfile::Observe | PolicyProfile::Developer => Verdict {
-                decision: Decision::Ask,
-                option_id: None,
-                rule_id: "K2.ask_kind",
-            },
+            PolicyProfile::Observe | PolicyProfile::Developer => {
+                let has_terminal_content = tc["content"].as_array().is_some_and(|arr| {
+                    arr.iter()
+                        .any(|item| item["type"].as_str() == Some("terminal"))
+                });
+                Verdict {
+                    decision: Decision::Ask,
+                    option_id: None,
+                    rule_id: if paths.is_empty() && has_terminal_content {
+                        "K2.missing_locations_ask"
+                    } else {
+                        "K2.ask_kind"
+                    },
+                }
+            }
             PolicyProfile::Operator => match pick(&["allow_once"]) {
                 Some(opt) => Verdict {
                     decision: Decision::Allow,

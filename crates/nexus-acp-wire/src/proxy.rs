@@ -25,6 +25,13 @@ pub const METHOD_REQUEST_PERMISSION: &str = "session/request_permission";
 /// ACP method name for elicitation requests.
 pub const METHOD_ELICITATION_CREATE: &str = "elicitation/create";
 
+/// Returns `true` for unpermissioned filesystem or terminal operations that should
+/// still emit an audit observation receipt (`O1.observed_operation`).
+#[must_use]
+pub fn is_observed_operation_method(method: &str) -> bool {
+    method.starts_with("fs/") || method.starts_with("terminal/")
+}
+
 /// Default [`Clock`] implementation using UTC unix-epoch RFC 3339 formatting.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SystemClock;
@@ -337,11 +344,18 @@ where
 
         let counters = self.counters.get(&self.tenant, session_id, turn);
 
+        let is_observed_op = is_observed_operation_method(method);
         let mut verdict = if pass_through {
             nexus_acp::Verdict {
                 decision: Decision::Ask,
                 option_id: None,
                 rule_id: "K0.pass_through_only",
+            }
+        } else if is_observed_op {
+            nexus_acp::Verdict {
+                decision: Decision::Allow,
+                option_id: None,
+                rule_id: "O1.observed_operation",
             }
         } else if method == METHOD_ELICITATION_CREATE {
             decide_elicitation(params, cancelled)
@@ -369,7 +383,12 @@ where
         }
 
         let is_observe = policy.profile == nexus_acp::PolicyProfile::Observe && !pass_through;
-        let (decided_by, final_outcome) = if is_observe {
+        let (decided_by, final_outcome) = if is_observed_op && !pass_through {
+            (
+                DecidedBy::Protocol,
+                observed_outcome.unwrap_or_else(|| json!({ "outcome": "observed" })),
+            )
+        } else if is_observe {
             (
                 DecidedBy::Human,
                 observed_outcome.unwrap_or_else(|| json!({ "outcome": "delegated" })),
@@ -520,6 +539,19 @@ where
         MatchDispatchFrom::new(message, &cx)
             .if_request_from(Agent, async |req: UntypedMessage, responder| {
                 let method = req.method();
+                if is_observed_operation_method(method) {
+                    let _ = self
+                        .evaluate_with_outcome_and_record(
+                            method,
+                            req.params(),
+                            Some(json!({ "outcome": "observed" })),
+                        )
+                        .await;
+                    return Ok(Handled::No {
+                        message: (req, responder),
+                        retry: false,
+                    });
+                }
                 if method != METHOD_REQUEST_PERMISSION && method != METHOD_ELICITATION_CREATE {
                     return Ok(Handled::No {
                         message: (req, responder),
