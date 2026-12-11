@@ -1,0 +1,59 @@
+name: Release ACP Agent (V0-Canal)
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x86_64
+            bin: nexus-gateway.exe
+            archive: nexus-gateway-windows-x86_64.zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release binary
+        run: cargo build --release --locked -p nexus-gateway --bin nexus-gateway
+
+      - name: Preflight authMethods check
+        shell: pwsh
+        run: |
+          $req = '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"ci-preflight","version":"1.0.0"}}}'
+          $resp = $req | & ".\target\release\${{ matrix.bin }}" acp-agent | Select-Object -First 1
+          if (-not $resp) { throw "No initialize response from binary" }
+          python -c "
+          import json, sys
+          msg = json.loads(sys.argv[1])
+          methods = msg.get('result', {}).get('authMethods', [])
+          assert isinstance(methods, list) and len(methods) > 0, f'missing authMethods: {msg}'
+          assert any(m.get('type') in ('terminal', 'agent') for m in methods), f'no terminal/agent authMethod: {methods}'
+          print('Preflight OK:', [m.get('id') for m in methods])
+          " $resp
+
+      - name: Package archive and sha256
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path "target/release/${{ matrix.bin }}" -DestinationPath "dist/${{ matrix.archive }}" -Force
+          $hash = (Get-FileHash "dist/${{ matrix.archive }}" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  ${{ matrix.archive }}" | Out-File -Encoding ascii "dist/${{ matrix.archive }}.sha256"
+          Write-Host "SHA256: $hash"
+
+      - name: Publish GitHub Release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/${{ matrix.archive }}
+            dist/${{ matrix.archive }}.sha256
