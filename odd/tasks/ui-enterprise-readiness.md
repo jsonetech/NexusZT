@@ -76,3 +76,9 @@ Verification (run after edits):
 - `cargo check` in crates/nexus-rune-ui: Finished dev profile, exit 0 (no environmental git failure)
 - No JS test runner exists (no package.json): ui/app.js checked with `node --check` (exit 0) only
 - Pre-existing blocker fixed first: 8 design-system CSS + 3 PNG assets were deleted while routes/ui.rs still include_str!/include_bytes! them (baseline: 11 compile errors); restored via git checkout. Also removed dead `$("toggle-toon-btn").addEventListener` (app.js) which threw and killed wireEvents() so refreshAll never ran.
+
+## Shipped
+- Review WARNING (kill-switch failure feedback overwritten by `renderKillSwitch`) fixed inline in `ui/app.js`: failure branches now set `killSwitchError` (lines 810/822/825), verified with `node --check`.
+- User decision on the review CRITICAL: exclude the broken `ui/app/**` TS port (86 imports to nonexistent `ui/shared/**`, no TS build) from git — stays local untracked WIP. Only the two assets `routes/ui.rs` includes (`materials-pack.css`, edited-photo PNG) were committed.
+- Shipped in PR #11 (squash merge `56ee4ac` on `main`, 2026-12-12), 4 work-unit commits: `chore: ignore nested cargo target dirs`, `refactor(gateway): remove Hermes integration and rebrand docs to ACP agents`, `feat(ui): enterprise readiness ...`, `feat(rune-ui): add GPU telemetry HUD crate`.
+- Status-section notes above are superseded by the checklist evidence: T8 DONE (brag labels verified absent from served UI by repo-wide grep), T10 DONE (`HIGHLIGHTS · QUICK RACK`, English-only served UI).
