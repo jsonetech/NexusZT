@@ -2,8 +2,6 @@
 ## PARTE A: Registro verificado de protocolos de frontera (vanguardia × menos explotados × proyección)
 ## PARTE B: FASE 14 — PROTOCOL-FRONTIER ECONOMY (herramientas y soluciones para protocolos emergentes)
 
-> **Nota de estado (2026-12-12).** Este documento es un registro de análisis y diseño con fecha: las afirmaciones `[V]` valen a la fecha de su fuente, las cifras («202 tests», «12 crates», …) eran las de entonces (hoy el workspace tiene 15 crates), y los bloques de código y TOML son **bocetos** («no compilado»), no la implementación. Lo construido está en `crates/nexus-acp*`; ver `docs/ARCHITECTURE.md` y `docs/deployment/self-hosted.md`. `ResilientService` ya no envuelve todo el router, solo `POST /v1/chat/completions`.
-
 ---
 
 ## 0. CONTRATO DEL ANEXO
@@ -1685,7 +1683,7 @@ El rеusο DIFΙΕRΕ pοr arquеtipο.﻿ El bеасhhead rесоmendadο еѕ 
 | Bearer auth + middleware + body limit + timeout + CORS | PF-3 / AN-7 authz | 80–90% (B) | Scoping por sesión ACP; binding política↔usuario; multi-tenant |
 | `AuditSigner` ECDSA P-256 + `Ed25519ReceiptSigner` + `RotatingAuditLog` + sinks FILE\|OTLP | PF-3 audit / PF-6 / AN-9 | 70–80% (B) | Schema de recibo por decisión de permiso; binding `sessionId`/`toolCallId`; export SIEM |
 | `BudgetGuard` + `Summarize/Offload/Truncate` | AN-7 cost caps / PF-3 | 60–70% (B) | Caps por agente/tarea en términos ACP; wiring de aprobación humana |
-| `ResilientService` (CircuitBreaker+TimeLimiter+Retry; hoy solo envuelve `POST /v1/chat/completions`) | PF-3 fiabilidad del proxy | 80–90% (B) | Política de recuperación ante crash de componente (el conductor ref no la implementa) [V] |
+| `ResilientService` (CircuitBreaker+TimeLimiter+Retry) | PF-3 fiabilidad del proxy | 80–90% (B) | Política de recuperación ante crash de componente (el conductor ref no la implementa) [V] |
 | `SessionQueueManager` + `FallbackChains` + `SmartRouter` + `ResponseCache` | AN-10 / AP-5 meta-API (arquétipo A) | 70–80% (A) / 20–30% (B) | En B el proxy reenvía, no enruta modelos; poco reuso directo |
 | MCP server `/v1/mcp` + 3 tools (`nexus_arbitrate_toon`, …) | AN-1 / PF-2 MCP-over-ACP | 60–70% | Binding `mcp/message` (Draft), `serverId`/`requestId`, MRTR, subscripciones |
 | `nexus-agent` Strands 0.1.0 loop + `SessionTools` | Arquétipo A (terminal agent) | 50–60% (A) | Traducción `session/prompt`↔Strands; streaming `session/update`; permission/plan/tool-call según schema ACP |
@@ -2086,8 +2084,6 @@ name = "nexus-acp-proxy"
 path = "src/bin/proxy.rs"
 ```
 
-> **Estado actual.** El crate real `nexus-acp` no depende del SDK de ACP (`agent-client-protocol`) ni tiene binario: el SDK y la capa `PolicyGate` viven en `nexus-acp-wire`, y el binario `nexus-acp-proxy` en `nexus-acp-nexus` (ver `docs/ARCHITECTURE.md`, sección 3).
-
 ```rust
 // crates/nexus-acp/src/policy.rs  — PURO, determinista, sin I/O. Espejo del motor de referencia.
 #![forbid(unsafe_code)]
@@ -2160,8 +2156,6 @@ impl Policy {
     }
 }
 ```
-
-> **Estado actual.** El `policy.rs` real (`crates/nexus-acp/src/policy.rs`) difiere de este boceto en lo que importa: un `read`/`search` que no dice qué archivos toca **se pregunta** (`P4.locations_missing`), no se permite; las rutas sensibles se comparan por **segmentos** del camino (no con `contains`) y son muchas más; `guard_links` convierte en pregunta un permiso cuyo camino entra en una raíz por un enlace simbólico; un formulario que pide una credencial se rechaza (`E1.elicitation_deny`); y hay perfiles (`observe`, `observer`, `developer`, `operator`). Las reglas vigentes están en `docs/deployment/self-hosted.md`, sección 11.
 
 ```rust
 // crates/nexus-acp/src/receipt.rs — recibo canónico + Ed25519 (reusa Ed25519ReceiptSigner [V·op])
