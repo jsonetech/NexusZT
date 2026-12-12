@@ -32,7 +32,7 @@ flowchart LR
 | [`nexus-agent`](crates/nexus-agent) | Strands 0.1.0 agent loop, context strategies (`summarize`, `offload`, `emergency-truncate`), `SessionInjector`, `SessionTools`, and per-user `BudgetGuard`. |
 | [`nexus-auth`](crates/nexus-auth) | Encrypted SQLite session store (`rusqlite` bundled + `ChaCha20-Poly1305`) with OS keyring or file master-key resolution and lazy TTL eviction. |
 | [`nexus-browser`](crates/nexus-browser) | Native `ChromiumPool` (CDP via `chromiumoxide`), `FirefoxSidecarClient` (WebDriver BiDi), `StealthProfile` (`stygian-browser`), `BrowserRouter`, and per-user `ContextManager`. |
-| [`nexus-network`](crates/nexus-network) | Outbound tunnel manager (`NetworkManager`) validating WireGuard (`gotatun`) and Shadowsocks (`shadowsocks-rust`) transports. |
+| [`nexus-network`](crates/nexus-network) | `NetworkManager`: validates WireGuard (`gotatun`) and Shadowsocks (`shadowsocks-rust`) settings. It does not route traffic yet, so the gateway refuses to start with a `[network.*]` section. |
 | [`nexus-secrets`](crates/nexus-secrets) | Encrypted on-disk `CaptureStore` and `SecretProvider` gRPC client (`basil-proto`). |
 | [`nexus-crypto`](crates/nexus-crypto) | `aws-lc-rs` rustls provider (optional FIPS 140-3, X25519MLKEM768 PQC), ECDSA P-256 `AuditSigner`, and `Ed25519ReceiptSigner` (`ed25519-dalek`). |
 | [`nexus-durable`](crates/nexus-durable) | Self-hosted SQLite `DurableBackend` (`agentscope-durable-sqlite`) recording completed steps. |

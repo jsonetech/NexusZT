@@ -225,19 +225,55 @@ impl HubError {
     }
 }
 
-/// Returns the default ACP state directory (`~/.nexus-zt` or `NEXUS_ACP_STATE_DIR`).
+/// None of `NEXUS_ACP_STATE_DIR`, `USERPROFILE` and `HOME` is set to anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "cannot locate the ACP state directory: set NEXUS_ACP_STATE_DIR, or HOME / USERPROFILE \
+     (all three are unset or empty)"
+)]
+pub struct StateDirUnknown;
+
+/// Where the ACP state lives: `NEXUS_ACP_STATE_DIR`, else `.nexus-zt` in the home directory
+/// (`USERPROFILE`, then `HOME`). A blank value counts as unset.
+///
+/// # Errors
+///
+/// Returns [`StateDirUnknown`] when there is nothing to build a path from. There is no fall
+/// back to the working directory: the state holds the signing key, the receipt log and the
+/// policy, and a repository checked out there must not be able to supply its own.
+pub fn try_default_state_dir() -> Result<PathBuf, StateDirUnknown> {
+    state_dir_from(
+        std::env::var_os("NEXUS_ACP_STATE_DIR"),
+        std::env::var_os("USERPROFILE"),
+        std::env::var_os("HOME"),
+    )
+}
+
+/// The part of [`try_default_state_dir`] that does not read the environment.
+fn state_dir_from(
+    explicit: Option<OsString>,
+    userprofile: Option<OsString>,
+    home: Option<OsString>,
+) -> Result<PathBuf, StateDirUnknown> {
+    let usable = |value: Option<OsString>| value.filter(|v| !v.to_string_lossy().trim().is_empty());
+    if let Some(dir) = usable(explicit) {
+        return Ok(PathBuf::from(dir));
+    }
+    let home = usable(userprofile)
+        .or_else(|| usable(home))
+        .ok_or(StateDirUnknown)?;
+    Ok(PathBuf::from(home).join(".nexus-zt"))
+}
+
+/// Returns the default ACP state directory (see [`try_default_state_dir`]).
+///
+/// # Panics
+///
+/// Panics if the directory cannot be located. Entry points call
+/// [`try_default_state_dir`] first and report the error; the gateway does so when it starts.
 #[must_use]
 pub fn default_state_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("NEXUS_ACP_STATE_DIR") {
-        if !dir.trim().is_empty() {
-            return PathBuf::from(dir);
-        }
-    }
-    let home = std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
-    home.join(".nexus-zt")
+    try_default_state_dir().unwrap_or_else(|err| panic!("{err}"))
 }
 
 /// Built-in policy presets.
@@ -1352,4 +1388,54 @@ pub fn sync_registry_from_json(
         serde_json::to_string_pretty(&cache)?.as_bytes(),
     )?;
     Ok(cache)
+}
+
+#[cfg(test)]
+mod state_dir_tests {
+    use super::*;
+
+    fn os(value: &str) -> Option<OsString> {
+        Some(OsString::from(value))
+    }
+
+    #[test]
+    fn an_explicit_directory_wins_and_is_used_as_it_is() {
+        assert_eq!(
+            state_dir_from(os("/srv/acp"), os("/home/a"), os("/home/b")),
+            Ok(PathBuf::from("/srv/acp"))
+        );
+    }
+
+    #[test]
+    fn the_home_directory_gets_a_dot_nexus_zt_below_it() {
+        assert_eq!(
+            state_dir_from(None, os("C:\\Users\\me"), os("/home/me")),
+            Ok(PathBuf::from("C:\\Users\\me").join(".nexus-zt")),
+            "USERPROFILE comes before HOME"
+        );
+        assert_eq!(
+            state_dir_from(None, None, os("/home/me")),
+            Ok(PathBuf::from("/home/me/.nexus-zt"))
+        );
+    }
+
+    #[test]
+    fn blank_values_count_as_unset() {
+        assert_eq!(
+            state_dir_from(os("  "), os(""), os("/home/me")),
+            Ok(PathBuf::from("/home/me/.nexus-zt")),
+            "a blank explicit directory and a blank USERPROFILE are skipped"
+        );
+        assert_eq!(
+            state_dir_from(os(""), os(" "), os("\t")),
+            Err(StateDirUnknown)
+        );
+    }
+
+    #[test]
+    fn nothing_to_go_on_is_an_error_not_the_working_directory() {
+        assert_eq!(state_dir_from(None, None, None), Err(StateDirUnknown));
+        let message = StateDirUnknown.to_string();
+        assert!(message.contains("NEXUS_ACP_STATE_DIR"), "{message}");
+    }
 }

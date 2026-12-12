@@ -71,8 +71,6 @@ pub struct ChatRequest {
     pub messages: Option<Vec<IncomingMessage>>,
     /// Whether to stream the response as OpenAI SSE `chat.completion.chunk` events.
     pub stream: Option<bool>,
-    /// Optional HTTP endpoint override for custom/local web-session testing.
-    pub endpoint_override: Option<String>,
 }
 
 fn extract_content_text(content: &Value) -> String {
@@ -468,7 +466,6 @@ pub async fn handler(
         let coalesce_key = format!("{user_id}\u{1f}{cache_scope}\u{1f}{effective_prompt}");
         let state_ref = &state;
         let messages_ref = &messages;
-        let endpoint_override = req.endpoint_override.as_deref();
         let prompt_ref = &effective_prompt;
         let user_ref = &user_id;
         let res_ref = &resilience;
@@ -483,7 +480,6 @@ pub async fn handler(
                     prompt_ref,
                     user_ref,
                     res_ref,
-                    endpoint_override,
                 )
                 .await
                 .map_err(|e| match e {
@@ -615,22 +611,11 @@ async fn execute_with_fallback(
     prompt: &str,
     user_id: &str,
     resilience: &ResilienceConfig,
-    endpoint_override: Option<&str>,
 ) -> Result<(String, String), GatewayError> {
     let mut last_err: Option<GatewayError> = None;
 
     for candidate in candidates {
-        match try_execute_candidate(
-            state,
-            candidate,
-            messages,
-            prompt,
-            user_id,
-            resilience,
-            endpoint_override,
-        )
-        .await
-        {
+        match try_execute_candidate(state, candidate, messages, prompt, user_id, resilience).await {
             Ok(ok) => return Ok(ok),
             Err(err) => {
                 tracing::warn!(candidate = %candidate, error = %err, "candidate failed; trying fallback");
@@ -641,15 +626,7 @@ async fn execute_with_fallback(
 
     // No explicit candidate succeeded (or candidate list was empty): try default local backends.
     if candidates.is_empty() {
-        return try_execute_default(
-            state,
-            messages,
-            prompt,
-            user_id,
-            resilience,
-            endpoint_override,
-        )
-        .await;
+        return try_execute_default(state, messages, prompt, user_id, resilience).await;
     }
 
     Err(last_err.unwrap_or(GatewayError::AgentUnavailable))
@@ -662,7 +639,6 @@ async fn try_execute_candidate(
     prompt: &str,
     user_id: &str,
     resilience: &ResilienceConfig,
-    endpoint_override: Option<&str>,
 ) -> Result<(String, String), GatewayError> {
     if candidate == "kimi-k3.1-pro" {
         let client = state
@@ -684,15 +660,7 @@ async fn try_execute_candidate(
         return Ok((text, "nexus-agent".to_owned()));
     }
 
-    try_execute_default(
-        state,
-        messages,
-        prompt,
-        user_id,
-        resilience,
-        endpoint_override,
-    )
-    .await
+    try_execute_default(state, messages, prompt, user_id, resilience).await
 }
 
 async fn try_execute_default(
@@ -701,7 +669,6 @@ async fn try_execute_default(
     prompt: &str,
     user_id: &str,
     resilience: &ResilienceConfig,
-    _endpoint_override: Option<&str>,
 ) -> Result<(String, String), GatewayError> {
     if let Some(client) = state.provider.clone() {
         let text = invoke_provider_with_retry(client, messages, prompt, resilience).await?;
@@ -913,7 +880,6 @@ mod tests {
             model: None,
             messages: None,
             stream: None,
-            endpoint_override: None,
         }
     }
 

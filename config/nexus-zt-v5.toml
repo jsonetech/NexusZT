@@ -25,10 +25,11 @@ providers = ["claude-web", "chatgpt-web"]
 endpoint = "ws://127.0.0.1:9224/bidi"
 providers = ["gemini-web", "grok-web"]
 
-# Optional outbound tunnels. They are off by default because every variable a
-# section references is mandatory once the section is present: uncomment a
-# section and export its variables (see scripts/deploy/nexus-zt.env.template)
-# to enable it.
+# Outbound tunnels are NOT available in this build. The sections below are
+# validated, but nothing brings a tunnel up, so outbound requests would leave
+# this host directly while looking tunnelled: the gateway refuses to start with
+# either section present. Tunnel the host instead (a WireGuard interface or a
+# system proxy). Kept here only as the settings the validator expects.
 #
 # [network.wireguard]
 # private_key = "${WG_PRIVATE_KEY}"

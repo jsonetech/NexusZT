@@ -1,4 +1,8 @@
 //! Shadowsocks outbound proxy configuration and validation (`shadowsocks-rust`).
+//!
+//! This build validates the settings only: it never connects to the server, so
+//! [`ShadowsocksProxy::is_active`] is always `false` and no request is sent
+//! through it.
 
 use nexus_core::config::ShadowsocksConfig;
 
@@ -42,7 +46,6 @@ impl ShadowsocksCipher {
 pub struct ShadowsocksProxy {
     server: String,
     cipher: ShadowsocksCipher,
-    active: bool,
 }
 
 impl ShadowsocksProxy {
@@ -67,7 +70,6 @@ impl ShadowsocksProxy {
         Ok(Self {
             server: config.server.clone(),
             cipher,
-            active: true,
         })
     }
 
@@ -83,9 +85,10 @@ impl ShadowsocksProxy {
         self.cipher
     }
 
-    /// Whether the proxy descriptor is active.
+    /// Whether the proxy carries traffic. Always `false`: nothing in this build
+    /// connects to the server, so outbound requests do not go through it.
     #[must_use]
     pub const fn is_active(&self) -> bool {
-        self.active
+        false
     }
 }

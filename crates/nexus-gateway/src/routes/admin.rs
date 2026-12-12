@@ -196,9 +196,15 @@ pub async fn overview_handler(State(state): State<AppState>) -> Json<Value> {
 }
 
 /// `GET /admin/network` — outbound WireGuard & Shadowsocks transport status.
+///
+/// `healthy` means every configured transport carries traffic. `unrouted` lists
+/// the configured ones that do not (the gateway validates their settings but
+/// never brings them up); the gateway does not start with one, so a non-empty
+/// list only shows up on a state that was assembled by hand.
 pub async fn network_handler(State(state): State<AppState>) -> Json<Value> {
     Json(json!({
         "healthy": state.network.is_healthy(),
+        "unrouted": state.network.unrouted_transports(),
         "wireguard_configured": state.network.wireguard().is_some(),
         "shadowsocks_configured": state.network.shadowsocks().is_some(),
         "outbound_proxy_addr": state.network.outbound_proxy_addr(),

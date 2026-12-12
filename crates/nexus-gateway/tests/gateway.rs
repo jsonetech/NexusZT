@@ -499,8 +499,12 @@ async fn acp_hub_lists_agents_and_models_without_capture() {
         .iter()
         .filter_map(|m| m["id"].as_str())
         .collect();
-    assert!(ids.contains(&"acp/claude"));
-    assert!(ids.contains(&"acp/junie"));
+    // ACP agents run in the editor; a chat request cannot reach them, so they are
+    // not offered as models (the Hub lists them above).
+    assert!(
+        ids.iter().all(|id| !id.starts_with("acp/")),
+        "no ACP agent is a chat model: {ids:?}"
+    );
 }
 
 #[tokio::test]

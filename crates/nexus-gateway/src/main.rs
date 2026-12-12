@@ -105,7 +105,7 @@ fn is_console_launch(err: &windows_service::Error) -> bool {
 /// Creates/loads the Ed25519 receipt signing keypair and default workspace
 /// root policy under `~/.nexus-zt/` without printing any secret material.
 fn run_acp_setup() -> Result<()> {
-    let state_dir = nexus_acp::hub::default_state_dir();
+    let state_dir = nexus_acp::hub::try_default_state_dir()?;
     std::fs::create_dir_all(&state_dir)?;
 
     let signer = nexus_acp_nexus::signing_key::load_or_create_signer(&state_dir)?;
@@ -140,7 +140,7 @@ async fn run_acp_mode() -> Result<()> {
         )
         .init();
 
-    let state_dir = nexus_acp::hub::default_state_dir();
+    let state_dir = nexus_acp::hub::try_default_state_dir()?;
     // The key is stored on first use: a key that only lives in memory leaves receipts that
     // nobody can attribute to this proxy afterwards.
     let signer = nexus_acp_nexus::signing_key::load_or_create_signer(&state_dir)?;

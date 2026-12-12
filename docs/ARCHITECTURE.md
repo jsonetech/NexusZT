@@ -62,6 +62,7 @@ flowchart TD
 
 ### `nexus-network`
 - `NetworkManager::from_config`: validates `WireGuardTunnel` (32-byte base64 keys + `SocketAddr` + `gotatun` linkage) and `ShadowsocksProxy` (AEAD cipher validation + `shadowsocks-rust` linkage).
+- **Settings only.** Nothing brings a tunnel up or connects to a proxy, so a configured transport carries no traffic (`is_active()` is `false`, `NetworkManager::unrouted_transports()` lists it) and `nexus-gateway` refuses to start with a `[network.*]` section present, rather than send requests out directly while the operator believes they are tunnelled.
 
 ### `nexus-browser`
 - `ChromiumPool`: native CDP instance pool (`chromiumoxide`) with graceful degradation when no browser binary is installed.

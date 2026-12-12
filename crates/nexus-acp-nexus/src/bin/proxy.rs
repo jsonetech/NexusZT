@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use nexus_acp::hub::default_state_dir;
+use nexus_acp::hub::try_default_state_dir;
 use nexus_acp::{Policy, ReceiptStore};
 use nexus_acp_nexus::signing_key::load_or_create_signer;
 use nexus_acp_nexus::{CryptoReceiptSigner, FileReceiptSink, StaticBudgetView};
@@ -13,7 +13,7 @@ use nexus_acp_wire::{run_stdio_proxy, PolicyGate, StaticPolicySource, SystemCloc
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let state_dir = default_state_dir();
+    let state_dir = try_default_state_dir()?;
     // The key is stored, so receipts written now can still be attributed to this proxy later.
     let signer = CryptoReceiptSigner::new(load_or_create_signer(&state_dir)?);
     let receipt_path = std::env::var("NEXUS_ACP_RECEIPT_LOG")

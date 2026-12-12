@@ -1,4 +1,8 @@
 //! WireGuard tunnel configuration and validation via `gotatun`.
+//!
+//! This build validates the settings only: it never brings a tunnel up, so
+//! [`WireGuardTunnel::is_active`] is always `false` and no request is sent
+//! through it.
 
 use std::net::SocketAddr;
 
@@ -8,12 +12,11 @@ use nexus_core::config::WireGuardConfig;
 
 use crate::NetworkError;
 
-/// Validated WireGuard tunnel descriptor ready for `gotatun` transport.
+/// Validated WireGuard tunnel descriptor (settings only; see the module docs).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WireGuardTunnel {
     endpoint: SocketAddr,
     peer_public_key: [u8; 32],
-    active: bool,
 }
 
 impl WireGuardTunnel {
@@ -50,7 +53,6 @@ impl WireGuardTunnel {
         Ok(Self {
             endpoint,
             peer_public_key,
-            active: true,
         })
     }
 
@@ -66,9 +68,10 @@ impl WireGuardTunnel {
         &self.peer_public_key
     }
 
-    /// Whether the tunnel is active.
+    /// Whether the tunnel carries traffic. Always `false`: nothing in this build
+    /// brings the tunnel up, so outbound requests do not go through it.
     #[must_use]
     pub const fn is_active(&self) -> bool {
-        self.active
+        false
     }
 }
