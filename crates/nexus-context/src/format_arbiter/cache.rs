@@ -20,20 +20,47 @@ use std::time::{Duration, Instant};
 
 use prometheus::{IntCounter, IntGauge, Opts, Registry};
 
-/// A composite cache key: a block identifier plus a format discriminant.
+/// A composite cache key: a block identifier, a format discriminant and a
+/// digest of the block's content.
+///
+/// The caller-assigned `block_id` is **not** an identity for the content: the
+/// gateway reuses small ids (a fixed `1`, a segment index) across unrelated
+/// requests. Keying on the id alone would serve one request's converted block
+/// to another, so [`FormatArbiter`](super::FormatArbiter) always builds its
+/// keys with [`CacheKey::with_content`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CacheKey {
     /// Caller-assigned block identifier.
     pub block_id: u64,
     /// Stable format discriminant (see `Format::discriminant`).
     pub format: u8,
+    /// SHA-256 digest of the block content (all zeroes for id-only keys).
+    pub content: [u8; 32],
 }
 
 impl CacheKey {
-    /// Build a key from a block id and a format discriminant.
+    /// Build an id-only key from a block id and a format discriminant.
+    ///
+    /// The content digest is all zeroes, so two different payloads that share
+    /// an id and format collide. Use [`CacheKey::with_content`] whenever the
+    /// cached value is derived from the payload.
     #[must_use]
     pub const fn new(block_id: u64, format: u8) -> Self {
-        Self { block_id, format }
+        Self {
+            block_id,
+            format,
+            content: [0; 32],
+        }
+    }
+
+    /// Build a key that also pins the SHA-256 digest of the block content.
+    #[must_use]
+    pub const fn with_content(block_id: u64, format: u8, content: [u8; 32]) -> Self {
+        Self {
+            block_id,
+            format,
+            content,
+        }
     }
 }
 
@@ -182,16 +209,20 @@ impl<V: Clone> TtlCache<V> {
         true
     }
 
-    /// Whether `block_id` is cached under any format discriminant (B5).
+    /// Whether `block_id` is cached under any format discriminant or content
+    /// digest (B5).
     #[must_use]
     pub fn contains_any(&self, block_id: u64) -> bool {
         self.map.keys().any(|k| k.block_id == block_id)
     }
 
-    /// Whether `block_id` is cached under the exact `format` discriminant (B5).
+    /// Whether `block_id` is cached under the exact `format` discriminant, for
+    /// any content digest (B5).
     #[must_use]
     pub fn contains_format(&self, block_id: u64, format: u8) -> bool {
-        self.map.contains_key(&CacheKey::new(block_id, format))
+        self.map
+            .keys()
+            .any(|k| k.block_id == block_id && k.format == format)
     }
 
     /// The cache is ephemeral; this never writes to disk.
@@ -321,6 +352,25 @@ mod tests {
         assert_eq!(cache.get(CacheKey::new(2, 0)), None);
         assert_eq!(cache.get(CacheKey::new(1, 0)), Some(1));
         assert_eq!(cache.get(CacheKey::new(3, 0)), Some(3));
+    }
+
+    #[test]
+    fn content_digest_separates_entries_with_the_same_block_id() {
+        let mut cache = TtlCache::new(Duration::from_secs(60), 8);
+        let first = CacheKey::with_content(1, 0, [1; 32]);
+        let second = CacheKey::with_content(1, 0, [2; 32]);
+        cache.get_or_set(first, || "first");
+        // Same id and format, different content: must be a miss.
+        assert_eq!(cache.get(second), None);
+        cache.get_or_set(second, || "second");
+        assert_eq!(cache.get(first), Some("first"));
+        assert_eq!(cache.get(second), Some("second"));
+        assert_eq!(cache.len(), 2);
+        // Introspection ignores the digest.
+        assert!(cache.contains_any(1));
+        assert!(cache.contains_format(1, 0));
+        assert!(!cache.contains_format(1, 1));
+        assert!(!cache.contains_any(2));
     }
 
     #[test]

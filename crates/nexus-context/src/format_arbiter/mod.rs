@@ -294,9 +294,11 @@ impl FormatArbiter {
 
     /// Detect, validate, and decide on a UTF-8 `input` block.
     ///
-    /// The result is cached per `(block_id, format)`. A hard limit violation is
-    /// returned as a typed [`ArbiterError`]; every other condition yields an
-    /// [`ArbiterOutput`] that keeps the original text.
+    /// The result is cached per `(block_id, format, SHA-256 of input)`. The
+    /// caller-chosen `block_id` alone never identifies content, so two
+    /// different inputs sharing an id can never see each other's output. A hard
+    /// limit violation is returned as a typed [`ArbiterError`]; every other
+    /// condition yields an [`ArbiterOutput`] that keeps the original text.
     pub fn arbitrate(&self, block_id: u64, input: &str) -> Cached {
         let format = detect_format(input);
         if self.toon_disabled.load(Ordering::Relaxed) {
@@ -307,7 +309,8 @@ impl FormatArbiter {
                 self.provider_weight,
             )));
         }
-        let key = CacheKey::new(block_id, format.discriminant());
+        let content: [u8; 32] = Sha256::digest(input.as_bytes()).into();
+        let key = CacheKey::with_content(block_id, format.discriminant(), content);
         let cfg = self.compute_cfg();
         let cached = {
             let mut cache = self
@@ -1212,6 +1215,35 @@ mod tests {
             .arbitrate_bytes(11, &[0xff, 0xfe])
             .expect_err("invalid utf-8 must error");
         assert!(matches!(error, ArbiterError::InvalidString { .. }));
+    }
+
+    #[test]
+    fn same_block_id_with_different_content_never_shares_a_cache_entry() {
+        // Regression: the cache used to be keyed on (block_id, format) only, so
+        // the second call below returned the first call's output.
+        let arbiter = small_arbiter();
+        let first = r#"[{"id":1,"name":"alice"},{"id":2,"name":"bob"}]"#;
+        let second = r#"[{"id":7,"name":"mallory"},{"id":8,"name":"trent"}]"#;
+        let a = arbiter.arbitrate_or_original(1, first);
+        let b = arbiter.arbitrate_or_original(1, second);
+        assert_ne!(a.text, b.text);
+        assert!(b.text.contains("mallory"));
+        assert!(!b.text.contains("alice"));
+        assert_eq!(arbiter.cache_size(), 2);
+        // Each input is still a cache hit on repeat.
+        assert_eq!(arbiter.arbitrate_or_original(1, first), a);
+        assert_eq!(arbiter.arbitrate_or_original(1, second), b);
+        assert_eq!(arbiter.cache_size(), 2);
+    }
+
+    #[test]
+    fn identical_content_under_one_block_id_is_cached_once() {
+        let arbiter = small_arbiter();
+        let input = r#"[{"id":1,"v":"a"},{"id":2,"v":"b"}]"#;
+        let _ = arbiter.arbitrate_or_original(5, input);
+        let _ = arbiter.arbitrate_or_original(5, input);
+        assert_eq!(arbiter.cache_size(), 1);
+        assert_eq!(arbiter.format_of(5), Some(Format::Json));
     }
 
     #[test]
