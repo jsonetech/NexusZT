@@ -58,8 +58,13 @@ flowchart TD
 
 ### `nexus-auth`
 - `MasterKeyResolver`: resolves a 32-byte URL-safe base64 key from OS `keyring` or `MasterKeySource::File`.
-- `SessionCipher`: `ChaCha20Poly1305` authenticated encryption with random 96-bit nonces.
-- `SessionStore`: SQLite `sessions` table with `(user_id, provider)` primary key, `put_session`, lazy-evicting `get_session`, `delete_session`, and `purge_expired`.
+- `SessionCipher`: `ChaCha20Poly1305` authenticated encryption with random 96-bit nonces. A token is `v2.` + base64url(`nonce || ciphertext`) and is **bound to a context**: the caller's context strings are authenticated as associated data (length-prefixed, behind a fixed label), so a token opens only with the same context. The key and the decrypted bytes are wiped from memory on drop (`zeroize`). A token without the `v2.` marker (written before the binding existed) is refused, not opened unbound.
+- `SessionStore`: SQLite `sessions` table with `(user_id, provider)` primary key, `put_session`, lazy-evicting `get_session`, `delete_session`, and `purge_expired`. Each ciphertext is bound to its user, provider and expiry, so a ciphertext copied into another row, or kept after someone edited the unencrypted `expires_at` column, fails to open instead of opening as another session or outliving its expiry. The gateway opens it at start-up and reports `auth_store_ready` on the admin endpoints; no route stores or reads a session yet.
+
+### `nexus-secrets`
+- `SecretProvider`: the three credentials the gateway asks for at request time (session cookies, a provider token, the audit signing key). `StaticSecretProvider` keeps them in memory for local runs; its `Debug` output never shows them.
+- `BasilSecretProvider`: asks a local Basil broker over its Unix socket (gRPC). The connection is made once (by `connect`, or by the first request of a `lazy` provider, which is what the gateway uses) and reused by every later request and every clone; a request that fails drops it, so the next one dials a fresh connection.
+- User ids and provider names are validated before they become part of a secret id (`validate_user_id`, `validate_provider`).
 
 ### `nexus-network`
 - `NetworkManager::from_config`: validates `WireGuardTunnel` (32-byte base64 keys + `SocketAddr` + `gotatun` linkage) and `ShadowsocksProxy` (AEAD cipher validation + `shadowsocks-rust` linkage).
