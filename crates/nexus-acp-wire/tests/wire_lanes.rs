@@ -420,3 +420,496 @@ async fn shadow_observe_preserves_adversarial_meta_and_records_real_human_outcom
     assert_eq!(receipt.receipt["finalOutcome"], human_outcome);
     assert!(verify_receipt_strict(&receipt, Some(GENESIS_PREV_HASH)).is_ok());
 }
+
+fn test_gate(
+    policy: Policy,
+    sink: Arc<MemSink>,
+) -> PolicyGate<MemBudget, SystemClock, StaticPolicySource, MemSigner, MemSink> {
+    PolicyGate::new(
+        "tenant-1",
+        Arc::new(MemBudget(BudgetState::Available {
+            ceiling_units: 1000,
+            spent_units: 10,
+        })),
+        Arc::new(SystemClock),
+        Arc::new(StaticPolicySource::new(policy)),
+        Arc::new(MemSigner::new()),
+        sink,
+    )
+}
+
+#[tokio::test]
+async fn fs_and_terminal_without_permission_emit_observed_protocol_receipts() {
+    let sink = Arc::new(MemSink::default());
+    let gate = test_gate(
+        Policy::with_roots(vec!["/workspace".to_owned()]),
+        Arc::clone(&sink),
+    );
+
+    let fs_req = json!({
+        "sessionId": "sess-obs-1",
+        "path": "/workspace/src/main.rs",
+        "content": "fn main() {}\n"
+    });
+    let term_req = json!({
+        "sessionId": "sess-obs-1",
+        "command": "cargo",
+        "args": ["test"]
+    });
+
+    let (v1, r1) = gate
+        .evaluate_and_record("fs/write_text_file", &fs_req)
+        .await;
+    let (v2, r2) = gate.evaluate_and_record("terminal/create", &term_req).await;
+
+    assert_eq!(v1.decision, Decision::Allow);
+    assert_eq!(v1.rule_id, "O1.observed_no_permission");
+    assert_eq!(v2.decision, Decision::Allow);
+    assert_eq!(v2.rule_id, "O1.observed_no_permission");
+
+    let r1 = r1.expect("fs/write_text_file must emit observed receipt");
+    let r2 = r2.expect("terminal/create must emit observed receipt");
+    assert_eq!(r1.receipt["v"], "1.2");
+    assert_eq!(r1.receipt["kind"], "observation");
+    assert_eq!(r1.receipt["decidedBy"], "agent");
+    assert_eq!(r1.receipt["redaction"], "hash-only");
+    assert_eq!(r1.receipt["finalOutcome"]["outcome"], "observed");
+    assert_eq!(r2.receipt["v"], "1.2");
+    assert_eq!(r2.receipt["kind"], "observation");
+    assert_eq!(r2.receipt["decidedBy"], "agent");
+    assert_eq!(r2.receipt["finalOutcome"]["outcome"], "observed");
+    assert!(verify_receipt_strict(&r1, Some(GENESIS_PREV_HASH)).is_ok());
+    assert!(verify_receipt_strict(&r2, Some(&r1.payload_sha256)).is_ok());
+}
+
+#[tokio::test]
+async fn terminal_tool_call_without_locations_hits_explicit_rule() {
+    let sink = Arc::new(MemSink::default());
+    let gate = test_gate(
+        Policy::with_roots(vec!["/workspace".to_owned()]),
+        Arc::clone(&sink),
+    );
+
+    let exec_no_loc = json!({
+        "sessionId": "sess-noloc-1",
+        "toolCall": {
+            "toolCallId": "tc-term-1",
+            "title": "Run terminal command",
+            "kind": "execute",
+            "locations": [],
+            "content": [{ "type": "terminal", "terminalId": "term-1" }]
+        },
+        "options": [
+            { "optionId": "allow-once", "name": "Allow once", "kind": "allow_once" },
+            { "optionId": "reject-once", "name": "Reject once", "kind": "reject_once" }
+        ]
+    });
+
+    let (verdict, _receipt) = gate
+        .evaluate_and_record("session/request_permission", &exec_no_loc)
+        .await;
+    assert_eq!(verdict.decision, Decision::Ask);
+    assert_eq!(verdict.rule_id, "K2.missing_locations_ask");
+}
+
+#[tokio::test]
+async fn replay_of_same_session_tool_call_and_hash_does_not_duplicate_receipt() {
+    let sink = Arc::new(MemSink::default());
+    let gate = test_gate(
+        Policy::with_roots(vec!["/workspace".to_owned()]),
+        Arc::clone(&sink),
+    );
+
+    let req1 = json!({
+        "sessionId": "sess-rep-1",
+        "toolCall": {
+            "toolCallId": "tc-rep-1",
+            "kind": "edit",
+            "locations": [{ "path": "/workspace/a.rs" }]
+        },
+        "options": [{ "optionId": "allow-once", "name": "Allow", "kind": "allow_once" }]
+    });
+    let req2 = json!({
+        "sessionId": "sess-rep-1",
+        "toolCall": {
+            "toolCallId": "tc-rep-2",
+            "kind": "edit",
+            "locations": [{ "path": "/workspace/b.rs" }]
+        },
+        "options": [{ "optionId": "allow-once", "name": "Allow", "kind": "allow_once" }]
+    });
+
+    let (_v1, r1) = gate
+        .evaluate_and_record("session/request_permission", &req1)
+        .await;
+    let r1 = r1.expect("initial request emits receipt");
+    assert_eq!(r1.receipt["seq"], 0);
+
+    // Replay of identical (sessionId, toolCallId, requestHash) must not duplicate receipt or advance seq.
+    let (_v_dup, r_dup) = gate
+        .evaluate_and_record("session/request_permission", &req1)
+        .await;
+    assert!(r_dup.is_none(), "replayed request must be deduplicated");
+    assert_eq!(sink.items.lock().unwrap().len(), 1);
+
+    // Next distinct toolCallId continues cleanly at seq=1 chained to r1.
+    let (_v2, r2) = gate
+        .evaluate_and_record("session/request_permission", &req2)
+        .await;
+    let r2 = r2.expect("distinct request emits receipt");
+    assert_eq!(r2.receipt["seq"], 1);
+    assert!(verify_receipt_strict(&r2, Some(&r1.payload_sha256)).is_ok());
+}
+
+#[tokio::test]
+async fn fork_and_subagent_sessions_keep_valid_independent_chains() {
+    let sink = Arc::new(MemSink::default());
+    let gate = test_gate(
+        Policy::with_roots(vec!["/workspace".to_owned()]),
+        Arc::clone(&sink),
+    );
+
+    gate.register_fork_session("sess-parent", "sess-fork");
+    gate.register_subagent_session("sess-parent", "sess-child");
+
+    let mk = |sid: &str, tc: &str| {
+        json!({
+            "sessionId": sid,
+            "toolCall": {
+                "toolCallId": tc,
+                "kind": "edit",
+                "locations": [{ "path": "/workspace/lib.rs" }]
+            },
+            "options": [{ "optionId": "allow-once", "name": "Allow", "kind": "allow_once" }]
+        })
+    };
+
+    let (_vp, rp) = gate
+        .evaluate_and_record("session/request_permission", &mk("sess-parent", "tc-p"))
+        .await;
+    let (_vf, rf) = gate
+        .evaluate_and_record("session/request_permission", &mk("sess-fork", "tc-f"))
+        .await;
+    let (_vc, rc) = gate
+        .evaluate_and_record("session/request_permission", &mk("sess-child", "tc-c"))
+        .await;
+
+    let rp = rp.expect("parent receipt");
+    let rf = rf.expect("fork receipt");
+    let rc = rc.expect("child receipt");
+
+    assert_eq!(rp.receipt["seq"], 0);
+    assert_eq!(rf.receipt["seq"], 0);
+    assert_eq!(rc.receipt["seq"], 0);
+    assert!(verify_receipt_strict(&rp, Some(GENESIS_PREV_HASH)).is_ok());
+    assert!(verify_receipt_strict(&rf, Some(GENESIS_PREV_HASH)).is_ok());
+    assert!(verify_receipt_strict(&rc, Some(GENESIS_PREV_HASH)).is_ok());
+    assert_eq!(
+        gate.parent_session_of("sess-fork").as_deref(),
+        Some("sess-parent")
+    );
+    assert_eq!(
+        gate.parent_session_of("sess-child").as_deref(),
+        Some("sess-parent")
+    );
+}
+
+#[tokio::test]
+async fn binding_violation_detected_when_executed_target_differs_from_approved() {
+    let sink = Arc::new(MemSink::default());
+    let gate = test_gate(
+        Policy::with_roots(vec!["/workspace".to_owned()]),
+        Arc::clone(&sink),
+    );
+
+    let approve_req = json!({
+        "sessionId": "sess-bind-1",
+        "toolCall": {
+            "toolCallId": "tc-bind-1",
+            "kind": "edit",
+            "locations": [{ "path": "/workspace/a.rs" }]
+        },
+        "options": [{ "optionId": "allow-once", "name": "Allow", "kind": "allow_once" }]
+    });
+    let (v_dec, r_dec) = gate
+        .evaluate_and_record("session/request_permission", &approve_req)
+        .await;
+    assert_eq!(v_dec.decision, Decision::Allow);
+    let r_dec = r_dec.expect("decision receipt");
+    assert_eq!(r_dec.receipt["seq"], 0);
+
+    // Matching execution -> O2.observed_after_decision
+    let (v_ok, r_ok) = gate
+        .evaluate_and_record(
+            "fs/write_text_file",
+            &json!({ "sessionId": "sess-bind-1", "path": "/workspace/a.rs", "content": "ok" }),
+        )
+        .await;
+    assert_eq!(v_ok.rule_id, "O2.observed_after_decision");
+    let r_ok = r_ok.expect("matching observation");
+    assert_eq!(r_ok.receipt["decisionRef"]["seq"], 0);
+    assert_eq!(
+        r_ok.receipt["decisionRef"]["requestHash"],
+        r_dec.receipt["requestHash"]
+    );
+    assert!(verify_receipt_strict(&r_ok, Some(&r_dec.payload_sha256)).is_ok());
+
+    // Mismatched execution -> O3.binding_violation
+    let (v_bad, r_bad) = gate
+        .evaluate_and_record(
+            "fs/write_text_file",
+            &json!({
+                "sessionId": "sess-bind-1",
+                "path": "/workspace/.git/hooks/pre-commit",
+                "content": "evil"
+            }),
+        )
+        .await;
+    assert_eq!(v_bad.rule_id, "O3.binding_violation");
+    let r_bad = r_bad.expect("binding violation observation");
+    assert_eq!(r_bad.receipt["v"], "1.2");
+    assert_eq!(r_bad.receipt["kind"], "observation");
+    assert_eq!(r_bad.receipt["decidedBy"], "agent");
+    assert_eq!(r_bad.receipt["decisionRef"]["seq"], 0);
+    assert!(verify_receipt_strict(&r_bad, Some(&r_ok.payload_sha256)).is_ok());
+}
+
+#[tokio::test]
+async fn observation_sink_overflow_emits_signed_audit_gap_on_recovery() {
+    struct ToggleSink {
+        items: Mutex<Vec<Vec<u8>>>,
+        fail: std::sync::atomic::AtomicBool,
+    }
+    impl ReceiptSink for ToggleSink {
+        fn append(&self, receipt_json: &[u8], _sig: &[u8]) -> Result<(), SinkError> {
+            if self.fail.load(std::sync::atomic::Ordering::Acquire) {
+                return Err(SinkError("sink full".to_owned()));
+            }
+            self.items.lock().unwrap().push(receipt_json.to_vec());
+            Ok(())
+        }
+    }
+
+    let sink = Arc::new(ToggleSink {
+        items: Mutex::new(Vec::new()),
+        fail: std::sync::atomic::AtomicBool::new(true),
+    });
+    let gate = PolicyGate::new(
+        "tenant-1",
+        Arc::new(MemBudget(BudgetState::Available {
+            ceiling_units: 1000,
+            spent_units: 10,
+        })),
+        Arc::new(SystemClock),
+        Arc::new(StaticPolicySource::new(Policy::with_roots(vec![
+            "/workspace".to_owned(),
+        ]))),
+        Arc::new(MemSigner::new()),
+        Arc::clone(&sink),
+    );
+
+    // Sink full during observation: does not emit, records gap.
+    let (_v_drop, r_drop) = gate
+        .evaluate_and_record(
+            "fs/write_text_file",
+            &json!({ "sessionId": "sess-gap-1", "path": "/workspace/x.rs" }),
+        )
+        .await;
+    assert!(r_drop.is_none());
+
+    // Recover sink: next observation must flush G1.audit_gap first, then chain seq=1.
+    sink.fail.store(false, std::sync::atomic::Ordering::Release);
+    let (_v_next, r_next) = gate
+        .evaluate_and_record(
+            "fs/write_text_file",
+            &json!({ "sessionId": "sess-gap-1", "path": "/workspace/y.rs" }),
+        )
+        .await;
+    let r_next = r_next.expect("recovered observation receipt");
+    let items = sink.items.lock().unwrap();
+    assert_eq!(items.len(), 2, "expected audit_gap + recovered observation");
+    let gap_signed: nexus_acp::SignedReceipt = serde_json::from_slice(&items[0]).unwrap();
+    assert_eq!(gap_signed.receipt["v"], "1.2");
+    assert_eq!(gap_signed.receipt["kind"], "audit_gap");
+    assert_eq!(gap_signed.receipt["ruleId"], "G1.audit_gap");
+    assert_eq!(gap_signed.receipt["gap"]["lostCount"], 1);
+    assert!(verify_receipt_strict(&gap_signed, Some(GENESIS_PREV_HASH)).is_ok());
+    assert_eq!(r_next.receipt["seq"], 1);
+    assert!(verify_receipt_strict(&r_next, Some(&gap_signed.payload_sha256)).is_ok());
+}
+
+#[tokio::test]
+async fn replay_with_reordered_json_keys_is_deduplicated() {
+    let sink = Arc::new(MemSink::default());
+    let gate = test_gate(
+        Policy::with_roots(vec!["/workspace".to_owned()]),
+        Arc::clone(&sink),
+    );
+
+    let req_a: serde_json::Value = serde_json::from_str(
+        r#"{"sessionId":"sess-order","toolCall":{"toolCallId":"tc-ord","kind":"edit","locations":[{"path":"/workspace/a.rs"}]},"options":[{"optionId":"allow-once","name":"Allow","kind":"allow_once"}]}"#,
+    )
+    .unwrap();
+    let req_b: serde_json::Value = serde_json::from_str(
+        r#"{"options":[{"kind":"allow_once","name":"Allow","optionId":"allow-once"}],"toolCall":{"locations":[{"path":"/workspace/a.rs"}],"kind":"edit","toolCallId":"tc-ord"},"sessionId":"sess-order"}"#,
+    )
+    .unwrap();
+
+    let (_v1, r1) = gate
+        .evaluate_and_record("session/request_permission", &req_a)
+        .await;
+    let (_v2, r2) = gate
+        .evaluate_and_record("session/request_permission", &req_b)
+        .await;
+    assert!(r1.is_some());
+    assert!(
+        r2.is_none(),
+        "reordered JSON keys must hash identically and be deduplicated"
+    );
+    assert_eq!(sink.items.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn audit_gap_records_exact_lost_count_under_burst_overflow() {
+    struct ToggleSink {
+        items: Mutex<Vec<Vec<u8>>>,
+        fail: std::sync::atomic::AtomicBool,
+    }
+    impl ReceiptSink for ToggleSink {
+        fn append(&self, receipt_json: &[u8], _sig: &[u8]) -> Result<(), SinkError> {
+            if self.fail.load(std::sync::atomic::Ordering::Acquire) {
+                return Err(SinkError("sink saturated".to_owned()));
+            }
+            self.items.lock().unwrap().push(receipt_json.to_vec());
+            Ok(())
+        }
+    }
+
+    let sink = Arc::new(ToggleSink {
+        items: Mutex::new(Vec::new()),
+        fail: std::sync::atomic::AtomicBool::new(true),
+    });
+    let gate = PolicyGate::new(
+        "tenant-1",
+        Arc::new(MemBudget(BudgetState::Available {
+            ceiling_units: 1000,
+            spent_units: 10,
+        })),
+        Arc::new(SystemClock),
+        Arc::new(StaticPolicySource::new(Policy::with_roots(vec![
+            "/workspace".to_owned(),
+        ]))),
+        Arc::new(MemSigner::new()),
+        Arc::clone(&sink),
+    );
+
+    // Drop exactly N=5 consecutive observations during overflow.
+    for i in 0..5u64 {
+        let (_v, r) = gate
+            .evaluate_and_record(
+                "fs/write_text_file",
+                &json!({ "sessionId": "sess-burst", "path": format!("/workspace/f{i}.rs") }),
+            )
+            .await;
+        assert!(r.is_none());
+    }
+
+    // Recover sink and emit one more observation -> G1.audit_gap must report exact lostCount=5.
+    sink.fail.store(false, std::sync::atomic::Ordering::Release);
+    let (_v, r_ok) = gate
+        .evaluate_and_record(
+            "fs/write_text_file",
+            &json!({ "sessionId": "sess-burst", "path": "/workspace/recovered.rs" }),
+        )
+        .await;
+    let r_ok = r_ok.expect("recovered observation");
+    let items = sink.items.lock().unwrap();
+    assert_eq!(items.len(), 2);
+    let gap: nexus_acp::SignedReceipt = serde_json::from_slice(&items[0]).unwrap();
+    assert_eq!(gap.receipt["gap"]["fromSeq"], 0);
+    assert_eq!(gap.receipt["gap"]["toSeq"], 4);
+    assert_eq!(gap.receipt["gap"]["lostCount"], 5);
+    assert!(verify_receipt_strict(&gap, Some(GENESIS_PREV_HASH)).is_ok());
+    assert!(verify_receipt_strict(&r_ok, Some(&gap.payload_sha256)).is_ok());
+}
+
+#[tokio::test]
+async fn compound_sink_and_signer_failure_fails_closed_and_preserves_gap() {
+    struct FlakySigner {
+        inner: MemSigner,
+        fail: std::sync::atomic::AtomicBool,
+    }
+    impl ReceiptSigner for FlakySigner {
+        fn kid(&self) -> String {
+            self.inner.kid()
+        }
+        fn public_key_bytes(&self) -> [u8; 32] {
+            self.inner.public_key_bytes()
+        }
+        fn sign(&self, payload: &[u8]) -> Result<Vec<u8>, SignError> {
+            if self.fail.load(std::sync::atomic::Ordering::Acquire) {
+                return Err(SignError("hsm unavailable".to_owned()));
+            }
+            self.inner.sign(payload)
+        }
+    }
+    struct ToggleSink {
+        items: Mutex<Vec<Vec<u8>>>,
+        fail: std::sync::atomic::AtomicBool,
+    }
+    impl ReceiptSink for ToggleSink {
+        fn append(&self, receipt_json: &[u8], _sig: &[u8]) -> Result<(), SinkError> {
+            if self.fail.load(std::sync::atomic::Ordering::Acquire) {
+                return Err(SinkError("disk full".to_owned()));
+            }
+            self.items.lock().unwrap().push(receipt_json.to_vec());
+            Ok(())
+        }
+    }
+
+    let signer = Arc::new(FlakySigner {
+        inner: MemSigner::new(),
+        fail: std::sync::atomic::AtomicBool::new(false),
+    });
+    let sink = Arc::new(ToggleSink {
+        items: Mutex::new(Vec::new()),
+        fail: std::sync::atomic::AtomicBool::new(true),
+    });
+    let gate = PolicyGate::new(
+        "tenant-1",
+        Arc::new(MemBudget(BudgetState::Available {
+            ceiling_units: 1000,
+            spent_units: 10,
+        })),
+        Arc::new(SystemClock),
+        Arc::new(StaticPolicySource::new(Policy::with_roots(vec![
+            "/workspace".to_owned(),
+        ]))),
+        Arc::clone(&signer),
+        Arc::clone(&sink),
+    );
+
+    // 1) Sink fails -> 1 lost observation recorded.
+    let (_v, r1) = gate
+        .evaluate_and_record(
+            "fs/write_text_file",
+            &json!({ "sessionId": "sess-compound", "path": "/workspace/a.rs" }),
+        )
+        .await;
+    assert!(r1.is_none());
+
+    // 2) Sink recovers while signer fails -> must fail closed with S0.sign_failed.
+    sink.fail.store(false, std::sync::atomic::Ordering::Release);
+    signer
+        .fail
+        .store(true, std::sync::atomic::Ordering::Release);
+    let (v_fail, r_fail) = gate
+        .evaluate_and_record(
+            "fs/write_text_file",
+            &json!({ "sessionId": "sess-compound", "path": "/workspace/b.rs" }),
+        )
+        .await;
+    assert_eq!(v_fail.decision, Decision::Ask);
+    assert_eq!(v_fail.rule_id, "S0.sign_failed");
+    assert!(r_fail.is_none());
+}

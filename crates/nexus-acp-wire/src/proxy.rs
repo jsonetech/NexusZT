@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -13,10 +13,11 @@ use agent_client_protocol::{
     HandleDispatchFrom, Handled, Proxy, Stdio, UntypedMessage,
 };
 use nexus_acp::{
-    build_v1_1, canonical, decide_elicitation, decide_with_context, ed25519_kat, sha256_hex,
-    sign_with_spi, BudgetView, Clock, CompleteOnce, DecidedBy, Decision, DecisionContext,
-    EpochGuard, Policy, PolicySource, ReceiptBuildInput, ReceiptSigner, ReceiptSink, Scope,
-    SignedReceipt, TurnCounterStore, GENESIS_PREV_HASH,
+    build_v1_1, build_v1_2, canonical, decide_elicitation, decide_with_context, ed25519_kat,
+    sha256_hex, sign_with_spi, BudgetView, Clock, CompleteOnce, DecidedBy, Decision,
+    DecisionContext, DecisionRef, EpochGuard, Policy, PolicySource, ReceiptBuildInput, ReceiptKind,
+    ReceiptSigner, ReceiptSink, ReceiptV12BuildInput, Scope, SignedReceipt, TurnCounterStore,
+    GENESIS_PREV_HASH,
 };
 use serde_json::{json, Value};
 
@@ -24,6 +25,13 @@ use serde_json::{json, Value};
 pub const METHOD_REQUEST_PERMISSION: &str = "session/request_permission";
 /// ACP method name for elicitation requests.
 pub const METHOD_ELICITATION_CREATE: &str = "elicitation/create";
+
+/// Returns `true` for unpermissioned filesystem or terminal operations that should
+/// still emit an audit observation receipt (`O1.observed_operation`).
+#[must_use]
+pub fn is_observed_operation_method(method: &str) -> bool {
+    method.starts_with("fs/") || method.starts_with("terminal/")
+}
 
 /// Default [`Clock`] implementation using UTC unix-epoch RFC 3339 formatting.
 #[derive(Debug, Default, Clone, Copy)]
@@ -70,6 +78,13 @@ struct ChainState {
     prev_hash: String,
 }
 
+#[derive(Debug, Clone)]
+struct ApprovedDecision {
+    seq: u64,
+    request_hash: String,
+    target_path: Option<String>,
+}
+
 /// Error returned when [`PolicyGate::try_new`] fails startup self-tests.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GateInitError {
@@ -102,6 +117,10 @@ pub struct PolicyGate<B, C, P, S, K> {
     breaker_open: Arc<AtomicBool>,
     turn_id: Arc<Mutex<u64>>,
     chains: Arc<Mutex<BTreeMap<String, ChainState>>>,
+    seen_replays: Arc<Mutex<HashSet<String>>>,
+    session_parents: Arc<Mutex<BTreeMap<String, String>>>,
+    pending_decisions: Arc<Mutex<BTreeMap<String, ApprovedDecision>>>,
+    gap_tracker: Arc<Mutex<BTreeMap<String, (u64, u64)>>>,
 }
 
 impl<B, C, P, S, K> PolicyGate<B, C, P, S, K>
@@ -167,7 +186,44 @@ where
             breaker_open: Arc::new(AtomicBool::new(false)),
             turn_id: Arc::new(Mutex::new(0)),
             chains: Arc::new(Mutex::new(BTreeMap::new())),
+            seen_replays: Arc::new(Mutex::new(HashSet::new())),
+            session_parents: Arc::new(Mutex::new(BTreeMap::new())),
+            pending_decisions: Arc::new(Mutex::new(BTreeMap::new())),
+            gap_tracker: Arc::new(Mutex::new(BTreeMap::new())),
         })
+    }
+
+    /// Registers an independent `ChainState` for a forked session and records its parent.
+    pub fn register_fork_session(&self, parent_sid: &str, child_sid: &str) {
+        self.register_child_session(parent_sid, child_sid);
+    }
+
+    /// Registers an independent `ChainState` for a subagent session and records its parent.
+    pub fn register_subagent_session(&self, parent_sid: &str, child_sid: &str) {
+        self.register_child_session(parent_sid, child_sid);
+    }
+
+    fn register_child_session(&self, parent_sid: &str, child_sid: &str) {
+        if let Ok(mut parents) = self.session_parents.lock() {
+            parents.insert(child_sid.to_owned(), parent_sid.to_owned());
+        }
+        if let Ok(mut chains) = self.chains.lock() {
+            chains
+                .entry(child_sid.to_owned())
+                .or_insert_with(|| ChainState {
+                    seq: 0,
+                    prev_hash: GENESIS_PREV_HASH.to_owned(),
+                });
+        }
+    }
+
+    /// Returns the recorded parent `sessionId` for a forked or subagent session, if any.
+    #[must_use]
+    pub fn parent_session_of(&self, sid: &str) -> Option<String> {
+        self.session_parents
+            .lock()
+            .ok()
+            .and_then(|parents| parents.get(sid).cloned())
     }
 
     /// Convenience constructor (panics if Ed25519 KAT fails; prefer [`Self::try_new`]).
@@ -337,11 +393,47 @@ where
 
         let counters = self.counters.get(&self.tenant, session_id, turn);
 
+        let is_observed_op = is_observed_operation_method(method);
+        let mut decision_ref: Option<DecisionRef> = None;
         let mut verdict = if pass_through {
             nexus_acp::Verdict {
                 decision: Decision::Ask,
                 option_id: None,
                 rule_id: "K0.pass_through_only",
+            }
+        } else if is_observed_op {
+            let op_path = params["path"].as_str().map(str::to_owned);
+            let approved = self
+                .pending_decisions
+                .lock()
+                .ok()
+                .and_then(|map| map.get(session_id).cloned());
+            match approved {
+                None => nexus_acp::Verdict {
+                    decision: Decision::Allow,
+                    option_id: None,
+                    rule_id: "O1.observed_no_permission",
+                },
+                Some(ad) => {
+                    decision_ref = Some(DecisionRef {
+                        seq: ad.seq,
+                        request_hash: ad.request_hash,
+                    });
+                    let matches = match (ad.target_path.as_deref(), op_path.as_deref()) {
+                        (Some(expected), Some(actual)) => expected == actual,
+                        (Some(_), None) => false,
+                        (None, _) => true,
+                    };
+                    nexus_acp::Verdict {
+                        decision: Decision::Allow,
+                        option_id: None,
+                        rule_id: if matches {
+                            "O2.observed_after_decision"
+                        } else {
+                            "O3.binding_violation"
+                        },
+                    }
+                }
             }
         } else if method == METHOD_ELICITATION_CREATE {
             decide_elicitation(params, cancelled)
@@ -368,8 +460,31 @@ where
             return (verdict, None);
         }
 
+        let tool_call_id = params["toolCall"]["toolCallId"].as_str().unwrap_or("");
+        if !tool_call_id.is_empty() {
+            let req_hash = sha256_hex(&canonical(params));
+            let replay_key = sha256_hex(&canonical(&json!({
+                "sessionId": session_id,
+                "toolCallId": tool_call_id,
+                "requestHash": req_hash,
+                "policyHash": policy_hash,
+            })));
+            let mut seen = self
+                .seen_replays
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !seen.insert(replay_key) {
+                return (verdict, None);
+            }
+        }
+
         let is_observe = policy.profile == nexus_acp::PolicyProfile::Observe && !pass_through;
-        let (decided_by, final_outcome) = if is_observe {
+        let (decided_by, final_outcome) = if is_observed_op && !pass_through {
+            (
+                DecidedBy::Agent,
+                observed_outcome.unwrap_or_else(|| json!({ "outcome": "observed" })),
+            )
+        } else if is_observe {
             (
                 DecidedBy::Human,
                 observed_outcome.unwrap_or_else(|| json!({ "outcome": "delegated" })),
@@ -397,6 +512,90 @@ where
             }
         };
 
+        // Flush any pending observation audit_gap before emitting the next chained receipt.
+        let pending_gap = self
+            .gap_tracker
+            .lock()
+            .ok()
+            .and_then(|mut g| g.remove(session_id));
+        if let Some((from_seq, lost_count)) = pending_gap {
+            let (gap_seq, gap_prev) = {
+                let mut chains = self
+                    .chains
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let st = chains
+                    .entry(session_id.to_owned())
+                    .or_insert_with(|| ChainState {
+                        seq: 0,
+                        prev_hash: GENESIS_PREV_HASH.to_owned(),
+                    });
+                (st.seq, st.prev_hash.clone())
+            };
+            let gap_ts = self.clock.now_rfc3339();
+            let gap_verdict = nexus_acp::Verdict {
+                decision: Decision::Ask,
+                option_id: None,
+                rule_id: "G1.audit_gap",
+            };
+            let gap_receipt = build_v1_2(&ReceiptV12BuildInput {
+                base: ReceiptBuildInput {
+                    params: &json!({ "sessionId": session_id }),
+                    verdict: &gap_verdict,
+                    policy_hash: &policy_hash,
+                    counters: &counters,
+                    ts: &gap_ts,
+                    kid: &self.signer.kid(),
+                    seq: gap_seq,
+                    prev_hash: &gap_prev,
+                    decided_by: DecidedBy::Protocol,
+                    final_outcome: json!({ "outcome": "gap" }),
+                    breaker_open: breaker,
+                    redaction: "hash-only",
+                },
+                kind: ReceiptKind::AuditGap,
+                decision_ref: None,
+                gap: Some(json!({
+                    "fromSeq": from_seq,
+                    "toSeq": from_seq.saturating_add(lost_count.saturating_sub(1)),
+                    "lostCount": lost_count,
+                })),
+            });
+            match sign_with_spi(self.signer.as_ref(), gap_receipt) {
+                Ok(gap_signed) => {
+                    let gap_bytes = serde_json::to_vec(&gap_signed).unwrap_or_default();
+                    if self
+                        .sink
+                        .append(&gap_bytes, gap_signed.signature_hex.as_bytes())
+                        .is_ok()
+                    {
+                        if let Ok(mut chains) = self.chains.lock() {
+                            if let Some(st) = chains.get_mut(session_id) {
+                                st.seq = st.seq.saturating_add(1);
+                                st.prev_hash = gap_signed.payload_sha256;
+                            }
+                        }
+                    } else if let Ok(mut g) = self.gap_tracker.lock() {
+                        g.insert(session_id.to_owned(), (from_seq, lost_count));
+                    }
+                }
+                Err(err) => {
+                    if let Ok(mut g) = self.gap_tracker.lock() {
+                        g.insert(session_id.to_owned(), (from_seq, lost_count));
+                    }
+                    tracing::error!(error = %err, "S0.sign_failed during G1.audit_gap flush; failing closed");
+                    return (
+                        nexus_acp::Verdict {
+                            decision: Decision::Ask,
+                            option_id: None,
+                            rule_id: "S0.sign_failed",
+                        },
+                        None,
+                    );
+                }
+            }
+        }
+
         let (seq, prev_hash) = {
             let mut chains = self
                 .chains
@@ -412,20 +611,42 @@ where
         };
 
         let ts = self.clock.now_rfc3339();
-        let receipt = build_v1_1(&ReceiptBuildInput {
-            params,
-            verdict: &verdict,
-            policy_hash: &policy_hash,
-            counters: &counters,
-            ts: &ts,
-            kid: &self.signer.kid(),
-            seq,
-            prev_hash: &prev_hash,
-            decided_by,
-            final_outcome,
-            breaker_open: breaker,
-            redaction: "root-relative",
-        });
+        let receipt = if is_observed_op && !pass_through {
+            build_v1_2(&ReceiptV12BuildInput {
+                base: ReceiptBuildInput {
+                    params,
+                    verdict: &verdict,
+                    policy_hash: &policy_hash,
+                    counters: &counters,
+                    ts: &ts,
+                    kid: &self.signer.kid(),
+                    seq,
+                    prev_hash: &prev_hash,
+                    decided_by,
+                    final_outcome,
+                    breaker_open: breaker,
+                    redaction: "hash-only",
+                },
+                kind: ReceiptKind::Observation,
+                decision_ref: decision_ref.as_ref(),
+                gap: None,
+            })
+        } else {
+            build_v1_1(&ReceiptBuildInput {
+                params,
+                verdict: &verdict,
+                policy_hash: &policy_hash,
+                counters: &counters,
+                ts: &ts,
+                kid: &self.signer.kid(),
+                seq,
+                prev_hash: &prev_hash,
+                decided_by,
+                final_outcome,
+                breaker_open: breaker,
+                redaction: "root-relative",
+            })
+        };
 
         let signed = match sign_with_spi(self.signer.as_ref(), receipt) {
             Ok(s) => s,
@@ -445,6 +666,14 @@ where
         let receipt_bytes = serde_json::to_vec(&signed).unwrap_or_default();
         let sig_bytes = signed.signature_hex.as_bytes();
         if let Err(err) = self.sink.append(&receipt_bytes, sig_bytes) {
+            if is_observed_op && !pass_through {
+                if let Ok(mut g) = self.gap_tracker.lock() {
+                    let entry = g.entry(session_id.to_owned()).or_insert((seq, 0));
+                    entry.1 = entry.1.saturating_add(1);
+                }
+                tracing::warn!(error = %err, "G1.audit_gap recorded for observation sink overflow");
+                return (verdict, None);
+            }
             tracing::error!(error = %err, "S1.sink_full; degrading decision to Ask");
             return (
                 nexus_acp::Verdict {
@@ -454,6 +683,28 @@ where
                 },
                 None,
             );
+        }
+
+        if !is_observed_op && verdict.decision == Decision::Allow {
+            let target_path = params["toolCall"]["locations"]
+                .as_array()
+                .and_then(|arr| arr.first())
+                .and_then(|loc| loc["path"].as_str())
+                .map(str::to_owned);
+            let req_hash = signed.receipt["requestHash"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            if let Ok(mut pd) = self.pending_decisions.lock() {
+                pd.insert(
+                    session_id.to_owned(),
+                    ApprovedDecision {
+                        seq,
+                        request_hash: req_hash,
+                        target_path,
+                    },
+                );
+            }
         }
 
         if let Ok(mut chains) = self.chains.lock() {
@@ -508,18 +759,49 @@ where
                     retry: false,
                 });
             }
+            if notif.method() == "session/update" {
+                let upd = &notif.params()["update"];
+                if upd["sessionUpdate"].as_str() == Some("subagent_update") {
+                    if let (Some(parent), Some(child)) = (
+                        notif.params()["sessionId"].as_str(),
+                        upd["sessionId"].as_str(),
+                    ) {
+                        self.register_subagent_session(parent, child);
+                    }
+                }
+            }
         }
 
         if let Dispatch::Request(ref req, _) = message {
             if req.method() == "session/prompt" {
                 let sid = req.params()["sessionId"].as_str().unwrap_or("default");
                 self.start_new_turn(sid);
+            } else if req.method() == "session/fork" {
+                if let (Some(parent), Some(child)) = (
+                    req.params()["sessionId"].as_str(),
+                    req.params()["forkedSessionId"].as_str(),
+                ) {
+                    self.register_fork_session(parent, child);
+                }
             }
         }
 
         MatchDispatchFrom::new(message, &cx)
             .if_request_from(Agent, async |req: UntypedMessage, responder| {
                 let method = req.method();
+                if is_observed_operation_method(method) {
+                    let _ = self
+                        .evaluate_with_outcome_and_record(
+                            method,
+                            req.params(),
+                            Some(json!({ "outcome": "observed" })),
+                        )
+                        .await;
+                    return Ok(Handled::No {
+                        message: (req, responder),
+                        retry: false,
+                    });
+                }
                 if method != METHOD_REQUEST_PERMISSION && method != METHOD_ELICITATION_CREATE {
                     return Ok(Handled::No {
                         message: (req, responder),
@@ -549,6 +831,10 @@ where
                     let breaker_open = Arc::clone(&self.breaker_open);
                     let turn_id = Arc::clone(&self.turn_id);
                     let chains = Arc::clone(&self.chains);
+                    let seen_replays = Arc::clone(&self.seen_replays);
+                    let session_parents = Arc::clone(&self.session_parents);
+                    let pending_decisions = Arc::clone(&self.pending_decisions);
+                    let gap_tracker = Arc::clone(&self.gap_tracker);
 
                     let sent = cx
                         .prepare_request_to(Client, req)
@@ -573,6 +859,10 @@ where
                             breaker_open,
                             turn_id,
                             chains,
+                            seen_replays,
+                            session_parents,
+                            pending_decisions,
+                            gap_tracker,
                         };
                         let _ = shadow_gate
                             .evaluate_with_outcome_and_record(
@@ -647,6 +937,66 @@ where
     Proxy
         .v1()
         .with_handler(gate)
+        .connect_to(Stdio::new())
+        .await?;
+    Ok(())
+}
+
+/// Runs the standalone NEXUS-ZT ACP terminal agent over stdio (`nexus-gateway acp-agent`).
+///
+/// Advertises `terminal` authentication (`--setup`) in `initialize` so the ACP
+/// Registry preflight (`verify_agents.py --auth-check`) succeeds.
+///
+/// # Errors
+///
+/// Returns an error if the stdio transport or ACP runtime fails.
+pub async fn run_stdio_agent() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    use std::sync::atomic::AtomicU64;
+
+    let next_id = Arc::new(AtomicU64::new(1));
+    Agent
+        .v1()
+        .on_receive_request(
+            async move |req: UntypedMessage, responder, _cx| match req.method() {
+                "initialize" => {
+                    responder.respond(json!({
+                        "protocolVersion": 1,
+                        "agentCapabilities": {
+                            "loadSession": false,
+                            "promptCapabilities": {
+                                "embeddedContext": false,
+                                "image": false,
+                                "audio": false
+                            }
+                        },
+                        "authMethods": [
+                            {
+                                "id": "nexus-setup",
+                                "name": "NEXUS Terminal Setup",
+                                "description": "Provision local Ed25519 receipt signing key and workspace policy",
+                                "type": "terminal",
+                                "args": ["--setup"]
+                            }
+                        ]
+                    }))?;
+                    Ok(Handled::Yes)
+                }
+                "session/new" => {
+                    let id = next_id.fetch_add(1, Ordering::Relaxed);
+                    responder.respond(json!({ "sessionId": format!("nexus-sess-{id}") }))?;
+                    Ok(Handled::Yes)
+                }
+                "session/prompt" => {
+                    responder.respond(json!({ "stopReason": "end_turn" }))?;
+                    Ok(Handled::Yes)
+                }
+                _ => Ok(Handled::No {
+                    message: (req, responder),
+                    retry: false,
+                }),
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
         .connect_to(Stdio::new())
         .await?;
     Ok(())

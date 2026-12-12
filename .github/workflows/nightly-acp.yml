@@ -1,0 +1,56 @@
+name: Nightly ACP Conformance & Drift Tripwire
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+jobs:
+  pinned-gate:
+    name: Pinned Gate (blocks on regression)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install agent-client-protocol-conductor (pinned 5.9.0)
+        run: cargo install --locked agent-client-protocol-conductor --version 5.9.0
+
+      - name: Workspace fmt, clippy, and unit/integration tests
+        shell: pwsh
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace --locked --quiet
+
+      - name: Frozen v1.1 Ed25519 golden vectors
+        run: uv run --with cryptography python scripts/verify_acp_vectors.py
+
+      - name: Build fixture and run 3-lane acp-tck (pinned)
+        shell: pwsh
+        run: |
+          cargo build --release --locked -p nexus-acp-wire --example fixture_agent
+          .\scripts\run-acp-tck.ps1 -AgentCommand (Resolve-Path target/release/examples/fixture_agent.exe).Path
+
+  latest-tripwire:
+    name: Upstream Spec Drift Tripwire (non-blocking)
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install latest conductor
+        run: cargo install agent-client-protocol-conductor
+
+      - name: Run 3-lane acp-tck against upstream main
+        shell: pwsh
+        run: |
+          cargo build --release -p nexus-acp-wire --example fixture_agent
+          .\scripts\run-acp-tck.ps1 -TckTag main -AgentCommand (Resolve-Path target/release/examples/fixture_agent.exe).Path

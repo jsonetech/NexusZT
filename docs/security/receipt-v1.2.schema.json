@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexus-zt.local/schemas/acp-receipt-v1.2.schema.json",
+  "title": "NEXUS-ZT ACP Audit Receipt v1.2",
+  "type": "object",
+  "required": [
+    "v",
+    "kind",
+    "ts",
+    "kid",
+    "alg",
+    "sessionId",
+    "seq",
+    "prevHash",
+    "policyHash",
+    "requestHash",
+    "policyVerdict",
+    "ruleId",
+    "decidedBy",
+    "finalOutcome",
+    "decisionRef",
+    "budgetUsed",
+    "breakerOpen",
+    "redaction"
+  ],
+  "properties": {
+    "v": { "const": "1.2" },
+    "kind": { "enum": ["decision", "observation", "audit_gap"] },
+    "ts": { "type": "string" },
+    "kid": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+    "alg": { "const": "Ed25519" },
+    "sessionId": { "type": "string" },
+    "seq": { "type": "integer", "minimum": 0 },
+    "prevHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "policyHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "requestHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "policyVerdict": { "enum": ["allow", "deny", "ask", "cancelled", "observed", "gap"] },
+    "ruleId": { "type": "string" },
+    "decidedBy": { "enum": ["policy", "human", "protocol", "agent"] },
+    "finalOutcome": { "type": "object" },
+    "decisionRef": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["seq", "requestHash"],
+          "properties": {
+            "seq": { "type": "integer", "minimum": 0 },
+            "requestHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "gap": {
+      "type": "object",
+      "required": ["fromSeq", "toSeq", "lostCount"],
+      "properties": {
+        "fromSeq": { "type": "integer", "minimum": 0 },
+        "toSeq": { "type": "integer", "minimum": 0 },
+        "lostCount": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "budgetUsed": {
+      "type": "object",
+      "required": ["toolCalls", "execute"],
+      "properties": {
+        "toolCalls": { "type": "integer", "minimum": 0 },
+        "execute": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "breakerOpen": { "type": "boolean" },
+    "redaction": { "enum": ["root-relative", "hash-only"] }
+  }
+}

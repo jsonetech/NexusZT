@@ -82,6 +82,10 @@ pub fn build_router(state: AppState) -> Router {
             get(routes::admin::acp_receipts_handler),
         )
         .route(
+            "/admin/acp/violations",
+            get(routes::admin::acp_violations_handler),
+        )
+        .route(
             "/admin/acp/receipts/verify",
             post(routes::admin::verify_acp_receipt_handler),
         )

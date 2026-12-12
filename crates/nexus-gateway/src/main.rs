@@ -26,6 +26,7 @@ async fn main() -> Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("--setup") => return run_acp_setup(),
         Some("acp") => return run_acp_mode().await,
+        Some("acp-agent") => return run_acp_agent_mode().await,
         _ => {}
     }
 
@@ -288,6 +289,22 @@ async fn run_acp_mode() -> Result<()> {
     .with_initial_chains(chains);
 
     nexus_acp_wire::run_stdio_proxy(gate)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+/// Runs the standalone NEXUS-ZT ACP terminal agent over stdio (`nexus-gateway acp-agent`).
+async fn run_acp_agent_mode() -> Result<()> {
+    tracing_subscriber::registry()
+        .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn")))
+        .with(
+            tracing_subscriber::fmt::layer()
+                .json()
+                .with_writer(std::io::stderr),
+        )
+        .init();
+
+    nexus_acp_wire::run_stdio_agent()
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))
 }
