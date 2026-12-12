@@ -2,6 +2,8 @@
 
 High-performance, zero-trust AI gateway written in Rust. Combines an Axum HTTP server, resilient upstream LLM routing, Strands agent orchestration, SQLite-backed durable execution, ChaCha20-Poly1305 encrypted session storage, an ACP (Agent Client Protocol) permission gate with signed receipts and a hub for coding agents, WireGuard/Shadowsocks tunnel validation, and a 53-pattern **TOON (Token-Oriented Object Notation)** context optimization engine.
 
+"v5.0" names the product generation (the `nexus-zt-v5` service and `config/nexus-zt-v5.toml`). The crates are version 0.1.0, which is what `GET /health` reports.
+
 ---
 
 ## Architecture Overview
