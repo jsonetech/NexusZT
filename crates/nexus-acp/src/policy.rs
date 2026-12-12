@@ -178,8 +178,9 @@ impl Policy {
     ///
     /// Matching is on whole path segments, case-insensitive, after `.` / `..` are resolved:
     /// * directories `.ssh`, `.aws`, `.gnupg`, `.kube`, `.azure`, `.claude`, `.husky`,
-    ///   `.config/gcloud`, `.config/gh`, and in a `.git` directory `hooks` and `config`;
-    /// * files `.npmrc`, `.yarnrc(.yml)`, `.pypirc`, `.netrc`, `.pgpass`, `.htpasswd`,
+    ///   `.config/gcloud`, `.config/gh`, and in a `.git` directory `hooks`, `config` and
+    ///   `config.worktree`;
+    /// * files `.npmrc`, `.yarnrc(.yml)`, `.pypirc`, `.netrc`, `_netrc`, `.pgpass`, `.htpasswd`,
     ///   `.git-credentials`, `.gitconfig`, `.dockercfg`, `.docker/config.json`, `.mcp.json`,
     ///   `credentials(.json)`, `secrets.(json|yml|yaml)` and the SSH key names `id_*`;
     /// * names starting with `.env`, `settings.json` or `mcp.json`;

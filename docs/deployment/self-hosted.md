@@ -286,7 +286,9 @@ tool call's `kind`, its `locations` and the counters of the turn. The policy is
 is the working directory; applying a preset rewrites its limits): `profile`, `root_set`,
 `max_tool_calls_per_turn`, `max_execute_per_turn`. Without the file, `nexus-gateway acp`
 uses `NEXUS_ACP_ROOTS` (`;` or `,` separated) or else the working directory.
-`nexus-acp-proxy` does not read the file at all: it runs with no root, so it only ever asks.
+`nexus-acp-proxy` does not read the file at all: it runs with no root, so it never allows a
+`read`, `search` or write without asking (`think` is still allowed, and `delete`, sensitive
+paths and the per-turn limits still refuse).
 
 With the `developer` profile (the default):
 
@@ -295,13 +297,18 @@ With the `developer` profile (the default):
 | `read` / `search` naming files that are all inside a root | allow | `K3.allow_kind` |
 | `read` / `search` with a file outside every root | ask | `P3.read_outside_roots` |
 | `read` / `search` that names no file (no `locations`, an empty list, an entry without a `path`) | **ask** | `P4.locations_missing` |
-| `think` | allow | `K3.allow_kind` |
+| `think` (a file it names must be inside a root, as for `read`) | allow | `K3.allow_kind` |
 | `edit` / `move` inside a root; otherwise (or without locations) | allow; ask | `K4.write_in_roots`; `P2.write_outside_roots` |
 | `delete` | refuse | `K1.deny_kind` |
 | `execute` (allowed by `operator`, refused by `observer`), `fetch`, `switch_mode`, `other` | ask | `K2.*` |
 | any location that is sensitive (below), whatever the kind, profile or root | **refuse** | `P1.sensitive_path` |
 | an otherwise allowed request with a symbolic link on the way into a root | **ask** | `P5.symlink_in_path` |
+| more than `max_tool_calls_per_turn` tool calls in a turn (32 by default), or more than `max_execute_per_turn` `execute` calls (4), checked before everything above | refuse | `B1.budget_tool_calls`; `B2.budget_execute` |
 | elicitation of a credential (below) | **refuse** | `E1.elicitation_deny` |
+
+"Refuse" and "allow" mean the gate answers with the agent's own `reject_once` / `allow_once`
+option. An agent that offers none leaves nothing to select, so the answer is **ask**
+(`K1.no_reject_option`, `P1.no_reject_option`, `K3.no_allow_once_option`, and so on).
 
 What changed (the receipts of earlier versions stay valid; they just name the rule that applied then):
 
@@ -313,8 +320,8 @@ What changed (the receipts of earlier versions stay valid; they just name the ru
 - Sensitive paths are matched on whole path segments, case-insensitively, after `.` and `..`
   are resolved, and ignoring what Windows ignores (`name.`, `name `, `name::$DATA`).
   Directories: `.ssh`, `.aws`, `.gnupg`, `.kube`, `.azure`, `.claude`, `.husky`,
-  `.config/gcloud`, `.config/gh`, and `hooks` or `config` inside a `.git` directory. Files:
-  `.npmrc`, `.yarnrc(.yml)`, `.pypirc`, `.netrc`, `.pgpass`, `.htpasswd`, `.git-credentials`,
+  `.config/gcloud`, `.config/gh`, and `hooks`, `config` or `config.worktree` inside a `.git` directory. Files:
+  `.npmrc`, `.yarnrc(.yml)`, `.pypirc`, `.netrc` (and `_netrc`), `.pgpass`, `.htpasswd`, `.git-credentials`,
   `.gitconfig`, `.dockercfg`, `.docker/config.json`, `.mcp.json`, `credentials(.json)`,
   `secrets.(json|yml|yaml)`, `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`; any name starting
   `.env`, `settings.json` or `mcp.json`; and key files by extension (`pem`, `key`, `p12`,
