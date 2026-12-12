@@ -1,7 +1,7 @@
 //! Native Model Context Protocol (MCP) JSON-RPC 2.0 endpoint (`POST /v1/mcp`).
 //!
 //! Exposes gateway capabilities (`nexus_arbitrate_toon`, `nexus_list_acp_agents`,
-//! `nexus_gateway_overview`) as MCP tools for Hermes Agent, OpenCode, and
+//! `nexus_gateway_overview`) as MCP tools for ACP agents, OpenCode, and
 //! Claude Code.
 
 use axum::{extract::State, Json};

@@ -354,6 +354,10 @@ async fn admin_orchestration_endpoints_return_status() {
     assert_eq!(toggle_res.status(), StatusCode::OK);
     let body = json_body(toggle_res).await;
     assert_eq!(body["toon_disabled"], true);
+    assert_eq!(body["mode"], "pass_through");
+    let policy_hash = body["policyHash"].as_str().expect("policyHash is returned");
+    assert_eq!(policy_hash.len(), 64, "policyHash is a SHA-256 hex digest");
+    assert!(policy_hash.chars().all(|c| c.is_ascii_hexdigit()));
 }
 
 #[tokio::test]
@@ -422,7 +426,7 @@ async fn fallback_chain_rotates_and_response_cache_hits() {
         "secret",
         json!({
             "model": "claude-web",
-            "user": "hermes",
+            "user": "nexus-operator",
             "messages": [{ "role": "user", "content": "Hello fallback!" }]
         }),
     );
@@ -451,7 +455,7 @@ async fn fallback_chain_rotates_and_response_cache_hits() {
         "secret",
         json!({
             "model": "claude-web",
-            "user": "hermes",
+            "user": "nexus-operator",
             "messages": [{ "role": "user", "content": "Hello fallback!" }]
         }),
     );
