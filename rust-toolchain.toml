@@ -1,0 +1,9 @@
+# The toolchain that CI, releases and contributors build with.
+#
+# It is pinned instead of tracking `stable` so a new compiler or clippy release
+# cannot turn the build red on its own. To upgrade, change `channel`, fix any new
+# warnings in the same change, and let CI confirm it.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

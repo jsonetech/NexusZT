@@ -5,11 +5,37 @@ on:
     tags:
       - 'v*.*.*'
 
+# Read-only by default; only the publishing job below is allowed to write.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  # A tag may only publish if it names the version the crates actually carry.
+  verify-tag:
+    name: Tag matches the crate version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain
+        shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Compare the tag with the workspace version
+        run: python3 scripts/ci/check_release_tag.py "$GITHUB_REF_NAME"
+
+  # fmt, clippy, tests and the smoke boot must pass before anything is published.
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
   release:
+    needs: [verify-tag, ci]
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -19,10 +45,17 @@ jobs:
             bin: nexus-gateway.exe
             archive: nexus-gateway-windows-x86_64.zip
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install the pinned Rust toolchain
+        shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Build release binary
         run: cargo build --release --locked -p nexus-gateway --bin nexus-gateway
@@ -52,8 +85,10 @@ jobs:
           Write-Host "SHA256: $hash"
 
       - name: Publish GitHub Release assets
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
+          # Publish nothing rather than a release that lacks its checksum.
+          fail_on_unmatched_files: true
           files: |
             dist/${{ matrix.archive }}
             dist/${{ matrix.archive }}.sha256
