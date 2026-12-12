@@ -53,4 +53,8 @@ for the DevTools analyses and the kill-switch fix.
 
 ## Status
 - P1 DONE, P2 DONE, G1 DONE, G2 DONE, G3 DONE, G4 DONE (evidence per task above).
-- Ship: branch `feat/rune-globe-ts-purge` from `main`; commits `docs(odd): ...` (this doc) + `feat(rune-ui): add additive orthographic globe panel` (globe.rs, land_data.rs, lib.rs mod lines). The purge itself touched only untracked files, so it has no commit. `research/` stays untracked (excluded). PR via `gh`; merge pending user decision.
+- Ship: branch `feat/rune-globe-ts-purge` from `main`; commits `docs(odd): ...` (this doc) + `feat(rune-ui): add additive orthographic globe panel` (globe.rs, land_data.rs, lib.rs mod lines). The purge itself touched only untracked files, so it has no commit. `research/` stays untracked (excluded).
+
+## Shipped
+- PR #12 squash-merged to `main` as `ae7f8c3` (2026-12-12), feature branch deleted local+remote. Merge explicitly authorized by the user after PR creation.
+- Backlog B2–B6 + globe spin/drag remain open candidates; nothing else was built this round.
