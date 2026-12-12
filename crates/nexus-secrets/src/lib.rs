@@ -10,6 +10,9 @@
 //! platforms without Unix sockets) the provider degrades gracefully: it returns
 //! a typed [`SecretsError`] instead of panicking or blocking startup.
 
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
 mod client;
 mod error;
 mod ident;

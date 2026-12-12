@@ -194,9 +194,11 @@ or a systemd watchdog can probe them. Every other route needs
 `Authorization: Bearer <NEXUS_ZT_TOKEN>`, `/ready` and `/metrics` included.
 
 - **Liveness** — `GET /health` (public) → `200` with
-  `{"status":"ok","version":"5.0.0"}` for as long as the process is serving. It
+  `{"status":"ok","version":"0.1.0"}` for as long as the process is serving. It
   checks nothing else, so it keeps answering while the model is down or the
-  circuit is open.
+  circuit is open. `version` is the version of the build (`[workspace.package]` in
+  the root `Cargo.toml`, the same number `/admin/overview` and the MCP `initialize`
+  reply give), not the "v5" of the product and the `nexus-zt-v5` names.
 - **Readiness** — `GET /ready` (token) → `200` when ready, `503` when a required
   subsystem (crypto provider or durable backend) is absent. The body reports
   per-subsystem state (`crypto`, `durable`, `secrets`, `agent`).

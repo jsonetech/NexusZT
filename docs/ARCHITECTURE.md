@@ -1,6 +1,6 @@
 # NEXUS-ZT Gateway Architecture (v5.0 Production)
 
-This document details the production architecture of the `nexus-zt-rust` workspace, the runtime integration of all 12 crates, and the 53-pattern TOON context optimization pipeline.
+This document details the production architecture of the `nexus-zt-rust` workspace, the runtime integration of its crates, and the 53-pattern TOON context optimization pipeline.
 
 ---
 
@@ -8,27 +8,35 @@ This document details the production architecture of the `nexus-zt-rust` workspa
 
 ```mermaid
 flowchart TD
-    GW["nexus-gateway"] --> CORE["nexus-core"]
-    GW --> CTX["nexus-context"]
+    GW["nexus-gateway"] --> ACP["nexus-acp"]
+    GW --> ACPN["nexus-acp-nexus"]
+    GW --> ACPW["nexus-acp-wire"]
     GW --> AG["nexus-agent"]
     GW --> AUTH["nexus-auth"]
-    GW --> BRW["nexus-browser"]
-    GW --> NET["nexus-network"]
+    GW --> CORE["nexus-core"]
     GW --> CRY["nexus-crypto"]
+    GW --> CTX["nexus-context"]
     GW --> DUR["nexus-durable"]
+    GW --> NET["nexus-network"]
     GW --> PRV["nexus-providers"]
     GW --> SEC["nexus-secrets"]
+    ACPN --> ACP
+    ACPN --> ACPW
+    ACPN --> AG
+    ACPN --> CRY
+    ACPW --> ACP
     AG --> CORE
     AG --> SEC
-    BRW --> CORE
+    CTXW["nexus-context-wasm"] --> CTX
     AUTH --> CORE
+    BRW["nexus-browser"] --> CORE
     NET --> CORE
     DUR --> CORE
-    PRV --> CORE
     SEC --> CORE
 ```
 
-- **Zero `unsafe` in library crates:** `nexus-context`, `nexus-agent`, `nexus-auth`, `nexus-crypto`, `nexus-network`, and `nexus-secrets` enforce `#![forbid(unsafe_code)]` and `#![deny(missing_docs)]` (the single `GlobalAlloc` instrumentation block lives in the `toon-lab` CLI binary).
+- **Read from the Cargo manifests** (`cargo metadata`), so it shows what is linked, not what was once planned. `nexus-providers`, `nexus-context`, `nexus-crypto`, `nexus-acp` and `nexus-core` depend on no other workspace crate. `nexus-browser` is a library that nothing depends on, and `nexus-context-wasm` is built for `wasm32` (see below), so neither is part of the gateway binary.
+- **`unsafe`:** only two places contain any. `nexus-context-wasm` needs it for its C ABI (`wasm_dealloc`, `wasm_arbitrate_json`), and the `toon-lab` binary of `nexus-context` has one `GlobalAlloc` instrumentation block. Every other crate has none; all but `nexus-core`, `nexus-durable`, `nexus-gateway` and `nexus-browser` also enforce it with `#![forbid(unsafe_code)]` and `#![deny(missing_docs)]` (`nexus-context-wasm` only the latter).
 - **Zero OpenSSL C-toolchain dependency on Windows:** `nexus-auth` uses bundled `rusqlite` 0.31 + `chacha20poly1305`, and `nexus-crypto` uses `aws-lc-rs` + `rustls` + `ed25519-dalek`.
 
 ---
@@ -71,9 +79,21 @@ flowchart TD
 - **Settings only.** Nothing brings a tunnel up or connects to a proxy, so a configured transport carries no traffic (`is_active()` is `false`, `NetworkManager::unrouted_transports()` lists it) and `nexus-gateway` refuses to start with a `[network.*]` section present, rather than send requests out directly while the operator believes they are tunnelled.
 
 ### `nexus-browser`
+- **Not used by the gateway.** No crate depends on it: the `[browser]` section is parsed by `nexus-core` and then ignored, and `GET /admin/browsers` answers with a fixed `chromium_pool_ready: false`. It is a library kept for browser-based providers that are not wired in.
 - `ChromiumPool`: native CDP instance pool (`chromiumoxide`) with graceful degradation when no browser binary is installed.
 - `FirefoxSidecarClient`: WebDriver BiDi JSON-RPC command builder (`session.new`, `browsingContext.navigate`) and TCP reachability probe.
 - `BrowserRouter` & `StealthProfile`: routes providers between `Protocol::Cdp` and `Protocol::Bidi` with `stygian-browser` stealth configuration.
+
+### `nexus-acp`, `nexus-acp-wire` and `nexus-acp-nexus`
+An ACP (Agent Client Protocol) permission gate, split so that the part that decides has no dependencies to speak of. These three crates are `Apache-2.0`; the rest of the workspace is `MIT`.
+- `nexus-acp`: depends on no other workspace crate and on no ACP SDK (`cargo tree -p nexus-acp` shows neither). `policy` answers a `session/request_permission` from what the agent *reports* (the tool call's `kind` and `locations`, and the counters of the turn) with allow, deny or ask, by launch-time profile (`observe`, `observer`, `developer`, `operator`), workspace roots, sensitive paths and per-turn limits; credential forms (`elicitation/create`) are refused. `links` turns an allow into an ask when a symbolic link is on the way into a root. `receipt` builds v1.2 (and v1.1) receipts, signs them with Ed25519 over domain-separated canonical JSON, chains them per session by `prevHash`, and recovers the chains from the log on start (`ReceiptStore::recover_chains`); the schema is `docs/security/receipt-v1.2.schema.json`. `spi` holds the ports the host implements (`BudgetView`, `Clock`, `ReceiptSigner`, `ReceiptSink`, `PolicySource`) and the per-turn counters. `hub` is the catalog of coding agents and the validated `acp.json` that the `/admin/acp-hub/*` routes edit.
+- `nexus-acp-wire`: the SDK side. `PolicyGate` is a handler in an ACP proxy chain (`run_stdio_proxy`): it decides permission and elicitation requests through `nexus-acp`, appends a signed receipt for each decision (when the receipt cannot be written the answer degrades to ask), records `fs/*` and `terminal/*` operations as observations, and forwards everything else untouched. `run_stdio_agent` is the small standalone agent behind `nexus-gateway acp-agent`, and `mcp_stdio_shim` lets a stdio-only agent call the gateway's MCP tools (`POST /v1/mcp`).
+- `nexus-acp-nexus`: the NEXUS side of the ports: `BudgetGuardView` (over `nexus-agent`), `CryptoReceiptSigner` (over `nexus-crypto`), `FileReceiptSink`, the persisted signing key (`signing_key`), the SQLite `CorrelationStore`, and the `nexus-acp-proxy` binary. That binary does not read `acp-policy.json`: it runs with the default policy, which has no workspace root (see section 11 of the deployment guide).
+- In the gateway: the subcommands `nexus-gateway --setup`, `nexus-gateway acp` and `nexus-gateway acp-agent`, and the routes `/admin/acp/*` and `/admin/acp-hub/*`. State directory, signing key and receipts: [docs/deployment/self-hosted.md](deployment/self-hosted.md) sections 9 to 11.
+
+### `nexus-context-wasm` and the Control Center
+- `nexus-context-wasm` exposes `FormatArbiter` through a C ABI (`wasm_alloc`, `wasm_dealloc`, `wasm_arbitrate_json`, `wasm_result_ptr`, `wasm_result_len`) so the dashboard can convert JSON/YAML to TOON in the browser, offline.
+- The compiled module is **committed** as `ui/wasm/nexus_context_wasm.wasm`: `nexus-gateway` embeds `ui/` in the binary (`crates/nexus-gateway/src/routes/ui.rs`) and serves it at `/ui`, and `apps/nexus-desktop` (Tauri) loads the same directory. Nothing rebuilds it when `nexus-context` changes. `scripts/build-wasm.sh` does (`--check` only compares), and the `wasm` job of `ci.yml` builds it from source, checks that it needs no imports and exports what `ui/wasm_bridge.js` calls, and runs the dashboard tests on the fresh build.
 
 ### `nexus-crypto`
 - `install_crypto_provider`: installs `aws-lc-rs` rustls provider with `X25519MLKEM768` PQC key exchange.

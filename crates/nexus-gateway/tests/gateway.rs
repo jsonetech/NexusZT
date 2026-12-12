@@ -101,7 +101,8 @@ async fn health_is_public_liveness_probe() {
     assert_eq!(response.status(), StatusCode::OK);
     let body = json_body(response).await;
     assert_eq!(body["status"], "ok");
-    assert_eq!(body["version"], "5.0.0");
+    // The version of the build (`[workspace.package] version`), not a number typed into the handler.
+    assert_eq!(body["version"], env!("CARGO_PKG_VERSION"));
 }
 
 #[tokio::test]

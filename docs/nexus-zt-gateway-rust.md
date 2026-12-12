@@ -1,3 +1,14 @@
+> **Estado de este documento (2026-12-12): diseño original, no la referencia actual.** Describe cómo se planteó el gateway antes de escribirlo. El código ha cambiado y varias cosas de abajo ya no existen o son distintas:
+>
+> - **No hay `CaptureStore` ni `POST /admin/capture`** (tampoco `routes::capture` ni `GET /admin/budget/{user_id}`). Las rutas reales están en la tabla *HTTP Endpoints* del `README.md`.
+> - **Los bloques TOML no son configuración válida.** El gateway rechaza las claves que no conoce (`deny_unknown_fields`), así que las secciones y claves de estos ejemplos (`profile`, `audit`, `context`, `lean-ctx-client`, `audit_log_path`, `credsd_socket`, …) impedirían el arranque. El formato vigente está en `config/nexus-zt-v5.toml` y en la sección *Configuration* del `README.md`.
+> - **La caché semántica** ya no tiene umbral 0,92: `[cache].semantic_threshold_pct` vale 100 por defecto (solo coincidencias exactas).
+> - **`ResilientService` ya no envuelve todo el router.** El límite de concurrencia, el circuit breaker y el time limiter solo actúan en `POST /v1/chat/completions` (ver `docs/ARCHITECTURE.md`, sección 2).
+> - **`/health` no pide token** (como `/` y `/ui*`) y devuelve la versión del build.
+> - `nexus-browser` no está conectado al gateway, y `nexus-network` solo valida su configuración.
+>
+> Para lo que hay hoy: `README.md`, `docs/ARCHITECTURE.md`, `docs/deployment/self-hosted.md` y `config/nexus-zt-v5.toml`.
+
 A continuación se presenta la arquitectura completa del gateway reescrito en Rust, estructurada en **7 fases** que cubren desde los fundamentos hasta el despliegue en producción. Cada fase incluye los archivos necesarios, las dependencias concretas y las URLs de los repositorios potenciales a integrar. El diseño prioriza la robustez, la anti-detección y la persistencia, y resuelve la limitación multi-navegador mediante una arquitectura híbrida: **CDP nativo vía `chromiumoxide`** para Chromium y **comunicación por IPC con un sidecar de Playwright** para Firefox/BiDi, ya que no existe un cliente BiDi nativo maduro en Rust.
 
 ---
