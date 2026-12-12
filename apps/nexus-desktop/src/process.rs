@@ -60,7 +60,11 @@ fn resolve_gateway_binary() -> PathBuf {
     PathBuf::from(exe_name)
 }
 
-fn spawn_log_reader<R: std::io::Read + Send + 'static>(app: AppHandle, stream: R, prefix: &'static str) {
+fn spawn_log_reader<R: std::io::Read + Send + 'static>(
+    app: AppHandle,
+    stream: R,
+    prefix: &'static str,
+) {
     std::thread::spawn(move || {
         let reader = BufReader::new(stream);
         for line in reader.lines().map_while(Result::ok) {

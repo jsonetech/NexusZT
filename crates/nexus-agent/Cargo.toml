@@ -8,7 +8,7 @@ license.workspace = true
 nexus-core = { path = "../nexus-core" }
 nexus-secrets = { path = "../nexus-secrets" }
 serde_json.workspace = true
-strands = "0.1.0"
+strands.workspace = true
 thiserror.workspace = true
 toon-format.workspace = true
 tracing.workspace = true

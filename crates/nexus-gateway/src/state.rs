@@ -109,13 +109,21 @@ impl AppState {
     /// with the `with_*` builders. A state built this way reports not-ready.
     #[must_use]
     pub fn new(config: Config) -> Self {
-        let network = Arc::new(NetworkManager::from_config(&config.network).unwrap_or_default());
+        // `bootstrap::build_state` validates this section and refuses to start with a bad one;
+        // a state built directly (tests, embedding) gets no transports, and says why.
+        let network = Arc::new(NetworkManager::from_config(&config.network).unwrap_or_else(
+            |err| {
+                tracing::error!(error = %err, "ignoring an invalid [network] configuration");
+                NetworkManager::default()
+            },
+        ));
         let metrics_registry = Arc::new(Registry::new());
         let cache_metrics = CacheMetrics::new(&metrics_registry).ok().map(Arc::new);
         let session_queue = Arc::new(SessionQueueManager::new(
             config.routing.max_in_flight_per_session,
             config.routing.coalesce_in_flight,
         ));
+        let budget = Arc::new(BudgetGuard::from_config(&config.budget));
         Self {
             config,
             secrets: None,
@@ -124,7 +132,7 @@ impl AppState {
             provider: None,
             auth: None,
             network,
-            budget: Arc::new(BudgetGuard::new(1_000_000)),
+            budget,
             arbiter: Arc::new(FormatArbiter::default()),
             metrics_registry,
             cache_metrics,

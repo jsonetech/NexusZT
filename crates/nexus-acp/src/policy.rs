@@ -5,6 +5,14 @@
 //! - C2: Never decide based on `title` or option `name`.
 //! - C4: Return `Cancelled` only when the turn is cancelled.
 //! - Fail-closed: dependency failures (`B0`, `P0`, `R0`, `S0`, `S1`) yield `Ask`.
+//! - A call is only ever auto-allowed for files it names: a read or search that does not
+//!   say what it touches (`P4`) is asked about, because neither the roots nor the sensitive
+//!   paths can be applied to it.
+//!
+//! The engine decides on what the agent *reports* (`kind`, `locations`) and never touches the
+//! file system. Two things follow that the composition root has to cover: symbolic links
+//! (see [`crate::guard_links`]) and an agent that reports a different `kind` or path than the
+//! one it then uses, which no permission policy can see; a sandbox is the answer to that one.
 
 #![forbid(unsafe_code)]
 
@@ -134,35 +142,147 @@ impl Policy {
     }
 
     /// Returns `true` if `path` is inside one of `root_set` after lexical normalization.
+    ///
+    /// Lexical means no file system access, so a symbolic link inside a root that points
+    /// elsewhere is not seen here; [`crate::guard_links`] covers that where the engine is used.
     #[must_use]
     pub fn in_roots(&self, path: &str) -> bool {
-        let norm_path = normalize_path(path);
-        self.root_set.iter().any(|root| {
-            let norm_root = normalize_path(root);
-            let trimmed_root = norm_root.trim_end_matches('/');
-            if trimmed_root.is_empty() {
-                return false;
-            }
-            norm_path == trimmed_root || norm_path.starts_with(&format!("{trimmed_root}/"))
-        })
+        !self.below_roots(path).is_empty()
     }
 
-    /// Returns `true` if `path` matches a sensitive configuration, hook, or credential path.
+    /// For each root that lexically contains `path`: the normalized root and the part of the
+    /// path below it (empty when the path is the root itself).
+    pub(crate) fn below_roots(&self, path: &str) -> Vec<(String, String)> {
+        let norm_path = normalize_path(path);
+        self.root_set
+            .iter()
+            .filter_map(|root| {
+                let norm_root = normalize_path(root);
+                let trimmed_root = norm_root.trim_end_matches('/');
+                if trimmed_root.is_empty() {
+                    return None;
+                }
+                if norm_path == trimmed_root {
+                    return Some((trimmed_root.to_owned(), String::new()));
+                }
+                norm_path
+                    .strip_prefix(&format!("{trimmed_root}/"))
+                    .map(|rest| (trimmed_root.to_owned(), rest.to_owned()))
+            })
+            .collect()
+    }
+
+    /// Returns `true` if `path` names credentials, key material, or a file that makes this
+    /// machine run commands without anyone reviewing them. Such a path is refused even inside
+    /// a root, and whatever the profile.
+    ///
+    /// Matching is on whole path segments, case-insensitive, after `.` / `..` are resolved:
+    /// * directories `.ssh`, `.aws`, `.gnupg`, `.kube`, `.azure`, `.claude`, `.husky`,
+    ///   `.config/gcloud`, `.config/gh`, and in a `.git` directory `hooks`, `config` and
+    ///   `config.worktree`;
+    /// * files `.npmrc`, `.yarnrc(.yml)`, `.pypirc`, `.netrc`, `_netrc`, `.pgpass`, `.htpasswd`,
+    ///   `.git-credentials`, `.gitconfig`, `.dockercfg`, `.docker/config.json`, `.mcp.json`,
+    ///   `credentials(.json)`, `secrets.(json|yml|yaml)` and the SSH key names `id_*`;
+    /// * names starting with `.env`, `settings.json` or `mcp.json`;
+    /// * key files by extension: `pem`, `key`, `p12`, `pfx`, `jks`, `keystore`, `kdbx`, `ppk`.
+    ///
+    /// Windows opens `name.`, `name ` and `name::$DATA` as `name`, so those suffixes are
+    /// ignored. Not covered: CI workflows, shell start-up files, and anything the list does not
+    /// name; a path that is not sensitive here is still held to the roots.
     #[must_use]
     pub fn is_sensitive_path(&self, path: &str) -> bool {
-        const SENSITIVE_FRAGMENTS: [&str; 6] = [
-            "/.git/hooks/",
-            "/.ssh/",
-            "/settings.json",
-            "/mcp.json",
-            "/.claude/",
-            "/.env",
-        ];
-        let norm = normalize_path(path).to_ascii_lowercase();
-        SENSITIVE_FRAGMENTS.iter().any(|frag| norm.contains(frag))
-            || norm.ends_with("/.env")
-            || norm == ".env"
+        segments_are_sensitive(&sensitive_segments(path))
     }
+}
+
+/// Directory names that hold credentials, or configuration that runs commands.
+const SENSITIVE_DIRS: [&str; 7] = [
+    ".ssh", ".aws", ".gnupg", ".kube", ".azure", ".claude", ".husky",
+];
+
+/// File names that hold credentials, or configuration that runs commands (the last segment only).
+const SENSITIVE_NAMES: [&str; 21] = [
+    ".npmrc",
+    ".yarnrc",
+    ".yarnrc.yml",
+    ".pypirc",
+    ".netrc",
+    "_netrc",
+    ".pgpass",
+    ".htpasswd",
+    ".git-credentials",
+    ".gitconfig",
+    ".dockercfg",
+    ".mcp.json",
+    "credentials",
+    "credentials.json",
+    "secrets.json",
+    "secrets.yml",
+    "secrets.yaml",
+    "id_rsa",
+    "id_dsa",
+    "id_ecdsa",
+    "id_ed25519",
+];
+
+/// A name that starts like this is sensitive (`.env.local`, `settings.json5`, ...).
+const SENSITIVE_PREFIXES: [&str; 3] = [".env", "settings.json", "mcp.json"];
+
+/// A directory followed directly by a name.
+const SENSITIVE_PAIRS: [[&str; 2]; 3] = [
+    [".docker", "config.json"],
+    [".config", "gcloud"],
+    [".config", "gh"],
+];
+
+/// Extensions of private key and keystore files.
+const SENSITIVE_EXTENSIONS: [&str; 8] =
+    ["pem", "key", "p12", "pfx", "jks", "keystore", "kdbx", "ppk"];
+
+/// The path as lowercase segments with `.` / `..` resolved, and with what Windows ignores when it
+/// opens a file removed: a stream (`name:stream`) and trailing dots and spaces.
+fn sensitive_segments(path: &str) -> Vec<String> {
+    normalize_path(path)
+        .to_ascii_lowercase()
+        .split('/')
+        .map(|seg| {
+            let name = seg.split(':').next().unwrap_or(seg);
+            name.trim_end_matches(['.', ' ']).to_owned()
+        })
+        .filter(|seg| !seg.is_empty())
+        .collect()
+}
+
+fn segments_are_sensitive(segs: &[String]) -> bool {
+    for (i, seg) in segs.iter().enumerate() {
+        let seg = seg.as_str();
+        // A file name counts only as the last segment: `src/credentials/mod.rs` is code.
+        let is_last = i + 1 == segs.len();
+        if SENSITIVE_DIRS.contains(&seg)
+            || (is_last && SENSITIVE_NAMES.contains(&seg))
+            || SENSITIVE_PREFIXES.iter().any(|p| seg.starts_with(p))
+        {
+            return true;
+        }
+        if seg == ".git" {
+            let inside = &segs[i + 1..];
+            if inside.iter().any(|s| s == "hooks")
+                || inside
+                    .last()
+                    .is_some_and(|s| s == "config" || s == "config.worktree")
+            {
+                return true;
+            }
+        }
+        if let Some(next) = segs.get(i + 1) {
+            if SENSITIVE_PAIRS.iter().any(|[a, b]| seg == *a && next == b) {
+                return true;
+            }
+        }
+    }
+    segs.last()
+        .and_then(|name| name.rsplit_once('.'))
+        .is_some_and(|(_, ext)| SENSITIVE_EXTENSIONS.contains(&ext))
 }
 
 /// Computes a collision-free verdict cache key binding all contextual axes.
@@ -218,6 +338,34 @@ fn normalize_path(raw: &str) -> String {
     }
 
     format!("{prefix}{}", stack.join("/"))
+}
+
+/// The files a tool call says it touches.
+struct Locations<'a> {
+    /// Every `locations[].path` that is a string.
+    paths: Vec<&'a str>,
+    /// `locations` is missing, is not a list, or has an entry without a string `path`: part of
+    /// what the call touches is not known.
+    incomplete: bool,
+}
+
+fn locations_of(tool_call: &Value) -> Locations<'_> {
+    match tool_call["locations"].as_array() {
+        None => Locations {
+            paths: Vec::new(),
+            incomplete: true,
+        },
+        Some(entries) => {
+            let paths: Vec<&str> = entries
+                .iter()
+                .filter_map(|loc| loc["path"].as_str())
+                .collect();
+            Locations {
+                incomplete: paths.len() != entries.len(),
+                paths,
+            }
+        }
+    }
 }
 
 /// Evaluates an ACP `session/request_permission` payload deterministically with default context.
@@ -290,10 +438,7 @@ pub fn decide_with_context(
 
     let tc = &params["toolCall"];
     let kind = tc["kind"].as_str().unwrap_or("");
-    let paths: Vec<&str> = tc["locations"]
-        .as_array()
-        .map(|arr| arr.iter().filter_map(|loc| loc["path"].as_str()).collect())
-        .unwrap_or_default();
+    let Locations { paths, incomplete } = locations_of(tc);
 
     let opts = params["options"].as_array().cloned().unwrap_or_default();
     let pick = |kinds: &[&str]| -> Option<String> {
@@ -384,7 +529,7 @@ pub fn decide_with_context(
                     },
                 };
             }
-            if paths.is_empty() || !paths.iter().all(|p| policy.in_roots(p)) {
+            if paths.is_empty() || incomplete || !paths.iter().all(|p| policy.in_roots(p)) {
                 Verdict {
                     decision: Decision::Ask,
                     option_id: None,
@@ -452,7 +597,16 @@ pub fn decide_with_context(
             rule_id: "K2.ask_kind",
         },
         "read" | "search" | "think" => {
-            if !paths.is_empty() && !paths.iter().all(|p| policy.in_roots(p)) {
+            if kind != "think" && (paths.is_empty() || incomplete) {
+                // Without the files there is nothing to hold to the roots or to check against
+                // the sensitive paths: the agent would only have to leave `locations` out.
+                // Thinking touches no file.
+                Verdict {
+                    decision: Decision::Ask,
+                    option_id: None,
+                    rule_id: "P4.locations_missing",
+                }
+            } else if !paths.is_empty() && !paths.iter().all(|p| policy.in_roots(p)) {
                 Verdict {
                     decision: Decision::Ask,
                     option_id: None,
@@ -492,16 +646,9 @@ pub fn decide_elicitation(params: &Value, turn_cancelled: bool) -> Verdict {
         };
     }
 
-    let schema_props = params["requestedSchema"]["properties"].as_object();
-    let has_secret_field = schema_props.is_some_and(|props| {
-        props.keys().any(|k| {
-            let lower = k.to_ascii_lowercase();
-            lower.contains("password")
-                || lower.contains("secret")
-                || lower.contains("private_key")
-                || lower.contains("api_key")
-        })
-    });
+    let has_secret_field = params["requestedSchema"]["properties"]
+        .as_object()
+        .is_some_and(|props| asks_for_secret(props, 0));
 
     if has_secret_field {
         Verdict {
@@ -516,4 +663,55 @@ pub fn decide_elicitation(params: &Value, turn_cancelled: bool) -> Verdict {
             rule_id: "E1.elicitation_ask",
         }
     }
+}
+
+/// Words that make a form field a request for a credential, matched against the field name with
+/// everything but letters and digits removed and lowercased (so `apiKey`, `api-key` and
+/// `API_KEY` are one word). A name that merely ends in `token` counts too (`accessToken`), but
+/// `max_tokens` does not.
+const SECRET_FIELD_WORDS: [&str; 13] = [
+    "password",
+    "passwd",
+    "passphrase",
+    "passcode",
+    "secret",
+    "privatekey",
+    "apikey",
+    "accesskey",
+    "sshkey",
+    "signingkey",
+    "credential",
+    "authorization",
+    "bearer",
+];
+
+/// A form nests at most this deep before it is refused outright.
+const MAX_SCHEMA_DEPTH: u8 = 8;
+
+/// Whether any field asks for a credential: by name, or by what the schema itself says
+/// (`format: "password"`, `writeOnly: true`). The titles and descriptions an agent wrote are
+/// not read: like a tool call's title, they are the agent's own words (C2).
+///
+/// A form is a flat list of fields. One that nests deeper than [`MAX_SCHEMA_DEPTH`] is not read
+/// to the bottom and is not given the benefit of the doubt either: it counts as asking.
+fn asks_for_secret(props: &serde_json::Map<String, Value>, depth: u8) -> bool {
+    props.iter().any(|(name, schema)| {
+        let by_schema = schema["format"]
+            .as_str()
+            .is_some_and(|f| f.eq_ignore_ascii_case("password"))
+            || schema["writeOnly"].as_bool() == Some(true);
+        let squashed: String = name
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_lowercase())
+            .collect();
+        let by_name =
+            squashed.ends_with("token") || SECRET_FIELD_WORDS.iter().any(|w| squashed.contains(w));
+        by_schema
+            || by_name
+            || match schema["properties"].as_object() {
+                None => false,
+                Some(inner) => depth >= MAX_SCHEMA_DEPTH || asks_for_secret(inner, depth + 1),
+            }
+    })
 }

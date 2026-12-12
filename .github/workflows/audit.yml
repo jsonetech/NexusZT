@@ -1,0 +1,58 @@
+name: Audit dependencies
+
+# Known vulnerabilities in the dependencies (cargo-deny reading the RustSec advisory database).
+# Kept out of ci.yml, which gates releases: a new advisory is published without any change here
+# and must not stop an unrelated fix from shipping. A pull request that changes the dependencies
+# fails if it leaves a vulnerable one in; the daily run reports advisories published later.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Cargo.lock'
+      - '**/Cargo.lock'
+      - 'Cargo.toml'
+      - '**/Cargo.toml'
+      - 'deny.toml'
+      - '.github/workflows/audit.yml'
+  pull_request:
+    paths:
+      - 'Cargo.lock'
+      - '**/Cargo.lock'
+      - 'Cargo.toml'
+      - '**/Cargo.toml'
+      - 'deny.toml'
+      - '.github/workflows/audit.yml'
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  advisories:
+    name: Advisories (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: workspace
+            manifest: ./Cargo.toml
+          # The desktop shell is its own workspace with its own lock file.
+          - name: desktop
+            manifest: ./apps/nexus-desktop/Cargo.toml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: ${{ matrix.manifest }}
+          command: check advisories

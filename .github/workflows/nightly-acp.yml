@@ -5,26 +5,41 @@ on:
     - cron: '0 4 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   pinned-gate:
     name: Pinned Gate (blocks on regression)
     runs-on: windows-latest
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@stable
+      # The toolchain (and its rustfmt/clippy components) comes from rust-toolchain.toml.
+      - name: Install the pinned Rust toolchain
+        shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
 
-      - uses: astral-sh/setup-uv@v5
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Install agent-client-protocol-conductor (pinned 5.9.0)
         run: cargo install --locked agent-client-protocol-conductor --version 5.9.0
 
-      - name: Workspace fmt, clippy, and unit/integration tests
-        shell: pwsh
-        run: |
-          cargo fmt --all -- --check
-          cargo clippy --workspace --all-targets -- -D warnings
-          cargo test --workspace --locked --quiet
+      # Separate steps: in a single pwsh step only the last native command's exit
+      # code decides the result, so an earlier fmt/clippy failure would be lost.
+      - name: cargo fmt
+        run: cargo fmt --all -- --check
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: cargo test
+        run: cargo test --workspace --locked --quiet
 
       - name: Frozen v1.1 Ed25519 golden vectors
         run: uv run --with cryptography python scripts/verify_acp_vectors.py
@@ -33,18 +48,26 @@ jobs:
         shell: pwsh
         run: |
           cargo build --release --locked -p nexus-acp-wire --example fixture_agent
+          if ($LASTEXITCODE -ne 0) { throw "fixture build failed ($LASTEXITCODE)" }
           .\scripts\run-acp-tck.ps1 -AgentCommand (Resolve-Path target/release/examples/fixture_agent.exe).Path
 
   latest-tripwire:
     name: Upstream Spec Drift Tripwire (non-blocking)
     runs-on: windows-latest
+    timeout-minutes: 90
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install the pinned Rust toolchain
+        shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
 
-      - uses: astral-sh/setup-uv@v5
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Install latest conductor
         run: cargo install agent-client-protocol-conductor
@@ -53,4 +76,5 @@ jobs:
         shell: pwsh
         run: |
           cargo build --release -p nexus-acp-wire --example fixture_agent
+          if ($LASTEXITCODE -ne 0) { throw "fixture build failed ($LASTEXITCODE)" }
           .\scripts\run-acp-tck.ps1 -TckTag main -AgentCommand (Resolve-Path target/release/examples/fixture_agent.exe).Path

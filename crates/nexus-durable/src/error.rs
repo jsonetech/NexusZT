@@ -41,6 +41,16 @@ pub enum DurableBackendError {
         /// Step name whose result is absent.
         name: String,
     },
+
+    /// The directory that holds the ledger database could not be created.
+    #[error("failed to create durable store directory {path}: {source}")]
+    Io {
+        /// Directory that could not be created.
+        path: std::path::PathBuf,
+        /// Underlying I/O error.
+        #[source]
+        source: std::io::Error,
+    },
 }
 
 impl From<agentscope_durable::DurableError> for DurableBackendError {

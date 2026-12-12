@@ -7,6 +7,7 @@ use nexus_core::config::AuthConfig;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use zeroize::Zeroizing;
 
 use crate::crypto::{MasterKeyResolver, SessionCipher};
 use crate::AuthError;
@@ -23,7 +24,10 @@ CREATE TABLE IF NOT EXISTS sessions (
 ";
 
 /// Decrypted session record retrieved from [`SessionStore`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// `Debug` leaves the payload out: it holds the session's cookies and tokens, and a record that
+/// ends up in a log line or a failed assertion must not carry them along.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionRecord {
     /// End-user identifier.
     pub user_id: String,
@@ -33,6 +37,24 @@ pub struct SessionRecord {
     pub payload: Value,
     /// Optional Unix timestamp (seconds) when the session expires.
     pub expires_at_unix: Option<i64>,
+}
+
+impl std::fmt::Debug for SessionRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Destructured, so that a field added later has to be considered here.
+        let Self {
+            user_id,
+            provider,
+            payload: _,
+            expires_at_unix,
+        } = self;
+        f.debug_struct("SessionRecord")
+            .field("user_id", user_id)
+            .field("provider", provider)
+            .field("payload", &format_args!("<redacted>"))
+            .field("expires_at_unix", expires_at_unix)
+            .finish()
+    }
 }
 
 /// Encrypted SQLite-backed session/credential store.
@@ -92,6 +114,11 @@ impl SessionStore {
 
     /// Encrypt and upsert a session payload for `(user_id, provider)`.
     ///
+    /// The ciphertext is bound to the user, the provider and the expiry it is stored with: a
+    /// ciphertext copied into another row, or kept after someone edited the row's `expires_at`
+    /// in the database (which is not encrypted), fails [`get_session`](Self::get_session)
+    /// instead of opening as somebody else's session or living on past its expiry.
+    ///
     /// # Errors
     ///
     /// Returns [`AuthError`] if serialization, encryption, or the database write fails.
@@ -102,11 +129,14 @@ impl SessionStore {
         payload: &Value,
         ttl: Option<Duration>,
     ) -> Result<(), AuthError> {
-        let plaintext = serde_json::to_vec(payload)?;
-        let ciphertext = self.cipher.encrypt(&plaintext)?;
+        let plaintext = Zeroizing::new(serde_json::to_vec(payload)?);
         let now = now_unix();
         let expires_at =
             ttl.map(|d| now.saturating_add(i64::try_from(d.as_secs()).unwrap_or(i64::MAX)));
+        let ciphertext = self.cipher.encrypt(
+            &plaintext,
+            &[user_id, provider, &expiry_context(expires_at)],
+        )?;
 
         let guard = self
             .conn
@@ -132,7 +162,9 @@ impl SessionStore {
     ///
     /// # Errors
     ///
-    /// Returns [`AuthError`] on database, decryption, or JSON errors.
+    /// Returns [`AuthError`] on database, decryption, or JSON errors. A row whose ciphertext was
+    /// stored for another user, provider or expiry, or by a version from before ciphertexts were
+    /// bound to their row, is a decryption error.
     pub fn get_session(
         &self,
         user_id: &str,
@@ -164,7 +196,10 @@ impl SessionStore {
             }
         }
 
-        let plaintext = self.cipher.decrypt(&ciphertext)?;
+        let plaintext = self.cipher.decrypt(
+            &ciphertext,
+            &[user_id, provider, &expiry_context(expires_at)],
+        )?;
         let payload: Value = serde_json::from_slice(&plaintext)?;
         Ok(Some(SessionRecord {
             user_id: user_id.to_owned(),
@@ -214,9 +249,194 @@ impl SessionStore {
     }
 }
 
+/// The expiry as the third part of a ciphertext's context (see [`SessionCipher::encrypt`]).
+fn expiry_context(expires_at: Option<i64>) -> String {
+    expires_at.map_or_else(|| "never".to_owned(), |at| at.to_string())
+}
+
 fn now_unix() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn store() -> SessionStore {
+        SessionStore::open_in_memory(&SessionCipher::generate_key()).expect("in-memory store")
+    }
+
+    fn sql(store: &SessionStore, statement: &str, params: &[&dyn rusqlite::ToSql]) {
+        store
+            .conn
+            .lock()
+            .expect("the lock is not poisoned")
+            .execute(statement, params)
+            .expect("the statement runs");
+    }
+
+    #[test]
+    fn a_session_copied_into_another_users_row_does_not_open() {
+        let store = store();
+        // Neither session expires: the two rows then differ in the user alone, so only the user
+        // can be what makes the copied ciphertext fail.
+        store
+            .put_session(
+                "alice",
+                "deepseek-web",
+                &json!({ "cookie": "alice-cookie" }),
+                None,
+            )
+            .expect("put alice");
+        store
+            .put_session(
+                "bob",
+                "deepseek-web",
+                &json!({ "cookie": "bob-cookie" }),
+                None,
+            )
+            .expect("put bob");
+
+        // Someone with write access to the file, but without the key, moves alice's ciphertext.
+        sql(
+            &store,
+            "UPDATE sessions SET ciphertext = (SELECT ciphertext FROM sessions WHERE user_id = ?1) \
+             WHERE user_id = ?2",
+            &[&"alice", &"bob"],
+        );
+
+        let err = store
+            .get_session("bob", "deepseek-web")
+            .expect_err("bob must not get alice's session");
+        assert!(matches!(err, AuthError::Decryption(_)), "{err}");
+        // Alice's own row is untouched.
+        let alice = store
+            .get_session("alice", "deepseek-web")
+            .expect("alice opens");
+        assert_eq!(
+            alice.expect("alice has one").payload,
+            json!({ "cookie": "alice-cookie" })
+        );
+    }
+
+    #[test]
+    fn a_session_copied_to_another_provider_of_the_same_user_does_not_open() {
+        // Same user, no expiry on either: the provider is the only difference between the rows.
+        let store = store();
+        store
+            .put_session("alice", "deepseek-web", &json!({ "cookie": "a" }), None)
+            .expect("put");
+        store
+            .put_session("alice", "kimi-web", &json!({ "cookie": "b" }), None)
+            .expect("put");
+        sql(
+            &store,
+            "UPDATE sessions SET ciphertext = (SELECT ciphertext FROM sessions WHERE provider = ?1) \
+             WHERE provider = ?2",
+            &[&"deepseek-web", &"kimi-web"],
+        );
+        assert!(store.get_session("alice", "kimi-web").is_err());
+        assert!(store
+            .get_session("alice", "deepseek-web")
+            .expect("opens")
+            .is_some());
+    }
+
+    #[test]
+    fn an_expiry_edited_in_the_database_makes_the_session_fail_instead_of_living_on() {
+        let store = store();
+        store
+            .put_session(
+                "alice",
+                "deepseek-web",
+                &json!({ "cookie": "a" }),
+                Some(Duration::from_secs(600)),
+            )
+            .expect("put");
+
+        // Extending it, or making it endless.
+        sql(
+            &store,
+            "UPDATE sessions SET expires_at = expires_at + 86400",
+            &[],
+        );
+        assert!(matches!(
+            store.get_session("alice", "deepseek-web"),
+            Err(AuthError::Decryption(_))
+        ));
+        sql(&store, "UPDATE sessions SET expires_at = NULL", &[]);
+        assert!(matches!(
+            store.get_session("alice", "deepseek-web"),
+            Err(AuthError::Decryption(_))
+        ));
+    }
+
+    #[test]
+    fn a_session_that_never_expires_still_round_trips_and_a_rewrite_replaces_it() {
+        let store = store();
+        store
+            .put_session("alice", "deepseek-web", &json!({ "n": 1 }), None)
+            .expect("put");
+        let first = store
+            .get_session("alice", "deepseek-web")
+            .expect("opens")
+            .expect("exists");
+        assert_eq!(
+            (first.payload, first.expires_at_unix),
+            (json!({ "n": 1 }), None)
+        );
+
+        // An upsert changes the ciphertext and the expiry together, so it still opens.
+        store
+            .put_session(
+                "alice",
+                "deepseek-web",
+                &json!({ "n": 2 }),
+                Some(Duration::from_secs(600)),
+            )
+            .expect("rewrite");
+        let second = store
+            .get_session("alice", "deepseek-web")
+            .expect("opens")
+            .expect("exists");
+        assert_eq!(second.payload, json!({ "n": 2 }));
+        assert!(second.expires_at_unix.is_some());
+    }
+
+    #[test]
+    fn a_row_from_before_ciphertexts_were_bound_is_refused_not_opened() {
+        let store = store();
+        // The old format: base64url(nonce || ciphertext), without the version marker.
+        sql(
+            &store,
+            "INSERT INTO sessions (user_id, provider, ciphertext, expires_at, updated_at) \
+             VALUES ('alice', 'deepseek-web', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', NULL, 0)",
+            &[],
+        );
+        let err = store
+            .get_session("alice", "deepseek-web")
+            .expect_err("an unbound ciphertext is not opened");
+        assert!(err.to_string().contains("no version marker"), "{err}");
+    }
+
+    #[test]
+    fn debug_shows_whose_session_it_is_but_never_what_is_in_it() {
+        let record = SessionRecord {
+            user_id: "alice".to_owned(),
+            provider: "deepseek-web".to_owned(),
+            payload: json!({ "cookie": "canary-session-cookie", "tokens": ["canary-token"] }),
+            expires_at_unix: Some(1_900_000_000),
+        };
+        for rendering in [format!("{record:?}"), format!("{record:#?}")] {
+            assert!(!rendering.contains("canary"), "{rendering}");
+            assert!(rendering.contains("payload: <redacted>"), "{rendering}");
+            for shown in ["alice", "deepseek-web", "1900000000"] {
+                assert!(rendering.contains(shown), "{shown} is missing: {rendering}");
+            }
+        }
+    }
 }

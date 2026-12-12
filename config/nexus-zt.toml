@@ -1,7 +1,10 @@
 [gateway]
 host = "127.0.0.1"
 port = 3002
+# Required: the gateway refuses to start while NEXUS_ZT_TOKEN is unset or empty.
 token = "${NEXUS_ZT_TOKEN}"
+# Chat requests (POST /v1/chat/completions) handled at once; the next one gets
+# 503 with Retry-After instead of waiting. Other routes are not limited.
 max_concurrent_requests = 100
 request_timeout_secs = 120
 
@@ -21,20 +24,27 @@ providers = ["claude-web", "chatgpt-web"]
 endpoint = "ws://127.0.0.1:9224/bidi"
 providers = ["gemini-web", "grok-web"]
 
-[network.wireguard]
-private_key = "${WG_PRIVATE_KEY}"
-peer_public_key = "${WG_PEER_PUBLIC_KEY}"
-endpoint = "${WG_ENDPOINT}"
-
-[network.shadowsocks]
-server = "${SS_SERVER}"
-password = "${SS_PASSWORD}"
-method = "${SS_METHOD}"
+# Outbound tunnels are NOT available in this build. The sections below are
+# validated, but nothing brings a tunnel up, so outbound requests would leave
+# this host directly while looking tunnelled: the gateway refuses to start with
+# either section present. Tunnel the host instead (a WireGuard interface or a
+# system proxy). Kept here only as the settings the validator expects.
+#
+# [network.wireguard]
+# private_key = "${WG_PRIVATE_KEY}"
+# peer_public_key = "${WG_PEER_PUBLIC_KEY}"
+# endpoint = "${WG_ENDPOINT}"
+#
+# [network.shadowsocks]
+# server = "${SS_SERVER}"
+# password = "${SS_PASSWORD}"
+# method = "${SS_METHOD}"
 
 [auth]
 db_path = "~/.nexus-zt/sessions.db"
 master_key_source = "Keyring"
 
 [providers]
-kimi_api_key = "${NVIDIA_API_KEY}"
+# Optional: with no NVIDIA_API_KEY the gateway starts without an upstream provider.
+kimi_api_key = "${NVIDIA_API_KEY:-}"
 nvidia_base_url = "https://integrate.api.nvidia.com/v1"

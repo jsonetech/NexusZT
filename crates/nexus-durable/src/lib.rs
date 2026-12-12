@@ -143,6 +143,82 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn same_name_with_different_payloads_are_distinct_steps() {
+        // Regression: the ledger identity used to come from the step name alone,
+        // so the second step below was answered with the first step's result.
+        let backend = AgentscopeDurableBackend::in_memory().expect("in-memory backend");
+        let calls = Arc::new(AtomicUsize::new(0));
+
+        let first = backend
+            .run_step(
+                "v1/chat/completions",
+                json!({ "prompt": "one" }),
+                ok_step(calls.clone(), json!("first")),
+            )
+            .await
+            .expect("first step");
+        let second = backend
+            .run_step(
+                "v1/chat/completions",
+                json!({ "prompt": "two" }),
+                ok_step(calls.clone(), json!("second")),
+            )
+            .await
+            .expect("second step");
+
+        assert_eq!(first, json!("first"));
+        assert_eq!(second, json!("second"));
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            2,
+            "both step bodies run: neither is a replay of the other"
+        );
+    }
+
+    #[tokio::test]
+    async fn identity_is_not_confused_by_name_payload_boundaries() {
+        let backend = AgentscopeDurableBackend::in_memory().expect("in-memory backend");
+        let calls = Arc::new(AtomicUsize::new(0));
+
+        let a = backend
+            .run_step("ab", json!("c"), ok_step(calls.clone(), json!("A")))
+            .await
+            .expect("first");
+        let b = backend
+            .run_step("a", json!("bc"), ok_step(calls.clone(), json!("B")))
+            .await
+            .expect("second");
+
+        assert_eq!(a, json!("A"));
+        assert_eq!(b, json!("B"));
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn open_creates_missing_parent_directories() {
+        let root = std::env::temp_dir().join(format!(
+            "nexus-durable-test-{}-{}",
+            std::process::id(),
+            "nested"
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let path = root.join("v5").join("deeper").join("durable.db");
+        assert!(!path.parent().expect("has a parent").exists());
+
+        let backend = AgentscopeDurableBackend::open(&path).expect("open should create the dirs");
+        let calls = Arc::new(AtomicUsize::new(0));
+        let result = backend
+            .run_step("nested", json!(null), ok_step(calls.clone(), json!(1)))
+            .await
+            .expect("step on a freshly created store");
+        assert_eq!(result, json!(1));
+        assert!(path.exists(), "the database file was created");
+
+        drop(backend);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
     async fn opens_a_file_backed_backend() {
         let dir = std::env::temp_dir();
         let path = dir.join(format!(

@@ -4070,9 +4070,7 @@ version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
  "ed25519-dalek",
- "futures",
  "nexus-acp",
- "serde",
  "serde_json",
  "tokio",
  "tracing",
@@ -4104,8 +4102,8 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
- "tempfile",
  "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]
@@ -4180,7 +4178,6 @@ dependencies = [
  "sha2 0.11.3",
  "thiserror 2.0.21",
  "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -4190,7 +4187,6 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
- "base64 0.22.1",
  "nexus-acp",
  "nexus-acp-nexus",
  "nexus-acp-wire",
@@ -4231,8 +4227,6 @@ dependencies = [
  "nexus-core",
  "shadowsocks-rust",
  "thiserror 2.0.21",
- "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -4254,14 +4248,10 @@ dependencies = [
  "basil-proto",
  "hyper-util",
  "nexus-core",
- "serde",
- "serde_json",
- "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tonic",
  "tower",
- "tracing",
 ]
 
 [[package]]
@@ -4876,7 +4866,6 @@ dependencies = [
  "lazy_static",
  "memchr",
  "parking_lot",
- "protobuf",
  "thiserror 1.0.69",
 ]
 
@@ -4932,12 +4921,6 @@ checksum = "f29a7c4c7a84cef41a53d338a2d10d4f1b043ea5c3dde26db22ee2c9c1b1c75b"
 dependencies = [
  "prost",
 ]
-
-[[package]]
-name = "protobuf"
-version = "2.28.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "106dd99e98437432fed6519dedecfade6a06a73bb7b2a1e019fdd2bee5778d94"
 
 [[package]]
 name = "pulldown-cmark"

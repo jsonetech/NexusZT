@@ -59,8 +59,25 @@ const SPRITE_KEYCAP_CARBON: &[u8] = include_bytes!(
     "../../../../ui/assets/aistudio/Tecla_mec_nica_de_fibra_de_carbono_a7a0eea8.png"
 );
 
-fn asset_response(content_type: &'static str, body: Vec<u8>) -> Response {
-    (StatusCode::OK, [(header::CONTENT_TYPE, content_type)], body).into_response()
+/// What a browser may do with the Control Center, besides loading it. It is never put in a frame,
+/// has no `<base>` and uses no plugins, so these directives cannot change how it loads; they only
+/// close those doors. (A `script-src` policy is not set: the page has inline `onclick` handlers.)
+const CONTENT_SECURITY_POLICY: &str = "frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
+
+/// A `200` for one of the files embedded in the binary. The body is the static itself, not a copy.
+fn asset_response(content_type: &'static str, body: &'static [u8]) -> Response {
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, content_type),
+            // Every file is served with its real type, so the browser has nothing to guess.
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::CONTENT_SECURITY_POLICY, CONTENT_SECURITY_POLICY),
+        ],
+        body,
+    )
+        .into_response()
 }
 
 /// `GET /` — redirect browser traffic to the embedded Control Center UI.
@@ -70,7 +87,7 @@ pub async fn root_redirect() -> Redirect {
 
 /// `GET /ui` or `GET /ui/` — serve the Control Center HTML shell.
 pub async fn index_handler() -> Response {
-    asset_response("text/html; charset=utf-8", INDEX_HTML.as_bytes().to_vec())
+    asset_response("text/html; charset=utf-8", INDEX_HTML.as_bytes())
 }
 
 /// `GET /ui/{*path}` — serve embedded frontend assets.
@@ -78,59 +95,46 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
     let normalized = path.trim_start_matches('/');
     match normalized {
         "" | "index.html" => index_handler().await,
-        "styles.css" => asset_response("text/css; charset=utf-8", STYLES_CSS.as_bytes().to_vec()),
-        "app.js" => asset_response(
-            "application/javascript; charset=utf-8",
-            APP_JS.as_bytes().to_vec(),
-        ),
-        "api.js" => asset_response(
-            "application/javascript; charset=utf-8",
-            API_JS.as_bytes().to_vec(),
-        ),
+        "styles.css" => asset_response("text/css; charset=utf-8", STYLES_CSS.as_bytes()),
+        "app.js" => asset_response("application/javascript; charset=utf-8", APP_JS.as_bytes()),
+        "api.js" => asset_response("application/javascript; charset=utf-8", API_JS.as_bytes()),
         "wasm_bridge.js" => asset_response(
             "application/javascript; charset=utf-8",
-            WASM_BRIDGE_JS.as_bytes().to_vec(),
+            WASM_BRIDGE_JS.as_bytes(),
         ),
         "manifest.webmanifest" => asset_response(
             "application/manifest+json; charset=utf-8",
-            MANIFEST_JSON.as_bytes().to_vec(),
+            MANIFEST_JSON.as_bytes(),
         ),
-        "wasm/nexus_context_wasm.wasm" => asset_response("application/wasm", CONTEXT_WASM.to_vec()),
+        "wasm/nexus_context_wasm.wasm" => asset_response("application/wasm", CONTEXT_WASM),
         "app/core/design-system/tokens/material-tokens.css" => {
-            asset_response("text/css; charset=utf-8", DS_TOKENS_CSS.as_bytes().to_vec())
+            asset_response("text/css; charset=utf-8", DS_TOKENS_CSS.as_bytes())
         }
-        "app/core/design-system/tokens/material-tokens.v5.css" => asset_response(
-            "text/css; charset=utf-8",
-            DS_TOKENS_V5_CSS.as_bytes().to_vec(),
-        ),
-        "app/core/design-system/tokens/material-tokens.v6.css" => asset_response(
-            "text/css; charset=utf-8",
-            DS_TOKENS_V6_CSS.as_bytes().to_vec(),
-        ),
-        "app/core/design-system/tokens/material-tokens.v7.css" => asset_response(
-            "text/css; charset=utf-8",
-            DS_TOKENS_V7_CSS.as_bytes().to_vec(),
-        ),
-        "app/core/design-system/tokens/console-shell.css" => asset_response(
-            "text/css; charset=utf-8",
-            DS_CONSOLE_SHELL_CSS.as_bytes().to_vec(),
-        ),
-        "app/core/design-system/styles/hardware-shells.css" => asset_response(
-            "text/css; charset=utf-8",
-            DS_HARDWARE_SHELLS_CSS.as_bytes().to_vec(),
-        ),
-        "app/core/design-system/widgets/widget-chrome.css" => asset_response(
-            "text/css; charset=utf-8",
-            DS_WIDGET_CHROME_CSS.as_bytes().to_vec(),
-        ),
+        "app/core/design-system/tokens/material-tokens.v5.css" => {
+            asset_response("text/css; charset=utf-8", DS_TOKENS_V5_CSS.as_bytes())
+        }
+        "app/core/design-system/tokens/material-tokens.v6.css" => {
+            asset_response("text/css; charset=utf-8", DS_TOKENS_V6_CSS.as_bytes())
+        }
+        "app/core/design-system/tokens/material-tokens.v7.css" => {
+            asset_response("text/css; charset=utf-8", DS_TOKENS_V7_CSS.as_bytes())
+        }
+        "app/core/design-system/tokens/console-shell.css" => {
+            asset_response("text/css; charset=utf-8", DS_CONSOLE_SHELL_CSS.as_bytes())
+        }
+        "app/core/design-system/styles/hardware-shells.css" => {
+            asset_response("text/css; charset=utf-8", DS_HARDWARE_SHELLS_CSS.as_bytes())
+        }
+        "app/core/design-system/widgets/widget-chrome.css" => {
+            asset_response("text/css; charset=utf-8", DS_WIDGET_CHROME_CSS.as_bytes())
+        }
         "app/core/design-system/widgets/workbench-layout.css" => asset_response(
             "text/css; charset=utf-8",
-            DS_WORKBENCH_LAYOUT_CSS.as_bytes().to_vec(),
+            DS_WORKBENCH_LAYOUT_CSS.as_bytes(),
         ),
-        "app/core/design-system/materials/materials-pack.css" => asset_response(
-            "text/css; charset=utf-8",
-            DS_MATERIALS_PACK_CSS.as_bytes().to_vec(),
-        ),
+        "app/core/design-system/materials/materials-pack.css" => {
+            asset_response("text/css; charset=utf-8", DS_MATERIALS_PACK_CSS.as_bytes())
+        }
         _ => (StatusCode::NOT_FOUND, "not found").into_response(),
     }
 }
@@ -138,11 +142,11 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
 /// `GET /fonts/{*path}` — serve self-hosted WOFF2 fonts.
 pub async fn font_handler(Path(path): Path<String>) -> Response {
     match path.trim_start_matches('/') {
-        "geist-latin.woff2" => asset_response("font/woff2", FONT_GEIST.to_vec()),
-        "jetbrains-mono-latin.woff2" => asset_response("font/woff2", FONT_JETBRAINS.to_vec()),
-        "orbitron-latin.woff2" => asset_response("font/woff2", FONT_ORBITRON.to_vec()),
+        "geist-latin.woff2" => asset_response("font/woff2", FONT_GEIST),
+        "jetbrains-mono-latin.woff2" => asset_response("font/woff2", FONT_JETBRAINS),
+        "orbitron-latin.woff2" => asset_response("font/woff2", FONT_ORBITRON),
         "material-icons-latin-400-normal.woff2" => {
-            asset_response("font/woff2", FONT_MATERIAL_ICONS.to_vec())
+            asset_response("font/woff2", FONT_MATERIAL_ICONS)
         }
         _ => (StatusCode::NOT_FOUND, "not found").into_response(),
     }
@@ -151,11 +155,11 @@ pub async fn font_handler(Path(path): Path<String>) -> Response {
 /// `GET /brand/{*path}` — serve KitKraft material textures.
 pub async fn brand_handler(Path(path): Path<String>) -> Response {
     match path.trim_start_matches('/') {
-        "textures/sprite-led-glow.webp" => asset_response("image/webp", TEX_LED_GLOW.to_vec()),
-        "textures/tex-alutex-135.webp" => asset_response("image/webp", TEX_ALUTEX_135.to_vec()),
-        "textures/tex-carbon-3k.webp" => asset_response("image/webp", TEX_CARBON_3K.to_vec()),
-        "textures/tex-platinum-135.webp" => asset_response("image/webp", TEX_PLATINUM_135.to_vec()),
-        "textures/tex-scanlines.webp" => asset_response("image/webp", TEX_SCANLINES.to_vec()),
+        "textures/sprite-led-glow.webp" => asset_response("image/webp", TEX_LED_GLOW),
+        "textures/tex-alutex-135.webp" => asset_response("image/webp", TEX_ALUTEX_135),
+        "textures/tex-carbon-3k.webp" => asset_response("image/webp", TEX_CARBON_3K),
+        "textures/tex-platinum-135.webp" => asset_response("image/webp", TEX_PLATINUM_135),
+        "textures/tex-scanlines.webp" => asset_response("image/webp", TEX_SCANLINES),
         _ => (StatusCode::NOT_FOUND, "not found").into_response(),
     }
 }
@@ -163,17 +167,13 @@ pub async fn brand_handler(Path(path): Path<String>) -> Response {
 /// `GET /assets/{*path}` — serve KitKraft Torx & carbon sprite assets.
 pub async fn assets_handler(Path(path): Path<String>) -> Response {
     match path.trim_start_matches('/') {
-        "aistudio/edited-photo__63__097f7076.png" => {
-            asset_response("image/png", SPRITE_EDITED_63.to_vec())
-        }
-        "aistudio/edited-photo__71__66b94315.png" => {
-            asset_response("image/png", SPRITE_EDITED_71.to_vec())
-        }
+        "aistudio/edited-photo__63__097f7076.png" => asset_response("image/png", SPRITE_EDITED_63),
+        "aistudio/edited-photo__71__66b94315.png" => asset_response("image/png", SPRITE_EDITED_71),
         "aistudio/Pack_de_tornillos_Torx_met_licos_y_placas_de_carbono_e945a4d8.png" => {
-            asset_response("image/png", SPRITE_TORX_CARBON.to_vec())
+            asset_response("image/png", SPRITE_TORX_CARBON)
         }
         "aistudio/Tecla_mec_nica_de_fibra_de_carbono_a7a0eea8.png" => {
-            asset_response("image/png", SPRITE_KEYCAP_CARBON.to_vec())
+            asset_response("image/png", SPRITE_KEYCAP_CARBON)
         }
         _ => (StatusCode::NOT_FOUND, "not found").into_response(),
     }

@@ -1,3 +1,12 @@
+// The gateway metrics the dashboard shows. They are the names the gateway registers (see
+// `CacheMetrics::new` in crates/nexus-context/src/format_arbiter/cache.rs); tests/ui/contract.test.mjs
+// fails when one of them is not registered there, which is what a rename on either side looks like.
+export const METRICS = Object.freeze({
+  cacheHits: "toon_cache_hits_total",
+  cacheMisses: "toon_cache_misses_total",
+  tokensSaved: "toon_tokens_saved_total",
+});
+
 const STORAGE_URL = "nexus_zt_gateway_url";
 const STORAGE_TOKEN = "nexus_zt_bearer_token";
 const STORAGE_THEME = "nexus_zt_theme";

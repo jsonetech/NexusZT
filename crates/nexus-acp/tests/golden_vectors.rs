@@ -514,9 +514,7 @@ fn elicitation_policy_and_hub_hardening() {
 
 #[test]
 fn duplicate_keys_off_by_one_domain_and_observe_shadow_are_enforced() {
-    use nexus_acp::{
-        canonical_strict_str, PolicyProfile, ReceiptStore, RECEIPT_DOMAIN,
-    };
+    use nexus_acp::{canonical_strict_str, PolicyProfile, ReceiptStore, RECEIPT_DOMAIN};
 
     // 1. Duplicate JSON object keys must be rejected before Value parsing.
     let dup = r#"{"v":"1.1","v":"1.2"}"#;

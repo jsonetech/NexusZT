@@ -26,6 +26,18 @@ Type=simple
 #   sudo useradd --system --no-create-home --shell /usr/sbin/nologin nexus-zt
 User=nexus-zt
 Group=nexus-zt
+# Everything the gateway writes lives below /var/lib/nexus-zt: the SQLite stores and the ACP
+# state (signing key, receipts, hub files). systemd creates the directory, gives it to the
+# service user and keeps it writable although the rest of the file system is read-only for
+# the service (ProtectSystem=strict). Mode 0700: the signing key is in there.
+StateDirectory=nexus-zt
+StateDirectoryMode=0700
+# The shipped configs and the ACP state directory name their files `~/.nexus-zt/...`, and `~`
+# is $HOME. Left alone, that is the home recorded for the nexus-zt account: a system user made
+# as above has none, and /home is read-only here (ProtectHome), so the durable ledger could not
+# be created and the gateway would not start. With HOME on the state directory the files are
+# /var/lib/nexus-zt/.nexus-zt/sessions.db, v5/durable.db, v5/response_cache.db, acp.json, ...
+Environment=HOME=/var/lib/nexus-zt
 # Deployer-edited install root containing target/release/nexus-gateway and config/.
 WorkingDirectory=/opt/nexus-zt-v5
 # Point ExecStart at the built binary and select the v5 config explicitly.
@@ -56,9 +68,8 @@ LockPersonality=true
 # The gateway binds a local TCP port; it needs no raw network capabilities.
 CapabilityBoundingSet=
 AmbientCapabilities=
-# Read-only install tree; only the durable/auth SQLite paths need write access.
-# Grant write access to the data directory explicitly (deployer-edited path):
-ReadWritePaths=/var/lib/nexus-zt
+# The install tree is read-only and the state directory above is the one place the service can
+# write. A path outside it (NEXUS_ZT_LOG_FILE, say) needs its own ReadWritePaths= line.
 
 [Install]
 WantedBy=multi-user.target

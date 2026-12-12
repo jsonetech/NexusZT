@@ -10,5 +10,3 @@ gotatun.workspace = true
 nexus-core = { path = "../nexus-core" }
 shadowsocks-rust.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
-tracing.workspace = true

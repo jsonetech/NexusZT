@@ -2,24 +2,44 @@
 
 use std::sync::Arc;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use axum::ServiceExt;
-use nexus_agent::NexusAgent;
-use nexus_core::config::Config;
-use nexus_crypto::CryptoError;
-use nexus_durable::{AgentscopeDurableBackend, DurableBackend};
-use nexus_gateway::{build_app, AppState};
-use nexus_providers::NvidiaKimiClient;
-use nexus_secrets::{BasilSecretProvider, SecretProvider, StaticSecretProvider};
-use tokio::sync::Mutex;
+use nexus_gateway::{bootstrap, build_app, logging};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
-/// Default model id used when `NEXUS_ZT_MODEL_ID` is unset.
-///
-/// No live model is bundled in the self-hosted profile: the agent is built with
-/// this Bedrock-style id, and if no reachable model is configured the chat
-/// endpoint returns a typed 5xx rather than panicking.
-const DEFAULT_MODEL_ID: &str = "anthropic.claude-3-5-sonnet-20241022-v2:0";
+/// Initialise gateway logging: JSON lines on stdout, or appended to the file
+/// named by `NEXUS_ZT_LOG_FILE` (a Windows service has no console).
+fn init_gateway_tracing() {
+    let registry = tracing_subscriber::registry()
+        .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")));
+
+    let log_file = logging::log_file_from_env().and_then(|path| {
+        match logging::open_log_file(&path) {
+            Ok(file) => Some(file),
+            Err(err) => {
+                // Logging is not up yet, so stderr is the only place to say so.
+                eprintln!(
+                    "cannot open the log file {}: {err}; logging to stdout instead",
+                    path.display()
+                );
+                None
+            }
+        }
+    });
+
+    match log_file {
+        Some(file) => registry
+            .with(
+                tracing_subscriber::fmt::layer()
+                    .json()
+                    .with_writer(std::sync::Mutex::new(file)),
+            )
+            .init(),
+        None => registry
+            .with(tracing_subscriber::fmt::layer().json())
+            .init(),
+    }
+}
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -30,10 +50,7 @@ async fn main() -> Result<()> {
         _ => {}
     }
 
-    tracing_subscriber::registry()
-        .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
-        .with(tracing_subscriber::fmt::layer().json())
-        .init();
+    init_gateway_tracing();
 
     // On Windows, when the process is launched by the Service Control Manager
     // (SCM), hand control to the service dispatcher and block until the service
@@ -53,97 +70,9 @@ async fn main() -> Result<()> {
         }
     }
 
-    let config_path =
-        std::env::var("NEXUS_ZT_CONFIG").unwrap_or_else(|_| "config/nexus-zt.toml".to_owned());
-    let config = Config::load(&config_path)?;
-
-    // 1. Install the process-wide crypto provider before any TLS. A second call
-    //    (already installed) is tolerated.
-    if let Some(crypto) = &config.crypto {
-        match nexus_crypto::install_crypto_provider(crypto.fips_enabled) {
-            Ok(()) | Err(CryptoError::ProviderAlreadyInstalled) => {}
-            Err(err) => return Err(err.into()),
-        }
-    }
-
-    // 2. Secret provider: a lazy Basil broker client when configured, otherwise
-    //    an in-memory static provider for broker-less local runs.
-    let secrets: Arc<dyn SecretProvider> = match &config.secrets {
-        Some(cfg) => Arc::new(BasilSecretProvider::lazy(
-            cfg.broker_socket.clone(),
-            cfg.credential_names.clone(),
-        )),
-        None => Arc::new(StaticSecretProvider::default()),
-    };
-
-    // 3. Agent engine with a configurable model id.
-    let agent_cfg = config.agent.clone().unwrap_or_default();
-    let model_id =
-        std::env::var("NEXUS_ZT_MODEL_ID").unwrap_or_else(|_| DEFAULT_MODEL_ID.to_owned());
-    let agent = NexusAgent::new(&agent_cfg, Arc::clone(&secrets), model_id)?;
-    let agent = Arc::new(Mutex::new(agent));
-
-    // 4. Durable backend (self-hosted SQLite only in this profile).
-    let durable_cfg = config.durable.clone().unwrap_or_default();
-    let durable = AgentscopeDurableBackend::from_config(&durable_cfg)?;
-    let durable: Arc<dyn DurableBackend> = Arc::new(durable);
-
-    // 5. Kimi/NVIDIA provider client, built from config when both the API key
-    //    and base URL are configured. When present, the chat endpoint routes
-    //    through this real provider instead of the (model-less) agent.
-    let provider = match (
-        &config.providers.kimi_api_key,
-        &config.providers.nvidia_base_url,
-    ) {
-        (Some(key), Some(base)) if !key.is_empty() && !base.is_empty() => {
-            Some(Arc::new(NvidiaKimiClient::new(key.clone(), base.clone())))
-        }
-        _ => None,
-    };
-
-    // Capture the bind address before `config` is moved into the state.
-    let addr = format!("{}:{}", config.gateway.host, config.gateway.port);
-
-    // 6. Encrypted SQLite session store (nexus-auth). Best-effort at startup:
-    //    a missing master key degrades to `auth_store_ready: false` without
-    //    blocking the gateway.
-    let auth = match nexus_auth::SessionStore::open(&config.auth) {
-        Ok(store) => Some(Arc::new(store)),
-        Err(err) => {
-            tracing::warn!(error = %err, "session store unavailable; auth_store_ready=false");
-            None
-        }
-    };
-
-    // 9. SQLite exact + semantic response cache. Best-effort at startup.
-    let response_cache = if config.cache.enabled {
-        match nexus_gateway::response_cache::ResponseCache::open(&config.cache) {
-            Ok(cache) => Some(Arc::new(cache)),
-            Err(err) => {
-                tracing::warn!(error = %err, "response cache unavailable");
-                None
-            }
-        }
-    } else {
-        None
-    };
-
-    let state = AppState::new(config)
-        .with_secrets(secrets)
-        .with_agent(agent)
-        .with_durable(durable);
-    let state = match provider {
-        Some(provider) => state.with_provider(provider),
-        None => state,
-    };
-    let state = match auth {
-        Some(auth) => state.with_auth(auth),
-        None => state,
-    };
-    let state = match response_cache {
-        Some(cache) => state.with_response_cache(cache),
-        None => state,
-    };
+    let config = bootstrap::load_config(&bootstrap::config_path())?;
+    let addr = bootstrap::bind_address(&config);
+    let state = bootstrap::build_state(config)?;
 
     let app = build_app(state)?;
     let listener = tokio::net::TcpListener::bind(&addr).await?;
@@ -171,40 +100,15 @@ fn is_console_launch(err: &windows_service::Error) -> bool {
     )
 }
 
-fn acp_state_dir() -> std::path::PathBuf {
-    if let Ok(dir) = std::env::var("NEXUS_ACP_STATE_DIR") {
-        if !dir.trim().is_empty() {
-            return std::path::PathBuf::from(dir);
-        }
-    }
-    let home = std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from("."));
-    home.join(".nexus-zt")
-}
-
 /// Terminal Auth provisioning (`nexus-gateway --setup`).
 ///
 /// Creates/loads the Ed25519 receipt signing keypair and default workspace
 /// root policy under `~/.nexus-zt/` without printing any secret material.
 fn run_acp_setup() -> Result<()> {
-    let state_dir = acp_state_dir();
+    let state_dir = nexus_acp::hub::try_default_state_dir()?;
     std::fs::create_dir_all(&state_dir)?;
 
-    let key_path = state_dir.join("acp-signing-key.hex");
-    let signer = if key_path.exists() {
-        let raw = std::fs::read_to_string(&key_path)?;
-        let decoded = nexus_acp::decode_hex(raw.trim())?;
-        let seed: [u8; 32] = decoded.try_into().map_err(|_| {
-            anyhow::anyhow!("invalid 32-byte Ed25519 seed in {}", key_path.display())
-        })?;
-        nexus_crypto::Ed25519ReceiptSigner::from_bytes(&seed)
-    } else {
-        let (seed, signer) = nexus_crypto::Ed25519ReceiptSigner::generate_with_seed()?;
-        std::fs::write(&key_path, nexus_acp::encode_hex(&seed))?;
-        signer
-    };
+    let signer = nexus_acp_nexus::signing_key::load_or_create_signer(&state_dir)?;
 
     let policy_path = state_dir.join("acp-policy.json");
     if !policy_path.exists() {
@@ -224,6 +128,17 @@ fn run_acp_setup() -> Result<()> {
     Ok(())
 }
 
+/// The workspace roots of `NEXUS_ACP_ROOTS`: entries separated by `;` or `,`, trimmed, blank
+/// ones dropped. A value with no entries gives no roots at all, which fails closed: no path is
+/// inside the roots, so nothing that touches a path is allowed on that ground.
+fn parse_acp_roots(raw: &str) -> Vec<String> {
+    raw.split([';', ','])
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 /// Runs the ACP Policy Gate Proxy over stdio (`nexus-gateway acp`).
 async fn run_acp_mode() -> Result<()> {
     // Reserve stdout exclusively for ACP JSON-RPC 2.0 frames; route logs to stderr.
@@ -236,31 +151,17 @@ async fn run_acp_mode() -> Result<()> {
         )
         .init();
 
-    let state_dir = acp_state_dir();
-    let key_path = state_dir.join("acp-signing-key.hex");
-    let signer = if key_path.exists() {
-        let raw = std::fs::read_to_string(&key_path)?;
-        let decoded = nexus_acp::decode_hex(raw.trim())?;
-        let seed: [u8; 32] = decoded.try_into().map_err(|_| {
-            anyhow::anyhow!("invalid 32-byte Ed25519 seed in {}", key_path.display())
-        })?;
-        nexus_crypto::Ed25519ReceiptSigner::from_bytes(&seed)
-    } else {
-        nexus_crypto::Ed25519ReceiptSigner::generate()?
-    };
+    let state_dir = nexus_acp::hub::try_default_state_dir()?;
+    // The key is stored on first use: a key that only lives in memory leaves receipts that
+    // nobody can attribute to this proxy afterwards.
+    let signer = nexus_acp_nexus::signing_key::load_or_create_signer(&state_dir)?;
 
     let policy_path = state_dir.join("acp-policy.json");
     let policy = if policy_path.exists() {
         let raw = std::fs::read_to_string(&policy_path)?;
         serde_json::from_str::<nexus_acp::Policy>(&raw)?
     } else if let Ok(roots) = std::env::var("NEXUS_ACP_ROOTS") {
-        let list = roots
-            .split([';', ','])
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-            .collect();
-        nexus_acp::Policy::with_roots(list)
+        nexus_acp::Policy::with_roots(parse_acp_roots(&roots))
     } else {
         let cwd = std::env::current_dir()
             .map(|p| p.to_string_lossy().into_owned())
@@ -268,15 +169,27 @@ async fn run_acp_mode() -> Result<()> {
         nexus_acp::Policy::with_roots(vec![cwd])
     };
 
-    let receipt_log_path = std::env::var("NEXUS_ACP_RECEIPT_LOG")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| state_dir.join("acp-receipts.jsonl"));
+    let receipt_log_path = nexus_acp::hub::receipt_log_path(&state_dir);
 
-    let chains = nexus_acp::ReceiptStore::new(&receipt_log_path)
-        .load_last_chains()
-        .unwrap_or_default();
+    // Receipts are hash-chained per session. Starting again from an empty chain because the
+    // log could not be read would fork the audit trail, so refuse to start instead.
+    let recovery = nexus_acp::ReceiptStore::new(&receipt_log_path)
+        .recover_chains()
+        .with_context(|| {
+            format!(
+                "cannot continue the receipt chain in {}; inspect the file or move it aside, \
+                 or set NEXUS_ACP_RECEIPT_LOG to a new path, and start again",
+                receipt_log_path.display()
+            )
+        })?;
+    if !recovery.skipped_lines.is_empty() {
+        tracing::warn!(
+            lines = ?recovery.skipped_lines,
+            path = %receipt_log_path.display(),
+            "ignored lines of the receipt log that are not receipts (a write torn by a crash?)"
+        );
+    }
+    let chains = recovery.chains;
 
     let gate = nexus_acp_wire::PolicyGate::try_new(
         std::env::var("NEXUS_ACP_TENANT").unwrap_or_else(|_| "default".to_owned()),
@@ -307,4 +220,57 @@ async fn run_acp_agent_mode() -> Result<()> {
     nexus_acp_wire::run_stdio_agent()
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roots_are_split_on_semicolons_and_commas() {
+        assert_eq!(parse_acp_roots("/srv/a"), ["/srv/a"]);
+        assert_eq!(parse_acp_roots("/srv/a;/srv/b"), ["/srv/a", "/srv/b"]);
+        assert_eq!(parse_acp_roots("/srv/a,/srv/b"), ["/srv/a", "/srv/b"]);
+        assert_eq!(
+            parse_acp_roots("/srv/a;/srv/b,/srv/c"),
+            ["/srv/a", "/srv/b", "/srv/c"]
+        );
+    }
+
+    #[test]
+    fn roots_are_trimmed_and_blank_entries_dropped() {
+        assert_eq!(
+            parse_acp_roots("  /srv/a ; ; /srv/b ,, "),
+            ["/srv/a", "/srv/b"]
+        );
+        assert_eq!(parse_acp_roots("/srv/a\n"), ["/srv/a"]);
+    }
+
+    #[test]
+    fn a_value_without_entries_gives_no_roots() {
+        for empty in ["", " ", ";", " ; , ;"] {
+            assert!(parse_acp_roots(empty).is_empty(), "{empty:?}");
+        }
+    }
+
+    #[test]
+    fn windows_drive_paths_survive_the_split() {
+        // `:` and `\` are not separators, so a drive letter stays with its path.
+        assert_eq!(
+            parse_acp_roots("C:\\work\\a;D:\\work\\b"),
+            ["C:\\work\\a", "D:\\work\\b"]
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_error_1063_means_the_process_was_not_started_by_the_service_manager() {
+        let winapi = |code| windows_service::Error::Winapi(std::io::Error::from_raw_os_error(code));
+        assert!(is_console_launch(&winapi(1063)));
+        assert!(
+            !is_console_launch(&winapi(5)),
+            "access denied is a real failure"
+        );
+        assert!(!is_console_launch(&winapi(0)));
+    }
 }

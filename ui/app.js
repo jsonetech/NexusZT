@@ -1,4 +1,4 @@
-import { encodeBase64Utf8, gwRequest, loadSettings, parsePrometheusMetrics, saveSettings } from "./api.js";
+import { METRICS, encodeBase64Utf8, gwRequest, loadSettings, parsePrometheusMetrics, saveSettings } from "./api.js";
 import { arbitrateOfflineWasm } from "./wasm_bridge.js";
 
 const $ = (id) => document.getElementById(id);
@@ -295,9 +295,9 @@ async function refreshAll() {
     }
 
     const m = metrics.ok ? parsePrometheusMetrics(metrics.text) : null;
-    const tokensSaved = m ? (m.nexus_estimated_tokens_saved_total ?? null) : null;
-    const cacheHits = m ? (m.nexus_cache_hits_total ?? null) : null;
-    const cacheMisses = m ? (m.nexus_cache_misses_total ?? null) : null;
+    const tokensSaved = m ? (m[METRICS.tokensSaved] ?? null) : null;
+    const cacheHits = m ? (m[METRICS.cacheHits] ?? null) : null;
+    const cacheMisses = m ? (m[METRICS.cacheMisses] ?? null) : null;
     const hitRatioPct = overview.ok ? Number(overview.json?.arbiter?.cache_hit_ratio ?? 0) * 100 : null;
 
     setKvValue("m-hits", cacheHits);
@@ -565,8 +565,19 @@ async function runToonPreview() {
 
 let cachedAcpHub = null;
 
+// A hub request the gateway refused or could not carry out: say why instead of doing nothing.
+function showHubError(res) {
+  alert(res.json?.error ?? `HTTP ${res.status}: ${res.text}`);
+}
+
 function renderAcpHub() {
   if (!cachedAcpHub) return;
+  const configNotice = $("acp-config-error");
+  if (configNotice) {
+    const why = cachedAcpHub.configError;
+    configNotice.textContent = why ? `acp.json cannot be used, so no agent is enabled: ${why}` : "";
+    configNotice.hidden = !why;
+  }
   const query = ($("acp-search")?.value || "").trim().toLowerCase();
   const agents = (cachedAcpHub.agents || []).filter((a) => {
     if (!query) return true;
@@ -612,6 +623,8 @@ function renderAcpHub() {
           cachedAcpHub = res.json;
           renderAcpHub();
           refreshAll();
+        } else {
+          showHubError(res);
         }
       });
       head.appendChild(btn);
@@ -630,6 +643,9 @@ function renderAcpHub() {
           cachedAcpHub = res.json;
           renderAcpHub();
           refreshAll();
+        } else {
+          showHubError(res);
+          renderAcpHub(); // put the switch back to what the gateway still has
         }
       });
       const slider = document.createElement("span");
@@ -657,6 +673,9 @@ function renderAcpHub() {
           if (res.ok && res.json) {
             cachedAcpHub = res.json;
             renderAcpHub();
+          } else {
+            showHubError(res);
+            renderAcpHub(); // put the radio button back to what the gateway still has
           }
         });
         const span = document.createElement("span");
@@ -854,7 +873,13 @@ function wireEvents() {
       const row = document.createElement("div");
       row.className = "acp-preset-item";
       const info = document.createElement("div");
-      info.innerHTML = `<strong>${p.name}</strong><div class="acp-desc">${p.description}</div>`;
+      // Both strings come from the gateway's reply: set them as text, never parse them as HTML.
+      const name = document.createElement("strong");
+      name.textContent = p.name;
+      const description = document.createElement("div");
+      description.className = "acp-desc";
+      description.textContent = p.description;
+      info.append(name, description);
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = cachedAcpHub?.activePreset === p.id ? "btn-primary" : "btn-secondary";
@@ -868,6 +893,8 @@ function wireEvents() {
           cachedAcpHub = res.json;
           $("acp-presets-dialog").close();
           renderAcpHub();
+        } else {
+          showHubError(res);
         }
       });
       row.append(info, btn);
@@ -880,8 +907,14 @@ function wireEvents() {
     const res = await gwRequest("/admin/acp-hub/config");
     if (res.ok && res.json) {
       $("acp-json-path").textContent = res.json.path || "acp.json";
-      $("acp-json-editor").value = JSON.stringify(res.json.config, null, 2);
+      // A file that cannot be used comes back as its raw text, to be repaired and saved again.
+      $("acp-json-editor").value = res.json.config
+        ? JSON.stringify(res.json.config, null, 2)
+        : (res.json.raw ?? "");
       $("acp-json-dialog").showModal();
+      if (res.json.error) alert(`acp.json cannot be used: ${res.json.error}`);
+    } else {
+      showHubError(res);
     }
   });
   $("acp-json-cancel").addEventListener("click", () => $("acp-json-dialog").close());
@@ -897,6 +930,8 @@ function wireEvents() {
         $("acp-json-dialog").close();
         renderAcpHub();
         refreshAll();
+      } else {
+        showHubError(res);
       }
     } catch (err) {
       alert(`Invalid acp.json: ${err}`);

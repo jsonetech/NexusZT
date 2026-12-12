@@ -23,6 +23,22 @@ pub enum AgentError {
         max: u64,
         /// Cumulative tokens requested.
         requested: u64,
+        /// Seconds until the user's allowance resets, when waiting would help;
+        /// `None` when the budget never resets or the request alone is larger
+        /// than the whole allowance.
+        retry_after_secs: Option<u64>,
+    },
+
+    /// All users together reached the token ceiling of the `[budget]` section.
+    ///
+    /// Unlike [`BudgetExceeded`](Self::BudgetExceeded) it carries no token
+    /// counts: they would tell every caller how much all the others have used.
+    #[error("the token budget for all users is used up")]
+    TotalBudgetExceeded {
+        /// Seconds until the ceiling's window ends, when waiting would help;
+        /// `None` when the ceiling never resets or the request alone is larger
+        /// than the whole ceiling.
+        retry_after_secs: Option<u64>,
     },
 }
 

@@ -7,8 +7,8 @@ description = "Pure ACP policy gate core, SPI ports, v1.1 Ed25519 receipts, and 
 
 [dependencies]
 ed25519-dalek = { workspace = true }
-serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order"] }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order"] }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
 

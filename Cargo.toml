@@ -29,6 +29,8 @@ tokio = { version = "1", features = ["full"] }
 axum = "0.8"
 tower = "0.5"
 tower-http = { version = "0.6", features = ["cors", "trace", "timeout", "limit"] }
+# HTTP client of the gateway and the providers: rustls only, so no OpenSSL.
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
 
 # Serialization and configuration
 serde = { version = "1", features = ["derive"] }
@@ -101,9 +103,11 @@ shadowsocks-rust = "1.25.0"
 tiktoken-rs = "0.12"
 tokenizers = "0.21"
 
-# v5.0 experimental format-lab metrics (F13). Lightweight, pure-Rust Prometheus
-# client used only by the `lab` module to expose counters/gauges/histograms.
-prometheus = "0.13"
+# Prometheus client: the counters/gauges/histograms of the `lab` module and the cache metrics
+# the gateway serves on /metrics as text. The default `protobuf` feature is off on purpose: it
+# pulls in protobuf 2.x (RUSTSEC-2024-0437: a crash through unbounded recursion when parsing
+# untrusted protobuf) for the protobuf wire format, and nothing here uses that format.
+prometheus = { version = "0.13", default-features = false }
 
 [profile.release]
 lto = "thin"

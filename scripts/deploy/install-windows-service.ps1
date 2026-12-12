@@ -5,7 +5,10 @@
 .DESCRIPTION
     Wraps `sc.exe` to create a service that runs the built `nexus-gateway`
     binary under the Service Control Manager. The binary's Windows entry point
-    (`nexus_gateway::service::run`) hands control to the SCM dispatcher.
+    (`nexus_gateway::service::run`) hands control to the SCM dispatcher: the
+    service reports "running" only once the gateway is listening, and ends with
+    a failure (so the recovery actions below apply) if the gateway cannot start
+    or stops on its own.
 
     This script does NOT contain secrets. It references an environment file and
     a config path that the deployer provides on the host.
@@ -25,6 +28,12 @@
     Path to a file of environment variables (NEXUS_ZT_TOKEN, NVIDIA_API_KEY, ...).
     The file is loaded into the service environment. Keep it ACL-restricted.
 
+.PARAMETER LogFile
+    File the service appends its logs to (NEXUS_ZT_LOG_FILE). A service has no
+    console, so this is where start-up failures are explained. Defaults to
+    `<InstallDir>\logs\nexus-zt.log`; a NEXUS_ZT_LOG_FILE line in the EnvFile is
+    used when this parameter is not given.
+
 .EXAMPLE
     .\install-windows-service.ps1 -InstallDir C:\nexus-zt-v5
     .\install-windows-service.ps1 -InstallDir C:\nexus-zt-v5 -Start
@@ -38,6 +47,7 @@ param(
     [string]$ServiceName = "nexus-zt-v5",
     [string]$ConfigPath,
     [string]$EnvFile,
+    [string]$LogFile,
     [switch]$Start
 )
 
@@ -57,14 +67,9 @@ if (-not (Test-Path -LiteralPath $ConfigPath)) {
 
 Write-Host "Registering Windows service '$ServiceName' -> $binary"
 
-# Create the service. `sc.exe create` sets the binary path; the environment
-# (including NEXUS_ZT_CONFIG and secrets) is configured separately below.
-#
-# INTEGRATION NOTE: the Windows service entry point is
-# `nexus_gateway::service::run`, which hands control to the SCM dispatcher.
-# Wire it into `main` behind `#[cfg(windows)]` (for example, dispatch to
-# `service::run()` when the process is started by the SCM) so the binary
-# performs the SCM handshake instead of running the console bootstrap.
+# `main` hands control to the SCM dispatcher (`nexus_gateway::service::run`)
+# when the process is started by the SCM, and runs as a console program
+# otherwise.
 $binPath = "`"$binary`""
 Write-Host "binPath: $binPath"
 Write-Host "NEXUS_ZT_CONFIG: $ConfigPath"
@@ -76,18 +81,16 @@ if ($LASTEXITCODE -ne 0) {
     throw "sc.exe create failed with exit code $LASTEXITCODE."
 }
 
-# Persist NEXUS_ZT_CONFIG (and optional secrets from EnvFile) as the service
-# environment via the registry. This avoids embedding secrets in the binPath.
+# Persist the service environment (NEXUS_ZT_CONFIG, NEXUS_ZT_LOG_FILE and the
+# optional values from EnvFile) in the registry, as one REG_MULTI_SZ value. This
+# avoids embedding secrets in the binPath.
 $serviceKey = "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName"
-Set-ItemProperty -Path $serviceKey -Name "Environment" -Value @{
-    "NEXUS_ZT_CONFIG" = $ConfigPath
-} -Type MultiString
+$envValues = [ordered]@{}
 
 if ($EnvFile) {
     if (-not (Test-Path -LiteralPath $EnvFile)) {
         throw "Environment file not found at '$EnvFile'."
     }
-    $envValues = @{}
     Get-Content -LiteralPath $EnvFile | ForEach-Object {
         $line = $_.Trim()
         if ($line -and -not $line.StartsWith("#") -and $line.Contains("=")) {
@@ -97,18 +100,30 @@ if ($EnvFile) {
             $envValues[$key] = $val
         }
     }
-    # Merge with NEXUS_ZT_CONFIG already set.
-    $envValues["NEXUS_ZT_CONFIG"] = $ConfigPath
-    $multi = @()
-    foreach ($k in $envValues.Keys) {
-        $multi += "$k=$($envValues[$k])"
-    }
-    Set-ItemProperty -Path $serviceKey -Name "Environment" -Value $multi -Type MultiString
     Write-Host "Loaded $($envValues.Count) environment entries from $EnvFile"
 }
 
+# The installer's own settings win over the environment file; the log file
+# falls back to the EnvFile's value, then to a default under InstallDir.
+$envValues["NEXUS_ZT_CONFIG"] = $ConfigPath
+if ($LogFile) {
+    $envValues["NEXUS_ZT_LOG_FILE"] = $LogFile
+} elseif (-not $envValues.Contains("NEXUS_ZT_LOG_FILE")) {
+    $envValues["NEXUS_ZT_LOG_FILE"] = Join-Path $InstallDir "logs\nexus-zt.log"
+}
+Write-Host "NEXUS_ZT_LOG_FILE: $($envValues['NEXUS_ZT_LOG_FILE'])"
+
+$multi = @()
+foreach ($k in $envValues.Keys) {
+    $multi += "$k=$($envValues[$k])"
+}
+Set-ItemProperty -Path $serviceKey -Name "Environment" -Value $multi -Type MultiString
+
 # Configure failure recovery: restart after 5s, three times.
 & sc.exe failure $ServiceName reset= 86400 actions= restart/5000/restart/5000/restart/5000 | Out-Host
+# Also apply those actions when the service stops itself with a failure exit
+# code (for example because it could not start), not only when the process dies.
+& sc.exe failureflag $ServiceName 1 | Out-Host
 
 Write-Host "Service '$ServiceName' registered."
 if ($Start) {
@@ -124,4 +139,4 @@ Write-Host ""
 Write-Host "Useful commands:"
 Write-Host "  Get-Service $ServiceName"
 Write-Host "  sc.exe query $ServiceName"
-Write-Host "  Get-EventLog -LogName Application -Source '$ServiceName' -Newest 20"
+Write-Host "  Get-Content -Tail 50 '$($envValues['NEXUS_ZT_LOG_FILE'])'"

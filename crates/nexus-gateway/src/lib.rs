@@ -1,6 +1,9 @@
 //! Axum gateway server, routes, and middleware for NEXUS-ZT.
 
+pub mod bootstrap;
 pub mod error;
+pub mod lifecycle;
+pub mod logging;
 pub mod middleware_auth;
 pub mod resilience;
 pub mod response_cache;
@@ -41,7 +44,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/ready", get(routes::ready::handler))
         .route("/metrics", get(routes::metrics::handler))
         .route("/v1/models", get(routes::models::handler))
-        .route("/v1/chat/completions", post(routes::chat::handler))
+        .route(resilience::MODEL_ROUTE, post(routes::chat::handler))
         .route("/v1/mcp", post(routes::mcp::handler))
         .route("/admin/errors", get(routes::admin::errors_handler))
         .route("/admin/arbiter", get(routes::admin::arbiter_handler))
@@ -125,15 +128,19 @@ pub fn build_router(state: AppState) -> Router {
         .with_state(state)
 }
 
-/// Build the full application service: the router wrapped with the
-/// tower-resilience circuit-breaker and time-limiter layers from
-/// [`Config::resilience`](nexus_core::config::Config::resilience).
+/// Build the full application service: the router with the tower-resilience
+/// circuit breaker and time limiter from
+/// [`Config::resilience`](nexus_core::config::Config::resilience) and the
+/// `gateway.max_concurrent_requests` limit around its model route
+/// (`POST /v1/chat/completions`). The other routes are not guarded, so the
+/// probes and the admin API keep answering while the model does not.
 ///
 /// # Errors
 ///
 /// Returns [`GatewayError::Resilience`] if a resilience layer cannot be built.
 pub fn build_app(state: AppState) -> Result<ResilientService, GatewayError> {
     let resilience = state.config.resilience.clone().unwrap_or_default();
+    let max_concurrent_requests = state.config.gateway.max_concurrent_requests;
     let router = build_router(state);
-    into_resilient_service(router, &resilience)
+    into_resilient_service(router, &resilience, max_concurrent_requests)
 }

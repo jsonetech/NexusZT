@@ -7,7 +7,6 @@ license.workspace = true
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true
-base64.workspace = true
 nexus-acp = { path = "../nexus-acp" }
 nexus-acp-nexus = { path = "../nexus-acp-nexus" }
 nexus-acp-wire = { path = "../nexus-acp-wire" }
@@ -21,7 +20,7 @@ nexus-network = { path = "../nexus-network" }
 nexus-providers = { path = "../nexus-providers" }
 nexus-secrets = { path = "../nexus-secrets" }
 prometheus.workspace = true
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+reqwest.workspace = true
 rusqlite.workspace = true
 rustls.workspace = true
 serde.workspace = true
@@ -37,6 +36,12 @@ tracing-subscriber.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-service = "0.8"
+
+[features]
+default = []
+# FIPS 140-3 build: forwards to `nexus-crypto/fips` (needs cmake and a C
+# toolchain). Required when the config sets `crypto.fips_enabled = true`.
+fips = ["nexus-crypto/fips"]
 
 [dev-dependencies]
 async-trait.workspace = true

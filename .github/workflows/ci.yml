@@ -1,0 +1,189 @@
+name: CI
+
+# Runs on every pull request and every push to main, and is reused by the
+# release workflow so a tag can only publish a commit that passed these jobs.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  fmt:
+    name: Format
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The toolchain (and its rustfmt/clippy components) comes from rust-toolchain.toml.
+      - name: Install the pinned Rust toolchain
+        shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: cargo fmt
+        run: |
+          cargo fmt --all -- --check
+          # The desktop shell is a workspace of its own, which `--all` does not reach.
+          cargo fmt --manifest-path apps/nexus-desktop/Cargo.toml -- --check
+
+  clippy:
+    name: Clippy (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain
+        shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain
+        shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: cargo test
+        run: cargo test --workspace --locked
+
+  # The Control Center UI is plain browser modules with nothing to install; its tests run
+  # on the Node that ships with the runner image.
+  ui:
+    name: UI tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: node --test
+        run: |
+          node --version
+          node --test tests/ui/*.test.mjs
+
+      # The bridge instantiates the module with no imports and calls its exports by name.
+      - name: Shape of the committed WebAssembly module
+        run: node scripts/ci/check_wasm_abi.mjs
+
+  # ui/wasm/nexus_context_wasm.wasm is a binary built from crates/nexus-context-wasm and committed:
+  # the gateway embeds it and the dashboard runs it. Build it again from the source, check its
+  # shape and run the dashboard's WebAssembly tests on the fresh build, so a change to
+  # nexus-context that breaks the module shows up here. Whether the committed file is also what the
+  # source builds is only reported, as a warning: the compiler version and the paths of the
+  # dependencies end up in the binary, so the bytes are not guaranteed to match.
+  # scripts/build-wasm.sh does the same on a developer machine (and can replace the module).
+  wasm:
+    name: WebAssembly module
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain and the wasm target
+        shell: bash
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build the module from source
+        run: scripts/build-wasm.sh --out target/wasm-check/nexus_context_wasm.wasm
+
+      - name: Dashboard WebAssembly tests on the fresh build
+        run: |
+          node --version
+          NEXUS_WASM_FILE=target/wasm-check/nexus_context_wasm.wasm node --test tests/ui/wasm_bridge.test.mjs
+
+      - name: Is the committed module what the source builds?
+        run: |
+          if cmp -s target/wasm-check/nexus_context_wasm.wasm ui/wasm/nexus_context_wasm.wasm; then
+            echo "ui/wasm/nexus_context_wasm.wasm is what the source builds"
+          else
+            echo "::warning title=ui/wasm is not what the source builds::A fresh build of nexus-context-wasm differs from the committed ui/wasm/nexus_context_wasm.wasm. If the source changed, run scripts/build-wasm.sh and commit the result."
+          fi
+
+  # Dependency rules from deny.toml that depend only on this repository: every shared
+  # dependency is declared once in [workspace.dependencies] and used, and everything comes from
+  # crates.io. Advisories are NOT checked here: a new one appears without any change to the code,
+  # and it must not block a release (see audit.yml).
+  deny:
+    name: Dependency rules (cargo-deny)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The action runs cargo-deny 0.22.2 in a container and installs the toolchain pinned in
+      # rust-toolchain.toml itself.
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check bans sources
+
+  # Start the real binary with each shipped config, the way an operator would on
+  # a clean machine, and check /health and bearer-token auth.
+  smoke-boot:
+    name: Smoke boot (shipped configs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain
+        shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build the gateway
+        run: cargo build --locked -p nexus-gateway --bin nexus-gateway
+
+      - name: Boot every shipped config
+        run: scripts/ci/smoke-boot.sh target/debug/nexus-gateway

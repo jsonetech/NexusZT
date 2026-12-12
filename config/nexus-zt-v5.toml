@@ -4,7 +4,10 @@
 [gateway]
 host = "127.0.0.1"
 port = 3002
+# Required: the gateway refuses to start while NEXUS_ZT_TOKEN is unset or empty.
 token = "${NEXUS_ZT_TOKEN}"
+# Chat requests (POST /v1/chat/completions) handled at once; the next one gets
+# 503 with Retry-After instead of waiting. Other routes are not limited.
 max_concurrent_requests = 100
 request_timeout_secs = 120
 
@@ -24,22 +27,29 @@ providers = ["claude-web", "chatgpt-web"]
 endpoint = "ws://127.0.0.1:9224/bidi"
 providers = ["gemini-web", "grok-web"]
 
-[network.wireguard]
-private_key = "${WG_PRIVATE_KEY}"
-peer_public_key = "${WG_PEER_PUBLIC_KEY}"
-endpoint = "${WG_ENDPOINT}"
-
-[network.shadowsocks]
-server = "${SS_SERVER}"
-password = "${SS_PASSWORD}"
-method = "${SS_METHOD}"
+# Outbound tunnels are NOT available in this build. The sections below are
+# validated, but nothing brings a tunnel up, so outbound requests would leave
+# this host directly while looking tunnelled: the gateway refuses to start with
+# either section present. Tunnel the host instead (a WireGuard interface or a
+# system proxy). Kept here only as the settings the validator expects.
+#
+# [network.wireguard]
+# private_key = "${WG_PRIVATE_KEY}"
+# peer_public_key = "${WG_PEER_PUBLIC_KEY}"
+# endpoint = "${WG_ENDPOINT}"
+#
+# [network.shadowsocks]
+# server = "${SS_SERVER}"
+# password = "${SS_PASSWORD}"
+# method = "${SS_METHOD}"
 
 [auth]
 db_path = "~/.nexus-zt/sessions.db"
 master_key_source = "Keyring"
 
 [providers]
-kimi_api_key = "${NVIDIA_API_KEY}"
+# Optional: with no NVIDIA_API_KEY the gateway starts without an upstream provider.
+kimi_api_key = "${NVIDIA_API_KEY:-}"
 nvidia_base_url = "https://integrate.api.nvidia.com/v1"
 
 [secrets]
@@ -51,7 +61,10 @@ provider_tokens = "nexus/provider-tokens"
 audit_signing_key = "nexus/audit-signing-key"
 
 [crypto]
-fips_enabled = true
+# `true` makes the gateway refuse to start unless the binary was built with
+# `--features fips` (needs cmake and a C toolchain). The default build uses the
+# portable aws-lc-rs provider, so it ships with FIPS off.
+fips_enabled = false
 pqc_enabled = true
 
 [agent]
@@ -75,5 +88,46 @@ default = ["claude-web", "chatgpt-web", "kimi-k3.1-pro"]
 enabled = true
 db_path = "~/.nexus-zt/v5/response_cache.db"
 ttl_secs = 3600
-semantic_threshold_pct = 88
+# 100 = exact matches only. Lower it (for example 90) to also serve a cached
+# reply for a *similar* prompt; near-duplicates can then return a wrong answer.
+semantic_threshold_pct = 100
 max_entries = 2000
+
+[budget]
+# Tokens one user may use per window: prompt + reply, estimated at about four
+# characters per token. Requests that fail, and replies served from the cache,
+# are not charged. A user over the limit gets 429 with a Retry-After header.
+max_tokens_per_user = 1000000
+# Tokens ALL users together may use per window, whatever user names the requests
+# carry. The gateway has one shared token, so a `user` is only a label the caller
+# chose and a per-user allowance cannot stop a caller that keeps changing it; this
+# limit can. 0 = no such limit. Over it, a request gets the same 429.
+max_tokens_total = 0
+# Seconds until a user's allowance resets (counted from their first charge in
+# the window). 0 = never: the allowance then lasts until the gateway restarts.
+window_secs = 86400
+# Distinct users tracked at once; past this the oldest window is forgotten.
+max_tracked_users = 10000
+
+[resilience]
+# Overload protection for POST /v1/chat/completions only: /health, /ready,
+# /metrics, /admin/* and /ui keep answering while the model does not. The values
+# below are the defaults.
+#
+# Stop sending requests to the model for 30 s (503 `circuit_open` with
+# Retry-After) when at least `failure_rate_percent` of the calls of the last
+# `window_secs` failed, judged once that window holds `sliding_window_size`
+# calls. A call fails when it answers 502, 504 or 408, or runs past
+# `timeout_secs`; a refused budget (429), a bad request (4xx) or a gateway with
+# no model configured (503) do not count.
+circuit_breaker_enabled = true
+failure_rate_percent = 50
+sliding_window_size = 10
+window_secs = 60
+# A call that takes longer is cut off with 504. It also bounds the wait behind the
+# single shared agent.
+timeout_secs = 120
+# Attempts (the first included) for a call to the upstream provider that failed
+# in a way a second attempt can cure: a network error, or an upstream 408, 425,
+# 429, 500, 502, 503 or 504. Never for a rejected key or a bad request.
+retry_max_attempts = 3

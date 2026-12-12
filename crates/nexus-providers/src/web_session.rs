@@ -16,7 +16,10 @@ use crate::nvidia_kimi::{ChatMessage, ChatOutcome, ProviderError, Usage};
 const DEFAULT_TIMEOUT_SECS: u64 = 60;
 
 /// One cookie entry serialized by the Chrome extension or browser capture API.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// `Debug` shows a cookie's name and scope but never its value, which is a live credential for
+/// the account it was captured from.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CapturedCookie {
     /// Cookie name.
     pub name: String,
@@ -34,6 +37,28 @@ pub struct CapturedCookie {
     /// HttpOnly attribute.
     #[serde(default)]
     pub http_only: bool,
+}
+
+impl std::fmt::Debug for CapturedCookie {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Destructured, so that a field added later has to be considered here.
+        let Self {
+            name,
+            value: _,
+            domain,
+            path,
+            secure,
+            http_only,
+        } = self;
+        f.debug_struct("CapturedCookie")
+            .field("name", name)
+            .field("value", &format_args!("<redacted>"))
+            .field("domain", domain)
+            .field("path", path)
+            .field("secure", secure)
+            .field("http_only", http_only)
+            .finish()
+    }
 }
 
 /// Known consumer web-LLM providers supported by session capture.
@@ -283,6 +308,21 @@ mod tests {
             build_cookie_header(&parsed_raw),
             "cf_clearance=abc; __Secure-next-auth.session-token=xyz"
         );
+    }
+
+    #[test]
+    fn debug_shows_which_cookies_there_are_but_never_their_values() {
+        let jar = br#"[{"name":"sessionKey","value":"sk-ant-canary","domain":".claude.ai","secure":true}]"#;
+        let cookies = parse_cookie_jar(jar);
+        for rendering in [format!("{cookies:?}"), format!("{cookies:#?}")] {
+            assert!(!rendering.contains("sk-ant-canary"), "{rendering}");
+            assert!(rendering.contains("value: <redacted>"), "{rendering}");
+            for shown in ["sessionKey", ".claude.ai"] {
+                assert!(rendering.contains(shown), "{shown} is missing: {rendering}");
+            }
+        }
+        // Only the rendering is redacted: the request still carries the real value.
+        assert_eq!(build_cookie_header(&cookies), "sessionKey=sk-ant-canary");
     }
 
     #[tokio::test]

@@ -10,7 +10,10 @@
 //!
 //! This backend wires that real ledger:
 //!
-//! 1. **Admit** the step into the ledger, idempotent by execution id.
+//! 1. **Admit** the step into the ledger, idempotent by execution id. The
+//!    execution id is derived from the step name *and* its payload: replaying
+//!    the same `(name, payload)` returns the committed result, while the same
+//!    name with a different payload is a distinct step.
 //! 2. **Begin** the record, which takes the write lease; the returned record's
 //!    `lease_until` is the fencing token. A record already `Settled` short-
 //!    circuits and replays its committed result without re-running the step.
@@ -55,7 +58,20 @@ pub struct AgentscopeDurableBackend {
 
 impl AgentscopeDurableBackend {
     /// Open (or create) the SQLite database at `db_path` and wire the ledger.
+    ///
+    /// Missing parent directories are created, so the default
+    /// `~/.nexus-zt/v5/durable.db` works on a machine that has never run the
+    /// gateway.
     pub fn open(db_path: impl AsRef<Path>) -> DurableResult<Self> {
+        let db_path = db_path.as_ref();
+        if let Some(parent) = db_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).map_err(|source| DurableBackendError::Io {
+                    path: parent.to_path_buf(),
+                    source,
+                })?;
+            }
+        }
         let store: Arc<dyn RecordStore> = Arc::new(SqliteStore::open(db_path)?);
         Self::with_store(store)
     }
@@ -88,9 +104,25 @@ impl AgentscopeDurableBackend {
         })
     }
 
-    /// Deterministic, bounded identity for a step name.
-    fn digest(name: &str) -> String {
-        let hash = Sha256::digest(name.as_bytes());
+    /// Deterministic, bounded identity for a step: the SHA-256 of the step name
+    /// **and** its payload.
+    ///
+    /// The identity must cover the payload. Keyed on the name alone, every step
+    /// that shares a name (the gateway uses one name for all chat completions)
+    /// would map to a single ledger record, and once that record settled every
+    /// later step would be answered with the first step's committed result.
+    ///
+    /// The name and the serialized payload are length-prefixed, so
+    /// `("a", "bc")` and `("ab", "c")` cannot collide. Serialization is
+    /// deterministic for equal values.
+    fn digest(name: &str, payload: &Value) -> String {
+        let payload_json = payload.to_string();
+        let mut hasher = Sha256::new();
+        hasher.update((name.len() as u64).to_le_bytes());
+        hasher.update(name.as_bytes());
+        hasher.update((payload_json.len() as u64).to_le_bytes());
+        hasher.update(payload_json.as_bytes());
+        let hash = hasher.finalize();
         let mut hex = String::with_capacity(hash.len() * 2);
         for byte in hash {
             hex.push_str(&format!("{byte:02x}"));
@@ -99,7 +131,7 @@ impl AgentscopeDurableBackend {
     }
 
     fn request_for(&self, name: &str, payload: Value) -> DurableResult<ExecutionRequest> {
-        let digest = Self::digest(name);
+        let digest = Self::digest(name, &payload);
         let short = &digest[..32];
         let thread = ThreadKey::new(self.session.clone(), short)?;
         let turn_id = format!("turn-{short}");
