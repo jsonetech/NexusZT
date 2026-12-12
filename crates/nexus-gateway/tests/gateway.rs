@@ -654,6 +654,189 @@ async fn ui_index_and_assets_are_public() {
     assert_eq!(css_res.status(), StatusCode::OK);
 }
 
+/// Every file embedded in the binary is served as it is on disk, with the content type the browser
+/// needs and the headers that keep the dashboard from being framed or sniffed.
+#[tokio::test]
+async fn ui_files_are_served_unchanged_with_security_headers() {
+    let ui_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui");
+    // (request path, file under ui/, content type). One row per route of routes/ui.rs.
+    let files = [
+        ("/ui/", "index.html", "text/html; charset=utf-8"),
+        ("/ui", "index.html", "text/html; charset=utf-8"),
+        ("/ui/index.html", "index.html", "text/html; charset=utf-8"),
+        ("/ui/styles.css", "styles.css", "text/css; charset=utf-8"),
+        (
+            "/ui/app.js",
+            "app.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/api.js",
+            "api.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/wasm_bridge.js",
+            "wasm_bridge.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/manifest.webmanifest",
+            "manifest.webmanifest",
+            "application/manifest+json; charset=utf-8",
+        ),
+        (
+            "/ui/wasm/nexus_context_wasm.wasm",
+            "wasm/nexus_context_wasm.wasm",
+            "application/wasm",
+        ),
+        (
+            "/ui/app/core/design-system/tokens/material-tokens.css",
+            "app/core/design-system/tokens/material-tokens.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/app/core/design-system/tokens/material-tokens.v5.css",
+            "app/core/design-system/tokens/material-tokens.v5.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/app/core/design-system/tokens/material-tokens.v6.css",
+            "app/core/design-system/tokens/material-tokens.v6.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/app/core/design-system/tokens/material-tokens.v7.css",
+            "app/core/design-system/tokens/material-tokens.v7.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/app/core/design-system/tokens/console-shell.css",
+            "app/core/design-system/tokens/console-shell.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/app/core/design-system/styles/hardware-shells.css",
+            "app/core/design-system/styles/hardware-shells.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/app/core/design-system/widgets/widget-chrome.css",
+            "app/core/design-system/widgets/widget-chrome.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/app/core/design-system/widgets/workbench-layout.css",
+            "app/core/design-system/widgets/workbench-layout.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/app/core/design-system/materials/materials-pack.css",
+            "app/core/design-system/materials/materials-pack.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/fonts/geist-latin.woff2",
+            "fonts/geist-latin.woff2",
+            "font/woff2",
+        ),
+        (
+            "/fonts/jetbrains-mono-latin.woff2",
+            "fonts/jetbrains-mono-latin.woff2",
+            "font/woff2",
+        ),
+        (
+            "/fonts/orbitron-latin.woff2",
+            "fonts/orbitron-latin.woff2",
+            "font/woff2",
+        ),
+        (
+            "/fonts/material-icons-latin-400-normal.woff2",
+            "fonts/material-icons-latin-400-normal.woff2",
+            "font/woff2",
+        ),
+        (
+            "/brand/textures/sprite-led-glow.webp",
+            "brand/textures/sprite-led-glow.webp",
+            "image/webp",
+        ),
+        (
+            "/brand/textures/tex-alutex-135.webp",
+            "brand/textures/tex-alutex-135.webp",
+            "image/webp",
+        ),
+        (
+            "/brand/textures/tex-carbon-3k.webp",
+            "brand/textures/tex-carbon-3k.webp",
+            "image/webp",
+        ),
+        (
+            "/brand/textures/tex-platinum-135.webp",
+            "brand/textures/tex-platinum-135.webp",
+            "image/webp",
+        ),
+        (
+            "/brand/textures/tex-scanlines.webp",
+            "brand/textures/tex-scanlines.webp",
+            "image/webp",
+        ),
+        (
+            "/assets/aistudio/edited-photo__63__097f7076.png",
+            "assets/aistudio/edited-photo__63__097f7076.png",
+            "image/png",
+        ),
+        (
+            "/assets/aistudio/edited-photo__71__66b94315.png",
+            "assets/aistudio/edited-photo__71__66b94315.png",
+            "image/png",
+        ),
+        (
+            "/assets/aistudio/Pack_de_tornillos_Torx_met_licos_y_placas_de_carbono_e945a4d8.png",
+            "assets/aistudio/Pack_de_tornillos_Torx_met_licos_y_placas_de_carbono_e945a4d8.png",
+            "image/png",
+        ),
+        (
+            "/assets/aistudio/Tecla_mec_nica_de_fibra_de_carbono_a7a0eea8.png",
+            "assets/aistudio/Tecla_mec_nica_de_fibra_de_carbono_a7a0eea8.png",
+            "image/png",
+        ),
+    ];
+    let router = build_router(test_state("secret"));
+
+    for (uri, file, content_type) in files {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(uri)
+                    .body(Body::empty())
+                    .expect("request should build"),
+            )
+            .await
+            .expect("router should respond");
+        assert_eq!(response.status(), StatusCode::OK, "{uri}");
+
+        let headers = response.headers();
+        assert_eq!(headers["content-type"], content_type, "{uri}");
+        assert_eq!(headers["x-content-type-options"], "nosniff", "{uri}");
+        assert_eq!(headers["referrer-policy"], "no-referrer", "{uri}");
+        let policy = headers["content-security-policy"]
+            .to_str()
+            .expect("the policy is ASCII");
+        assert!(policy.contains("frame-ancestors 'none'"), "{uri}: {policy}");
+
+        let served = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body should be readable");
+        let on_disk = std::fs::read(ui_dir.join(file)).expect("the embedded file exists");
+        assert_eq!(
+            &served[..],
+            on_disk.as_slice(),
+            "{uri} differs from ui/{file}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn admin_orchestration_endpoints_return_status() {
     let router = build_router(test_state("secret"));

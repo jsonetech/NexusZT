@@ -873,7 +873,13 @@ function wireEvents() {
       const row = document.createElement("div");
       row.className = "acp-preset-item";
       const info = document.createElement("div");
-      info.innerHTML = `<strong>${p.name}</strong><div class="acp-desc">${p.description}</div>`;
+      // Both strings come from the gateway's reply: set them as text, never parse them as HTML.
+      const name = document.createElement("strong");
+      name.textContent = p.name;
+      const description = document.createElement("div");
+      description.className = "acp-desc";
+      description.textContent = p.description;
+      info.append(name, description);
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = cachedAcpHub?.activePreset === p.id ? "btn-primary" : "btn-secondary";

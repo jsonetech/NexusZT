@@ -94,6 +94,7 @@ An ACP (Agent Client Protocol) permission gate, split so that the part that deci
 ### `nexus-context-wasm` and the Control Center
 - `nexus-context-wasm` exposes `FormatArbiter` through a C ABI (`wasm_alloc`, `wasm_dealloc`, `wasm_arbitrate_json`, `wasm_result_ptr`, `wasm_result_len`) so the dashboard can convert JSON/YAML to TOON in the browser, offline.
 - The compiled module is **committed** as `ui/wasm/nexus_context_wasm.wasm`: `nexus-gateway` embeds `ui/` in the binary (`crates/nexus-gateway/src/routes/ui.rs`) and serves it at `/ui`, and `apps/nexus-desktop` (Tauri) loads the same directory. Nothing rebuilds it when `nexus-context` changes. `scripts/build-wasm.sh` does (`--check` only compares), and the `wasm` job of `ci.yml` builds it from source, checks that it needs no imports and exports what `ui/wasm_bridge.js` calls, and runs the dashboard tests on the fresh build.
+- The files are served straight from those statics, each with `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `Content-Security-Policy: frame-ancestors 'none'; base-uri 'none'; object-src 'none'`. There is no `script-src` policy yet, because `ui/index.html` has inline `onclick` handlers. The page keeps the gateway URL and the bearer token in `localStorage` (`ui/api.js`), which is why `tests/ui/no_html_sinks.test.mjs` forbids turning text from the gateway into HTML or code (`innerHTML`, `eval`, ...).
 
 ### `nexus-crypto`
 - `install_crypto_provider`: installs `aws-lc-rs` rustls provider with `X25519MLKEM768` PQC key exchange.
