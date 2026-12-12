@@ -1,5 +1,7 @@
 // ui/wasm_bridge.js against the module the gateway really serves (ui/wasm/nexus_context_wasm.wasm).
-// This tests the committed binary, which is not necessarily a build of the current Rust source.
+// By default this tests the committed binary, which is not necessarily a build of the current Rust
+// source. NEXUS_WASM_FILE=path/to/other.wasm tests another build instead; CI uses it to run these
+// tests on a module freshly built from source (scripts/build-wasm.sh --out ...).
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -7,8 +9,8 @@ import { test } from "node:test";
 
 import { installBrowser } from "./browser.mjs";
 
-const WASM_URL = new URL("../../ui/wasm/nexus_context_wasm.wasm", import.meta.url);
-const wasmBytes = readFileSync(WASM_URL);
+const WASM_FILE = process.env.NEXUS_WASM_FILE || new URL("../../ui/wasm/nexus_context_wasm.wasm", import.meta.url);
+const wasmBytes = readFileSync(WASM_FILE);
 
 let freshModules = 0;
 /** The bridge keeps the instance it made in a module variable, so each test imports its own copy. */

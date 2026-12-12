@@ -99,6 +99,50 @@ jobs:
           node --version
           node --test tests/ui/*.test.mjs
 
+      # The bridge instantiates the module with no imports and calls its exports by name.
+      - name: Shape of the committed WebAssembly module
+        run: node scripts/ci/check_wasm_abi.mjs
+
+  # ui/wasm/nexus_context_wasm.wasm is a binary built from crates/nexus-context-wasm and committed:
+  # the gateway embeds it and the dashboard runs it. Build it again from the source, check its
+  # shape and run the dashboard's WebAssembly tests on the fresh build, so a change to
+  # nexus-context that breaks the module shows up here. Whether the committed file is also what the
+  # source builds is only reported, as a warning: the compiler version and the paths of the
+  # dependencies end up in the binary, so the bytes are not guaranteed to match.
+  # scripts/build-wasm.sh does the same on a developer machine (and can replace the module).
+  wasm:
+    name: WebAssembly module
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain and the wasm target
+        shell: bash
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build the module from source
+        run: scripts/build-wasm.sh --out target/wasm-check/nexus_context_wasm.wasm
+
+      - name: Dashboard WebAssembly tests on the fresh build
+        run: |
+          node --version
+          NEXUS_WASM_FILE=target/wasm-check/nexus_context_wasm.wasm node --test tests/ui/wasm_bridge.test.mjs
+
+      - name: Is the committed module what the source builds?
+        run: |
+          if cmp -s target/wasm-check/nexus_context_wasm.wasm ui/wasm/nexus_context_wasm.wasm; then
+            echo "ui/wasm/nexus_context_wasm.wasm is what the source builds"
+          else
+            echo "::warning title=ui/wasm is not what the source builds::A fresh build of nexus-context-wasm differs from the committed ui/wasm/nexus_context_wasm.wasm. If the source changed, run scripts/build-wasm.sh and commit the result."
+          fi
+
   # Dependency rules from deny.toml that depend only on this repository: every shared
   # dependency is declared once in [workspace.dependencies] and used, and everything comes from
   # crates.io. Advisories are NOT checked here: a new one appears without any change to the code,
