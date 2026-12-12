@@ -449,6 +449,13 @@ cargo test -p nexus-acp -- --nocapture   # confirmar 13 vectores + F1 + tamper, 
    L2 (binding al request) requiere el request archivado → endpoint aparte, redactado.
 □ Cero credenciales en el payload (spec: los IDs no son credenciales; credenciales fuera de _meta).
 □ Diagnósticos a stderr/archivo, nunca a stdout: stdout es el canal JSON-RPC en modo acp.
+□ `valid` = autoconsistente Y firmado por la clave persistida de esta instalación. La firma
+  se comprueba contra la clave pública que el propio recibo trae: sin ese anclaje cualquiera
+  acuña recibos "válidos". Exponer `selfConsistent`, `signedByTrustedKey` y `trustedKid`.
+□ Al arrancar, el log se recupera verificando cada recibo; uno alterado o ausente a mitad de
+  cadena impide arrancar (tampoco se perdona la última línea). Las líneas que no son recibos
+  (escritura cortada) se omiten y se avisa.
+□ Una escritura fallida no se recuerda como "replay": el reintento se decide y se registra.
 ```
 
 ---

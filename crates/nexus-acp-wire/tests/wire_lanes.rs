@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use ed25519_dalek::{Signer as _, SigningKey};
 use nexus_acp::{
     compute_kid, verify_receipt_strict, BudgetState, BudgetView, Decision, Policy, ReceiptSigner,
-    ReceiptSink, Scope, SignError, SinkError, GENESIS_PREV_HASH,
+    ReceiptSink, Scope, SignError, SignedReceipt, SinkError, GENESIS_PREV_HASH,
 };
 use nexus_acp_wire::{translate_mcp_line, PolicyGate, StaticPolicySource, SystemClock};
 use serde_json::json;
@@ -512,6 +512,63 @@ async fn terminal_tool_call_without_locations_hits_explicit_rule() {
     assert_eq!(verdict.rule_id, "K2.missing_locations_ask");
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn a_symlink_into_the_root_is_asked_about_at_the_gate_and_the_receipt_says_why() {
+    use std::os::unix::fs::symlink;
+
+    let dir = std::env::temp_dir().join(format!("nexus-acp-gate-links-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let root = dir.join("root");
+    let outside = dir.join("outside");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    symlink(&outside, root.join("docs")).unwrap();
+
+    let sink = Arc::new(MemSink::default());
+    let gate = test_gate(
+        Policy::with_roots(vec![root.to_str().unwrap().to_owned()]),
+        Arc::clone(&sink),
+    );
+    let request = |id: &str, path: String| {
+        json!({
+            "sessionId": "s-links",
+            "toolCall": { "toolCallId": id, "kind": "edit", "locations": [{ "path": path }] },
+            "options": [{ "optionId": "allow-once", "name": "Allow", "kind": "allow_once" }]
+        })
+    };
+
+    // By the engine's lexical reading this is inside the root and allowed; the file system
+    // says it is outside.
+    let (linked, receipt) = gate
+        .evaluate_and_record(
+            "session/request_permission",
+            &request("tc-link", format!("{}/docs/x.rs", root.display())),
+        )
+        .await;
+    assert_eq!(
+        (linked.decision, linked.rule_id, linked.option_id),
+        (Decision::Ask, "P5.symlink_in_path", None)
+    );
+    let receipt = receipt.expect("the downgrade is recorded");
+    assert_eq!(receipt.receipt["ruleId"], "P5.symlink_in_path");
+    assert_eq!(receipt.receipt["decidedBy"], "human");
+    assert!(verify_receipt_strict(&receipt, Some(GENESIS_PREV_HASH)).is_ok());
+
+    let (plain, _) = gate
+        .evaluate_and_record(
+            "session/request_permission",
+            &request("tc-plain", format!("{}/x.rs", root.display())),
+        )
+        .await;
+    assert_eq!(
+        (plain.decision, plain.rule_id),
+        (Decision::Allow, "K4.write_in_roots")
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[tokio::test]
 async fn replay_of_same_session_tool_call_and_hash_does_not_duplicate_receipt() {
     let sink = Arc::new(MemSink::default());
@@ -912,4 +969,314 @@ async fn compound_sink_and_signer_failure_fails_closed_and_preserves_gap() {
     assert_eq!(v_fail.decision, Decision::Ask);
     assert_eq!(v_fail.rule_id, "S0.sign_failed");
     assert!(r_fail.is_none());
+}
+
+/// A sink that takes its time, so evaluations that are allowed to overlap really do overlap.
+#[derive(Default)]
+struct SlowSink {
+    items: Mutex<Vec<Vec<u8>>>,
+}
+
+impl ReceiptSink for SlowSink {
+    fn append(&self, receipt_json: &[u8], _sig: &[u8]) -> Result<(), SinkError> {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        self.items.lock().unwrap().push(receipt_json.to_vec());
+        Ok(())
+    }
+}
+
+fn permission_request(session: &str, n: usize) -> serde_json::Value {
+    json!({
+        "sessionId": session,
+        "toolCall": {
+            "toolCallId": format!("tc-{n}"),
+            "kind": "edit",
+            "locations": [{ "path": format!("/workspace/f{n}.rs") }]
+        },
+        "options": [{ "optionId": "allow-once", "name": "Allow", "kind": "allow_once" }]
+    })
+}
+
+/// Every receipt in `sink`, in the order it was written to the log.
+fn written(sink: &SlowSink) -> Vec<SignedReceipt> {
+    sink.items
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|bytes| serde_json::from_slice(bytes).expect("the sink holds receipts"))
+        .collect()
+}
+
+/// The log must be one unbroken chain: seq 0, 1, 2, ... and every receipt pointing at the
+/// hash of the one before it.
+fn assert_single_chain(receipts: &[SignedReceipt]) {
+    let mut prev = GENESIS_PREV_HASH.to_owned();
+    for (i, receipt) in receipts.iter().enumerate() {
+        assert_eq!(
+            receipt.receipt["seq"], i as u64,
+            "receipt {i} forks or skips the chain"
+        );
+        assert!(
+            verify_receipt_strict(receipt, Some(&prev)).is_ok(),
+            "receipt {i} does not continue the chain"
+        );
+        prev = receipt.payload_sha256.clone();
+    }
+}
+
+fn slow_gate(
+    sink: &Arc<SlowSink>,
+) -> Arc<PolicyGate<MemBudget, SystemClock, StaticPolicySource, MemSigner, SlowSink>> {
+    Arc::new(PolicyGate::new(
+        "tenant-1",
+        Arc::new(MemBudget(BudgetState::Available {
+            ceiling_units: 1000,
+            spent_units: 10,
+        })),
+        Arc::new(SystemClock),
+        Arc::new(StaticPolicySource::new(Policy::with_roots(vec![
+            "/workspace".to_owned(),
+        ]))),
+        Arc::new(MemSigner::new()),
+        Arc::clone(sink),
+    ))
+}
+
+/// A sink that rejects its first `failures` appends and then recovers. It takes its time, so
+/// evaluations that are allowed to overlap really do overlap.
+struct FlakySink {
+    failures_left: std::sync::atomic::AtomicUsize,
+    items: Mutex<Vec<Vec<u8>>>,
+}
+
+impl FlakySink {
+    fn failing_first(failures: usize) -> Self {
+        Self {
+            failures_left: std::sync::atomic::AtomicUsize::new(failures),
+            items: Mutex::default(),
+        }
+    }
+
+    fn receipts(&self) -> Vec<SignedReceipt> {
+        self.items
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|bytes| serde_json::from_slice(bytes).expect("the sink holds receipts"))
+            .collect()
+    }
+}
+
+impl ReceiptSink for FlakySink {
+    fn append(&self, receipt_json: &[u8], _sig: &[u8]) -> Result<(), SinkError> {
+        use std::sync::atomic::Ordering::SeqCst;
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let rejected = self
+            .failures_left
+            .fetch_update(SeqCst, SeqCst, |left| left.checked_sub(1))
+            .is_ok();
+        if rejected {
+            return Err(SinkError("disk full".to_owned()));
+        }
+        self.items.lock().unwrap().push(receipt_json.to_vec());
+        Ok(())
+    }
+}
+
+fn flaky_gate(
+    sink: &Arc<FlakySink>,
+) -> Arc<PolicyGate<MemBudget, SystemClock, StaticPolicySource, MemSigner, FlakySink>> {
+    Arc::new(PolicyGate::new(
+        "tenant-1",
+        Arc::new(MemBudget(BudgetState::Available {
+            ceiling_units: 1000,
+            spent_units: 10,
+        })),
+        Arc::new(SystemClock),
+        Arc::new(StaticPolicySource::new(Policy::with_roots(vec![
+            "/workspace".to_owned(),
+        ]))),
+        Arc::new(MemSigner::new()),
+        Arc::clone(sink),
+    ))
+}
+
+// A request counts as a replay once its receipt is in the log, not before. When the write
+// fails the gate fails closed (it asks a human instead of deciding), and the same request
+// sent again must be decided and recorded afresh. Remembering it as "seen" at the first
+// attempt would answer the retry with the raw verdict and no receipt: an unaudited decision
+// that the failed write was meant to prevent.
+#[tokio::test]
+async fn a_retry_after_a_failed_receipt_write_is_recorded_and_not_waved_through_as_a_replay() {
+    let sink = Arc::new(FlakySink::failing_first(1));
+    let gate = flaky_gate(&sink);
+    let request = permission_request("s-retry", 1);
+
+    let (first, first_receipt) = gate
+        .evaluate_and_record("session/request_permission", &request)
+        .await;
+    assert_eq!(first.rule_id, "S1.sink_full");
+    assert_eq!(first.decision, Decision::Ask);
+    assert!(first_receipt.is_none());
+    assert!(sink.receipts().is_empty());
+
+    // The sink is back: the same request is decided for real, and its receipt is written.
+    let (second, second_receipt) = gate
+        .evaluate_and_record("session/request_permission", &request)
+        .await;
+    assert_ne!(second.rule_id, "S1.sink_full");
+    let second_receipt = second_receipt.expect("the retry is recorded, it is not a replay yet");
+    assert_eq!(second_receipt.receipt["seq"], 0);
+
+    // Only now is another identical request a replay: no second receipt for it.
+    let (third, third_receipt) = gate
+        .evaluate_and_record("session/request_permission", &request)
+        .await;
+    assert!(third_receipt.is_none());
+    assert_eq!(third.rule_id, second.rule_id);
+    assert_eq!(sink.receipts().len(), 1);
+}
+
+// The duplicate check and the write are one step: identical requests arriving together
+// are recorded once, not once each.
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn identical_requests_arriving_together_are_recorded_once() {
+    let sink = Arc::new(SlowSink::default());
+    let gate = slow_gate(&sink);
+    let request = permission_request("s-dup", 1);
+
+    let tasks: Vec<_> = (0..8)
+        .map(|_| {
+            let gate = Arc::clone(&gate);
+            let request = request.clone();
+            tokio::spawn(async move {
+                gate.evaluate_and_record("session/request_permission", &request)
+                    .await
+            })
+        })
+        .collect();
+    let mut recorded = 0;
+    for task in tasks {
+        let (_verdict, receipt) = task.await.expect("the evaluation task finishes");
+        recorded += usize::from(receipt.is_some());
+    }
+
+    assert_eq!(recorded, 1, "exactly one evaluation records the request");
+    assert_eq!(written(&sink).len(), 1);
+}
+
+// The same request twice at once, the first write failing. Whichever one reaches the log
+// first loses its write and fails closed; the other must then be recorded, not dismissed as
+// a replay of the one that failed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_identical_request_racing_a_failed_write_is_still_recorded() {
+    let sink = Arc::new(FlakySink::failing_first(1));
+    let gate = flaky_gate(&sink);
+    let request = permission_request("s-race", 1);
+
+    let tasks: Vec<_> = (0..2)
+        .map(|_| {
+            let gate = Arc::clone(&gate);
+            let request = request.clone();
+            tokio::spawn(async move {
+                gate.evaluate_and_record("session/request_permission", &request)
+                    .await
+            })
+        })
+        .collect();
+    let mut outcomes = Vec::new();
+    for task in tasks {
+        outcomes.push(task.await.expect("the evaluation task finishes"));
+    }
+
+    assert_eq!(
+        sink.receipts().len(),
+        1,
+        "one attempt failed, one is logged"
+    );
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|(_, receipt)| receipt.is_some())
+            .count(),
+        1
+    );
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|(verdict, _)| verdict.rule_id == "S1.sink_full")
+            .count(),
+        1,
+        "the attempt whose write failed fails closed"
+    );
+}
+
+// Evaluations of one session run concurrently in production (the observe-mode shadow gate
+// finishes on another task while the next request is already being decided). Each one reads
+// the chain position, signs, appends and advances; without mutual exclusion two of them read
+// the same position and write receipts with the same `seq` and `prevHash`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn concurrent_evaluations_of_one_session_write_one_unforked_chain() {
+    const REQUESTS: usize = 16;
+    let sink = Arc::new(SlowSink::default());
+    let gate = slow_gate(&sink);
+
+    let tasks: Vec<_> = (0..REQUESTS)
+        .map(|n| {
+            let gate = Arc::clone(&gate);
+            tokio::spawn(async move {
+                let request = permission_request("sess-race", n);
+                gate.evaluate_and_record("session/request_permission", &request)
+                    .await
+            })
+        })
+        .collect();
+    for task in tasks {
+        let (_verdict, receipt) = task.await.expect("evaluation task");
+        assert!(receipt.is_some(), "every request is recorded");
+    }
+
+    let receipts = written(&sink);
+    assert_eq!(receipts.len(), REQUESTS);
+    assert_single_chain(&receipts);
+}
+
+// The pass-through kill switch is flipped from outside the request path and writes its own
+// `K0.mode_transition` receipt into the same chain.
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn mode_switches_and_evaluations_share_one_unforked_chain() {
+    const REQUESTS: usize = 8;
+    const SWITCHES: usize = 4;
+    let sink = Arc::new(SlowSink::default());
+    let gate = slow_gate(&sink);
+
+    let evaluations: Vec<_> = (0..REQUESTS)
+        .map(|n| {
+            let gate = Arc::clone(&gate);
+            tokio::spawn(async move {
+                let request = permission_request("default", n);
+                gate.evaluate_and_record("session/request_permission", &request)
+                    .await
+            })
+        })
+        .collect();
+    let switches: Vec<_> = (0..SWITCHES)
+        .map(|k| {
+            let gate = Arc::clone(&gate);
+            tokio::task::spawn_blocking(move || gate.set_pass_through_only(k % 2 == 0))
+        })
+        .collect();
+
+    for task in evaluations {
+        let (_verdict, receipt) = task.await.expect("evaluation task");
+        assert!(receipt.is_some(), "every request is recorded");
+    }
+    for task in switches {
+        let receipt = task.await.expect("mode switch task");
+        assert!(receipt.is_some(), "every mode switch is recorded");
+    }
+
+    let receipts = written(&sink);
+    assert_eq!(receipts.len(), REQUESTS + SWITCHES);
+    assert_single_chain(&receipts);
 }

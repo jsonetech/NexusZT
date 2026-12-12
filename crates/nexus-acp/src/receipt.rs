@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use ed25519_dalek::{Signature as EdSignature, Signer as _, SigningKey, VerifyingKey};
@@ -489,6 +489,11 @@ pub fn sign_with_spi(
 /// Verifies a v1.1 [`SignedReceipt`] strictly (`verify_strict`, zero-float canonicalization,
 /// domain separation, `kid` match, `policyVerdict=="ask"` coherence, and optional `prevHash`).
 ///
+/// This proves the receipt is **internally consistent**: the signature is checked
+/// against the public key *embedded in the receipt itself*, so anyone can mint a
+/// receipt that passes with a key of their own. It does not prove who signed it.
+/// Use [`verify_receipt_trusted`] wherever "valid" has to mean "issued by us".
+///
 /// # Errors
 ///
 /// Returns [`ReceiptError`] if any check fails.
@@ -578,6 +583,40 @@ pub fn verify_receipt_strict(
         .map_err(|_| ReceiptError::VerificationFailed("Ed25519 verify_strict failed".to_owned()))
 }
 
+/// Returns `true` when the public key embedded in `signed` is exactly `public_key`.
+///
+/// Says nothing about whether the signature is good; combine it with
+/// [`verify_receipt_strict`], or call [`verify_receipt_trusted`].
+#[must_use]
+pub fn is_signed_by(signed: &SignedReceipt, public_key: &[u8; 32]) -> bool {
+    decode_hex(&signed.public_key_hex).is_ok_and(|embedded| embedded.as_slice() == public_key)
+}
+
+/// Verifies `signed` like [`verify_receipt_strict`] and additionally requires it to
+/// have been signed by `trusted_public_key`.
+///
+/// [`verify_receipt_strict`] only checks a receipt against the key it carries, so
+/// it accepts a receipt forged with any key. This function closes that gap: the
+/// embedded key must be the trusted one, and the strict checks then tie the
+/// signature, the `kid` and the payload to it.
+///
+/// # Errors
+///
+/// Returns [`ReceiptError`] if the receipt carries a different key or if any check
+/// of [`verify_receipt_strict`] fails.
+pub fn verify_receipt_trusted(
+    signed: &SignedReceipt,
+    expected_prev_hash: Option<&str>,
+    trusted_public_key: &[u8; 32],
+) -> Result<(), ReceiptError> {
+    if !is_signed_by(signed, trusted_public_key) {
+        return Err(ReceiptError::VerificationFailed(
+            "receipt is not signed by the trusted key".to_owned(),
+        ));
+    }
+    verify_receipt_strict(signed, expected_prev_hash)
+}
+
 /// Boot Known-Answer Test (RFC 8032 §7.1 Vector 1) verifying the linked Ed25519
 /// cryptographic primitive before accepting traffic.
 ///
@@ -615,6 +654,85 @@ pub fn ed25519_kat() -> bool {
     vk.verify_strict(b"", &sig).is_ok()
 }
 
+/// Appends `line` and a newline to the JSON-lines file at `path`, creating the file
+/// and its parent directories, and returns only once the data has reached the disk.
+///
+/// The line goes out in a single `write`, so concurrent appenders (several proxies
+/// sharing one log) cannot interleave inside a line. If the file does not end with
+/// a newline (a crash or a full disk left a torn line behind) the new line starts
+/// on a fresh one, so a torn fragment never swallows a good receipt.
+///
+/// # Errors
+///
+/// Returns the underlying I/O error if the directory, the file or the flush fails.
+pub fn append_line_durably(path: &Path, line: &[u8]) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    let mut file = OpenOptions::new()
+        .create(true)
+        .read(true)
+        .append(true)
+        .open(path)?;
+
+    let mut buf = Vec::with_capacity(line.len() + 2);
+    if file.metadata()?.len() > 0 {
+        file.seek(SeekFrom::End(-1))?;
+        let mut last = [0u8; 1];
+        file.read_exact(&mut last)?;
+        if last[0] != b'\n' {
+            buf.push(b'\n');
+        }
+    }
+    buf.extend_from_slice(line);
+    buf.push(b'\n');
+
+    file.write_all(&buf)?;
+    file.sync_data()
+}
+
+/// Calls `visit(line_number, text)` for every non-blank line of the JSON-lines file at
+/// `path` (1-based numbers). A missing file has no lines. Bytes that are not valid UTF-8
+/// (a write torn inside a multi-byte character) are replaced, so such a fragment is
+/// handed over as text that simply is not a receipt, instead of failing the whole read.
+fn for_each_line<F>(path: &Path, mut visit: F) -> Result<(), ReceiptError>
+where
+    F: FnMut(usize, &str) -> Result<(), ReceiptError>,
+{
+    let file = match fs::File::open(path) {
+        Ok(file) => file,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err.into()),
+    };
+    let mut reader = BufReader::new(file);
+    let mut raw = Vec::new();
+    let mut line_no = 0usize;
+    loop {
+        raw.clear();
+        if reader.read_until(b'\n', &mut raw)? == 0 {
+            return Ok(());
+        }
+        line_no += 1;
+        let text = String::from_utf8_lossy(&raw);
+        let text = text.trim();
+        if !text.is_empty() {
+            visit(line_no, text)?;
+        }
+    }
+}
+
+/// What [`ReceiptStore::recover_chains`] found in the receipt log.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChainRecovery {
+    /// Next `(seq, prevHash)` for every `sessionId` that has receipts.
+    pub chains: BTreeMap<String, (u64, String)>,
+    /// 1-based numbers of the lines that were ignored because they are not receipts
+    /// at all (typically a write torn by a crash or a full disk).
+    pub skipped_lines: Vec<usize>,
+}
+
 /// Append-only JSONL store for signed ACP receipts.
 #[derive(Debug, Clone)]
 pub struct ReceiptStore {
@@ -634,46 +752,34 @@ impl ReceiptStore {
         &self.path
     }
 
-    /// Appends a signed receipt as a single JSON line.
+    /// Appends a signed receipt as a single JSON line and flushes it to disk
+    /// (see [`append_line_durably`]).
     ///
     /// # Errors
     ///
     /// Returns [`ReceiptError`] if creating parent directories, serializing, or writing fails.
     pub fn append(&self, receipt: &SignedReceipt) -> Result<(), ReceiptError> {
-        if let Some(parent) = self.path.parent() {
-            if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent)?;
-            }
-        }
-        let mut file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.path)?;
         let line = serde_json::to_string(receipt)?;
-        writeln!(file, "{line}")?;
+        append_line_durably(&self.path, line.as_bytes())?;
         Ok(())
     }
 
     /// Reads up to `limit` most recent receipts (newest first).
     ///
+    /// Lines that are not receipts (a torn write) are skipped; use
+    /// [`Self::recover_chains`] to find out about them.
+    ///
     /// # Errors
     ///
-    /// Returns [`ReceiptError`] if reading or parsing fails.
+    /// Returns [`ReceiptError`] if reading fails.
     pub fn read_recent(&self, limit: usize) -> Result<Vec<SignedReceipt>, ReceiptError> {
-        if !self.path.exists() {
-            return Ok(Vec::new());
-        }
-        let file = fs::File::open(&self.path)?;
-        let reader = BufReader::new(file);
         let mut items = Vec::new();
-        for line in reader.lines() {
-            let line = line?;
-            let trimmed = line.trim();
-            if trimmed.is_empty() {
-                continue;
+        for_each_line(&self.path, |_, line| {
+            if let Ok(signed) = serde_json::from_str::<SignedReceipt>(line) {
+                items.push(signed);
             }
-            items.push(serde_json::from_str::<SignedReceipt>(trimmed)?);
-        }
+            Ok(())
+        })?;
         items.reverse();
         items.truncate(limit);
         Ok(items)
@@ -683,59 +789,49 @@ impl ReceiptStore {
     /// recovers the next `(seq, prevHash)` per `sessionId` so receipt chains
     /// remain unbroken across process restarts.
     ///
-    /// If the **final** line is truncated/torn (e.g., crash before `fsync`), it
-    /// is safely discarded and recovery falls back to the last valid receipt.
+    /// Lines that are not receipts at all (a write torn by a crash or a full disk)
+    /// never joined a chain, so they are skipped and reported in
+    /// [`ChainRecovery::skipped_lines`]. A line that *is* a receipt but fails
+    /// verification (bad signature, a `prevHash` that does not continue its
+    /// session's chain, a deleted receipt) is never skipped: continuing from it
+    /// would silently fork the audit trail.
     ///
     /// # Errors
     ///
-    /// Returns [`ReceiptError`] if reading fails or an interior receipt is corrupt.
-    pub fn load_last_chains(&self) -> Result<BTreeMap<String, (u64, String)>, ReceiptError> {
-        let mut chains: BTreeMap<String, (u64, String)> = BTreeMap::new();
-        if !self.path.exists() {
-            return Ok(chains);
-        }
-        let file = fs::File::open(&self.path)?;
-        let reader = BufReader::new(file);
-        let non_empty: Vec<String> = reader
-            .lines()
-            .collect::<Result<Vec<_>, _>>()?
-            .into_iter()
-            .map(|l| l.trim().to_owned())
-            .filter(|l| !l.is_empty())
-            .collect();
-
-        let total = non_empty.len();
-        for (idx, line) in non_empty.iter().enumerate() {
-            let is_last = idx + 1 == total;
-            let signed: SignedReceipt = match serde_json::from_str(line) {
-                Ok(s) => s,
-                Err(err) => {
-                    if is_last {
-                        break;
-                    }
-                    return Err(ReceiptError::Json(err));
-                }
+    /// Returns [`ReceiptError`] if reading fails or any receipt in the log is invalid.
+    pub fn recover_chains(&self) -> Result<ChainRecovery, ReceiptError> {
+        let mut recovery = ChainRecovery::default();
+        for_each_line(&self.path, |line_no, line| {
+            let Ok(signed) = serde_json::from_str::<SignedReceipt>(line) else {
+                recovery.skipped_lines.push(line_no);
+                return Ok(());
             };
 
             let sid = signed.receipt["sessionId"].as_str().unwrap_or("");
-            let expected_prev = chains
+            let expected_prev = recovery
+                .chains
                 .get(sid)
                 .map_or(GENESIS_PREV_HASH, |(_, h)| h.as_str());
-            if let Err(err) = verify_receipt_strict(&signed, Some(expected_prev)) {
-                if is_last {
-                    break;
-                }
-                return Err(err);
-            }
+            verify_receipt_strict(&signed, Some(expected_prev))?;
 
             if let Some(seq) = signed.receipt["seq"].as_u64() {
-                chains.insert(
+                recovery.chains.insert(
                     sid.to_owned(),
                     (seq.saturating_add(1), signed.payload_sha256),
                 );
             }
-        }
-        Ok(chains)
+            Ok(())
+        })?;
+        Ok(recovery)
+    }
+
+    /// Like [`Self::recover_chains`], keeping only the recovered chains.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReceiptError`] under the same conditions as [`Self::recover_chains`].
+    pub fn load_last_chains(&self) -> Result<BTreeMap<String, (u64, String)>, ReceiptError> {
+        Ok(self.recover_chains()?.chains)
     }
 }
 

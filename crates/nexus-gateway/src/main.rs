@@ -100,40 +100,15 @@ fn is_console_launch(err: &windows_service::Error) -> bool {
     )
 }
 
-fn acp_state_dir() -> std::path::PathBuf {
-    if let Ok(dir) = std::env::var("NEXUS_ACP_STATE_DIR") {
-        if !dir.trim().is_empty() {
-            return std::path::PathBuf::from(dir);
-        }
-    }
-    let home = std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from("."));
-    home.join(".nexus-zt")
-}
-
 /// Terminal Auth provisioning (`nexus-gateway --setup`).
 ///
 /// Creates/loads the Ed25519 receipt signing keypair and default workspace
 /// root policy under `~/.nexus-zt/` without printing any secret material.
 fn run_acp_setup() -> Result<()> {
-    let state_dir = acp_state_dir();
+    let state_dir = nexus_acp::hub::default_state_dir();
     std::fs::create_dir_all(&state_dir)?;
 
-    let key_path = state_dir.join("acp-signing-key.hex");
-    let signer = if key_path.exists() {
-        let raw = std::fs::read_to_string(&key_path)?;
-        let decoded = nexus_acp::decode_hex(raw.trim())?;
-        let seed: [u8; 32] = decoded.try_into().map_err(|_| {
-            anyhow::anyhow!("invalid 32-byte Ed25519 seed in {}", key_path.display())
-        })?;
-        nexus_crypto::Ed25519ReceiptSigner::from_bytes(&seed)
-    } else {
-        let (seed, signer) = nexus_crypto::Ed25519ReceiptSigner::generate_with_seed()?;
-        std::fs::write(&key_path, nexus_acp::encode_hex(&seed))?;
-        signer
-    };
+    let signer = nexus_acp_nexus::signing_key::load_or_create_signer(&state_dir)?;
 
     let policy_path = state_dir.join("acp-policy.json");
     if !policy_path.exists() {
@@ -165,18 +140,10 @@ async fn run_acp_mode() -> Result<()> {
         )
         .init();
 
-    let state_dir = acp_state_dir();
-    let key_path = state_dir.join("acp-signing-key.hex");
-    let signer = if key_path.exists() {
-        let raw = std::fs::read_to_string(&key_path)?;
-        let decoded = nexus_acp::decode_hex(raw.trim())?;
-        let seed: [u8; 32] = decoded.try_into().map_err(|_| {
-            anyhow::anyhow!("invalid 32-byte Ed25519 seed in {}", key_path.display())
-        })?;
-        nexus_crypto::Ed25519ReceiptSigner::from_bytes(&seed)
-    } else {
-        nexus_crypto::Ed25519ReceiptSigner::generate()?
-    };
+    let state_dir = nexus_acp::hub::default_state_dir();
+    // The key is stored on first use: a key that only lives in memory leaves receipts that
+    // nobody can attribute to this proxy afterwards.
+    let signer = nexus_acp_nexus::signing_key::load_or_create_signer(&state_dir)?;
 
     let policy_path = state_dir.join("acp-policy.json");
     let policy = if policy_path.exists() {
@@ -203,9 +170,25 @@ async fn run_acp_mode() -> Result<()> {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| state_dir.join("acp-receipts.jsonl"));
 
-    let chains = nexus_acp::ReceiptStore::new(&receipt_log_path)
-        .load_last_chains()
-        .unwrap_or_default();
+    // Receipts are hash-chained per session. Starting again from an empty chain because the
+    // log could not be read would fork the audit trail, so refuse to start instead.
+    let recovery = nexus_acp::ReceiptStore::new(&receipt_log_path)
+        .recover_chains()
+        .with_context(|| {
+            format!(
+                "cannot continue the receipt chain in {}; inspect the file or move it aside, \
+                 or set NEXUS_ACP_RECEIPT_LOG to a new path, and start again",
+                receipt_log_path.display()
+            )
+        })?;
+    if !recovery.skipped_lines.is_empty() {
+        tracing::warn!(
+            lines = ?recovery.skipped_lines,
+            path = %receipt_log_path.display(),
+            "ignored lines of the receipt log that are not receipts (a write torn by a crash?)"
+        );
+    }
+    let chains = recovery.chains;
 
     let gate = nexus_acp_wire::PolicyGate::try_new(
         std::env::var("NEXUS_ACP_TENANT").unwrap_or_else(|_| "default".to_owned()),

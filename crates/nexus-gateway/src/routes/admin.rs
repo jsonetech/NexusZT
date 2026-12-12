@@ -213,33 +213,87 @@ pub async fn browsers_handler() -> Json<Value> {
     }))
 }
 
-/// Resolves the default ACP receipt JSONL log path.
+/// Resolves the ACP receipt JSONL log path: `NEXUS_ACP_RECEIPT_LOG`, else `acp-receipts.jsonl`
+/// in the ACP state directory, which is where the proxy writes it.
 fn default_acp_receipt_log_path() -> std::path::PathBuf {
     if let Ok(path) = std::env::var("NEXUS_ACP_RECEIPT_LOG") {
         if !path.trim().is_empty() {
             return std::path::PathBuf::from(path);
         }
     }
-    let home = std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from("."));
-    home.join(".nexus-zt").join("acp-receipts.jsonl")
+    nexus_acp::hub::default_state_dir().join("acp-receipts.jsonl")
+}
+
+/// The public key this installation signs receipts with, read from the ACP state directory.
+/// `Ok(None)` means no key has been created yet; `Err` carries why it could not be read.
+type TrustedKey = Result<Option<[u8; 32]>, String>;
+
+fn trusted_acp_key() -> TrustedKey {
+    nexus_acp_nexus::signing_key::trusted_public_key(&nexus_acp::hub::default_state_dir())
+        .map_err(|err| err.to_string())
+}
+
+/// What the receipt endpoints say about one receipt.
+///
+/// `valid` is true only for a receipt that is internally consistent **and** signed by this
+/// installation's own key. Being self-consistent alone proves nothing about who wrote the
+/// receipt: the signature is checked against the public key the receipt carries, so anyone
+/// can mint a receipt that passes with a key of their own.
+struct ReceiptJudgement {
+    valid: bool,
+    self_consistent: bool,
+    signed_by_trusted_key: bool,
+    error: Option<String>,
+}
+
+fn judge_receipt(signed: &nexus_acp::SignedReceipt, trusted: &TrustedKey) -> ReceiptJudgement {
+    let consistency = nexus_acp::verify_receipt_strict(signed, None);
+    let signed_by_trusted_key =
+        matches!(trusted, Ok(Some(key)) if nexus_acp::is_signed_by(signed, key));
+    let error = match (&consistency, trusted) {
+        (Err(err), _) => Some(err.to_string()),
+        (Ok(()), Ok(Some(_))) if signed_by_trusted_key => None,
+        (Ok(()), Ok(Some(_))) => {
+            Some("signed by a key other than this installation's signing key".to_owned())
+        }
+        (Ok(()), Ok(None)) => Some(
+            "no signing key exists yet, so no receipt can be trusted (run `nexus-gateway --setup`)"
+                .to_owned(),
+        ),
+        (Ok(()), Err(problem)) => Some(format!("the signing key cannot be read: {problem}")),
+    };
+    ReceiptJudgement {
+        valid: consistency.is_ok() && signed_by_trusted_key,
+        self_consistent: consistency.is_ok(),
+        signed_by_trusted_key,
+        error,
+    }
+}
+
+/// The `kid` of the trusted key, if there is one.
+fn trusted_kid(trusted: &TrustedKey) -> Option<String> {
+    match trusted {
+        Ok(Some(key)) => Some(nexus_acp::compute_kid(key)),
+        _ => None,
+    }
 }
 
 /// `GET /admin/acp/receipts` — inspect recent Ed25519-signed ACP receipts and their verification status.
 pub async fn acp_receipts_handler() -> Json<Value> {
     let path = default_acp_receipt_log_path();
+    let trusted = trusted_acp_key();
     let store = nexus_acp::ReceiptStore::new(&path);
     match store.read_recent(50) {
         Ok(items) => {
             let entries: Vec<Value> = items
                 .into_iter()
                 .map(|signed| {
-                    let verification = nexus_acp::verify_receipt_strict(&signed, None);
+                    let judgement = judge_receipt(&signed, &trusted);
                     json!({
-                        "valid": verification.is_ok(),
-                        "error": verification.err().map(|e| e.to_string()),
+                        "valid": judgement.valid,
+                        "selfConsistent": judgement.self_consistent,
+                        "signedByTrustedKey": judgement.signed_by_trusted_key,
+                        "error": judgement.error,
                         "kid": signed.kid,
                         "alg": signed.alg,
                         "payloadSha256": signed.payload_sha256,
@@ -252,6 +306,7 @@ pub async fn acp_receipts_handler() -> Json<Value> {
             Json(json!({
                 "available": true,
                 "path": path.to_string_lossy(),
+                "trustedKid": trusted_kid(&trusted),
                 "count": entries.len(),
                 "receipts": entries,
             }))
@@ -268,6 +323,7 @@ pub async fn acp_receipts_handler() -> Json<Value> {
 /// `GET /admin/acp/violations` — surface `O3.binding_violation` governance events with `decisionRef`.
 pub async fn acp_violations_handler() -> Json<Value> {
     let path = default_acp_receipt_log_path();
+    let trusted = trusted_acp_key();
     let store = nexus_acp::ReceiptStore::new(&path);
     match store.read_recent(200) {
         Ok(items) => {
@@ -275,11 +331,12 @@ pub async fn acp_violations_handler() -> Json<Value> {
                 .into_iter()
                 .filter(|signed| signed.receipt["ruleId"].as_str() == Some("O3.binding_violation"))
                 .map(|signed| {
-                    let verification = nexus_acp::verify_receipt_strict(&signed, None);
+                    let judgement = judge_receipt(&signed, &trusted);
                     json!({
                         "severity": "governance",
                         "ruleId": "O3.binding_violation",
-                        "valid": verification.is_ok(),
+                        "valid": judgement.valid,
+                        "signedByTrustedKey": judgement.signed_by_trusted_key,
                         "sessionId": signed.receipt["sessionId"],
                         "seq": signed.receipt["seq"],
                         "requestHash": signed.receipt["requestHash"],
@@ -308,19 +365,18 @@ pub async fn acp_violations_handler() -> Json<Value> {
 pub async fn verify_acp_receipt_handler(
     Json(signed): Json<nexus_acp::SignedReceipt>,
 ) -> Json<Value> {
-    match nexus_acp::verify_receipt_strict(&signed, None) {
-        Ok(()) => Json(json!({
-            "valid": true,
-            "kid": signed.kid,
-            "alg": signed.alg,
-            "payloadSha256": signed.payload_sha256,
-            "publicKeyHex": signed.public_key_hex,
-        })),
-        Err(err) => Json(json!({
-            "valid": false,
-            "error": err.to_string(),
-        })),
-    }
+    let trusted = trusted_acp_key();
+    let judgement = judge_receipt(&signed, &trusted);
+    Json(json!({
+        "valid": judgement.valid,
+        "selfConsistent": judgement.self_consistent,
+        "signedByTrustedKey": judgement.signed_by_trusted_key,
+        "error": judgement.error,
+        "kid": signed.kid,
+        "alg": signed.alg,
+        "payloadSha256": signed.payload_sha256,
+        "publicKeyHex": signed.public_key_hex,
+    }))
 }
 
 /// Query parameters for `GET /admin/acp/correlation`.
@@ -360,5 +416,101 @@ pub async fn acp_correlation_handler(
             "error": err.to_string(),
             "rows": [],
         })),
+    }
+}
+
+#[cfg(test)]
+mod receipt_trust_tests {
+    use super::*;
+    use nexus_acp::{
+        build_v1_1, sign_with_spi, DecidedBy, Decision, ReceiptBuildInput, ReceiptSigner,
+        SignedReceipt, TurnCounters, Verdict, GENESIS_PREV_HASH,
+    };
+    use nexus_acp_nexus::CryptoReceiptSigner;
+    use nexus_crypto::Ed25519ReceiptSigner;
+
+    /// A receipt signed with the key made from `[seed; 32]`, and that key's public half.
+    fn signed_with(seed: u8) -> (SignedReceipt, [u8; 32]) {
+        let signer = CryptoReceiptSigner::new(Ed25519ReceiptSigner::from_bytes(&[seed; 32]));
+        let params = json!({
+            "sessionId": "s1",
+            "toolCall": { "toolCallId": "tc1", "kind": "read" }
+        });
+        let verdict = Verdict {
+            decision: Decision::Allow,
+            option_id: None,
+            rule_id: "K3.allow_kind",
+        };
+        let receipt = build_v1_1(&ReceiptBuildInput {
+            params: &params,
+            verdict: &verdict,
+            policy_hash: "aa",
+            counters: &TurnCounters::default(),
+            ts: "2026-12-12T00:00:00Z",
+            kid: &signer.kid(),
+            seq: 0,
+            prev_hash: GENESIS_PREV_HASH,
+            decided_by: DecidedBy::Policy,
+            final_outcome: json!({ "outcome": "selected" }),
+            breaker_open: false,
+            redaction: "root-relative",
+        });
+        let public_key = signer.public_key_bytes();
+        (
+            sign_with_spi(&signer, receipt).expect("signing succeeds"),
+            public_key,
+        )
+    }
+
+    #[test]
+    fn a_receipt_signed_by_the_installations_own_key_is_valid() {
+        let (signed, key) = signed_with(1);
+        let judgement = judge_receipt(&signed, &Ok(Some(key)));
+        assert!(judgement.valid);
+        assert!(judgement.self_consistent);
+        assert!(judgement.signed_by_trusted_key);
+        assert_eq!(judgement.error, None);
+    }
+
+    #[test]
+    fn a_self_consistent_receipt_from_another_key_is_not_valid() {
+        let (forged, _) = signed_with(2);
+        let (_, ours) = signed_with(1);
+        let judgement = judge_receipt(&forged, &Ok(Some(ours)));
+        assert!(judgement.self_consistent, "the forgery is well formed");
+        assert!(!judgement.signed_by_trusted_key);
+        assert!(!judgement.valid);
+        assert!(judgement.error.is_some());
+    }
+
+    #[test]
+    fn without_a_readable_signing_key_no_receipt_is_valid() {
+        let (signed, _) = signed_with(1);
+        for trusted in [Ok(None), Err("permission denied".to_owned())] {
+            let judgement = judge_receipt(&signed, &trusted);
+            assert!(judgement.self_consistent);
+            assert!(!judgement.valid);
+            assert!(judgement.error.is_some());
+        }
+    }
+
+    #[test]
+    fn a_tampered_receipt_is_not_even_self_consistent() {
+        let (mut signed, key) = signed_with(1);
+        signed.receipt["ruleId"] = json!("K9.tampered");
+        let judgement = judge_receipt(&signed, &Ok(Some(key)));
+        assert!(!judgement.self_consistent);
+        assert!(!judgement.valid);
+    }
+
+    #[test]
+    fn the_trusted_kid_follows_the_trusted_key() {
+        let (_, key) = signed_with(1);
+        assert_eq!(
+            trusted_kid(&Ok(Some(key))),
+            Some(nexus_acp::compute_kid(&key))
+        );
+        assert_eq!(trusted_kid(&Ok(None)), None);
+        assert_eq!(trusted_kid(&Err("x".to_owned())), None);
     }
 }

@@ -212,3 +212,136 @@ Remove-Item -Recurse -Force C:\nexus-zt-v5
   prompt): the agent used to keep its history between calls, which put one
   caller's messages in front of the model while it answered the next.
 - Keep the environment file mode `0600` and never commit it.
+
+## 9. ACP receipts and the signing key
+
+`nexus-gateway acp` and the `nexus-acp-proxy` binary write one signed receipt per
+decision to `acp-receipts.jsonl`, hash-chained per session. Both files live in the
+ACP state directory (`NEXUS_ACP_STATE_DIR`, default `~/.nexus-zt/`);
+`NEXUS_ACP_RECEIPT_LOG` puts the log somewhere else.
+
+- **Signing key.** `acp-signing-key.hex` in the state directory holds the 32-byte
+  Ed25519 seed as hex. It is created on the first start (`nexus-gateway --setup`,
+  `nexus-gateway acp` or `nexus-acp-proxy`), with mode `0600` on Unix; on Windows it
+  inherits the ACL of the profile it lives in. There is no in-memory-only key any more:
+  a key that was never stored cannot tell anyone later which receipts were yours. Keep
+  the file private and back it up. A file that exists but is unusable (not hex, wrong
+  length) stops the start instead of being replaced, because a new key would orphan
+  every earlier receipt.
+- **Durability.** Each receipt is written in one `write` and flushed to disk before the
+  decision is returned. If the write fails the call is not decided automatically: the
+  gate asks a human (`S1.sink_full`), and the same request sent again is decided and
+  recorded afresh rather than treated as a replay. Receipts are written one at a time,
+  so a very busy proxy is limited by the disk's flush latency.
+- **Startup checks.** The log is read and every receipt is verified (signature, `seq`,
+  `prevHash`), so each session continues from its last receipt. A tampered receipt, or
+  one missing from the middle of a chain, stops the start with the path in the message:
+  move the file aside or point `NEXUS_ACP_RECEIPT_LOG` at a new path. Lines that are not
+  receipts at all (a write cut short by a crash) are skipped and reported as a warning.
+- **Admin endpoints.** `/admin/acp/receipts`, `/admin/acp/violations` and
+  `POST /admin/acp/receipts/verify` report `valid: true` only for a receipt that is
+  internally consistent **and** signed by the key in `acp-signing-key.hex`;
+  `selfConsistent` and `signedByTrustedKey` give the two halves and `trustedKid` names the
+  key. A receipt is checked against the public key it carries, so consistency alone says
+  nothing about who wrote it. Before this change `valid` meant only the first half.
+  Receipts signed with a key that is no longer in the state directory show as not valid.
+
+## 10. ACP Hub configuration (`acp.json`)
+
+The hub keeps its state in the ACP state directory (section 9): `acp.json` (which
+agents are enabled, their mode, the active preset), `acp-policy.json` (written when a
+preset is applied) and `registry-cache.json`.
+
+- **First run.** With no `acp.json` yet, `junie`, `claude`, `codex` and
+  `github-copilot` start enabled.
+- **A damaged file is not a first run.** If `acp.json` exists but cannot be read or
+  parsed, has a key this version does not know (a misspelt `enabled`, say), or holds an
+  unsafe `command` / `args`, no agent is enabled: `GET /admin/acp-hub/agents` reports
+  `configError`, the endpoints that change something answer `500`, and the file is left
+  as it is. Fix it on the host, or send a valid one with `PUT /admin/acp-hub/config`
+  (`GET /admin/acp-hub/config` returns the damaged text as `raw`). Before, such a file
+  was silently replaced by the defaults the next time anything was changed. The same
+  goes for `acp-policy.json` when a preset is applied: a damaged policy used to be
+  overwritten by an empty default one, dropping its root set.
+- **What the API may write.** `PUT /admin/acp-hub/config` takes `version` 1, known
+  agents and a known preset, and rejects unknown keys. It may keep or drop an agent's
+  `command` / `args` override but not add or change one: what the hub launches is set
+  in `acp.json` on the host, not by whoever holds the admin token. A refused body
+  changes nothing: it is a `400` with an `error` message, or a `422` from the web
+  framework when the body does not even fit the file's schema (an unknown key, say).
+- **What a launch override may contain**, when it is saved or loaded: a `command` that
+  is non-empty, at most 1 KiB, does not start with `-` and has no shell metacharacters
+  (``& | ; ` $ < >``) or control characters; at most 32 `args`, each at most 1 KiB
+  without control characters.
+- **Writes** go to a temporary file that replaces the target in one step, so a reader
+  never sees half a file, and one change at a time per process. Two gateway processes
+  on the same state directory (the service and `nexus-gateway acp`, say) do not
+  coordinate: the later write wins.
+
+## 11. ACP permission policy
+
+The ACP gate answers each `session/request_permission` from what the agent *reports*: the
+tool call's `kind`, its `locations` and the counters of the turn. The policy is
+`acp-policy.json` in the state directory (`nexus-gateway --setup` writes one whose only root
+is the working directory; applying a preset rewrites its limits): `profile`, `root_set`,
+`max_tool_calls_per_turn`, `max_execute_per_turn`. Without the file, `nexus-gateway acp`
+uses `NEXUS_ACP_ROOTS` (`;` or `,` separated) or else the working directory.
+`nexus-acp-proxy` does not read the file at all: it runs with no root, so it only ever asks.
+
+With the `developer` profile (the default):
+
+| Request | Verdict | Rule |
+|---|---|---|
+| `read` / `search` naming files that are all inside a root | allow | `K3.allow_kind` |
+| `read` / `search` with a file outside every root | ask | `P3.read_outside_roots` |
+| `read` / `search` that names no file (no `locations`, an empty list, an entry without a `path`) | **ask** | `P4.locations_missing` |
+| `think` | allow | `K3.allow_kind` |
+| `edit` / `move` inside a root; otherwise (or without locations) | allow; ask | `K4.write_in_roots`; `P2.write_outside_roots` |
+| `delete` | refuse | `K1.deny_kind` |
+| `execute` (allowed by `operator`, refused by `observer`), `fetch`, `switch_mode`, `other` | ask | `K2.*` |
+| any location that is sensitive (below), whatever the kind, profile or root | **refuse** | `P1.sensitive_path` |
+| an otherwise allowed request with a symbolic link on the way into a root | **ask** | `P5.symlink_in_path` |
+| elicitation of a credential (below) | **refuse** | `E1.elicitation_deny` |
+
+What changed (the receipts of earlier versions stay valid; they just name the rule that applied then):
+
+- A `read` or `search` that did not say what it touched used to be allowed. An agent only had
+  to leave `locations` out to skip both the roots and the sensitive-path check, so it is
+  asked about now. If your agent never reports locations for searches and the prompts are
+  too many, run it under the `observe` profile first and look at the receipts (`P4`) before
+  deciding; the engine has no per-rule switch.
+- Sensitive paths are matched on whole path segments, case-insensitively, after `.` and `..`
+  are resolved, and ignoring what Windows ignores (`name.`, `name `, `name::$DATA`).
+  Directories: `.ssh`, `.aws`, `.gnupg`, `.kube`, `.azure`, `.claude`, `.husky`,
+  `.config/gcloud`, `.config/gh`, and `hooks` or `config` inside a `.git` directory. Files:
+  `.npmrc`, `.yarnrc(.yml)`, `.pypirc`, `.netrc`, `.pgpass`, `.htpasswd`, `.git-credentials`,
+  `.gitconfig`, `.dockercfg`, `.docker/config.json`, `.mcp.json`, `credentials(.json)`,
+  `secrets.(json|yml|yaml)`, `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`; any name starting
+  `.env`, `settings.json` or `mcp.json`; and key files by extension (`pem`, `key`, `p12`,
+  `pfx`, `jks`, `keystore`, `kdbx`, `ppk`). Before, only `.git/hooks/`, `.ssh/`, `.claude/`,
+  `settings.json`, `mcp.json` and `.env*` were covered, so `.git/config` (which can name a
+  program to run), `.aws/credentials`, `.npmrc` or a `.pem` inside a root were editable and
+  readable without asking. Not covered: CI workflows, shell start-up files, and anything the
+  list does not name; they are held to the roots like any other file.
+- The engine is pure and reads paths lexically, so `/work/repo/docs/id_ed25519` is "inside"
+  `/work/repo` even when `docs` is a link to `~/.ssh`. At the gate, an `Allow` whose location
+  gets into a root through an existing symbolic link (or contains `..`, which means something
+  else after a link) becomes an `Ask`. Links are not followed to see where they lead, so a
+  link that stays inside the root is asked about too; a root that is itself a link is the
+  operator's choice and is not. This can only make a verdict stricter. It cannot see a link
+  made after the check and before the agent uses the path, hard links, or on Windows names that
+  alias another path (8.3 short names).
+- A form field is taken to ask for a credential by its name with case and separators ignored
+  (`apiKey`, `api-key`, `API_KEY`, `privateKey`, `password`, `passphrase`, `secret`,
+  `accessKey`, `credentials`, `authorization`, `bearer`, and any name ending in `token`; not
+  `max_tokens`), or by the schema itself (`format: "password"`, `writeOnly: true`). Nested
+  fields are read; a form nested more than 8 levels deep is refused. Before, only
+  `password`, `secret`, `private_key` and `api_key` as written were seen, so `apiKey` and any
+  `token` passed. A field's title, description and the message are the agent's own words and
+  are not read (the same reason a tool call's title is not).
+
+What no permission policy can do: the agent reports the `kind` and the paths, and then does
+what it does. One that reports a harmless kind or path for something else is not stopped by
+this. Run agents you do not trust in a sandbox (a container, a separate user, a read-only
+mount); the gate is the audit trail and the guard against an agent that is honest but has been
+led astray, for instance by a prompt injected in a file it read.

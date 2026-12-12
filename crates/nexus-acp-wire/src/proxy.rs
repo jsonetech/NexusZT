@@ -5,7 +5,6 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use agent_client_protocol::util::MatchDispatchFrom;
 use agent_client_protocol::{
@@ -14,7 +13,7 @@ use agent_client_protocol::{
 };
 use nexus_acp::{
     build_v1_1, build_v1_2, canonical, decide_elicitation, decide_with_context, ed25519_kat,
-    sha256_hex, sign_with_spi, BudgetView, Clock, CompleteOnce, DecidedBy, Decision,
+    guard_links, sha256_hex, sign_with_spi, BudgetView, Clock, CompleteOnce, DecidedBy, Decision,
     DecisionContext, DecisionRef, EpochGuard, Policy, PolicySource, ReceiptBuildInput, ReceiptKind,
     ReceiptSigner, ReceiptSink, ReceiptV12BuildInput, Scope, SignedReceipt, TurnCounterStore,
     GENESIS_PREV_HASH,
@@ -31,19 +30,6 @@ pub const METHOD_ELICITATION_CREATE: &str = "elicitation/create";
 #[must_use]
 pub fn is_observed_operation_method(method: &str) -> bool {
     method.starts_with("fs/") || method.starts_with("terminal/")
-}
-
-/// Default [`Clock`] implementation using UTC unix-epoch RFC 3339 formatting.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct SystemClock;
-
-impl Clock for SystemClock {
-    fn now_rfc3339(&self) -> String {
-        let secs = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
-        format!("1970-01-01T00:00:00Z+{secs}s")
-    }
 }
 
 /// Static [`PolicySource`] holding an immutable [`Policy`] snapshot and its canonical hash.
@@ -117,6 +103,8 @@ pub struct PolicyGate<B, C, P, S, K> {
     breaker_open: Arc<AtomicBool>,
     turn_id: Arc<Mutex<u64>>,
     chains: Arc<Mutex<BTreeMap<String, ChainState>>>,
+    /// Serializes "read the chain position, sign, append to the sink, advance the chain".
+    emit_lock: Arc<Mutex<()>>,
     seen_replays: Arc<Mutex<HashSet<String>>>,
     session_parents: Arc<Mutex<BTreeMap<String, String>>>,
     pending_decisions: Arc<Mutex<BTreeMap<String, ApprovedDecision>>>,
@@ -186,6 +174,7 @@ where
             breaker_open: Arc::new(AtomicBool::new(false)),
             turn_id: Arc::new(Mutex::new(0)),
             chains: Arc::new(Mutex::new(BTreeMap::new())),
+            emit_lock: Arc::new(Mutex::new(())),
             seen_replays: Arc::new(Mutex::new(HashSet::new())),
             session_parents: Arc::new(Mutex::new(BTreeMap::new())),
             pending_decisions: Arc::new(Mutex::new(BTreeMap::new())),
@@ -270,6 +259,12 @@ where
             .snapshot()
             .map_or_else(String::new, |(_, h)| h);
         let eff_hash = Self::effective_policy_hash(&base_hash, pass_through);
+        // The kill switch is flipped from another thread while evaluations are running:
+        // take our turn on the chain before reading its position.
+        let _chain_turn = self
+            .emit_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let (seq, prev_hash) = {
             let mut chains = self
                 .chains
@@ -444,7 +439,14 @@ where
                 breaker_open: breaker,
                 policy_available,
             };
-            decide_with_context(params, &counters, &ctx, &policy)
+            // The engine is pure and reads paths lexically; whether a path gets into a root
+            // through a symbolic link is a question for the file system, asked here, where the
+            // decision is taken. It can only turn an `Allow` into an `Ask`.
+            guard_links(
+                decide_with_context(params, &counters, &ctx, &policy),
+                params,
+                &policy,
+            )
         };
 
         // Anti-race epoch check: if the turn was cancelled while evaluating, degrade to Ask/Cancelled.
@@ -460,23 +462,22 @@ where
             return (verdict, None);
         }
 
+        // A request is a replay once its receipt is in the log, and not before. The key is
+        // looked up under the chain lock below and remembered after the write: remembering
+        // it here would answer the retry of a request whose write failed (and was therefore
+        // failed closed) with the raw verdict and no receipt, an unaudited decision.
         let tool_call_id = params["toolCall"]["toolCallId"].as_str().unwrap_or("");
-        if !tool_call_id.is_empty() {
+        let replay_key = if tool_call_id.is_empty() {
+            None
+        } else {
             let req_hash = sha256_hex(&canonical(params));
-            let replay_key = sha256_hex(&canonical(&json!({
+            Some(sha256_hex(&canonical(&json!({
                 "sessionId": session_id,
                 "toolCallId": tool_call_id,
                 "requestHash": req_hash,
                 "policyHash": policy_hash,
-            })));
-            let mut seen = self
-                .seen_replays
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if !seen.insert(replay_key) {
-                return (verdict, None);
-            }
-        }
+            }))))
+        };
 
         let is_observe = policy.profile == nexus_acp::PolicyProfile::Observe && !pass_through;
         let (decided_by, final_outcome) = if is_observed_op && !pass_through {
@@ -511,6 +512,27 @@ where
                 ),
             }
         };
+
+        // From here to the end of the function the chain position is read, a receipt is
+        // signed and appended, and the position is advanced. Two evaluations that read the
+        // same position would write two receipts with the same `seq` and `prevHash` and fork
+        // the log (the observe-mode shadow gate and the pass-through kill switch really do run
+        // concurrently with the main gate), so only one may be in this section at a time. The
+        // guard is taken after the last `.await`, so it is never held across one.
+        let _chain_turn = self
+            .emit_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+        if let Some(key) = &replay_key {
+            let seen = self
+                .seen_replays
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if seen.contains(key) {
+                return (verdict, None);
+            }
+        }
 
         // Flush any pending observation audit_gap before emitting the next chained receipt.
         let pending_gap = self
@@ -685,6 +707,13 @@ where
             );
         }
 
+        if let Some(key) = replay_key {
+            self.seen_replays
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(key);
+        }
+
         if !is_observed_op && verdict.decision == Decision::Allow {
             let target_path = params["toolCall"]["locations"]
                 .as_array()
@@ -831,6 +860,7 @@ where
                     let breaker_open = Arc::clone(&self.breaker_open);
                     let turn_id = Arc::clone(&self.turn_id);
                     let chains = Arc::clone(&self.chains);
+                    let emit_lock = Arc::clone(&self.emit_lock);
                     let seen_replays = Arc::clone(&self.seen_replays);
                     let session_parents = Arc::clone(&self.session_parents);
                     let pending_decisions = Arc::clone(&self.pending_decisions);
@@ -859,6 +889,7 @@ where
                             breaker_open,
                             turn_id,
                             chains,
+                            emit_lock,
                             seen_replays,
                             session_parents,
                             pending_decisions,

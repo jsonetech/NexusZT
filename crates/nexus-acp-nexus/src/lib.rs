@@ -4,11 +4,10 @@
 #![deny(missing_docs)]
 
 pub mod correlation;
+pub mod signing_key;
 
 pub use correlation::{CorrelationStore, TraceJoinRow};
 
-use std::fs::{self, OpenOptions};
-use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -107,7 +106,11 @@ impl ReceiptSigner for CryptoReceiptSigner {
     }
 }
 
-/// Append-only JSONL [`ReceiptSink`] persisting signed v1.1 receipts to disk.
+/// Append-only JSONL [`ReceiptSink`] persisting signed receipts to disk.
+///
+/// A receipt is on disk, flushed, before [`ReceiptSink::append`] returns: the gate acts on
+/// a decision only after its receipt was recorded, so a crash cannot leave an acted-upon
+/// decision without a receipt. The price is one flush per receipt.
 #[derive(Debug, Clone)]
 pub struct FileReceiptSink {
     path: PathBuf,
@@ -123,20 +126,7 @@ impl FileReceiptSink {
 
 impl ReceiptSink for FileReceiptSink {
     fn append(&self, receipt_json: &[u8], _sig: &[u8]) -> Result<(), SinkError> {
-        if let Some(parent) = self.path.parent() {
-            if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent).map_err(|e| SinkError(e.to_string()))?;
-            }
-        }
-        let mut file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.path)
-            .map_err(|e| SinkError(e.to_string()))?;
-        file.write_all(receipt_json)
-            .map_err(|e| SinkError(e.to_string()))?;
-        file.write_all(b"\n")
-            .map_err(|e| SinkError(e.to_string()))?;
-        Ok(())
+        nexus_acp::append_line_durably(&self.path, receipt_json)
+            .map_err(|err| SinkError(err.to_string()))
     }
 }

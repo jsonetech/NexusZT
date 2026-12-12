@@ -127,6 +127,7 @@ pub async fn handler(State(state): State<AppState>, Json(req): Json<McpRequest>)
                     let payload = json!({
                         "available": true,
                         "agents": hub.agents,
+                        "configError": hub.config_error,
                     });
                     ok_rpc(
                         id,

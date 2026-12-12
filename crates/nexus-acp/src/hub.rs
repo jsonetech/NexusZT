@@ -3,8 +3,11 @@
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
@@ -84,8 +87,11 @@ pub struct AcpAgentEntry {
 }
 
 /// Per-agent persisted override stored inside `acp.json`.
+///
+/// Unknown keys are an error: a misspelt `enabled` or `command` would otherwise be dropped
+/// silently and the default used in its place.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AcpAgentConfigOverride {
     /// Whether the agent is enabled.
     #[serde(default)]
@@ -105,8 +111,11 @@ pub struct AcpAgentConfigOverride {
 }
 
 /// Persisted `acp.json` configuration file (`~/.nexus-zt/acp.json`).
+///
+/// Unknown keys are an error (see [`AcpAgentConfigOverride`]); `version` is what tells a
+/// future layout apart from a typo.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AcpConfigFile {
     /// Schema version.
     #[serde(default = "default_version")]
@@ -162,6 +171,10 @@ pub struct AcpHubState {
     pub presets: Vec<AcpPreset>,
     /// Full list of agents across Featured, Installed, and Available.
     pub agents: Vec<AcpAgentEntry>,
+    /// Why `acp.json` could not be used, when it exists but is unreadable or malformed. While
+    /// this is set every agent shows as disabled: the file is never guessed at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config_error: Option<String>,
 }
 
 /// Errors returned by ACP Hub operations.
@@ -176,12 +189,40 @@ pub enum HubError {
     /// Malformed or unsafe executable command path.
     #[error("invalid ACP agent command: {0}")]
     InvalidCommand(String),
+    /// A configuration that was refused: bad shape, unsafe values, or an attempt to change
+    /// what an agent launches through the API.
+    #[error("invalid ACP configuration: {0}")]
+    InvalidConfig(String),
+    /// A hub file exists but cannot be read or parsed. It is left untouched.
+    #[error("ACP file {path} cannot be used: {reason}")]
+    Config {
+        /// The file.
+        path: String,
+        /// What is wrong with it.
+        reason: String,
+    },
     /// File system error.
     #[error("ACP Hub I/O error: {0}")]
     Io(#[from] std::io::Error),
     /// JSON parse/serialization error.
     #[error("ACP Hub JSON error: {0}")]
     Json(#[from] serde_json::Error),
+}
+
+impl HubError {
+    /// `true` when the caller asked for something that cannot be done (an unknown agent or
+    /// preset, an unsafe command, a refused configuration); `false` when the fault is on this
+    /// side of the API (I/O, a damaged file).
+    #[must_use]
+    pub fn is_client_error(&self) -> bool {
+        matches!(
+            self,
+            Self::UnknownAgent(_)
+                | Self::UnknownPreset(_)
+                | Self::InvalidCommand(_)
+                | Self::InvalidConfig(_)
+        )
+    }
 }
 
 /// Returns the default ACP state directory (`~/.nexus-zt` or `NEXUS_ACP_STATE_DIR`).
@@ -796,28 +837,245 @@ pub fn is_command_on_path(cmd: &str) -> bool {
     false
 }
 
-/// Loads `acp.json` from `state_dir` or returns defaults if absent.
-#[must_use]
-pub fn load_acp_config(state_dir: &Path) -> AcpConfigFile {
-    let path = state_dir.join("acp.json");
-    if let Ok(raw) = fs::read_to_string(&path) {
-        if let Ok(parsed) = serde_json::from_str::<AcpConfigFile>(&raw) {
-            return parsed;
-        }
-    }
-    AcpConfigFile::default()
+/// Most bytes accepted in an executable path or a single argument.
+const MAX_COMMAND_BYTES: usize = 1024;
+/// Most arguments accepted for one agent.
+const MAX_ARGS: usize = 32;
+
+/// Serialises every read-modify-write of the hub's files inside this process. Without it two
+/// admin calls at once each read the old file, and the second write undoes the first.
+static HUB_FILES: Mutex<()> = Mutex::new(());
+
+fn hub_files() -> MutexGuard<'static, ()> {
+    HUB_FILES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Persists `acp.json` into `state_dir`.
+/// Writes `contents` to `path` so that readers see either the old file or the new one, never
+/// a torn mix: the data goes to a temporary file next to it, is flushed, and then replaces
+/// the target in one step. The permissions of an existing target are kept, and a symbolic link
+/// is followed, so the file it points to is the one that is replaced.
+fn write_atomically(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+
+    static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+    // Write through a symbolic link (dotfile managers link config files into place) rather
+    // than replacing the link with a regular file and leaving its target stale.
+    let resolved;
+    let path = match fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            resolved = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+            resolved.as_path()
+        }
+        _ => path,
+    };
+    let dir = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(dir)?;
+    let mut name = path
+        .file_name()
+        .map_or_else(|| OsString::from("hub"), OsString::from);
+    name.push(format!(
+        ".{}.{}.tmp",
+        std::process::id(),
+        NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
+    ));
+    let temp = dir.join(name);
+
+    let result = (|| {
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)?;
+        file.write_all(contents)?;
+        file.sync_all()?;
+        drop(file);
+        if let Ok(existing) = fs::metadata(path) {
+            let _ = fs::set_permissions(&temp, existing.permissions());
+        }
+        fs::rename(&temp, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result
+}
+
+/// Reads `path`: `Ok(None)` when it does not exist, an error naming the file when it cannot
+/// be read.
+fn read_optional(path: &Path) -> Result<Option<String>, HubError> {
+    match fs::read_to_string(path) {
+        Ok(raw) => Ok(Some(raw)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(HubError::Config {
+            path: path.display().to_string(),
+            reason: err.to_string(),
+        }),
+    }
+}
+
+/// An `acp.json` with nothing in it: every agent disabled.
+fn blank_config() -> AcpConfigFile {
+    AcpConfigFile {
+        version: default_version(),
+        active_preset: default_preset_id(),
+        agents: BTreeMap::new(),
+    }
+}
+
+/// Loads `acp.json` from `state_dir`. A missing file is a first run and yields the defaults.
 ///
 /// # Errors
 ///
-/// Returns [`HubError`] if directory creation or writing fails.
-pub fn save_acp_config(state_dir: &Path, cfg: &AcpConfigFile) -> Result<(), HubError> {
-    fs::create_dir_all(state_dir)?;
+/// Returns [`HubError::Config`] if the file exists but cannot be read, cannot be parsed, has
+/// keys this version does not know, or holds an executable or arguments that are unsafe. It is
+/// never replaced by the defaults, which enable four agents: a damaged file is not a first run.
+pub fn load_acp_config(state_dir: &Path) -> Result<AcpConfigFile, HubError> {
     let path = state_dir.join("acp.json");
-    fs::write(path, serde_json::to_string_pretty(cfg)?)?;
+    let damaged = |reason: String| HubError::Config {
+        path: path.display().to_string(),
+        reason,
+    };
+    let Some(raw) = read_optional(&path)? else {
+        return Ok(AcpConfigFile::default());
+    };
+    let cfg: AcpConfigFile = serde_json::from_str(&raw).map_err(|err| damaged(err.to_string()))?;
+    check_overrides(&cfg).map_err(damaged)?;
+    Ok(cfg)
+}
+
+/// Checks that `raw` is a plausible single executable path and returns it trimmed. The error
+/// says what is wrong.
+///
+/// Rejected: empty or over-long values, shell metacharacters, control characters (a NUL would
+/// cut the path short in C APIs), and a leading `-`, which a program in front of the command
+/// could take for an option.
+fn check_command(raw: &str) -> Result<&str, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("empty command".to_owned());
+    }
+    if trimmed.len() > MAX_COMMAND_BYTES {
+        return Err(format!("longer than {MAX_COMMAND_BYTES} bytes"));
+    }
+    if trimmed.contains(['&', '|', ';', '`', '$', '>', '<'])
+        || trimmed.chars().any(char::is_control)
+    {
+        return Err(format!(
+            "unsafe shell metacharacters or control characters in command: {trimmed:?}"
+        ));
+    }
+    if trimmed.starts_with('-') {
+        return Err(format!("a command must not start with '-': {trimmed:?}"));
+    }
+    Ok(trimmed)
+}
+
+/// Checks the launch arguments of one agent.
+fn check_args(args: &[String]) -> Result<(), String> {
+    if args.len() > MAX_ARGS {
+        return Err(format!("more than {MAX_ARGS} arguments"));
+    }
+    for arg in args {
+        if arg.len() > MAX_COMMAND_BYTES {
+            return Err(format!(
+                "an argument is longer than {MAX_COMMAND_BYTES} bytes"
+            ));
+        }
+        if arg.chars().any(char::is_control) {
+            return Err(format!("control characters in argument {arg:?}"));
+        }
+    }
     Ok(())
+}
+
+/// Finds an executable or arguments in `cfg` that are not safe to hand to a launcher, and says
+/// which agent and what is wrong. Applied to every configuration that is loaded or saved.
+fn check_overrides(cfg: &AcpConfigFile) -> Result<(), String> {
+    for (id, entry) in &cfg.agents {
+        if let Some(command) = &entry.command {
+            check_command(command).map_err(|reason| format!("agent {id:?}: {reason}"))?;
+        }
+        if let Some(args) = &entry.args {
+            check_args(args).map_err(|reason| format!("agent {id:?}: {reason}"))?;
+        }
+    }
+    Ok(())
+}
+
+fn save_acp_config_unlocked(state_dir: &Path, cfg: &AcpConfigFile) -> Result<(), HubError> {
+    check_overrides(cfg).map_err(HubError::InvalidConfig)?;
+    write_atomically(
+        &state_dir.join("acp.json"),
+        serde_json::to_string_pretty(cfg)?.as_bytes(),
+    )?;
+    Ok(())
+}
+
+/// Persists `acp.json` into `state_dir`, atomically.
+///
+/// # Errors
+///
+/// Returns [`HubError::InvalidConfig`] if an executable or argument override is unsafe (see
+/// [`normalize_windows_command`] for the rules), or another [`HubError`] if writing fails.
+pub fn save_acp_config(state_dir: &Path, cfg: &AcpConfigFile) -> Result<(), HubError> {
+    let _files = hub_files();
+    save_acp_config_unlocked(state_dir, cfg)
+}
+
+/// Replaces `acp.json` on behalf of a remote caller (`PUT /admin/acp-hub/config`).
+///
+/// The configuration must name only known agents and a known preset, and it may keep or drop
+/// an agent's `command` / `args` override but not add or change one: what the hub launches is
+/// decided on the host, in the file, not by whoever holds the admin token.
+///
+/// # Errors
+///
+/// Returns [`HubError::UnknownAgent`], [`HubError::UnknownPreset`] or
+/// [`HubError::InvalidConfig`] for a configuration that is refused, or another [`HubError`]
+/// if saving fails.
+pub fn replace_acp_config(state_dir: &Path, cfg: &AcpConfigFile) -> Result<AcpHubState, HubError> {
+    if cfg.version != default_version() {
+        return Err(HubError::InvalidConfig(format!(
+            "unsupported version {} (expected {})",
+            cfg.version,
+            default_version()
+        )));
+    }
+    if !builtin_presets().iter().any(|p| p.id == cfg.active_preset) {
+        return Err(HubError::UnknownPreset(cfg.active_preset.clone()));
+    }
+    if let Some(id) = cfg
+        .agents
+        .keys()
+        .find(|id| !CATALOG.iter().any(|c| c.id == id.as_str()))
+    {
+        return Err(HubError::UnknownAgent(id.clone()));
+    }
+
+    {
+        let _files = hub_files();
+        // A damaged file has no overrides worth protecting: replacing it is how it gets
+        // repaired.
+        let stored = load_acp_config(state_dir).unwrap_or_else(|_| blank_config());
+        for (id, entry) in &cfg.agents {
+            let before = stored.agents.get(id);
+            let command_changed = entry.command.is_some()
+                && entry.command.as_ref() != before.and_then(|b| b.command.as_ref());
+            let args_changed =
+                entry.args.is_some() && entry.args.as_ref() != before.and_then(|b| b.args.as_ref());
+            if command_changed || args_changed {
+                return Err(HubError::InvalidConfig(format!(
+                    "agent {id:?}: the executable and its arguments cannot be changed through \
+                     the API; edit {} on the host",
+                    state_dir.join("acp.json").display()
+                )));
+            }
+        }
+        save_acp_config_unlocked(state_dir, cfg)?;
+    }
+    Ok(load_hub_state(state_dir))
 }
 
 /// Loads the full ACP Hub state using the default state directory.
@@ -830,7 +1088,11 @@ pub fn load_hub_state_default() -> AcpHubState {
 /// detection, and `acp.json` overrides.
 #[must_use]
 pub fn load_hub_state(state_dir: &Path) -> AcpHubState {
-    let cfg = load_acp_config(state_dir);
+    let (cfg, config_error) = match load_acp_config(state_dir) {
+        Ok(cfg) => (cfg, None),
+        // Do not guess what the file meant: nothing is enabled until it is fixed.
+        Err(err) => (blank_config(), Some(err.to_string())),
+    };
     let acp_json_path = state_dir.join("acp.json").to_string_lossy().into_owned();
 
     let agents = CATALOG
@@ -881,95 +1143,121 @@ pub fn load_hub_state(state_dir: &Path) -> AcpHubState {
         active_preset: cfg.active_preset,
         presets: builtin_presets(),
         agents,
+        config_error,
     }
+}
+
+fn require_known_agent(agent_id: &str) -> Result<(), HubError> {
+    if CATALOG.iter().any(|c| c.id == agent_id) {
+        Ok(())
+    } else {
+        Err(HubError::UnknownAgent(agent_id.to_owned()))
+    }
+}
+
+/// Loads `acp.json`, applies `change` and saves it, with no other change to the file in between.
+fn update_config(
+    state_dir: &Path,
+    change: impl FnOnce(&mut AcpConfigFile),
+) -> Result<AcpHubState, HubError> {
+    {
+        let _files = hub_files();
+        let mut cfg = load_acp_config(state_dir)?;
+        change(&mut cfg);
+        save_acp_config_unlocked(state_dir, &cfg)?;
+    }
+    Ok(load_hub_state(state_dir))
 }
 
 /// Toggles an agent's `enabled` state in `acp.json`.
 ///
 /// # Errors
 ///
-/// Returns [`HubError::UnknownAgent`] if `agent_id` is not in the catalog, or
-/// an I/O / JSON error if saving fails.
+/// Returns [`HubError::UnknownAgent`] if `agent_id` is not in the catalog,
+/// [`HubError::Config`] if `acp.json` is damaged, or an I/O / JSON error if saving fails.
 pub fn toggle_agent(
     state_dir: &Path,
     agent_id: &str,
     enabled: bool,
 ) -> Result<AcpHubState, HubError> {
-    if !CATALOG.iter().any(|c| c.id == agent_id) {
-        return Err(HubError::UnknownAgent(agent_id.to_owned()));
-    }
-    let mut cfg = load_acp_config(state_dir);
-    let entry = cfg.agents.entry(agent_id.to_owned()).or_default();
-    entry.enabled = enabled;
-    if enabled {
-        entry.installed = true;
-    }
-    save_acp_config(state_dir, &cfg)?;
-    Ok(load_hub_state(state_dir))
+    require_known_agent(agent_id)?;
+    update_config(state_dir, |cfg| {
+        let entry = cfg.agents.entry(agent_id.to_owned()).or_default();
+        entry.enabled = enabled;
+        if enabled {
+            entry.installed = true;
+        }
+    })
 }
 
 /// Switches an agent's active mode (`chat` or `terminal`) in `acp.json`.
 ///
 /// # Errors
 ///
-/// Returns [`HubError::UnknownAgent`] if `agent_id` is not in the catalog.
+/// Returns [`HubError::UnknownAgent`] if `agent_id` is not in the catalog, or
+/// [`HubError::Config`] if `acp.json` is damaged.
 pub fn set_agent_mode(
     state_dir: &Path,
     agent_id: &str,
     mode: AgentMode,
 ) -> Result<AcpHubState, HubError> {
-    if !CATALOG.iter().any(|c| c.id == agent_id) {
-        return Err(HubError::UnknownAgent(agent_id.to_owned()));
-    }
-    let mut cfg = load_acp_config(state_dir);
-    let entry = cfg.agents.entry(agent_id.to_owned()).or_default();
-    entry.mode = mode;
-    save_acp_config(state_dir, &cfg)?;
-    Ok(load_hub_state(state_dir))
+    require_known_agent(agent_id)?;
+    update_config(state_dir, |cfg| {
+        cfg.agents.entry(agent_id.to_owned()).or_default().mode = mode;
+    })
 }
 
 /// Marks an available ACP agent as installed and enabled in `acp.json`.
 ///
 /// # Errors
 ///
-/// Returns [`HubError::UnknownAgent`] if `agent_id` is not in the catalog.
+/// Returns [`HubError::UnknownAgent`] if `agent_id` is not in the catalog, or
+/// [`HubError::Config`] if `acp.json` is damaged.
 pub fn install_agent(state_dir: &Path, agent_id: &str) -> Result<AcpHubState, HubError> {
-    if !CATALOG.iter().any(|c| c.id == agent_id) {
-        return Err(HubError::UnknownAgent(agent_id.to_owned()));
-    }
-    let mut cfg = load_acp_config(state_dir);
-    let entry = cfg.agents.entry(agent_id.to_owned()).or_default();
-    entry.installed = true;
-    entry.enabled = true;
-    save_acp_config(state_dir, &cfg)?;
-    Ok(load_hub_state(state_dir))
+    require_known_agent(agent_id)?;
+    update_config(state_dir, |cfg| {
+        let entry = cfg.agents.entry(agent_id.to_owned()).or_default();
+        entry.installed = true;
+        entry.enabled = true;
+    })
 }
 
 /// Applies a policy preset by id and updates `acp.json` + `acp-policy.json`.
 ///
 /// # Errors
 ///
-/// Returns [`HubError::UnknownPreset`] if `preset_id` does not exist.
+/// Returns [`HubError::UnknownPreset`] if `preset_id` does not exist, or [`HubError::Config`]
+/// if `acp.json` or `acp-policy.json` is damaged (neither file is touched then).
 pub fn apply_preset(state_dir: &Path, preset_id: &str) -> Result<AcpHubState, HubError> {
     let presets = builtin_presets();
     let Some(preset) = presets.into_iter().find(|p| p.id == preset_id) else {
         return Err(HubError::UnknownPreset(preset_id.to_owned()));
     };
 
-    let mut cfg = load_acp_config(state_dir);
-    cfg.active_preset = preset.id;
-    save_acp_config(state_dir, &cfg)?;
+    {
+        let _files = hub_files();
+        let mut cfg = load_acp_config(state_dir)?;
+        let policy_path = state_dir.join("acp-policy.json");
+        let mut policy = match read_optional(&policy_path)? {
+            None => Policy::default(),
+            Some(raw) => serde_json::from_str::<Policy>(&raw).map_err(|err| HubError::Config {
+                path: policy_path.display().to_string(),
+                reason: err.to_string(),
+            })?,
+        };
+        policy.max_tool_calls_per_turn = preset.max_tool_calls_per_turn;
+        policy.max_execute_per_turn = preset.max_execute_per_turn;
+        cfg.active_preset = preset.id;
 
-    let policy_path = state_dir.join("acp-policy.json");
-    let mut policy = if let Ok(raw) = fs::read_to_string(&policy_path) {
-        serde_json::from_str::<Policy>(&raw).unwrap_or_default()
-    } else {
-        Policy::default()
-    };
-    policy.max_tool_calls_per_turn = preset.max_tool_calls_per_turn;
-    policy.max_execute_per_turn = preset.max_execute_per_turn;
-    fs::write(policy_path, serde_json::to_string_pretty(&policy)?)?;
-
+        // The policy is what is enforced and the preset name only labels it, so the policy goes
+        // first: if the second write fails the label is stale, it never promises more than the
+        // policy delivers.
+        write_atomically(
+            &policy_path,
+            serde_json::to_string_pretty(&policy)?.as_bytes(),
+        )?;
+        save_acp_config_unlocked(state_dir, &cfg)?;
+    }
     Ok(load_hub_state(state_dir))
 }
 
@@ -991,20 +1279,17 @@ pub fn resolve_legacy_alias(id: &str) -> &str {
 /// (e.g., `./dist-packagecursor-agent.cmd` or `./bindevin.exe`) and rejects
 /// shell metacharacters.
 ///
+/// The checks (see `acp.json` validation in [`save_acp_config`]) are shared with the
+/// executables stored in `acp.json`. The rewriting of `./dist-package…` and `./bin…` is
+/// specific to upstream registry entries and is deliberately not applied to those, where it
+/// would turn a legitimate `./binary` into `./bin/ary`.
+///
 /// # Errors
 ///
-/// Returns [`HubError::InvalidCommand`] if the command is empty or contains
-/// unsafe shell characters.
+/// Returns [`HubError::InvalidCommand`] if the command is empty, too long, starts with `-`,
+/// or contains unsafe shell or control characters.
 pub fn normalize_windows_command(raw: &str) -> Result<String, HubError> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(HubError::InvalidCommand("empty command".to_owned()));
-    }
-    if trimmed.contains(['&', '|', ';', '`', '$', '>', '<', '\n', '\r']) {
-        return Err(HubError::InvalidCommand(format!(
-            "unsafe shell metacharacters in command: {trimmed}"
-        )));
-    }
+    let trimmed = check_command(raw).map_err(HubError::InvalidCommand)?;
     if let Some(rest) = trimmed.strip_prefix("./dist-package") {
         if !rest.starts_with('/') && !rest.starts_with('\\') {
             return Ok(format!("./dist-package/{rest}"));
@@ -1062,10 +1347,9 @@ pub fn sync_registry_from_json(
         node_version,
         agent_versions,
     };
-    fs::create_dir_all(state_dir)?;
-    fs::write(
-        state_dir.join("registry-cache.json"),
-        serde_json::to_string_pretty(&cache)?,
+    write_atomically(
+        &state_dir.join("registry-cache.json"),
+        serde_json::to_string_pretty(&cache)?.as_bytes(),
     )?;
     Ok(cache)
 }

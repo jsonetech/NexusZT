@@ -565,8 +565,19 @@ async function runToonPreview() {
 
 let cachedAcpHub = null;
 
+// A hub request the gateway refused or could not carry out: say why instead of doing nothing.
+function showHubError(res) {
+  alert(res.json?.error ?? `HTTP ${res.status}: ${res.text}`);
+}
+
 function renderAcpHub() {
   if (!cachedAcpHub) return;
+  const configNotice = $("acp-config-error");
+  if (configNotice) {
+    const why = cachedAcpHub.configError;
+    configNotice.textContent = why ? `acp.json cannot be used, so no agent is enabled: ${why}` : "";
+    configNotice.hidden = !why;
+  }
   const query = ($("acp-search")?.value || "").trim().toLowerCase();
   const agents = (cachedAcpHub.agents || []).filter((a) => {
     if (!query) return true;
@@ -612,6 +623,8 @@ function renderAcpHub() {
           cachedAcpHub = res.json;
           renderAcpHub();
           refreshAll();
+        } else {
+          showHubError(res);
         }
       });
       head.appendChild(btn);
@@ -630,6 +643,9 @@ function renderAcpHub() {
           cachedAcpHub = res.json;
           renderAcpHub();
           refreshAll();
+        } else {
+          showHubError(res);
+          renderAcpHub(); // put the switch back to what the gateway still has
         }
       });
       const slider = document.createElement("span");
@@ -657,6 +673,9 @@ function renderAcpHub() {
           if (res.ok && res.json) {
             cachedAcpHub = res.json;
             renderAcpHub();
+          } else {
+            showHubError(res);
+            renderAcpHub(); // put the radio button back to what the gateway still has
           }
         });
         const span = document.createElement("span");
@@ -868,6 +887,8 @@ function wireEvents() {
           cachedAcpHub = res.json;
           $("acp-presets-dialog").close();
           renderAcpHub();
+        } else {
+          showHubError(res);
         }
       });
       row.append(info, btn);
@@ -880,8 +901,14 @@ function wireEvents() {
     const res = await gwRequest("/admin/acp-hub/config");
     if (res.ok && res.json) {
       $("acp-json-path").textContent = res.json.path || "acp.json";
-      $("acp-json-editor").value = JSON.stringify(res.json.config, null, 2);
+      // A file that cannot be used comes back as its raw text, to be repaired and saved again.
+      $("acp-json-editor").value = res.json.config
+        ? JSON.stringify(res.json.config, null, 2)
+        : (res.json.raw ?? "");
       $("acp-json-dialog").showModal();
+      if (res.json.error) alert(`acp.json cannot be used: ${res.json.error}`);
+    } else {
+      showHubError(res);
     }
   });
   $("acp-json-cancel").addEventListener("click", () => $("acp-json-dialog").close());
@@ -897,6 +924,8 @@ function wireEvents() {
         $("acp-json-dialog").close();
         renderAcpHub();
         refreshAll();
+      } else {
+        showHubError(res);
       }
     } catch (err) {
       alert(`Invalid acp.json: ${err}`);
