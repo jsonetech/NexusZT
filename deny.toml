@@ -1,0 +1,51 @@
+# Dependency policy, checked by cargo-deny (https://embarkstudios.github.io/cargo-deny/).
+#
+#   cargo install cargo-deny --locked
+#   cargo deny check bans sources
+#   cargo deny check advisories
+#
+# CI runs `bans sources` on every push (the `deny` job of ci.yml, which also gates releases) and
+# `advisories` in audit.yml: on every change to a manifest or lock file and once a day. They are
+# separate because a new advisory is published without any change here, and it must not block an
+# unrelated fix or a release.
+#
+# `licenses` is not configured on purpose: an allow-list has to be checked against the licence of
+# every crate in the lock, which needs the crates.io index. Do not run a bare `cargo deny check`
+# until that list exists; with no list it rejects every crate.
+#
+# What each ignored advisory means and what is waiting on what: docs/security/dependencies.md.
+
+[advisories]
+# `unmaintained` and `unsound` only count crates the workspace depends on directly. The
+# transitive ones (chrono, humantime, number_prefix, paste, unsafe-libyaml, zbus, ...) are listed in
+# docs/security/dependencies.md instead of being ignored one by one.
+yanked = "warn"
+unmaintained = "workspace"
+unsound = "workspace"
+# Every entry has a reason and an expiry. After the expiry the advisory is reported again, so an
+# ignore cannot outlive the review that granted it.
+ignore = [
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 comes in through x25519-dalek (gotatun, the WireGuard code this build only validates); the AVX-512 bug needs a nightly compiler and does not touch x-only multiplication; goes away with gotatun on curve25519-dalek 5.x", expiry = "2027-03-31" },
+    { id = "RUSTSEC-2026-0459", reason = "rusqlite 0.31.0 bundles SQLite 3.45.1; exposure needs someone who can write a database or -wal file of the gateway (all under ~/.nexus-zt by default); the fix is rusqlite 0.41, blocked on agentscope-durable-sqlite", expiry = "2027-03-31" },
+]
+
+[bans]
+multiple-versions = "warn"
+# Path dependencies between the workspace crates carry no version, which this check reads as `*`.
+# Nothing here is published to crates.io, so the check would only report the internal wiring.
+wildcards = "allow"
+
+# Every dependency that two or more crates declare lives in [workspace.dependencies] and is
+# inherited with `workspace = true`, and every entry there is used. Path dependencies between
+# the workspace crates are left out of the check.
+[bans.workspace-dependencies]
+duplicates = "deny"
+include-path-dependencies = false
+unused = "deny"
+
+[sources]
+# crates.io only: no git dependencies and no other registry.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

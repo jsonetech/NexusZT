@@ -1,0 +1,31 @@
+# Weekly update pull requests. Each ecosystem is grouped so a week's worth of minor and patch
+# releases arrives as one pull request that CI can judge as a whole; major versions stay separate.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      cargo-minor-and-patch:
+        update-types: [minor, patch]
+
+  # The desktop shell is a separate workspace with its own Cargo.lock.
+  - package-ecosystem: cargo
+    directory: /apps/nexus-desktop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      desktop-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Actions are pinned by commit SHA; Dependabot rewrites the SHA and the version comment together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']

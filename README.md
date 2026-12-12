@@ -134,6 +134,14 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 # Run the full workspace test suite
 cargo test --workspace --locked
 
+# Run the Control Center (ui/) tests: plain Node, nothing to install
+node --test tests/ui/*.test.mjs
+
+# Dependency rules and known vulnerabilities (cargo install cargo-deny --locked);
+# what is ignored and why: docs/security/dependencies.md
+cargo deny check bans sources
+cargo deny check advisories
+
 # Boot the real binary against every shipped config and check /health + auth
 cargo build --locked -p nexus-gateway --bin nexus-gateway
 scripts/ci/smoke-boot.sh target/debug/nexus-gateway
@@ -148,7 +156,8 @@ cargo run --release -p nexus-context --bin toon-lab -- --out ./lab-out \
 
 ### Continuous integration
 
-- `.github/workflows/ci.yml` runs on every pull request and every push to `main`: `cargo fmt --check`, clippy with `-D warnings` and the test suite on Linux and Windows, and a smoke boot of the shipped configs.
+- `.github/workflows/ci.yml` runs on every pull request and every push to `main`: `cargo fmt --check`, clippy with `-D warnings` and the test suite on Linux and Windows, the Control Center tests, the dependency rules (`cargo deny check bans sources`), and a smoke boot of the shipped configs.
+- `.github/workflows/audit.yml` checks the dependencies against the RustSec advisory database every day and whenever a `Cargo.toml`, `Cargo.lock` or `deny.toml` changes. It is separate from `ci.yml` so that a newly published advisory does not block a release; `.github/dependabot.yml` opens the weekly update pull requests.
 - `.github/workflows/release.yml` runs on `vX.Y.Z` tags. It publishes only after the tag matches the workspace version (`scripts/ci/check_release_tag.py`) and `ci.yml` passes, and only the publishing job has write access.
 - `.github/workflows/nightly-acp.yml` runs the ACP conformance gate and the upstream drift tripwire.
 - The Rust toolchain is pinned in `rust-toolchain.toml`; bump it deliberately rather than tracking `stable`. Third-party actions are pinned to commit SHAs.

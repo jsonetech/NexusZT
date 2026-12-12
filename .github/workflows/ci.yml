@@ -99,6 +99,25 @@ jobs:
           node --version
           node --test tests/ui/*.test.mjs
 
+  # Dependency rules from deny.toml that depend only on this repository: every shared
+  # dependency is declared once in [workspace.dependencies] and used, and everything comes from
+  # crates.io. Advisories are NOT checked here: a new one appears without any change to the code,
+  # and it must not block a release (see audit.yml).
+  deny:
+    name: Dependency rules (cargo-deny)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The action runs cargo-deny 0.22.2 in a container and installs the toolchain pinned in
+      # rust-toolchain.toml itself.
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check bans sources
+
   # Start the real binary with each shipped config, the way an operator would on
   # a clean machine, and check /health and bearer-token auth.
   smoke-boot:

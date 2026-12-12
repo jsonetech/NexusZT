@@ -7,7 +7,6 @@ license.workspace = true
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true
-base64.workspace = true
 nexus-acp = { path = "../nexus-acp" }
 nexus-acp-nexus = { path = "../nexus-acp-nexus" }
 nexus-acp-wire = { path = "../nexus-acp-wire" }
@@ -21,7 +20,7 @@ nexus-network = { path = "../nexus-network" }
 nexus-providers = { path = "../nexus-providers" }
 nexus-secrets = { path = "../nexus-secrets" }
 prometheus.workspace = true
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+reqwest.workspace = true
 rusqlite.workspace = true
 rustls.workspace = true
 serde.workspace = true
