@@ -1,6 +1,10 @@
 #![forbid(unsafe_code)]
 
 pub mod gfx;
+pub mod globe;
+pub mod land_data;
+
+pub use globe::{globe_spec, GlobeState};
 
 use std::fmt::Write as _;
 
