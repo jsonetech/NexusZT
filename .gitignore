@@ -7,3 +7,13 @@
 *.log
 .DS_Store
 apps/nexus-desktop/target/
+
+# Output of `toon-lab --out ./lab-out` (README), and the archives that a local run of the release
+# steps leaves in dist/.
+lab-out/
+dist/
+
+# Written by a local assistant tool; it lists folders of the developer's own machine.
+.atl/
+# Local tool settings that nothing in this repository reads.
+.mwgrc
