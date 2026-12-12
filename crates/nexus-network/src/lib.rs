@@ -178,6 +178,87 @@ mod tests {
         assert_eq!(both.unrouted_transports(), ["wireguard", "shadowsocks"]);
     }
 
+    fn valid_wireguard() -> WireGuardConfig {
+        let key = STANDARD.encode([7u8; 32]);
+        WireGuardConfig {
+            private_key: key.clone(),
+            peer_public_key: key,
+            endpoint: "127.0.0.1:51820".to_owned(),
+        }
+    }
+
+    fn valid_shadowsocks() -> ShadowsocksConfig {
+        ShadowsocksConfig {
+            server: "127.0.0.1:8388".to_owned(),
+            password: "secret".to_owned(),
+            method: "aes-256-gcm".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_bad_section_stops_the_manager_even_when_the_other_one_is_fine() {
+        let bad_wireguard = NetworkManager::from_config(&NetworkConfig {
+            wireguard: Some(WireGuardConfig {
+                endpoint: "not an address".to_owned(),
+                ..valid_wireguard()
+            }),
+            shadowsocks: Some(valid_shadowsocks()),
+        });
+        assert!(matches!(
+            bad_wireguard,
+            Err(NetworkError::InvalidEndpoint(_))
+        ));
+
+        let bad_shadowsocks = NetworkManager::from_config(&NetworkConfig {
+            wireguard: Some(valid_wireguard()),
+            shadowsocks: Some(ShadowsocksConfig {
+                password: String::new(),
+                ..valid_shadowsocks()
+            }),
+        });
+        assert!(matches!(bad_shadowsocks, Err(NetworkError::InvalidKey(_))));
+    }
+
+    #[test]
+    fn each_accessor_returns_only_what_was_configured() {
+        let only_wireguard = NetworkManager::from_config(&NetworkConfig {
+            wireguard: Some(valid_wireguard()),
+            shadowsocks: None,
+        })
+        .expect("valid");
+        assert!(only_wireguard.wireguard().is_some());
+        assert!(only_wireguard.shadowsocks().is_none());
+        assert!(only_wireguard.outbound_proxy_addr().is_none());
+
+        let only_shadowsocks = NetworkManager::from_config(&NetworkConfig {
+            wireguard: None,
+            shadowsocks: Some(valid_shadowsocks()),
+        })
+        .expect("valid");
+        assert!(only_shadowsocks.wireguard().is_none());
+        assert!(only_shadowsocks.shadowsocks().is_some());
+        assert_eq!(
+            only_shadowsocks.outbound_proxy_addr(),
+            Some("127.0.0.1:8388")
+        );
+    }
+
+    #[test]
+    fn errors_say_what_kind_of_thing_was_wrong() {
+        assert_eq!(
+            NetworkError::InvalidEndpoint("x".to_owned()).to_string(),
+            "invalid network endpoint: x"
+        );
+        assert_eq!(
+            NetworkError::InvalidKey("y".to_owned()).to_string(),
+            "invalid network key: y"
+        );
+        assert_eq!(
+            NetworkError::UnsupportedCipher("z".to_owned()).to_string(),
+            "unsupported shadowsocks cipher: z"
+        );
+    }
+
     #[test]
     fn empty_network_config_is_healthy() {
         let mgr = NetworkManager::from_config(&NetworkConfig::default()).expect("empty ok");

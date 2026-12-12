@@ -16,11 +16,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let state_dir = try_default_state_dir()?;
     // The key is stored, so receipts written now can still be attributed to this proxy later.
     let signer = CryptoReceiptSigner::new(load_or_create_signer(&state_dir)?);
-    let receipt_path = std::env::var("NEXUS_ACP_RECEIPT_LOG")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| state_dir.join("acp-receipts.jsonl"));
+    let receipt_path = nexus_acp::hub::receipt_log_path(&state_dir);
 
     // Receipts are hash-chained per session. Starting again from an empty chain because the
     // log could not be read would fork the audit trail, so refuse to start instead.

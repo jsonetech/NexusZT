@@ -1,0 +1,6 @@
+{
+  "name": "nexus-zt-ui",
+  "private": true,
+  "type": "module",
+  "description": "The Control Center UI is plain browser modules served by the gateway. This file only tells Node that they are ES modules, so that the tests in ../tests/ui can import them. There is nothing to install."
+}

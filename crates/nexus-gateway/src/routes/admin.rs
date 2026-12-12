@@ -222,12 +222,7 @@ pub async fn browsers_handler() -> Json<Value> {
 /// Resolves the ACP receipt JSONL log path: `NEXUS_ACP_RECEIPT_LOG`, else `acp-receipts.jsonl`
 /// in the ACP state directory, which is where the proxy writes it.
 fn default_acp_receipt_log_path() -> std::path::PathBuf {
-    if let Ok(path) = std::env::var("NEXUS_ACP_RECEIPT_LOG") {
-        if !path.trim().is_empty() {
-            return std::path::PathBuf::from(path);
-        }
-    }
-    nexus_acp::hub::default_state_dir().join("acp-receipts.jsonl")
+    nexus_acp::hub::receipt_log_path(&nexus_acp::hub::default_state_dir())
 }
 
 /// The public key this installation signs receipts with, read from the ACP state directory.

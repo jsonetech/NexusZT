@@ -1,4 +1,4 @@
-import { encodeBase64Utf8, gwRequest, loadSettings, parsePrometheusMetrics, saveSettings } from "./api.js";
+import { METRICS, encodeBase64Utf8, gwRequest, loadSettings, parsePrometheusMetrics, saveSettings } from "./api.js";
 import { arbitrateOfflineWasm } from "./wasm_bridge.js";
 
 const $ = (id) => document.getElementById(id);
@@ -295,9 +295,9 @@ async function refreshAll() {
     }
 
     const m = metrics.ok ? parsePrometheusMetrics(metrics.text) : null;
-    const tokensSaved = m ? (m.nexus_estimated_tokens_saved_total ?? null) : null;
-    const cacheHits = m ? (m.nexus_cache_hits_total ?? null) : null;
-    const cacheMisses = m ? (m.nexus_cache_misses_total ?? null) : null;
+    const tokensSaved = m ? (m[METRICS.tokensSaved] ?? null) : null;
+    const cacheHits = m ? (m[METRICS.cacheHits] ?? null) : null;
+    const cacheMisses = m ? (m[METRICS.cacheMisses] ?? null) : null;
     const hitRatioPct = overview.ok ? Number(overview.json?.arbiter?.cache_hit_ratio ?? 0) * 100 : null;
 
     setKvValue("m-hits", cacheHits);

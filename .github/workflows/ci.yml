@@ -83,6 +83,22 @@ jobs:
       - name: cargo test
         run: cargo test --workspace --locked
 
+  # The Control Center UI is plain browser modules with nothing to install; its tests run
+  # on the Node that ships with the runner image.
+  ui:
+    name: UI tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: node --test
+        run: |
+          node --version
+          node --test tests/ui/*.test.mjs
+
   # Start the real binary with each shipped config, the way an operator would on
   # a clean machine, and check /health and bearer-token auth.
   smoke-boot:

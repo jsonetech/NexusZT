@@ -128,6 +128,17 @@ fn run_acp_setup() -> Result<()> {
     Ok(())
 }
 
+/// The workspace roots of `NEXUS_ACP_ROOTS`: entries separated by `;` or `,`, trimmed, blank
+/// ones dropped. A value with no entries gives no roots at all, which fails closed: no path is
+/// inside the roots, so nothing that touches a path is allowed on that ground.
+fn parse_acp_roots(raw: &str) -> Vec<String> {
+    raw.split([';', ','])
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 /// Runs the ACP Policy Gate Proxy over stdio (`nexus-gateway acp`).
 async fn run_acp_mode() -> Result<()> {
     // Reserve stdout exclusively for ACP JSON-RPC 2.0 frames; route logs to stderr.
@@ -150,13 +161,7 @@ async fn run_acp_mode() -> Result<()> {
         let raw = std::fs::read_to_string(&policy_path)?;
         serde_json::from_str::<nexus_acp::Policy>(&raw)?
     } else if let Ok(roots) = std::env::var("NEXUS_ACP_ROOTS") {
-        let list = roots
-            .split([';', ','])
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-            .collect();
-        nexus_acp::Policy::with_roots(list)
+        nexus_acp::Policy::with_roots(parse_acp_roots(&roots))
     } else {
         let cwd = std::env::current_dir()
             .map(|p| p.to_string_lossy().into_owned())
@@ -164,11 +169,7 @@ async fn run_acp_mode() -> Result<()> {
         nexus_acp::Policy::with_roots(vec![cwd])
     };
 
-    let receipt_log_path = std::env::var("NEXUS_ACP_RECEIPT_LOG")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| state_dir.join("acp-receipts.jsonl"));
+    let receipt_log_path = nexus_acp::hub::receipt_log_path(&state_dir);
 
     // Receipts are hash-chained per session. Starting again from an empty chain because the
     // log could not be read would fork the audit trail, so refuse to start instead.
@@ -219,4 +220,57 @@ async fn run_acp_agent_mode() -> Result<()> {
     nexus_acp_wire::run_stdio_agent()
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roots_are_split_on_semicolons_and_commas() {
+        assert_eq!(parse_acp_roots("/srv/a"), ["/srv/a"]);
+        assert_eq!(parse_acp_roots("/srv/a;/srv/b"), ["/srv/a", "/srv/b"]);
+        assert_eq!(parse_acp_roots("/srv/a,/srv/b"), ["/srv/a", "/srv/b"]);
+        assert_eq!(
+            parse_acp_roots("/srv/a;/srv/b,/srv/c"),
+            ["/srv/a", "/srv/b", "/srv/c"]
+        );
+    }
+
+    #[test]
+    fn roots_are_trimmed_and_blank_entries_dropped() {
+        assert_eq!(
+            parse_acp_roots("  /srv/a ; ; /srv/b ,, "),
+            ["/srv/a", "/srv/b"]
+        );
+        assert_eq!(parse_acp_roots("/srv/a\n"), ["/srv/a"]);
+    }
+
+    #[test]
+    fn a_value_without_entries_gives_no_roots() {
+        for empty in ["", " ", ";", " ; , ;"] {
+            assert!(parse_acp_roots(empty).is_empty(), "{empty:?}");
+        }
+    }
+
+    #[test]
+    fn windows_drive_paths_survive_the_split() {
+        // `:` and `\` are not separators, so a drive letter stays with its path.
+        assert_eq!(
+            parse_acp_roots("C:\\work\\a;D:\\work\\b"),
+            ["C:\\work\\a", "D:\\work\\b"]
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_error_1063_means_the_process_was_not_started_by_the_service_manager() {
+        let winapi = |code| windows_service::Error::Winapi(std::io::Error::from_raw_os_error(code));
+        assert!(is_console_launch(&winapi(1063)));
+        assert!(
+            !is_console_launch(&winapi(5)),
+            "access denied is a real failure"
+        );
+        assert!(!is_console_launch(&winapi(0)));
+    }
 }

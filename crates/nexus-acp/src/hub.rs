@@ -276,6 +276,24 @@ pub fn default_state_dir() -> PathBuf {
     try_default_state_dir().unwrap_or_else(|err| panic!("{err}"))
 }
 
+/// The ACP receipt log: `NEXUS_ACP_RECEIPT_LOG` when it is set to something other than blank,
+/// else `acp-receipts.jsonl` in `state_dir`.
+///
+/// The proxy that writes the log, the gateway that starts it and the admin endpoints that read
+/// it all ask here, so that they cannot end up looking at different files.
+#[must_use]
+pub fn receipt_log_path(state_dir: &Path) -> PathBuf {
+    receipt_log_from(std::env::var_os("NEXUS_ACP_RECEIPT_LOG"), state_dir)
+}
+
+/// The part of [`receipt_log_path`] that does not read the environment.
+fn receipt_log_from(explicit: Option<OsString>, state_dir: &Path) -> PathBuf {
+    match explicit {
+        Some(path) if !path.to_string_lossy().trim().is_empty() => PathBuf::from(path),
+        _ => state_dir.join("acp-receipts.jsonl"),
+    }
+}
+
 /// Built-in policy presets.
 #[must_use]
 pub fn builtin_presets() -> Vec<AcpPreset> {
@@ -1437,5 +1455,67 @@ mod state_dir_tests {
         assert_eq!(state_dir_from(None, None, None), Err(StateDirUnknown));
         let message = StateDirUnknown.to_string();
         assert!(message.contains("NEXUS_ACP_STATE_DIR"), "{message}");
+    }
+}
+
+#[cfg(test)]
+mod receipt_log_tests {
+    use super::*;
+
+    #[allow(clippy::unnecessary_wraps)] // the call sites pass it where an `Option` is expected
+    fn os(value: &str) -> Option<OsString> {
+        Some(value.into())
+    }
+
+    #[test]
+    fn the_log_lives_in_the_state_directory_unless_told_otherwise() {
+        assert_eq!(
+            receipt_log_from(None, Path::new("/srv/acp")),
+            PathBuf::from("/srv/acp").join("acp-receipts.jsonl")
+        );
+    }
+
+    #[test]
+    fn an_explicit_path_wins_and_is_used_as_it_is() {
+        assert_eq!(
+            receipt_log_from(os("/var/log/receipts.jsonl"), Path::new("/srv/acp")),
+            PathBuf::from("/var/log/receipts.jsonl")
+        );
+        assert_eq!(
+            receipt_log_from(os("receipts.jsonl"), Path::new("/srv/acp")),
+            PathBuf::from("receipts.jsonl"),
+            "a relative path stays relative to the working directory, as the operator wrote it"
+        );
+    }
+
+    #[test]
+    fn a_blank_value_counts_as_unset() {
+        for blank in ["", " ", "\t\n"] {
+            assert_eq!(
+                receipt_log_from(os(blank), Path::new("/srv/acp")),
+                PathBuf::from("/srv/acp").join("acp-receipts.jsonl"),
+                "{blank:?}"
+            );
+        }
+    }
+
+    /// The one test in this crate that touches `NEXUS_ACP_RECEIPT_LOG`, so nothing else can see
+    /// the value while it is set (`std::env` serialises its own readers and writers).
+    #[test]
+    fn the_variable_is_read_under_the_documented_name() {
+        const NAME: &str = "NEXUS_ACP_RECEIPT_LOG";
+        let before = std::env::var_os(NAME);
+        std::env::set_var(NAME, "/tmp/elsewhere.jsonl");
+        let when_set = receipt_log_path(Path::new("/srv/acp"));
+        std::env::remove_var(NAME);
+        let when_unset = receipt_log_path(Path::new("/srv/acp"));
+        if let Some(value) = before {
+            std::env::set_var(NAME, value);
+        }
+        assert_eq!(when_set, PathBuf::from("/tmp/elsewhere.jsonl"));
+        assert_eq!(
+            when_unset,
+            PathBuf::from("/srv/acp").join("acp-receipts.jsonl")
+        );
     }
 }
