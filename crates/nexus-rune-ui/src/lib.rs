@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod agentarch;
 pub mod datapreview;
 pub mod gfx;
 pub mod globe;
@@ -9,6 +10,7 @@ pub mod ops_matrix;
 pub mod reader;
 pub mod verdict;
 
+pub use agentarch::agentarch_spec;
 pub use datapreview::datapreview_spec;
 pub use globe::{globe_spec, GlobeState};
 pub use heatmap::heatmap_spec;
