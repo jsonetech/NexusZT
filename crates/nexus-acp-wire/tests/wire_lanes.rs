@@ -768,3 +768,148 @@ async fn replay_with_reordered_json_keys_is_deduplicated() {
     );
     assert_eq!(sink.items.lock().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn audit_gap_records_exact_lost_count_under_burst_overflow() {
+    struct ToggleSink {
+        items: Mutex<Vec<Vec<u8>>>,
+        fail: std::sync::atomic::AtomicBool,
+    }
+    impl ReceiptSink for ToggleSink {
+        fn append(&self, receipt_json: &[u8], _sig: &[u8]) -> Result<(), SinkError> {
+            if self.fail.load(std::sync::atomic::Ordering::Acquire) {
+                return Err(SinkError("sink saturated".to_owned()));
+            }
+            self.items.lock().unwrap().push(receipt_json.to_vec());
+            Ok(())
+        }
+    }
+
+    let sink = Arc::new(ToggleSink {
+        items: Mutex::new(Vec::new()),
+        fail: std::sync::atomic::AtomicBool::new(true),
+    });
+    let gate = PolicyGate::new(
+        "tenant-1",
+        Arc::new(MemBudget(BudgetState::Available {
+            ceiling_units: 1000,
+            spent_units: 10,
+        })),
+        Arc::new(SystemClock),
+        Arc::new(StaticPolicySource::new(Policy::with_roots(vec![
+            "/workspace".to_owned(),
+        ]))),
+        Arc::new(MemSigner::new()),
+        Arc::clone(&sink),
+    );
+
+    // Drop exactly N=5 consecutive observations during overflow.
+    for i in 0..5u64 {
+        let (_v, r) = gate
+            .evaluate_and_record(
+                "fs/write_text_file",
+                &json!({ "sessionId": "sess-burst", "path": format!("/workspace/f{i}.rs") }),
+            )
+            .await;
+        assert!(r.is_none());
+    }
+
+    // Recover sink and emit one more observation -> G1.audit_gap must report exact lostCount=5.
+    sink.fail.store(false, std::sync::atomic::Ordering::Release);
+    let (_v, r_ok) = gate
+        .evaluate_and_record(
+            "fs/write_text_file",
+            &json!({ "sessionId": "sess-burst", "path": "/workspace/recovered.rs" }),
+        )
+        .await;
+    let r_ok = r_ok.expect("recovered observation");
+    let items = sink.items.lock().unwrap();
+    assert_eq!(items.len(), 2);
+    let gap: nexus_acp::SignedReceipt = serde_json::from_slice(&items[0]).unwrap();
+    assert_eq!(gap.receipt["gap"]["fromSeq"], 0);
+    assert_eq!(gap.receipt["gap"]["toSeq"], 4);
+    assert_eq!(gap.receipt["gap"]["lostCount"], 5);
+    assert!(verify_receipt_strict(&gap, Some(GENESIS_PREV_HASH)).is_ok());
+    assert!(verify_receipt_strict(&r_ok, Some(&gap.payload_sha256)).is_ok());
+}
+
+#[tokio::test]
+async fn compound_sink_and_signer_failure_fails_closed_and_preserves_gap() {
+    struct FlakySigner {
+        inner: MemSigner,
+        fail: std::sync::atomic::AtomicBool,
+    }
+    impl ReceiptSigner for FlakySigner {
+        fn kid(&self) -> String {
+            self.inner.kid()
+        }
+        fn public_key_bytes(&self) -> [u8; 32] {
+            self.inner.public_key_bytes()
+        }
+        fn sign(&self, payload: &[u8]) -> Result<Vec<u8>, SignError> {
+            if self.fail.load(std::sync::atomic::Ordering::Acquire) {
+                return Err(SignError("hsm unavailable".to_owned()));
+            }
+            self.inner.sign(payload)
+        }
+    }
+    struct ToggleSink {
+        items: Mutex<Vec<Vec<u8>>>,
+        fail: std::sync::atomic::AtomicBool,
+    }
+    impl ReceiptSink for ToggleSink {
+        fn append(&self, receipt_json: &[u8], _sig: &[u8]) -> Result<(), SinkError> {
+            if self.fail.load(std::sync::atomic::Ordering::Acquire) {
+                return Err(SinkError("disk full".to_owned()));
+            }
+            self.items.lock().unwrap().push(receipt_json.to_vec());
+            Ok(())
+        }
+    }
+
+    let signer = Arc::new(FlakySigner {
+        inner: MemSigner::new(),
+        fail: std::sync::atomic::AtomicBool::new(false),
+    });
+    let sink = Arc::new(ToggleSink {
+        items: Mutex::new(Vec::new()),
+        fail: std::sync::atomic::AtomicBool::new(true),
+    });
+    let gate = PolicyGate::new(
+        "tenant-1",
+        Arc::new(MemBudget(BudgetState::Available {
+            ceiling_units: 1000,
+            spent_units: 10,
+        })),
+        Arc::new(SystemClock),
+        Arc::new(StaticPolicySource::new(Policy::with_roots(vec![
+            "/workspace".to_owned(),
+        ]))),
+        Arc::clone(&signer),
+        Arc::clone(&sink),
+    );
+
+    // 1) Sink fails -> 1 lost observation recorded.
+    let (_v, r1) = gate
+        .evaluate_and_record(
+            "fs/write_text_file",
+            &json!({ "sessionId": "sess-compound", "path": "/workspace/a.rs" }),
+        )
+        .await;
+    assert!(r1.is_none());
+
+    // 2) Sink recovers while signer fails -> must fail closed with S0.sign_failed.
+    sink.fail.store(false, std::sync::atomic::Ordering::Release);
+    signer
+        .fail
+        .store(true, std::sync::atomic::Ordering::Release);
+    let (v_fail, r_fail) = gate
+        .evaluate_and_record(
+            "fs/write_text_file",
+            &json!({ "sessionId": "sess-compound", "path": "/workspace/b.rs" }),
+        )
+        .await;
+    assert_eq!(v_fail.decision, Decision::Ask);
+    assert_eq!(v_fail.rule_id, "S0.sign_failed");
+    assert!(r_fail.is_none());
+}

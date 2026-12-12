@@ -244,6 +244,45 @@ pub async fn acp_receipts_handler() -> Json<Value> {
     }
 }
 
+/// `GET /admin/acp/violations` — surface `O3.binding_violation` governance events with `decisionRef`.
+pub async fn acp_violations_handler() -> Json<Value> {
+    let path = default_acp_receipt_log_path();
+    let store = nexus_acp::ReceiptStore::new(&path);
+    match store.read_recent(200) {
+        Ok(items) => {
+            let violations: Vec<Value> = items
+                .into_iter()
+                .filter(|signed| signed.receipt["ruleId"].as_str() == Some("O3.binding_violation"))
+                .map(|signed| {
+                    let verification = nexus_acp::verify_receipt_strict(&signed, None);
+                    json!({
+                        "severity": "governance",
+                        "ruleId": "O3.binding_violation",
+                        "valid": verification.is_ok(),
+                        "sessionId": signed.receipt["sessionId"],
+                        "seq": signed.receipt["seq"],
+                        "requestHash": signed.receipt["requestHash"],
+                        "decisionRef": signed.receipt["decisionRef"],
+                        "payloadSha256": signed.payload_sha256,
+                        "kid": signed.kid,
+                    })
+                })
+                .collect();
+            Json(json!({
+                "available": true,
+                "count": violations.len(),
+                "violations": violations,
+            }))
+        }
+        Err(err) => Json(json!({
+            "available": false,
+            "error": err.to_string(),
+            "count": 0,
+            "violations": [],
+        })),
+    }
+}
+
 /// `POST /admin/acp/receipts/verify` — verify an Ed25519-signed ACP receipt payload.
 pub async fn verify_acp_receipt_handler(
     Json(signed): Json<nexus_acp::SignedReceipt>,

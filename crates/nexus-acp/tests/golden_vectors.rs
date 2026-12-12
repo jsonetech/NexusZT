@@ -515,7 +515,7 @@ fn elicitation_policy_and_hub_hardening() {
 #[test]
 fn duplicate_keys_off_by_one_domain_and_observe_shadow_are_enforced() {
     use nexus_acp::{
-        canonical_strict_str, PolicyProfile, ReceiptStore, SignedReceipt, RECEIPT_DOMAIN,
+        canonical_strict_str, PolicyProfile, ReceiptStore, RECEIPT_DOMAIN,
     };
 
     // 1. Duplicate JSON object keys must be rejected before Value parsing.
@@ -788,7 +788,7 @@ fn duplicate_keys_off_by_one_domain_and_observe_shadow_are_enforced() {
         );
         let mut prev = GENESIS_PREV_HASH.to_owned();
         for item in vecs {
-            let signed: SignedReceipt = serde_json::from_value(item.clone()).unwrap();
+            let signed: nexus_acp::SignedReceipt = serde_json::from_value(item.clone()).unwrap();
             verify_receipt_strict(&signed, Some(&prev)).unwrap();
             prev = signed.payload_sha256;
         }
@@ -931,4 +931,44 @@ fn v1_2_dual_dispatch_and_cross_domain_rejection() {
     });
     let s4 = sign_with_spi(&signer, r_gap).unwrap();
     verify_receipt_strict(&s4, Some(&s3.payload_sha256)).unwrap();
+
+    // Persist or verify frozen golden_v1_2.json fixture (4 chained vectors).
+    let fixture_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("golden_v1_2.json");
+    if !fixture_path.exists() {
+        let mut entries = Vec::new();
+        for s in [&s1, &s2, &s3, &s4] {
+            let canon_str = String::from_utf8(canonical_strict(&s.receipt).unwrap()).unwrap();
+            entries.push(json!({
+                "canonical": canon_str,
+                "payloadSha256": s.payload_sha256,
+                "signatureHex": s.signature_hex,
+                "publicKeyHex": s.public_key_hex,
+                "kid": s.kid,
+                "alg": s.alg,
+                "receipt": s.receipt,
+            }));
+        }
+        if let Some(p) = fixture_path.parent() {
+            let _ = std::fs::create_dir_all(p);
+        }
+        std::fs::write(
+            &fixture_path,
+            serde_json::to_string_pretty(&json!({ "vectors": entries })).unwrap(),
+        )
+        .unwrap();
+    } else {
+        let raw = std::fs::read_to_string(&fixture_path).unwrap();
+        let parsed: Value = serde_json::from_str(&raw).unwrap();
+        let vecs = parsed["vectors"].as_array().unwrap();
+        assert_eq!(vecs.len(), 4, "golden_v1_2.json must contain all 4 vectors");
+        let mut prev = GENESIS_PREV_HASH.to_owned();
+        for item in vecs {
+            let signed: nexus_acp::SignedReceipt = serde_json::from_value(item.clone()).unwrap();
+            verify_receipt_strict(&signed, Some(&prev)).unwrap();
+            prev = signed.payload_sha256;
+        }
+    }
 }

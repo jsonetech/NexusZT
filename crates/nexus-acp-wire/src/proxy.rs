@@ -561,21 +561,37 @@ where
                     "lostCount": lost_count,
                 })),
             });
-            if let Ok(gap_signed) = sign_with_spi(self.signer.as_ref(), gap_receipt) {
-                let gap_bytes = serde_json::to_vec(&gap_signed).unwrap_or_default();
-                if self
-                    .sink
-                    .append(&gap_bytes, gap_signed.signature_hex.as_bytes())
-                    .is_ok()
-                {
-                    if let Ok(mut chains) = self.chains.lock() {
-                        if let Some(st) = chains.get_mut(session_id) {
-                            st.seq = st.seq.saturating_add(1);
-                            st.prev_hash = gap_signed.payload_sha256;
+            match sign_with_spi(self.signer.as_ref(), gap_receipt) {
+                Ok(gap_signed) => {
+                    let gap_bytes = serde_json::to_vec(&gap_signed).unwrap_or_default();
+                    if self
+                        .sink
+                        .append(&gap_bytes, gap_signed.signature_hex.as_bytes())
+                        .is_ok()
+                    {
+                        if let Ok(mut chains) = self.chains.lock() {
+                            if let Some(st) = chains.get_mut(session_id) {
+                                st.seq = st.seq.saturating_add(1);
+                                st.prev_hash = gap_signed.payload_sha256;
+                            }
                         }
+                    } else if let Ok(mut g) = self.gap_tracker.lock() {
+                        g.insert(session_id.to_owned(), (from_seq, lost_count));
                     }
-                } else if let Ok(mut g) = self.gap_tracker.lock() {
-                    g.insert(session_id.to_owned(), (from_seq, lost_count));
+                }
+                Err(err) => {
+                    if let Ok(mut g) = self.gap_tracker.lock() {
+                        g.insert(session_id.to_owned(), (from_seq, lost_count));
+                    }
+                    tracing::error!(error = %err, "S0.sign_failed during G1.audit_gap flush; failing closed");
+                    return (
+                        nexus_acp::Verdict {
+                            decision: Decision::Ask,
+                            option_id: None,
+                            rule_id: "S0.sign_failed",
+                        },
+                        None,
+                    );
                 }
             }
         }

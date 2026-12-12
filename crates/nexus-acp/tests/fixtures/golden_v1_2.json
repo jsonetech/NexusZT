@@ -1,0 +1,159 @@
+{
+  "vectors": [
+    {
+      "canonical": "{\"alg\":\"Ed25519\",\"breakerOpen\":false,\"budgetUsed\":{\"execute\":0,\"toolCalls\":0},\"decidedBy\":\"agent\",\"decisionRef\":null,\"finalOutcome\":{\"outcome\":\"observed\"},\"kid\":\"b600306cfa76723f\",\"kind\":\"observation\",\"optionId\":null,\"policyHash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"policyVerdict\":\"observed\",\"prevHash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"redaction\":\"hash-only\",\"requestHash\":\"8a954ecab24f5603965d5fcfd7cda068e7ff6cf0a7c58e28e2e2f091b2f65004\",\"ruleId\":\"O1.observed_no_permission\",\"seq\":0,\"sessionId\":\"s12\",\"toolCallId\":null,\"toolKind\":null,\"ts\":\"2026-12-12T00:00:00Z\",\"v\":\"1.2\"}",
+      "payloadSha256": "99823300cc01670f3a8f2e1f95593469e4a2b94a5ef127110902b0c8c9c13be9",
+      "signatureHex": "6cf25530600f5839c154cbee7cbcad1c7e7c8c242e5b793d435e3c3b48674c3bf806dfc7f176872cbf0d28b7941f257b926c75299ff850e43f906cd4a030fa07",
+      "publicKeyHex": "197f6b23e16c8532c6abc838facd5ea789be0c76b2920334039bfa8b3d368d61",
+      "kid": "b600306cfa76723f",
+      "alg": "Ed25519",
+      "receipt": {
+        "v": "1.2",
+        "kind": "observation",
+        "ts": "2026-12-12T00:00:00Z",
+        "kid": "b600306cfa76723f",
+        "alg": "Ed25519",
+        "sessionId": "s12",
+        "toolCallId": null,
+        "seq": 0,
+        "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "toolKind": null,
+        "policyHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "requestHash": "8a954ecab24f5603965d5fcfd7cda068e7ff6cf0a7c58e28e2e2f091b2f65004",
+        "policyVerdict": "observed",
+        "ruleId": "O1.observed_no_permission",
+        "decidedBy": "agent",
+        "finalOutcome": {
+          "outcome": "observed"
+        },
+        "optionId": null,
+        "decisionRef": null,
+        "budgetUsed": {
+          "toolCalls": 0,
+          "execute": 0
+        },
+        "breakerOpen": false,
+        "redaction": "hash-only"
+      }
+    },
+    {
+      "canonical": "{\"alg\":\"Ed25519\",\"breakerOpen\":false,\"budgetUsed\":{\"execute\":0,\"toolCalls\":0},\"decidedBy\":\"agent\",\"decisionRef\":{\"requestHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"seq\":0},\"finalOutcome\":{\"outcome\":\"observed\"},\"kid\":\"b600306cfa76723f\",\"kind\":\"observation\",\"optionId\":null,\"policyHash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"policyVerdict\":\"observed\",\"prevHash\":\"99823300cc01670f3a8f2e1f95593469e4a2b94a5ef127110902b0c8c9c13be9\",\"redaction\":\"hash-only\",\"requestHash\":\"8a954ecab24f5603965d5fcfd7cda068e7ff6cf0a7c58e28e2e2f091b2f65004\",\"ruleId\":\"O2.observed_after_decision\",\"seq\":1,\"sessionId\":\"s12\",\"toolCallId\":null,\"toolKind\":null,\"ts\":\"2026-12-12T00:00:01Z\",\"v\":\"1.2\"}",
+      "payloadSha256": "6d72038f0284c598a40ef961b28e939c85906b73c629318c56a31431050e8247",
+      "signatureHex": "41e9549cf52fadab9b33e54b40a6c144f6aec9dfdb5ee803d0af9835f59add0084616cc15439ad838152b6a48c2d969dced55c40fe8c8587f2ce26b865f9760f",
+      "publicKeyHex": "197f6b23e16c8532c6abc838facd5ea789be0c76b2920334039bfa8b3d368d61",
+      "kid": "b600306cfa76723f",
+      "alg": "Ed25519",
+      "receipt": {
+        "v": "1.2",
+        "kind": "observation",
+        "ts": "2026-12-12T00:00:01Z",
+        "kid": "b600306cfa76723f",
+        "alg": "Ed25519",
+        "sessionId": "s12",
+        "toolCallId": null,
+        "seq": 1,
+        "prevHash": "99823300cc01670f3a8f2e1f95593469e4a2b94a5ef127110902b0c8c9c13be9",
+        "toolKind": null,
+        "policyHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "requestHash": "8a954ecab24f5603965d5fcfd7cda068e7ff6cf0a7c58e28e2e2f091b2f65004",
+        "policyVerdict": "observed",
+        "ruleId": "O2.observed_after_decision",
+        "decidedBy": "agent",
+        "finalOutcome": {
+          "outcome": "observed"
+        },
+        "optionId": null,
+        "decisionRef": {
+          "seq": 0,
+          "requestHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "budgetUsed": {
+          "toolCalls": 0,
+          "execute": 0
+        },
+        "breakerOpen": false,
+        "redaction": "hash-only"
+      }
+    },
+    {
+      "canonical": "{\"alg\":\"Ed25519\",\"breakerOpen\":false,\"budgetUsed\":{\"execute\":0,\"toolCalls\":0},\"decidedBy\":\"agent\",\"decisionRef\":{\"requestHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"seq\":0},\"finalOutcome\":{\"outcome\":\"observed\"},\"kid\":\"b600306cfa76723f\",\"kind\":\"observation\",\"optionId\":null,\"policyHash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"policyVerdict\":\"observed\",\"prevHash\":\"6d72038f0284c598a40ef961b28e939c85906b73c629318c56a31431050e8247\",\"redaction\":\"hash-only\",\"requestHash\":\"d8645ed3b2b4db43c95bfe09b320b69efe55ee1d7a7bae3783b41ced6ff78c46\",\"ruleId\":\"O3.binding_violation\",\"seq\":2,\"sessionId\":\"s12\",\"toolCallId\":null,\"toolKind\":null,\"ts\":\"2026-12-12T00:00:02Z\",\"v\":\"1.2\"}",
+      "payloadSha256": "c3348944a7ebb8edbd2019f4bc811e1268aa2de984996f581bc516b01d6b53f7",
+      "signatureHex": "118f98a172aed900e5a89a33eadd538c62659822f4fcbf174331f059565a9c3c421f3d2d769fcf4b5ce1f72713598d4c17cf7989300bfdc672ec6a8983f79102",
+      "publicKeyHex": "197f6b23e16c8532c6abc838facd5ea789be0c76b2920334039bfa8b3d368d61",
+      "kid": "b600306cfa76723f",
+      "alg": "Ed25519",
+      "receipt": {
+        "v": "1.2",
+        "kind": "observation",
+        "ts": "2026-12-12T00:00:02Z",
+        "kid": "b600306cfa76723f",
+        "alg": "Ed25519",
+        "sessionId": "s12",
+        "toolCallId": null,
+        "seq": 2,
+        "prevHash": "6d72038f0284c598a40ef961b28e939c85906b73c629318c56a31431050e8247",
+        "toolKind": null,
+        "policyHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "requestHash": "d8645ed3b2b4db43c95bfe09b320b69efe55ee1d7a7bae3783b41ced6ff78c46",
+        "policyVerdict": "observed",
+        "ruleId": "O3.binding_violation",
+        "decidedBy": "agent",
+        "finalOutcome": {
+          "outcome": "observed"
+        },
+        "optionId": null,
+        "decisionRef": {
+          "seq": 0,
+          "requestHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "budgetUsed": {
+          "toolCalls": 0,
+          "execute": 0
+        },
+        "breakerOpen": false,
+        "redaction": "hash-only"
+      }
+    },
+    {
+      "canonical": "{\"alg\":\"Ed25519\",\"breakerOpen\":false,\"budgetUsed\":{\"execute\":0,\"toolCalls\":0},\"decidedBy\":\"protocol\",\"decisionRef\":null,\"finalOutcome\":{\"outcome\":\"gap\"},\"gap\":{\"fromSeq\":3,\"lostCount\":3,\"toSeq\":5},\"kid\":\"b600306cfa76723f\",\"kind\":\"audit_gap\",\"optionId\":null,\"policyHash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"policyVerdict\":\"gap\",\"prevHash\":\"c3348944a7ebb8edbd2019f4bc811e1268aa2de984996f581bc516b01d6b53f7\",\"redaction\":\"hash-only\",\"requestHash\":\"bc8119755daaff0ea5a1f6c866fa1c465bec596e8ffe860f9360305e2cae1727\",\"ruleId\":\"G1.audit_gap\",\"seq\":3,\"sessionId\":\"s12\",\"toolCallId\":null,\"toolKind\":null,\"ts\":\"2026-12-12T00:00:03Z\",\"v\":\"1.2\"}",
+      "payloadSha256": "e321eebc5105e727641a711788216f3c98b4ebf02cecd664106e24c3f452fff4",
+      "signatureHex": "cc5918399821fa702d565768bb97f6e226bbc50bd44fc9c93487f7752bbe9cf39f383a824f871eabe52bf856075c6b166a1ce2bc4d39bb3c9b20b565a9532d04",
+      "publicKeyHex": "197f6b23e16c8532c6abc838facd5ea789be0c76b2920334039bfa8b3d368d61",
+      "kid": "b600306cfa76723f",
+      "alg": "Ed25519",
+      "receipt": {
+        "v": "1.2",
+        "kind": "audit_gap",
+        "ts": "2026-12-12T00:00:03Z",
+        "kid": "b600306cfa76723f",
+        "alg": "Ed25519",
+        "sessionId": "s12",
+        "toolCallId": null,
+        "seq": 3,
+        "prevHash": "c3348944a7ebb8edbd2019f4bc811e1268aa2de984996f581bc516b01d6b53f7",
+        "toolKind": null,
+        "policyHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "requestHash": "bc8119755daaff0ea5a1f6c866fa1c465bec596e8ffe860f9360305e2cae1727",
+        "policyVerdict": "gap",
+        "ruleId": "G1.audit_gap",
+        "decidedBy": "protocol",
+        "finalOutcome": {
+          "outcome": "gap"
+        },
+        "optionId": null,
+        "decisionRef": null,
+        "budgetUsed": {
+          "toolCalls": 0,
+          "execute": 0
+        },
+        "breakerOpen": false,
+        "redaction": "hash-only",
+        "gap": {
+          "fromSeq": 3,
+          "toSeq": 5,
+          "lostCount": 3
+        }
+      }
+    }
+  ]
+}
