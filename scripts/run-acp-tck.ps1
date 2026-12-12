@@ -27,10 +27,13 @@ $agentPosix = $AgentCommand -replace '\\', '/'
 $cancelPrompt = "Run a long cancelable background task"
 $tckSource = "git+https://github.com/agentclientprotocol/acp-tck@$TckTag"
 
-# Compute Lane A cache key: (agent binary sha256, TckTag, SDK version in Cargo.lock)
+# Compute Lane A cache key: (agent binary sha256, TckTag, SDK version, SDK schema version in Cargo.lock)
 $agentHash = if (Test-Path $AgentCommand) { (Get-FileHash $AgentCommand -Algorithm SHA256).Hash } else { $AgentCommand }
-$sdkVer = (Select-String -Path "Cargo.lock" -Pattern 'name = "agent-client-protocol"' -Context 0,1 | Select-Object -First 1).Context.PostContext -join ""
-$cacheKey = "$agentHash|$TckTag|$sdkVer|$Filter"
+$sdkMatch = Select-String -Path "Cargo.lock" -Pattern '^name = "agent-client-protocol"$' -Context 0,1 | Select-Object -First 1
+$sdkVer = if ($sdkMatch) { ($sdkMatch.Context.PostContext -join "").Split('"')[1] } else { "unknown" }
+$schemaMatch = Select-String -Path "Cargo.lock" -Pattern '^name = "agent-client-protocol-schema"$' -Context 0,1 | Select-Object -First 1
+$sdkSchemaVer = if ($schemaMatch) { ($schemaMatch.Context.PostContext -join "").Split('"')[1] } else { "unknown" }
+$cacheKey = "$agentHash|$TckTag|$sdkVer|$sdkSchemaVer|$Filter"
 $cacheMetaPath = "$OutDir/lane-a-cache.txt"
 $useCachedA = $CacheLaneA -and (Test-Path "$OutDir/report-A.json") -and (Test-Path $cacheMetaPath) -and ((Get-Content $cacheMetaPath -Raw).Trim() -eq $cacheKey)
 
@@ -88,7 +91,7 @@ a = json.load(open('$outDirPy/report-A.json'))
 b = json.load(open('$outDirPy/report-B.json'))
 c = json.load(open('$outDirPy/report-C.json'))
 triplets = {(doc.get('tck_version'), doc.get('schema_revision')) for doc in (a, b, c)}
-print('Triplet (tck_version, schema_revision):', triplets)
+print(f'3-Pin Triplet: tck_version={a.get("tck_version")} | tck_schema_rev={a.get("schema_revision")} | sdk=$sdkVer | sdk_schema=$sdkSchemaVer')
 assert len(triplets) == 1, f'Version/schema mismatch across lanes: {triplets}'
 for label, doc in [('Lane A', a), ('Lane B', b), ('Lane C', c)]:
     v = doc.get('verdict', {})

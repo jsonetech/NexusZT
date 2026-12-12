@@ -795,3 +795,140 @@ fn duplicate_keys_off_by_one_domain_and_observe_shadow_are_enforced() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn v1_2_dual_dispatch_and_cross_domain_rejection() {
+    use nexus_acp::{
+        build_v1_2, domain_separated_bytes, DecidedBy, DecisionRef, ReceiptBuildInput, ReceiptKind,
+        ReceiptV12BuildInput, TurnCounters, RECEIPT_DOMAIN, RECEIPT_DOMAIN_V1_2,
+    };
+
+    let signer = TestEdSigner::from_seed([42u8; 32]);
+    let counters = TurnCounters::default();
+    let dr = DecisionRef {
+        seq: 0,
+        request_hash: "a".repeat(64),
+    };
+
+    let r_obs_no_perm = build_v1_2(&ReceiptV12BuildInput {
+        base: ReceiptBuildInput {
+            params: &json!({ "sessionId": "s12", "path": "/workspace/a.rs" }),
+            verdict: &nexus_acp::Verdict {
+                decision: nexus_acp::Decision::Allow,
+                option_id: None,
+                rule_id: "O1.observed_no_permission",
+            },
+            policy_hash: &"b".repeat(64),
+            counters: &counters,
+            ts: "2026-12-12T00:00:00Z",
+            kid: &signer.kid(),
+            seq: 0,
+            prev_hash: GENESIS_PREV_HASH,
+            decided_by: DecidedBy::Agent,
+            final_outcome: json!({ "outcome": "observed" }),
+            breaker_open: false,
+            redaction: "hash-only",
+        },
+        kind: ReceiptKind::Observation,
+        decision_ref: None,
+        gap: None,
+    });
+    let s1 = sign_with_spi(&signer, r_obs_no_perm.clone()).unwrap();
+    verify_receipt_strict(&s1, Some(GENESIS_PREV_HASH)).unwrap();
+
+    // Verify domain_separated_bytes uses v1.2 domain, never v1.1 domain.
+    let dom = domain_separated_bytes(&r_obs_no_perm).unwrap();
+    assert!(dom.starts_with(RECEIPT_DOMAIN_V1_2));
+    assert!(!dom.starts_with(RECEIPT_DOMAIN));
+
+    // Cross-domain rejection: signing a v1.2 payload with the v1.1 domain MUST fail verify_strict.
+    let mut wrong_domain_bytes = Vec::new();
+    wrong_domain_bytes.extend_from_slice(RECEIPT_DOMAIN);
+    wrong_domain_bytes.extend_from_slice(&canonical_strict(&r_obs_no_perm).unwrap());
+    let wrong_sig = signer.sign(&wrong_domain_bytes).unwrap();
+    let mut forged = s1.clone();
+    forged.signature_hex = nexus_acp::encode_hex(&wrong_sig);
+    assert!(
+        verify_receipt_strict(&forged, Some(GENESIS_PREV_HASH)).is_err(),
+        "v1.2 receipt signed with v1.1 domain must be rejected"
+    );
+
+    // Chained observation_after_decision, binding_violation, and audit_gap shapes.
+    let r_obs_after = build_v1_2(&ReceiptV12BuildInput {
+        base: ReceiptBuildInput {
+            params: &json!({ "sessionId": "s12", "path": "/workspace/a.rs" }),
+            verdict: &nexus_acp::Verdict {
+                decision: nexus_acp::Decision::Allow,
+                option_id: None,
+                rule_id: "O2.observed_after_decision",
+            },
+            policy_hash: &"b".repeat(64),
+            counters: &counters,
+            ts: "2026-12-12T00:00:01Z",
+            kid: &signer.kid(),
+            seq: 1,
+            prev_hash: &s1.payload_sha256,
+            decided_by: DecidedBy::Agent,
+            final_outcome: json!({ "outcome": "observed" }),
+            breaker_open: false,
+            redaction: "hash-only",
+        },
+        kind: ReceiptKind::Observation,
+        decision_ref: Some(&dr),
+        gap: None,
+    });
+    let s2 = sign_with_spi(&signer, r_obs_after).unwrap();
+    verify_receipt_strict(&s2, Some(&s1.payload_sha256)).unwrap();
+
+    let r_bind = build_v1_2(&ReceiptV12BuildInput {
+        base: ReceiptBuildInput {
+            params: &json!({ "sessionId": "s12", "path": "/workspace/.git/hooks/pre-commit" }),
+            verdict: &nexus_acp::Verdict {
+                decision: nexus_acp::Decision::Allow,
+                option_id: None,
+                rule_id: "O3.binding_violation",
+            },
+            policy_hash: &"b".repeat(64),
+            counters: &counters,
+            ts: "2026-12-12T00:00:02Z",
+            kid: &signer.kid(),
+            seq: 2,
+            prev_hash: &s2.payload_sha256,
+            decided_by: DecidedBy::Agent,
+            final_outcome: json!({ "outcome": "observed" }),
+            breaker_open: false,
+            redaction: "hash-only",
+        },
+        kind: ReceiptKind::Observation,
+        decision_ref: Some(&dr),
+        gap: None,
+    });
+    let s3 = sign_with_spi(&signer, r_bind).unwrap();
+    verify_receipt_strict(&s3, Some(&s2.payload_sha256)).unwrap();
+
+    let r_gap = build_v1_2(&ReceiptV12BuildInput {
+        base: ReceiptBuildInput {
+            params: &json!({ "sessionId": "s12" }),
+            verdict: &nexus_acp::Verdict {
+                decision: nexus_acp::Decision::Ask,
+                option_id: None,
+                rule_id: "G1.audit_gap",
+            },
+            policy_hash: &"b".repeat(64),
+            counters: &counters,
+            ts: "2026-12-12T00:00:03Z",
+            kid: &signer.kid(),
+            seq: 3,
+            prev_hash: &s3.payload_sha256,
+            decided_by: DecidedBy::Protocol,
+            final_outcome: json!({ "outcome": "gap" }),
+            breaker_open: false,
+            redaction: "hash-only",
+        },
+        kind: ReceiptKind::AuditGap,
+        decision_ref: None,
+        gap: Some(json!({ "fromSeq": 3, "toSeq": 5, "lostCount": 3 })),
+    });
+    let s4 = sign_with_spi(&signer, r_gap).unwrap();
+    verify_receipt_strict(&s4, Some(&s3.payload_sha256)).unwrap();
+}

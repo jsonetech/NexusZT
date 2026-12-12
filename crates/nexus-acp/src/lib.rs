@@ -16,10 +16,11 @@ pub use policy::{
     DecisionContext, Policy, PolicyProfile, Verdict, SPEC_TOOL_KINDS,
 };
 pub use receipt::{
-    build_v1_1, canonical, canonical_strict, canonical_strict_str, compute_kid, decode_hex,
-    domain_separated_bytes, ed25519_kat, encode_hex, sha256_hex, sign_with_spi,
-    verify_receipt_strict, DecidedBy, ReceiptBuildInput, ReceiptError, ReceiptStore, SignedReceipt,
-    GENESIS_PREV_HASH, RECEIPT_DOMAIN, RECEIPT_VERSION,
+    build_v1_1, build_v1_2, canonical, canonical_strict, canonical_strict_str, compute_kid,
+    decode_hex, domain_separated_bytes, ed25519_kat, encode_hex, sha256_hex, sign_with_spi,
+    verify_receipt_strict, DecidedBy, DecisionRef, ReceiptBuildInput, ReceiptError, ReceiptKind,
+    ReceiptStore, ReceiptV12BuildInput, SignedReceipt, GENESIS_PREV_HASH, RECEIPT_DOMAIN,
+    RECEIPT_DOMAIN_V1_2, RECEIPT_VERSION, RECEIPT_VERSION_V1_2,
 };
 pub use spi::{
     BudgetState, BudgetView, Clock, CompleteOnce, EpochGuard, PolicySource, ReceiptSigner,

@@ -20,9 +20,35 @@ use crate::spi::{ReceiptSigner, TurnCounters};
 pub const RECEIPT_VERSION: &str = "1.1";
 /// Domain separation prefix applied before signing/verifying v1.1 receipts.
 pub const RECEIPT_DOMAIN: &[u8] = b"nexus-acp/receipt/v1.1\0";
+/// Receipt schema version (`v1.2`) adding `kind`, `decisionRef`, `decidedBy: "agent"`, and `audit_gap`.
+pub const RECEIPT_VERSION_V1_2: &str = "1.2";
+/// Domain separation prefix applied before signing/verifying v1.2 receipts.
+pub const RECEIPT_DOMAIN_V1_2: &[u8] = b"nexus-acp/receipt/v1.2\0";
 /// 64-zero genesis `prevHash` for `seq == 0`.
 pub const GENESIS_PREV_HASH: &str =
     "0000000000000000000000000000000000000000000000000000000000000000";
+
+/// Explicit receipt kind introduced in schema v1.2.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReceiptKind {
+    /// Permission or elicitation policy decision.
+    Decision,
+    /// Unpermissioned or post-decision operation observation (`fs/*`, `terminal/*`).
+    Observation,
+    /// Signed declaration of lost observation receipts due to sink overflow.
+    AuditGap,
+}
+
+/// Reference linking an observation receipt back to its authorizing decision.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DecisionRef {
+    /// Sequence number of the authorizing decision receipt in the same session chain.
+    pub seq: u64,
+    /// Canonical SHA-256 request hash of the authorizing decision receipt.
+    pub request_hash: String,
+}
 
 /// Who actually made the final decision returned on the wire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,8 +58,10 @@ pub enum DecidedBy {
     Policy,
     /// Human operator decided (`policyVerdict == "ask"`).
     Human,
-    /// Protocol-level cancellation (`$/cancel_request`).
+    /// Protocol-level cancellation (`$/cancel_request`) or mode transition.
     Protocol,
+    /// Agent executed an operation on its own authority without requesting permission.
+    Agent,
 }
 
 /// Errors produced during receipt canonicalization, signing, verification, or persistence.
@@ -254,15 +282,29 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     encode_hex(&Sha256::digest(bytes))
 }
 
-/// Computes `RECEIPT_DOMAIN || canonical_strict(receipt)`.
+fn domain_for_version(version: Option<&str>) -> Result<&'static [u8], ReceiptError> {
+    match version {
+        Some(RECEIPT_VERSION) => Ok(RECEIPT_DOMAIN),
+        Some(RECEIPT_VERSION_V1_2) => Ok(RECEIPT_DOMAIN_V1_2),
+        Some(other) => Err(ReceiptError::VerificationFailed(format!(
+            "unsupported receipt version: {other}"
+        ))),
+        None => Err(ReceiptError::VerificationFailed(
+            "missing receipt version field 'v'".to_owned(),
+        )),
+    }
+}
+
+/// Computes `<domain-for-v> || canonical_strict(receipt)` dispatching on `receipt["v"]`.
 ///
 /// # Errors
 ///
-/// Returns [`ReceiptError`] if `receipt` contains floats or fails serialization.
+/// Returns [`ReceiptError`] if `receipt["v"]` is unsupported, contains floats, or fails serialization.
 pub fn domain_separated_bytes(receipt: &Value) -> Result<Vec<u8>, ReceiptError> {
+    let domain = domain_for_version(receipt["v"].as_str())?;
     let canon = canonical_strict(receipt)?;
-    let mut out = Vec::with_capacity(RECEIPT_DOMAIN.len() + canon.len());
-    out.extend_from_slice(RECEIPT_DOMAIN);
+    let mut out = Vec::with_capacity(domain.len() + canon.len());
+    out.extend_from_slice(domain);
     out.extend_from_slice(&canon);
     Ok(out)
 }
@@ -295,6 +337,81 @@ pub struct ReceiptBuildInput<'a> {
     pub redaction: &'a str,
 }
 
+/// Input parameters for constructing a v1.2 audit receipt (`decision`, `observation`, or `audit_gap`).
+pub struct ReceiptV12BuildInput<'a> {
+    /// Base receipt parameters.
+    pub base: ReceiptBuildInput<'a>,
+    /// Explicit v1.2 receipt kind.
+    pub kind: ReceiptKind,
+    /// Optional reference to the authorizing decision receipt (`seq`, `requestHash`).
+    pub decision_ref: Option<&'a DecisionRef>,
+    /// Optional gap metadata payload when `kind == ReceiptKind::AuditGap`.
+    pub gap: Option<Value>,
+}
+
+/// Builds a v1.2 audit receipt JSON payload.
+#[must_use]
+pub fn build_v1_2(input: &ReceiptV12BuildInput<'_>) -> Value {
+    let kind_str = match input.kind {
+        ReceiptKind::Decision => "decision",
+        ReceiptKind::Observation => "observation",
+        ReceiptKind::AuditGap => "audit_gap",
+    };
+    let verdict_str = match input.kind {
+        ReceiptKind::Observation => "observed",
+        ReceiptKind::AuditGap => "gap",
+        ReceiptKind::Decision => match input.base.verdict.decision {
+            Decision::Allow => "allow",
+            Decision::Deny => "deny",
+            Decision::Ask => "ask",
+            Decision::Cancelled => "cancelled",
+        },
+    };
+    let decided_by_str = match input.base.decided_by {
+        DecidedBy::Policy => "policy",
+        DecidedBy::Human => "human",
+        DecidedBy::Protocol => "protocol",
+        DecidedBy::Agent => "agent",
+    };
+    let decision_ref_val = input.decision_ref.map_or(Value::Null, |dr| {
+        serde_json::json!({
+            "seq": dr.seq,
+            "requestHash": dr.request_hash,
+        })
+    });
+
+    let mut obj = serde_json::json!({
+        "v": RECEIPT_VERSION_V1_2,
+        "kind": kind_str,
+        "ts": input.base.ts,
+        "kid": input.base.kid,
+        "alg": "Ed25519",
+        "sessionId": input.base.params["sessionId"],
+        "toolCallId": input.base.params["toolCall"]["toolCallId"],
+        "seq": input.base.seq,
+        "prevHash": input.base.prev_hash,
+        "toolKind": input.base.params["toolCall"]["kind"],
+        "policyHash": input.base.policy_hash,
+        "requestHash": sha256_hex(&canonical(input.base.params)),
+        "policyVerdict": verdict_str,
+        "ruleId": input.base.verdict.rule_id,
+        "decidedBy": decided_by_str,
+        "finalOutcome": input.base.final_outcome,
+        "optionId": input.base.verdict.option_id,
+        "decisionRef": decision_ref_val,
+        "budgetUsed": {
+            "toolCalls": input.base.counters.tool_calls,
+            "execute": input.base.counters.execute,
+        },
+        "breakerOpen": input.base.breaker_open,
+        "redaction": input.base.redaction,
+    });
+    if let Some(gap_val) = &input.gap {
+        obj["gap"] = gap_val.clone();
+    }
+    obj
+}
+
 /// Builds a v1.1 audit receipt JSON payload.
 #[must_use]
 pub fn build_v1_1(input: &ReceiptBuildInput<'_>) -> Value {
@@ -309,6 +426,7 @@ pub fn build_v1_1(input: &ReceiptBuildInput<'_>) -> Value {
         DecidedBy::Policy => "policy",
         DecidedBy::Human => "human",
         DecidedBy::Protocol => "protocol",
+        DecidedBy::Agent => "agent",
     };
 
     serde_json::json!({
@@ -346,10 +464,11 @@ pub fn sign_with_spi(
     signer: &dyn ReceiptSigner,
     receipt: Value,
 ) -> Result<SignedReceipt, ReceiptError> {
+    let domain = domain_for_version(receipt["v"].as_str())?;
     let canon = canonical_strict(&receipt)?;
     let payload_sha256 = sha256_hex(&canon);
-    let mut domain_bytes = Vec::with_capacity(RECEIPT_DOMAIN.len() + canon.len());
-    domain_bytes.extend_from_slice(RECEIPT_DOMAIN);
+    let mut domain_bytes = Vec::with_capacity(domain.len() + canon.len());
+    domain_bytes.extend_from_slice(domain);
     domain_bytes.extend_from_slice(&canon);
 
     let sig = signer
@@ -377,10 +496,27 @@ pub fn verify_receipt_strict(
     signed: &SignedReceipt,
     expected_prev_hash: Option<&str>,
 ) -> Result<(), ReceiptError> {
-    if signed.receipt["v"].as_str() != Some(RECEIPT_VERSION) {
-        return Err(ReceiptError::VerificationFailed(
-            "unsupported receipt version (expected 1.1)".to_owned(),
-        ));
+    let version = signed.receipt["v"].as_str();
+    let domain = domain_for_version(version)?;
+    if version == Some(RECEIPT_VERSION_V1_2) {
+        let kind = signed.receipt["kind"].as_str();
+        if !matches!(kind, Some("decision" | "observation" | "audit_gap")) {
+            return Err(ReceiptError::VerificationFailed(
+                "invalid or missing v1.2 receipt kind".to_owned(),
+            ));
+        }
+        if kind == Some("observation") {
+            if signed.receipt["decidedBy"].as_str() != Some("agent") {
+                return Err(ReceiptError::VerificationFailed(
+                    "v1.2 observation receipt must have decidedBy=agent".to_owned(),
+                ));
+            }
+            if signed.receipt["finalOutcome"]["outcome"].as_str() != Some("observed") {
+                return Err(ReceiptError::VerificationFailed(
+                    "v1.2 observation receipt must have finalOutcome.outcome=observed".to_owned(),
+                ));
+            }
+        }
     }
     if signed.alg != "Ed25519" || signed.receipt["alg"].as_str() != Some("Ed25519") {
         return Err(ReceiptError::VerificationFailed(
@@ -431,8 +567,8 @@ pub fn verify_receipt_strict(
             actual: v.len(),
         })?;
 
-    let mut domain_bytes = Vec::with_capacity(RECEIPT_DOMAIN.len() + canon.len());
-    domain_bytes.extend_from_slice(RECEIPT_DOMAIN);
+    let mut domain_bytes = Vec::with_capacity(domain.len() + canon.len());
+    domain_bytes.extend_from_slice(domain);
     domain_bytes.extend_from_slice(&canon);
 
     let vk = VerifyingKey::from_bytes(&pk)

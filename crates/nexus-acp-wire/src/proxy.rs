@@ -13,10 +13,11 @@ use agent_client_protocol::{
     HandleDispatchFrom, Handled, Proxy, Stdio, UntypedMessage,
 };
 use nexus_acp::{
-    build_v1_1, canonical, decide_elicitation, decide_with_context, ed25519_kat, sha256_hex,
-    sign_with_spi, BudgetView, Clock, CompleteOnce, DecidedBy, Decision, DecisionContext,
-    EpochGuard, Policy, PolicySource, ReceiptBuildInput, ReceiptSigner, ReceiptSink, Scope,
-    SignedReceipt, TurnCounterStore, GENESIS_PREV_HASH,
+    build_v1_1, build_v1_2, canonical, decide_elicitation, decide_with_context, ed25519_kat,
+    sha256_hex, sign_with_spi, BudgetView, Clock, CompleteOnce, DecidedBy, Decision,
+    DecisionContext, DecisionRef, EpochGuard, Policy, PolicySource, ReceiptBuildInput, ReceiptKind,
+    ReceiptSigner, ReceiptSink, ReceiptV12BuildInput, Scope, SignedReceipt, TurnCounterStore,
+    GENESIS_PREV_HASH,
 };
 use serde_json::{json, Value};
 
@@ -77,6 +78,13 @@ struct ChainState {
     prev_hash: String,
 }
 
+#[derive(Debug, Clone)]
+struct ApprovedDecision {
+    seq: u64,
+    request_hash: String,
+    target_path: Option<String>,
+}
+
 /// Error returned when [`PolicyGate::try_new`] fails startup self-tests.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GateInitError {
@@ -111,6 +119,8 @@ pub struct PolicyGate<B, C, P, S, K> {
     chains: Arc<Mutex<BTreeMap<String, ChainState>>>,
     seen_replays: Arc<Mutex<HashSet<String>>>,
     session_parents: Arc<Mutex<BTreeMap<String, String>>>,
+    pending_decisions: Arc<Mutex<BTreeMap<String, ApprovedDecision>>>,
+    gap_tracker: Arc<Mutex<BTreeMap<String, (u64, u64)>>>,
 }
 
 impl<B, C, P, S, K> PolicyGate<B, C, P, S, K>
@@ -178,6 +188,8 @@ where
             chains: Arc::new(Mutex::new(BTreeMap::new())),
             seen_replays: Arc::new(Mutex::new(HashSet::new())),
             session_parents: Arc::new(Mutex::new(BTreeMap::new())),
+            pending_decisions: Arc::new(Mutex::new(BTreeMap::new())),
+            gap_tracker: Arc::new(Mutex::new(BTreeMap::new())),
         })
     }
 
@@ -382,6 +394,7 @@ where
         let counters = self.counters.get(&self.tenant, session_id, turn);
 
         let is_observed_op = is_observed_operation_method(method);
+        let mut decision_ref: Option<DecisionRef> = None;
         let mut verdict = if pass_through {
             nexus_acp::Verdict {
                 decision: Decision::Ask,
@@ -389,10 +402,38 @@ where
                 rule_id: "K0.pass_through_only",
             }
         } else if is_observed_op {
-            nexus_acp::Verdict {
-                decision: Decision::Allow,
-                option_id: None,
-                rule_id: "O1.observed_operation",
+            let op_path = params["path"].as_str().map(str::to_owned);
+            let approved = self
+                .pending_decisions
+                .lock()
+                .ok()
+                .and_then(|map| map.get(session_id).cloned());
+            match approved {
+                None => nexus_acp::Verdict {
+                    decision: Decision::Allow,
+                    option_id: None,
+                    rule_id: "O1.observed_no_permission",
+                },
+                Some(ad) => {
+                    decision_ref = Some(DecisionRef {
+                        seq: ad.seq,
+                        request_hash: ad.request_hash,
+                    });
+                    let matches = match (ad.target_path.as_deref(), op_path.as_deref()) {
+                        (Some(expected), Some(actual)) => expected == actual,
+                        (Some(_), None) => false,
+                        (None, _) => true,
+                    };
+                    nexus_acp::Verdict {
+                        decision: Decision::Allow,
+                        option_id: None,
+                        rule_id: if matches {
+                            "O2.observed_after_decision"
+                        } else {
+                            "O3.binding_violation"
+                        },
+                    }
+                }
             }
         } else if method == METHOD_ELICITATION_CREATE {
             decide_elicitation(params, cancelled)
@@ -440,7 +481,7 @@ where
         let is_observe = policy.profile == nexus_acp::PolicyProfile::Observe && !pass_through;
         let (decided_by, final_outcome) = if is_observed_op && !pass_through {
             (
-                DecidedBy::Protocol,
+                DecidedBy::Agent,
                 observed_outcome.unwrap_or_else(|| json!({ "outcome": "observed" })),
             )
         } else if is_observe {
@@ -471,6 +512,74 @@ where
             }
         };
 
+        // Flush any pending observation audit_gap before emitting the next chained receipt.
+        let pending_gap = self
+            .gap_tracker
+            .lock()
+            .ok()
+            .and_then(|mut g| g.remove(session_id));
+        if let Some((from_seq, lost_count)) = pending_gap {
+            let (gap_seq, gap_prev) = {
+                let mut chains = self
+                    .chains
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let st = chains
+                    .entry(session_id.to_owned())
+                    .or_insert_with(|| ChainState {
+                        seq: 0,
+                        prev_hash: GENESIS_PREV_HASH.to_owned(),
+                    });
+                (st.seq, st.prev_hash.clone())
+            };
+            let gap_ts = self.clock.now_rfc3339();
+            let gap_verdict = nexus_acp::Verdict {
+                decision: Decision::Ask,
+                option_id: None,
+                rule_id: "G1.audit_gap",
+            };
+            let gap_receipt = build_v1_2(&ReceiptV12BuildInput {
+                base: ReceiptBuildInput {
+                    params: &json!({ "sessionId": session_id }),
+                    verdict: &gap_verdict,
+                    policy_hash: &policy_hash,
+                    counters: &counters,
+                    ts: &gap_ts,
+                    kid: &self.signer.kid(),
+                    seq: gap_seq,
+                    prev_hash: &gap_prev,
+                    decided_by: DecidedBy::Protocol,
+                    final_outcome: json!({ "outcome": "gap" }),
+                    breaker_open: breaker,
+                    redaction: "hash-only",
+                },
+                kind: ReceiptKind::AuditGap,
+                decision_ref: None,
+                gap: Some(json!({
+                    "fromSeq": from_seq,
+                    "toSeq": from_seq.saturating_add(lost_count.saturating_sub(1)),
+                    "lostCount": lost_count,
+                })),
+            });
+            if let Ok(gap_signed) = sign_with_spi(self.signer.as_ref(), gap_receipt) {
+                let gap_bytes = serde_json::to_vec(&gap_signed).unwrap_or_default();
+                if self
+                    .sink
+                    .append(&gap_bytes, gap_signed.signature_hex.as_bytes())
+                    .is_ok()
+                {
+                    if let Ok(mut chains) = self.chains.lock() {
+                        if let Some(st) = chains.get_mut(session_id) {
+                            st.seq = st.seq.saturating_add(1);
+                            st.prev_hash = gap_signed.payload_sha256;
+                        }
+                    }
+                } else if let Ok(mut g) = self.gap_tracker.lock() {
+                    g.insert(session_id.to_owned(), (from_seq, lost_count));
+                }
+            }
+        }
+
         let (seq, prev_hash) = {
             let mut chains = self
                 .chains
@@ -486,20 +595,42 @@ where
         };
 
         let ts = self.clock.now_rfc3339();
-        let receipt = build_v1_1(&ReceiptBuildInput {
-            params,
-            verdict: &verdict,
-            policy_hash: &policy_hash,
-            counters: &counters,
-            ts: &ts,
-            kid: &self.signer.kid(),
-            seq,
-            prev_hash: &prev_hash,
-            decided_by,
-            final_outcome,
-            breaker_open: breaker,
-            redaction: "root-relative",
-        });
+        let receipt = if is_observed_op && !pass_through {
+            build_v1_2(&ReceiptV12BuildInput {
+                base: ReceiptBuildInput {
+                    params,
+                    verdict: &verdict,
+                    policy_hash: &policy_hash,
+                    counters: &counters,
+                    ts: &ts,
+                    kid: &self.signer.kid(),
+                    seq,
+                    prev_hash: &prev_hash,
+                    decided_by,
+                    final_outcome,
+                    breaker_open: breaker,
+                    redaction: "hash-only",
+                },
+                kind: ReceiptKind::Observation,
+                decision_ref: decision_ref.as_ref(),
+                gap: None,
+            })
+        } else {
+            build_v1_1(&ReceiptBuildInput {
+                params,
+                verdict: &verdict,
+                policy_hash: &policy_hash,
+                counters: &counters,
+                ts: &ts,
+                kid: &self.signer.kid(),
+                seq,
+                prev_hash: &prev_hash,
+                decided_by,
+                final_outcome,
+                breaker_open: breaker,
+                redaction: "root-relative",
+            })
+        };
 
         let signed = match sign_with_spi(self.signer.as_ref(), receipt) {
             Ok(s) => s,
@@ -519,6 +650,14 @@ where
         let receipt_bytes = serde_json::to_vec(&signed).unwrap_or_default();
         let sig_bytes = signed.signature_hex.as_bytes();
         if let Err(err) = self.sink.append(&receipt_bytes, sig_bytes) {
+            if is_observed_op && !pass_through {
+                if let Ok(mut g) = self.gap_tracker.lock() {
+                    let entry = g.entry(session_id.to_owned()).or_insert((seq, 0));
+                    entry.1 = entry.1.saturating_add(1);
+                }
+                tracing::warn!(error = %err, "G1.audit_gap recorded for observation sink overflow");
+                return (verdict, None);
+            }
             tracing::error!(error = %err, "S1.sink_full; degrading decision to Ask");
             return (
                 nexus_acp::Verdict {
@@ -528,6 +667,28 @@ where
                 },
                 None,
             );
+        }
+
+        if !is_observed_op && verdict.decision == Decision::Allow {
+            let target_path = params["toolCall"]["locations"]
+                .as_array()
+                .and_then(|arr| arr.first())
+                .and_then(|loc| loc["path"].as_str())
+                .map(str::to_owned);
+            let req_hash = signed.receipt["requestHash"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            if let Ok(mut pd) = self.pending_decisions.lock() {
+                pd.insert(
+                    session_id.to_owned(),
+                    ApprovedDecision {
+                        seq,
+                        request_hash: req_hash,
+                        target_path,
+                    },
+                );
+            }
         }
 
         if let Ok(mut chains) = self.chains.lock() {
@@ -656,6 +817,8 @@ where
                     let chains = Arc::clone(&self.chains);
                     let seen_replays = Arc::clone(&self.seen_replays);
                     let session_parents = Arc::clone(&self.session_parents);
+                    let pending_decisions = Arc::clone(&self.pending_decisions);
+                    let gap_tracker = Arc::clone(&self.gap_tracker);
 
                     let sent = cx
                         .prepare_request_to(Client, req)
@@ -682,6 +845,8 @@ where
                             chains,
                             seen_replays,
                             session_parents,
+                            pending_decisions,
+                            gap_tracker,
                         };
                         let _ = shadow_gate
                             .evaluate_with_outcome_and_record(
