@@ -44,8 +44,9 @@ heatmap calendar (site-3), bottleneck verdict line (site-1), field inference
   `cargo test` 30/30 passed (incl. pre-existing HUD a11y test);
   `cargo check --workspace` exit 0. One test-bug fixed (drag_rotate clamp
   expectation), code was correct.
-- [ ] Ship: branch `feat/rune-backlog-b2-b6-globe-anim`, conventional commits
-  (explicit pathspecs), PR via `gh`, merge asked via question tool.
+- [x] Ship: branch `feat/rune-backlog-b2-b6-globe-anim`, conventional commits
+  (explicit pathspecs), PR via `gh`, merge asked via question tool
+  ("Mergear ahora").
 
 ## Route
 Inline in parent (delegated subagents exhausted free quota this session;
@@ -66,3 +67,12 @@ ODD documented fallback). One writer = parent, per-step verification.
 - Backlog (honest, documented): globe auto-spin (no verified frame hook),
   data-preview column sorting (no verified press handler), matrix asset
   click-through (no verified press handler).
+
+## Shipped
+- PR #13 merged (squash `e2632a1`): "feat(rune-ui): B2-B6 panels +
+  interactive globe animation". Commits on branch: `410c833` docs(odd),
+  `46ac160` globe animation, `63ce81d` B2-B6 panels. Branch deleted.
+- Close-out: this doc update committed direct on `main` and pushed.
+- Backlog carried forward (documented, not faked): globe auto-spin,
+  data-preview sorting, matrix click-through — all blocked on unverified
+  rune API surface (frame hook / press handler), verified in the cargo checkout.
