@@ -1,24 +1,60 @@
 //! Additive orthographic globe panel, inspired by the reference
 //! global-operations site (site-4 in `research/web-inspiration/`).
 //!
-//! Pure static projection: rotation comes from [`GlobeState`]
-//! (default Atlantic-centered). Spin/drag interaction is backlog;
-//! the header says so honestly ("STATIC VIEW"). Landmasses are a
-//! sampled point grid (`crate::land_data`), not fabricated polygons.
-//! Hubs/arcs are illustrative logistics routes, labeled as such.
+//! Rotation is user-driven: drag to rotate, scroll or pinch to
+//! zoom, twist to spin longitude — all through a live canvas
+//! (`canvas_with_live`) repainted from [`GlobeState`] on `LiveRev`
+//! bumps. Auto-spin is backlog (no frame hook on the app spec).
+//! Landmasses are a sampled point grid (`crate::land_data`), not
+//! fabricated polygons. Hubs/arcs are illustrative logistics
+//! routes, labeled as such.
 
 use crate::land_data::LAND_POINTS;
 use rune::tok;
 use rune::{
-    canvas, oklch, oklcha, row, spacer, text, AppSpec, Color, Cx, El, Shape, TextStyle, col,
+    canvas_with_live, oklch, oklcha, row, spacer, text, AppSpec, Color, Cx, Drag, El,
+    GesturePhase, LiveRev, MagnifyEvent, Phase, RotateEvent, Shape, TextStyle, WheelEvent, col,
 };
 use rune_kit::Kit;
 use serde::{Deserialize, Serialize};
+use std::sync::{Arc, Mutex};
+
+/// Zoom clamp range for the globe radius scale.
+pub const ZOOM_MIN: f32 = 0.5;
+pub const ZOOM_MAX: f32 = 3.0;
+
+/// Live-mirror geometry read by the `canvas_with_live` closure.
+/// Kept in sync with [`GlobeState`] on every gesture.
+#[derive(Debug, Clone, Copy)]
+pub struct GlobeGeom {
+    pub rot_lat: f32,
+    pub rot_lon: f32,
+    pub zoom: f32,
+}
+
+impl Default for GlobeGeom {
+    fn default() -> Self {
+        Self {
+            rot_lat: 18.0,
+            rot_lon: -30.0,
+            zoom: 1.0,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GlobeState {
     pub rot_lat: f32,
     pub rot_lon: f32,
+    pub zoom: f32,
+    /// Previous drag position, for per-event deltas (`Drag::dx` is
+    /// cumulative since the press, so we diff positions ourselves).
+    #[serde(skip)]
+    pub last_drag: Option<(f32, f32)>,
+    #[serde(skip)]
+    pub geom: Arc<Mutex<GlobeGeom>>,
+    #[serde(skip)]
+    pub rev: LiveRev,
 }
 
 impl Default for GlobeState {
@@ -26,8 +62,67 @@ impl Default for GlobeState {
         Self {
             rot_lat: 18.0,
             rot_lon: -30.0,
+            zoom: 1.0,
+            last_drag: None,
+            geom: Arc::new(Mutex::new(GlobeGeom::default())),
+            rev: LiveRev::default(),
         }
     }
+}
+
+impl GlobeState {
+    /// Mirror the authoritative rotation/zoom into the live geom
+    /// and wake the canvas. Called by every gesture handler.
+    fn sync_live(&self) {
+        if let Ok(mut g) = self.geom.lock() {
+            g.rot_lat = self.rot_lat;
+            g.rot_lon = self.rot_lon;
+            g.zoom = self.zoom;
+        }
+        self.rev.bump();
+    }
+}
+
+/// Wrap a longitude into [-180, 180].
+fn wrap_lon(lon: f32) -> f32 {
+    let w = lon.rem_euclid(360.0);
+    if w > 180.0 {
+        w - 360.0
+    } else {
+        w
+    }
+}
+
+/// Grab semantics: dragging right moves features right
+/// (`rot_lon` decreases), dragging down moves features down
+/// (`rot_lat` increases, clamped to ±80°). `diameter` is the
+/// canvas width in points the drag spans.
+pub fn drag_rotate(rot_lat: f32, rot_lon: f32, dx: f32, dy: f32, diameter: f32) -> (f32, f32) {
+    let d = if diameter.is_finite() && diameter > 1.0 {
+        diameter
+    } else {
+        1.0
+    };
+    let lon = wrap_lon(rot_lon - dx * (180.0 / d));
+    let lat = (rot_lat + dy * (90.0 / d)).clamp(-80.0, 80.0);
+    (lat, lon)
+}
+
+/// Scale `zoom` by `factor`, clamped to [`ZOOM_MIN`]..=[`ZOOM_MAX`].
+/// Non-finite or non-positive factors leave zoom unchanged.
+pub fn apply_zoom(zoom: f32, factor: f32) -> f32 {
+    if !factor.is_finite() || factor <= 0.0 || !zoom.is_finite() {
+        return zoom;
+    }
+    (zoom * factor).clamp(ZOOM_MIN, ZOOM_MAX)
+}
+
+/// Mouse-wheel zoom: scroll up (negative `dy`) zooms in.
+pub fn apply_wheel(zoom: f32, dy: f32) -> f32 {
+    if !dy.is_finite() {
+        return zoom;
+    }
+    apply_zoom(zoom, (1.0 - dy * 0.001).clamp(0.8, 1.25))
 }
 
 /// Illustrative logistics hubs `(label, lat_deg, lon_deg)` — sample
@@ -166,12 +261,12 @@ fn visible_runs(
 
 /// Build the whole globe as ONE `Shape` (sea disc, graticule, land
 /// dots, great-circle arcs, hub markers) in that paint order.
-/// Cost: ~4.7k projections per call — fine for a static panel;
-/// live re-render (spin) is backlog.
-pub fn build_globe_shape(rot_lat: f32, rot_lon: f32, w: f32, h: f32) -> Shape {
+/// `zoom` scales the disc radius. Cost: ~4.7k projections per
+/// call — fine for drag-rate repaints through `canvas_with_live`.
+pub fn build_globe_shape(rot_lat: f32, rot_lon: f32, zoom: f32, w: f32, h: f32) -> Shape {
     let cx = w / 2.0;
     let cy = h / 2.0;
-    let r = (w.min(h) / 2.0) - 8.0;
+    let r = ((w.min(h) / 2.0) - 8.0) * zoom;
     let mut shape = Shape::new();
 
     // 1. Sea disc.
@@ -242,9 +337,10 @@ pub fn build_globe_shape(rot_lat: f32, rot_lon: f32, w: f32, h: f32) -> Shape {
 
     // 5. Hub markers: dot + ring.
     let hub = hub_color();
+    let dot = 3.0 * zoom.sqrt().max(0.25);
     for &(_, lat, lon) in HUBS {
         if let Some((x, y, _)) = project(lat, lon, rot_lat, rot_lon, cx, cy, r) {
-            let s = 3.0;
+            let s = dot;
             shape = shape.triangles(
                 vec![
                     [x - s, y - s],
@@ -271,6 +367,63 @@ pub fn build_globe_shape(rot_lat: f32, rot_lon: f32, w: f32, h: f32) -> Shape {
 pub fn globe_view(s: &GlobeState, _cx: &mut Cx<GlobeState>) -> El {
     let _k = Kit::neutral(true);
     let t = tok::theme(true);
+    let geom = s.geom.clone();
+    let globe_canvas = canvas_with_live(&s.rev, move |size, _scale, _buf| {
+        let g = geom
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        build_globe_shape(g.rot_lat, g.rot_lon, g.zoom, size[0], size[1])
+    })
+    .size(560.0, 420.0)
+    .clip_soft(0.0)
+    .on_drag(|st: &mut GlobeState, d: &mut Drag, tx| {
+        match d.phase {
+            Phase::Down => {
+                st.last_drag = Some((d.x, d.y));
+            }
+            Phase::Move => {
+                if let Some((px, py)) = st.last_drag {
+                    let (nlat, nlon) =
+                        drag_rotate(st.rot_lat, st.rot_lon, d.x - px, d.y - py, d.w.max(1.0));
+                    st.rot_lat = nlat;
+                    st.rot_lon = nlon;
+                    st.last_drag = Some((d.x, d.y));
+                    st.sync_live();
+                    tx.live_only();
+                }
+            }
+            Phase::Up => {
+                st.last_drag = None;
+            }
+        }
+    })
+    .on_wheel(|st: &mut GlobeState, e: WheelEvent, tx| {
+        if e.touch || e.precise {
+            let (nlat, nlon) = drag_rotate(st.rot_lat, st.rot_lon, e.dx, e.dy, 560.0);
+            st.rot_lat = nlat;
+            st.rot_lon = nlon;
+        } else {
+            st.zoom = apply_wheel(st.zoom, e.dy);
+        }
+        st.sync_live();
+        tx.live_only();
+        true
+    })
+    .on_magnify(|st: &mut GlobeState, e: MagnifyEvent, tx| {
+        st.zoom = apply_zoom(st.zoom, 1.0 + e.delta);
+        st.sync_live();
+        tx.live_only();
+        true
+    })
+    .on_rotate(|st: &mut GlobeState, e: RotateEvent, tx| {
+        if e.phase == GesturePhase::Moved {
+            st.rot_lon = wrap_lon(st.rot_lon + e.degrees);
+            st.sync_live();
+            tx.live_only();
+        }
+        true
+    });
+
     col()
         .key("nexus-rune-globe")
         .w_full()
@@ -290,12 +443,12 @@ pub fn globe_view(s: &GlobeState, _cx: &mut Cx<GlobeState>) -> El {
                 )
                 .child(spacer())
                 .child(
-                    text("STATIC VIEW")
+                    text("DRAG TO ROTATE · SCROLL TO ZOOM")
                         .font(TextStyle::new(11.0, 700.0).mono())
                         .color(t.text),
                 ),
         )
-        .child(canvas(build_globe_shape(s.rot_lat, s.rot_lon, 560.0, 420.0)).size(560.0, 420.0))
+        .child(globe_canvas)
 }
 
 pub fn globe_spec() -> AppSpec<GlobeState> {
@@ -326,7 +479,8 @@ mod tests {
 
     #[test]
     fn globe_shape_is_not_empty() {
-        assert!(!build_globe_shape(18.0, -30.0, 560.0, 420.0).is_empty());
+        assert!(!build_globe_shape(18.0, -30.0, 1.0, 560.0, 420.0).is_empty());
+        assert!(!build_globe_shape(0.0, 120.0, 2.0, 560.0, 420.0).is_empty());
     }
 
     #[test]
@@ -335,5 +489,80 @@ mod tests {
             assert!((-90.0..=90.0).contains(&lat), "bad lat {lat}");
             assert!((-180.0..=180.0).contains(&lon), "bad lon {lon}");
         }
+    }
+
+    #[test]
+    fn drag_right_moves_features_right_and_down_moves_down() {
+        // 360pt diameter: 180pt right drag = 90° of longitude.
+        let (lat, lon) = drag_rotate(18.0, -30.0, 180.0, 0.0, 360.0);
+        assert!((lon - (-120.0)).abs() < 0.01, "lon {lon}");
+        assert!((lat - 18.0).abs() < 0.01, "lat {lat}");
+        // 360pt down = 90° of latitude, clamped at +80.
+        let (lat, _) = drag_rotate(18.0, -30.0, 0.0, 360.0, 360.0);
+        assert!((lat - 80.0).abs() < 0.01, "lat clamp {lat}");
+        let (lat, _) = drag_rotate(18.0, -30.0, 0.0, -720.0, 360.0);
+        assert!((lat - (-80.0)).abs() < 0.01, "lat clamp {lat}");
+    }
+
+    #[test]
+    fn drag_wraps_longitude() {
+        // Dragging far right past -180 wraps to positive longitude.
+        let (_, lon) = drag_rotate(0.0, -170.0, 360.0, 0.0, 360.0);
+        assert!(lon > 0.0 && lon <= 180.0, "wrapped lon {lon}");
+        assert!((wrap_lon(190.0) - (-170.0)).abs() < 0.01);
+        assert!((wrap_lon(-190.0) - 170.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn zoom_helpers_clamp_and_guard() {
+        assert!((apply_zoom(2.9, 2.0) - ZOOM_MAX).abs() < 0.01);
+        assert!((apply_zoom(0.6, 0.5) - ZOOM_MIN).abs() < 0.01);
+        assert!((apply_zoom(1.0, 1.5) - 1.5).abs() < 0.01);
+        assert!((apply_zoom(1.0, f32::NAN) - 1.0).abs() < 0.01);
+        assert!((apply_zoom(1.0, 0.0) - 1.0).abs() < 0.01);
+        // Scroll up (negative dy) zooms in; scroll down zooms out.
+        assert!(apply_wheel(1.0, -120.0) > 1.0);
+        assert!(apply_wheel(1.0, 120.0) < 1.0);
+        assert!((apply_wheel(1.0, f32::INFINITY) - 1.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn pinch_touch_zooms_the_globe() {
+        use rune::{Env, Runtime, TouchPhase};
+        let mut rt = Runtime::new(
+            GlobeState::default(),
+            globe_view,
+            (920.0, 520.0),
+            Env::new(true, 1.0),
+        );
+        rt.frame(0.0);
+        rt.touch(1, TouchPhase::Started, 360.0, 260.0, 0.0);
+        rt.touch(2, TouchPhase::Started, 440.0, 260.0, 0.01);
+        rt.touch(2, TouchPhase::Moved, 520.0, 260.0, 0.02);
+        rt.touch(2, TouchPhase::Ended, 520.0, 260.0, 0.03);
+        rt.touch(1, TouchPhase::Ended, 360.0, 260.0, 0.04);
+        rt.frame(1.0 / 60.0);
+        assert!(
+            rt.state.zoom > 1.0,
+            "pinch out must zoom in, got {}",
+            rt.state.zoom
+        );
+    }
+
+    #[test]
+    fn globe_builds_a11y_tree() {
+        use rune::{Env, Runtime};
+        let mut rt = Runtime::new(
+            GlobeState::default(),
+            globe_view,
+            (920.0, 520.0),
+            Env::new(true, 1.0),
+        );
+        rt.frame(0.016);
+        let tree = rt.accessibility_json().to_string();
+        assert!(
+            tree.contains("GLOBAL NETWORK"),
+            "missing header in a11y tree: {tree}"
+        );
     }
 }
