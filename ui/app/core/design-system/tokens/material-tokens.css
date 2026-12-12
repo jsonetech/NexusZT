@@ -1,0 +1,2062 @@
+/* ==========================================================================
+   KitKraft — Contrato Visual v4.0
+   Capa de tokens y materiales híbridos: Neumorphism × Neo-Skeuomorphism ×
+   Liquid Glass × Liquid Metal.
+
+   Norma de implementación:
+   - Este archivo es la ÚNICA fuente de verdad de valores visuales.
+   - Los componentes consumen var(--ds-*); no declaran colores, radios,
+     duraciones ni sombras literales.
+   - Ver docs/anexo-contrato-visual-v4.md para la justificación y las
+     mediciones de contraste que respaldan cada valor.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* ---------------------------------------------------------------------
+     1. Superficies — escala grafito (tema oscuro, por defecto)
+     --------------------------------------------------------------------- */
+  --ds-surface-carbon: #0e1218;
+  --ds-surface-graphite: #141922;
+  --ds-surface-elevated: #1c2330;
+  --ds-surface-dim: #10141a;
+  --ds-surface-inset: #06090e;
+  --ds-surface-bright: #353940;
+
+  /* Superficies de tema claro (usadas por [data-theme='light']) */
+  --ds-surface-light-canvas: #e8edf3;
+  --ds-surface-light-surface: #f2f5f9;
+  --ds-surface-light-elevated: #ffffff;
+
+  /* ---------------------------------------------------------------------
+     2. Texto — pares medidos (ver material-contrast.spec.ts)
+     --------------------------------------------------------------------- */
+  /* Jerarquía KitKraft v4 §2 (pares medidos — material-contrast.spec):
+     primaria 14.6:1 sobre grafito, secundaria y tenue en escalones AA+.
+     El bloque alto contraste (prefers-contrast) sigue exigiendo #ffffff. */
+  --ds-text-primary: #f1f7ff;
+  --ds-text-secondary: #9ab4d0;
+  --ds-text-muted: #768da8;
+  --ds-text-inverse: #0b1220;
+  --ds-text-on-accent: #ffffff;
+  --ds-text-link: #38bdf8;
+
+  /* ---------------------------------------------------------------------
+     3. Acentos y semántica de estado
+     --------------------------------------------------------------------- */
+  --ds-accent-primary: #2563eb;
+  --ds-accent-primary-hover: #2f81f7;
+  --ds-accent-primary-dim: #1652b5;
+  --ds-accent-glow: rgba(31, 111, 235, 0.45);
+  /* Acento como TEXTO, no como relleno. Medido por axe el 11-11-2026 en el
+     arnés de Windows: el azul de relleno (#1f6feb) da 3,73:1 sobre carbon y
+     4,23:1 sobre lienzo claro — por debajo de 4,5:1 en texto pequeño. Este rol
+     es el que se usa en cualquier texto con acento; el de relleno sigue siendo
+     solo para fondos y bordes. */
+  --ds-accent-primary-text: #38bdf8;   /* 7,42:1 sobre carbon (medido) */
+  --ds-state-success: #3fb950;
+  --ds-state-warning: #d97706;
+  --ds-state-danger: #ef4444;
+  --ds-state-info: #afc6ff;
+
+  /* ---------------------------------------------------------------------
+     3b. Rellenos suaves (<estado> al N% sobre la superficie)
+     ---------------------------------------------------------------------
+     Medido por axe el 11-11-2026 en tema claro: con el 20% el texto de
+     estado sobre su propio relleno se quedaba en 4,46:1 (éxito) y 4,28:1
+     (acento), por debajo de 4,5:1. Al 12% los cuatro estados y el acento
+     superan 4,5:1 sobre lienzo y superficie claros, y en oscuro el relleno
+     más tenue solo aumenta el contraste del texto. El valor vive aquí para
+     que ningún relleno vuelva a improvisarlo.
+     --------------------------------------------------------------------- */
+  --ds-soft-fill-strength: 12%;
+
+  /* ---------------------------------------------------------------------
+     4. Bordes — contrato WCAG 1.4.11 (>= 3:1 sobre superficie adyacente)
+     --------------------------------------------------------------------- */
+  --ds-border-subtle: rgba(196, 214, 236, 0.22);
+  --ds-border-default: rgba(255, 255, 255, 0.18);
+  --ds-border-strong: rgba(214, 230, 248, 0.42);
+  --ds-border-inset: rgba(255, 255, 255, 0.20);
+
+  /* ---------------------------------------------------------------------
+     5. Foco — 3px, offset 2px, >= 3:1 sobre cualquier superficie del sistema
+     --------------------------------------------------------------------- */
+  --ds-focus-ring: #38bdf8;
+  --ds-focus-ring-on-light: #0b4fcb;
+  --ds-focus-width: 2px;
+  --ds-focus-offset: 2px;
+
+  /* ---------------------------------------------------------------------
+     6. Física lumínica 135° NW y oclusión ambiental de 5 capas
+     --------------------------------------------------------------------- */
+  --ds-shadow-layer-1: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --ds-shadow-layer-2: 0 4px 8px rgba(0, 0, 0, 0.35);
+  --ds-shadow-layer-3: 0 12px 24px rgba(0, 0, 0, 0.25);
+  --ds-shadow-layer-4: 0 24px 48px rgba(0, 0, 0, 0.20);
+  --ds-shadow-layer-5: 0 48px 96px rgba(0, 0, 0, 0.15);
+  --ds-shadow-skeuo-md: var(--ds-shadow-layer-1), var(--ds-shadow-layer-2), var(--ds-shadow-layer-3);
+  --ds-shadow-skeuo-xl: var(--ds-shadow-layer-1), var(--ds-shadow-layer-2), var(--ds-shadow-layer-3),
+    var(--ds-shadow-layer-4), var(--ds-shadow-layer-5);
+  --ds-highlight-135: linear-gradient(135deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0) 62%);
+
+  /* ---------------------------------------------------------------------
+     3.b Profundidad 3D — relieve neumórfico con bisel, oclusión y especular
+     Luz única a 135° (arriba-izquierda). Todo material del proyecto la
+     respeta: una superficie iluminada desde otro lado deja de leerse como
+     objeto y pasa a ser un rectángulo con sombra.
+     --------------------------------------------------------------------- */
+  --ds-depth-ink: rgba(0, 0, 0, 0.74);
+  --ds-depth-ink-deep: rgba(0, 0, 0, 0.90);
+  --ds-depth-glow: rgba(255, 255, 255, 0.14);
+  --ds-depth-glow-soft: rgba(255, 255, 255, 0.065);
+
+  /* Bisel: los dos filos del canto mecanizado. Luz arriba-izquierda, sombra
+     abajo-derecha; sin esto el relieve parece un degradado pegado. */
+  --ds-bevel: inset 1px 1px 0 var(--ds-depth-glow), inset -1px -1px 0 rgba(0, 0, 0, 0.68);
+  --ds-bevel-strong: inset 2px 2px 1px rgba(255, 255, 255, 0.18), inset -2px -2px 4px rgba(0, 0, 0, 0.84);
+  --ds-bevel-machined: inset 2px 2px 0 rgba(255, 255, 255, 0.17), inset -2px -2px 0 rgba(0, 0, 0, 0.84), inset 0 0 0 4px rgba(8, 11, 16, 0.64), inset 5px 5px 1px rgba(255, 255, 255, 0.06);
+  --ds-bevel-carbon: inset 1px 1px 0 rgba(255, 255, 255, 0.22), inset -1px -1px 0 rgba(0, 0, 0, 0.94), inset 0 0 0 3px rgba(4, 6, 10, 0.84), inset 4px 4px 1px rgba(255, 255, 255, 0.10), inset -4px -4px 2px rgba(0, 0, 0, 0.68);
+  --ds-bevel-carbon-inner: inset 1px 1px 0 rgba(255, 255, 255, 0.24), inset -1px -1px 0 rgba(0, 0, 0, 0.92), inset 0 0 0 2px rgba(5, 8, 13, 0.86), inset 3px 3px 1px rgba(255, 255, 255, 0.10), inset -3px -3px 2px rgba(0, 0, 0, 0.62);
+  --ds-double-chamfer: inset 1px 1px 0 rgba(255, 255, 255, 0.22), inset -1px -1px 0 rgba(0, 0, 0, 0.88), inset 0 0 0 2px rgba(8, 12, 18, 0.82), inset 3px 3px 0 rgba(255, 255, 255, 0.08);
+  --ds-double-trough: inset 0 2px 6px rgba(0, 0, 0, 0.78), inset 0 0 0 1px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --ds-double-inner-lift: 0 10px 24px rgba(0, 0, 0, 0.72), 0 3px 8px rgba(0, 0, 0, 0.60), -4px -4px 12px rgba(255, 255, 255, 0.06), var(--ds-rim-top);
+  --ds-double-compact-lift: 0 6px 14px rgba(0, 0, 0, 0.65), 0 2px 5px rgba(0, 0, 0, 0.52), -2px -2px 8px rgba(255, 255, 255, 0.05), var(--ds-rim-top);
+
+  /* Especular: el brillo cae en diagonal y el canto opuesto se oscurece. */
+  /* El especular no es un degradado suave: tiene un foco y un corte. Un brillo
+     repartido por igual deja la superficie plana, por muy caro que sea el CSS. */
+  --ds-specular: linear-gradient(142deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.10) 15%, rgba(255, 255, 255, 0.02) 34%, rgba(255, 255, 255, 0) 50%, rgba(0, 0, 0, 0.12) 72%, rgba(0, 0, 0, 0.30) 100%);
+  --ds-specular-soft: linear-gradient(142deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 24%, rgba(255, 255, 255, 0) 54%, rgba(0, 0, 0, 0.20) 100%);
+  --ds-clearcoat-satin: radial-gradient(ellipse 90% 84% at 34% 28%, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.03) 34%, rgba(0, 0, 0, 0.34) 72%, rgba(0, 0, 0, 0.72) 100%);
+  --ds-carbon-cnc-depth: linear-gradient(152deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 22%, rgba(0, 0, 0, 0) 48%, rgba(0, 0, 0, 0.32) 80%, rgba(0, 0, 0, 0.62) 100%);
+
+  /* Filo de luz superior y sombra de contacto: dos detalles de 1 px que separan
+     «rectángulo con sombra» de «pieza mecanizada». */
+  --ds-rim-top: inset 0 1px 0 var(--ds-depth-glow);
+  --ds-rim-bottom: inset 0 -1px 0 rgba(0, 0, 0, 0.65);
+  --ds-contact: 0 2px 3px rgba(0, 0, 0, 0.65);
+
+  /* Radios: una escala, no un número por clase. */
+  --ds-radius-1: 8px;
+  --ds-radius-2: 12px;
+  --ds-radius-3: 16px;
+  --ds-radius-4: 22px;
+  --ds-radius-pill: 999px;
+  --ds-radius-double-outer: 24px;
+  --ds-radius-double-inner: 14px;
+  --ds-radius-double-compact: 18px;
+  --ds-radius-double-compact-inner: 12px;
+  --ds-shell-max-width: 1600px;
+  --ds-shell-gutter: 1rem;
+
+  /* 8K Anisotropic 3D Carbon Fiber 2x2 Diagonal Twill Weave (cylindrical tow gradients + micro-filament sheen + inter-tow shadow pockets) */
+  --ds-carbon-tile: 16px 16px;
+  --ds-carbon-pos: 0 0;
+  --ds-carbon-pos-inner: 4px 4px;
+  --ds-carbon-weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cdefs%3E%3ClinearGradient id='w' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23040609'/%3E%3Cstop offset='.16' stop-color='%2319212c'/%3E%3Cstop offset='.4' stop-color='%23334054'/%3E%3Cstop offset='.54' stop-color='%23253040'/%3E%3Cstop offset='.86' stop-color='%230d121a'/%3E%3Cstop offset='1' stop-color='%23030508'/%3E%3C/linearGradient%3E%3ClinearGradient id='v' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23030508'/%3E%3Cstop offset='.18' stop-color='%23101620'/%3E%3Cstop offset='.46' stop-color='%23212a38'/%3E%3Cstop offset='.78' stop-color='%23111722'/%3E%3Cstop offset='1' stop-color='%23030508'/%3E%3C/linearGradient%3E%3ClinearGradient id='c' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='.62'/%3E%3Cstop offset='.22' stop-color='%23000' stop-opacity='0'/%3E%3Cstop offset='.5' stop-color='%23cce6ff' stop-opacity='.14'/%3E%3Cstop offset='.78' stop-color='%23000' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='.68'/%3E%3C/linearGradient%3E%3Cpattern id='f' width='24' height='2' patternUnits='userSpaceOnUse'%3E%3Crect width='24' height='.8' fill='%23dbeafe' fill-opacity='.055'/%3E%3C/pattern%3E%3Cg id='h'%3E%3Crect width='12' height='6' rx='.6' fill='url(%23w)'/%3E%3Crect width='12' height='6' rx='.6' fill='url(%23f)'/%3E%3Crect width='12' height='6' rx='.6' fill='url(%23c)'/%3E%3C/g%3E%3Cg id='p'%3E%3Crect width='6' height='12' rx='.6' fill='url(%23v)'/%3E%3Cpath d='M1.5 0v12M3 0v12M4.5 0v12' stroke='%2393c5fd' stroke-opacity='.045' stroke-width='.45'/%3E%3Crect width='6' height='1.4' fill='%23000' fill-opacity='.55'/%3E%3Crect y='10.6' width='6' height='1.4' fill='%23000' fill-opacity='.55'/%3E%3C/g%3E%3C/defs%3E%3Crect width='24' height='24' fill='%2304060a'/%3E%3Cuse href='%23p' x='12' y='-6'/%3E%3Cuse href='%23p' x='12' y='18'/%3E%3Cuse href='%23p' x='18' y='0'/%3E%3Cuse href='%23p' x='0' y='6'/%3E%3Cuse href='%23p' x='6' y='12'/%3E%3Cuse href='%23h' x='0' y='0'/%3E%3Cuse href='%23h' x='6' y='6'/%3E%3Cuse href='%23h' x='12' y='12'/%3E%3Cuse href='%23h' x='-6' y='18'/%3E%3Cuse href='%23h' x='18' y='18'/%3E%3C/svg%3E");
+  --ds-texture-carbon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cdefs%3E%3ClinearGradient id='w' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23040609'/%3E%3Cstop offset='.16' stop-color='%2319212c'/%3E%3Cstop offset='.4' stop-color='%23334054'/%3E%3Cstop offset='.54' stop-color='%23253040'/%3E%3Cstop offset='.86' stop-color='%230d121a'/%3E%3Cstop offset='1' stop-color='%23030508'/%3E%3C/linearGradient%3E%3ClinearGradient id='v' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23030508'/%3E%3Cstop offset='.18' stop-color='%23101620'/%3E%3Cstop offset='.46' stop-color='%23212a38'/%3E%3Cstop offset='.78' stop-color='%23111722'/%3E%3Cstop offset='1' stop-color='%23030508'/%3E%3C/linearGradient%3E%3ClinearGradient id='c' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='.62'/%3E%3Cstop offset='.22' stop-color='%23000' stop-opacity='0'/%3E%3Cstop offset='.5' stop-color='%23cce6ff' stop-opacity='.14'/%3E%3Cstop offset='.78' stop-color='%23000' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='.68'/%3E%3C/linearGradient%3E%3Cpattern id='f' width='24' height='2' patternUnits='userSpaceOnUse'%3E%3Crect width='24' height='.8' fill='%23dbeafe' fill-opacity='.055'/%3E%3C/pattern%3E%3Cg id='h'%3E%3Crect width='12' height='6' rx='.6' fill='url(%23w)'/%3E%3Crect width='12' height='6' rx='.6' fill='url(%23f)'/%3E%3Crect width='12' height='6' rx='.6' fill='url(%23c)'/%3E%3C/g%3E%3Cg id='p'%3E%3Crect width='6' height='12' rx='.6' fill='url(%23v)'/%3E%3Cpath d='M1.5 0v12M3 0v12M4.5 0v12' stroke='%2393c5fd' stroke-opacity='.045' stroke-width='.45'/%3E%3Crect width='6' height='1.4' fill='%23000' fill-opacity='.55'/%3E%3Crect y='10.6' width='6' height='1.4' fill='%23000' fill-opacity='.55'/%3E%3C/g%3E%3C/defs%3E%3Crect width='24' height='24' fill='%2304060a'/%3E%3Cuse href='%23p' x='12' y='-6'/%3E%3Cuse href='%23p' x='12' y='18'/%3E%3Cuse href='%23p' x='18' y='0'/%3E%3Cuse href='%23p' x='0' y='6'/%3E%3Cuse href='%23p' x='6' y='12'/%3E%3Cuse href='%23h' x='0' y='0'/%3E%3Cuse href='%23h' x='6' y='6'/%3E%3Cuse href='%23h' x='12' y='12'/%3E%3Cuse href='%23h' x='-6' y='18'/%3E%3Cuse href='%23h' x='18' y='18'/%3E%3C/svg%3E");
+  --ds-texture-metal: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.04) 0 1px, rgba(0, 0, 0, 0.05) 1px 2px, rgba(255, 255, 255, 0) 2px 5px);
+  /* Texturas WebP ortográficas (Oleada 4 Batch 19, masters 166-170). */
+  --ds-carbon-tile-w: 32px;
+  --ds-carbon-tile-h: 24px;
+  --ds-tex-carbon-3k: url('/brand/textures/tex-carbon-3k.webp');
+  --ds-tex-platinum-135: url('/brand/textures/tex-platinum-135.webp');
+  --ds-tex-alutex-135: url('/brand/textures/tex-alutex-135.webp');
+  --ds-tex-scanlines: url('/brand/textures/tex-scanlines.webp');
+  --ds-sprite-led-glow: url('/brand/textures/sprite-led-glow.webp');
+  --ds-torx-ring: rgba(168, 182, 204, 0.28);
+  --ds-torx-head: #222934;
+  --ds-torx-cavity: #05070a;
+  --ds-torx-shine: rgba(255, 255, 255, 0.28);
+
+  /* Elevación: oclusión de contacto + sombra media + ambiente lejano + bisel. */
+  --ds-depth-1: 0 2px 3px rgba(0, 0, 0, 0.62), 0 6px 14px rgba(0, 0, 0, 0.48), var(--ds-rim-top), var(--ds-bevel);
+  --ds-depth-2: 0 5px 10px rgba(0, 0, 0, 0.62), 0 16px 34px rgba(0, 0, 0, 0.56), 0 2px 4px rgba(0, 0, 0, 0.52), var(--ds-rim-top), var(--ds-bevel-strong);
+  --ds-depth-3: 0 10px 22px rgba(0, 0, 0, 0.65), 0 30px 58px rgba(0, 0, 0, 0.58), 0 56px 104px rgba(0, 0, 0, 0.44), var(--ds-rim-top), var(--ds-bevel-strong);
+
+  /* Neumórfico: doble sombra enfrentada y extrusión física profunda. */
+  --ds-neu-raised: 12px 16px 34px var(--ds-depth-ink), 4px 5px 11px rgba(0, 0, 0, 0.55), -10px -10px 24px var(--ds-depth-glow-soft), var(--ds-rim-top), var(--ds-bevel);
+  --ds-neu-raised-lg: 20px 26px 52px var(--ds-depth-ink), 6px 8px 16px rgba(0, 0, 0, 0.58), -14px -14px 32px var(--ds-depth-glow-soft), var(--ds-rim-top), var(--ds-bevel-strong);
+  /* Al pasar el puntero la pieza sube: sombra más larga, filo más marcado. */
+  --ds-neu-hover: 16px 22px 44px var(--ds-depth-ink), 5px 7px 14px rgba(0, 0, 0, 0.58), -12px -12px 30px var(--ds-depth-glow-soft), var(--ds-rim-top), var(--ds-bevel-strong);
+  --ds-neu-inset: inset 6px 7px 16px var(--ds-depth-ink-deep), inset -4px -4px 10px rgba(255, 255, 255, 0.09), inset 0 0 0 1px rgba(0, 0, 0, 0.42);
+  --ds-neu-press: inset 9px 11px 24px var(--ds-depth-ink-deep), inset -4px -4px 12px rgba(255, 255, 255, 0.07), var(--ds-rim-bottom);
+  --ds-neu-well-deep: inset 12px 15px 34px var(--ds-depth-ink-deep), inset -6px -6px 18px rgba(255, 255, 255, 0.06), inset 0 0 0 1px rgba(0, 0, 0, 0.48);
+  /* Deshabilitado: hundido y sin luz. */
+  --ds-neu-disabled: inset 3px 3px 8px rgba(0, 0, 0, 0.48), inset -1px -1px 2px rgba(255, 255, 255, 0.03);
+  /* Relieve de pieza pequeña: chip o tecla física. */
+  --ds-neu-chip: 3px 4px 8px rgba(0, 0, 0, 0.56), -2px -2px 5px var(--ds-depth-glow-soft), var(--ds-rim-top), var(--ds-bevel);
+  --ds-neu-chip-press: inset 3px 4px 7px rgba(0, 0, 0, 0.72), inset -1px -1px 2px rgba(255, 255, 255, 0.05);
+
+  /* Instrumentos físicos: LCD empotrado, potenciómetro rotativo, barras 3D */
+  --ds-lcd-surface: #070b10;
+  --ds-lcd-bezel: inset 4px 5px 12px rgba(0, 0, 0, 0.92), inset -2px -2px 5px rgba(255, 255, 255, 0.07), 0 1px 0 rgba(255, 255, 255, 0.12);
+  --ds-lcd-glow: 0 0 14px rgba(175, 198, 255, 0.14);
+  --ds-lcd-scanline: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px);
+  --ds-knob-cap: radial-gradient(circle at 32% 28%, #2e3642 0%, #181d25 58%, #0b0e13 100%);
+  --ds-knob-ring: conic-gradient(from 135deg, rgba(255, 255, 255, 0.22), rgba(0, 0, 0, 0.78), rgba(255, 255, 255, 0.14), rgba(0, 0, 0, 0.84), rgba(255, 255, 255, 0.22));
+  --ds-knob-well: inset 5px 6px 14px rgba(0, 0, 0, 0.88), inset -3px -3px 8px rgba(255, 255, 255, 0.08);
+  --ds-bar-3d: inset 0 1px 0 rgba(255, 255, 255, 0.36), inset 0 -2px 3px rgba(0, 0, 0, 0.45), 0 3px 8px rgba(0, 0, 0, 0.48);
+
+  /* ---------------------------------------------------------------------
+     6b. Hardware Bicolor (Bisel Plata Cepillado × Núcleo Obsidiana)
+     --------------------------------------------------------------------- */
+  --ds-hw-obsidian-bg: #0c0f15;
+  --ds-hw-obsidian-face: linear-gradient(155deg, rgba(37, 44, 56, 0.56) 0%, rgba(18, 23, 32, 0.42) 48%, rgba(7, 9, 13, 0.68) 100%);
+  --ds-hw-obsidian-press: linear-gradient(155deg, #06080c 0%, #0e131b 58%, #1c2432 100%);
+  --ds-hw-obsidian-dome: radial-gradient(circle at 33% 28%, #2d3544 0%, #131821 54%, #06080c 100%);
+  --ds-hw-chip-well: linear-gradient(160deg, #090c12 0%, #131822 100%);
+  --ds-hw-chip-well-active: rgba(37, 99, 235, 0.28);
+  --ds-hw-card-fill: linear-gradient(158deg, rgba(22, 27, 36, 0.55) 0%, rgba(16, 20, 28, 0.48) 54%, rgba(11, 14, 20, 0.65) 100%);
+  --ds-hw-well-fill: linear-gradient(160deg, rgba(5, 8, 13, 0.64) 0%, rgba(9, 14, 22, 0.48) 64%, rgba(17, 24, 36, 0.56) 100%);
+  --ds-hw-lcd-fill: linear-gradient(165deg, rgba(4, 7, 12, 0.68) 0%, rgba(8, 12, 19, 0.52) 62%, rgba(14, 20, 31, 0.62) 100%);
+
+  --ds-hw-text-on-obsidian: #e9f2ff;
+  --ds-hw-text-muted-on-obsidian: #ffffff;
+  --ds-hw-accent-on-obsidian: #8eb7ff;
+  --ds-hw-success-on-obsidian: #5ad46b;
+  --ds-hw-warning-on-obsidian: #ffb638;
+  --ds-hw-danger-on-obsidian: #ff8e86;
+
+  --ds-hw-rim-border: rgba(206, 218, 234, 0.56);
+  --ds-hw-chrome-rim: #c4cfde;
+  --ds-hw-metal-face: linear-gradient(135deg, #f6f9fe 0%, #cfd8e5 26%, #8894a5 64%, #3c4450 100%);
+  --ds-hw-obsidian-cap: radial-gradient(ellipse 110% 90% at 32% 24%, #262e3c 0%, #111620 48%, #05070b 100%);
+  --ds-hw-socket-well: 0 2px 4px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(0, 0, 0, 0.90);
+  --ds-hw-metal-collar: linear-gradient(140deg, #f5f8fd 0%, #bcc6d6 24%, #5e697a 66%, #232933 100%);
+  --ds-hw-metal-collar-active: linear-gradient(140deg, #ffffff 0%, #9ec2ff 34%, #2f81f7 74%, #133b7a 100%);
+  --ds-hw-metal-shuttle: radial-gradient(circle at 34% 30%, #ffffff 0%, #cfd8e5 38%, #6d7787 78%, #343b46 100%);
+  --ds-hw-collar-keycap: inset 0 1px 0 rgba(255, 255, 255, 0.62), inset 0 -1px 0 rgba(0, 0, 0, 0.92), inset 0 0 0 2px rgba(192, 204, 222, 0.44), inset 0 2px 4px rgba(255, 255, 255, 0.16), var(--ds-hw-socket-well);
+  --ds-hw-collar-keycap-press: inset 0 2px 7px rgba(0, 0, 0, 0.96), inset 0 -1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 2px rgba(130, 178, 255, 0.78), var(--ds-hw-socket-well);
+  --ds-hw-chip-collar: inset 0 1px 0 rgba(244, 248, 254, 0.58), inset 0 -1px 0 rgba(0, 0, 0, 0.90), inset 0 0 0 1px rgba(190, 202, 220, 0.42), var(--ds-hw-socket-well);
+  --ds-hw-chip-collar-active: inset 0 2px 5px rgba(0, 0, 0, 0.94), inset 0 -1px 0 rgba(255, 255, 255, 0.26), inset 0 0 0 1.5px rgba(142, 183, 255, 0.82), var(--ds-hw-socket-well);
+  --ds-hw-metal-frame-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), inset 0 -1px 0 rgba(0, 0, 0, 0.90), inset 0 0 0 3px rgba(182, 194, 212, 0.48), inset 0 0 0 4.5px rgba(4, 6, 10, 0.94);
+  --ds-hw-card-bezel: inset 0 1px 0 rgba(242, 247, 255, 0.32), inset 0 -1px 0 rgba(0, 0, 0, 0.88), inset 0 0 0 1px rgba(190, 204, 224, 0.24), inset 0 0 0 3px rgba(5, 7, 11, 0.82);
+  --ds-hw-piano-sheen: linear-gradient(132deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.015) 36%, rgba(0, 0, 0, 0) 38.5%, rgba(0, 0, 0, 0.34) 100%);
+  --ds-hw-rail-slat: linear-gradient(172deg, #222936 0%, #11151d 38%, #07090e 100%);
+  --ds-hw-rail-slat-active: linear-gradient(172deg, #070a10 0%, #0f1828 56%, #1b2c48 100%);
+  --ds-hw-beam-white: linear-gradient(90deg, rgba(142, 183, 255, 0.18) 0%, rgba(238, 243, 248, 0.92) 32%, #ffffff 50%, rgba(238, 243, 248, 0.92) 68%, rgba(142, 183, 255, 0.18) 100%);
+  --ds-hw-dimple: radial-gradient(circle at 38% 36%, rgba(5, 7, 11, 0.92) 0%, rgba(24, 30, 40, 0.86) 54%, rgba(242, 247, 255, 0.65) 100%);
+  --ds-hw-knob-conic: conic-gradient(from 135deg, #252b35 0deg, #d8e0ec 36deg, #ffffff 64deg, #798392 114deg, #171c24 182deg, #c1ccd9 230deg, #f3f7fc 258deg, #5d6776 314deg, #252b35 360deg);
+  --ds-hw-perforation: radial-gradient(circle at 50% 50%, rgba(2, 4, 7, 0.98) 0 1.25px, rgba(255, 255, 255, 0.24) 1.35px 1.85px, transparent 2px), radial-gradient(circle at 50% 50%, rgba(2, 4, 7, 0.98) 0 1.25px, rgba(255, 255, 255, 0.16) 1.35px 1.85px, transparent 2px);
+  --ds-hw-slider-track: #04070c;
+  --ds-hw-slider-streak: var(--ds-hw-beam-white);
+  --ds-hw-slider-glow: 0 0 10px rgba(238, 243, 248, 0.42), 0 0 14px rgba(142, 183, 255, 0.50);
+  --ds-hw-lcd-glass: linear-gradient(134deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 34%, transparent 36%, rgba(0, 0, 0, 0.44) 100%);
+  --ds-hw-notch: inset 1px 1px 0 rgba(255, 255, 255, 0.22), inset -1px -1px 0 rgba(0, 0, 0, 0.88);
+
+  /* Testigos luminosos LED de instrumentación y fósforo CRT */
+  --ds-led-cobalt: #1f6feb;
+  --ds-led-cobalt-glow: 0 0 6px rgba(31, 111, 235, 0.70), 0 0 10px rgba(121, 170, 255, 0.40);
+  --ds-led-emerald: #3fb950;
+  --ds-led-emerald-glow: 0 0 6px rgba(63, 185, 80, 0.65);
+  --ds-led-amber: #f59e0b;
+  --ds-led-amber-glow: 0 0 6px rgba(245, 158, 11, 0.65);
+  --ds-led-coral: #ff7b72;
+  --ds-led-coral-glow: 0 0 6px rgba(255, 123, 114, 0.65);
+  --ds-lcd-phosphor-cobalt: rgba(121, 170, 255, 0.18);
+  --ds-lcd-phosphor-emerald: rgba(90, 212, 107, 0.18);
+
+  /* ---------------------------------------------------------------------
+     7. Neumorphism / Soft UI
+     El elemento DEBE compartir superficie con su padre: --ds-neu-surface
+     se reutiliza en el contenedor y en la tarjeta para que la extrusión no
+     colapse (error documentado en el corpus: "neumorphism plano").
+     --------------------------------------------------------------------- */
+  --ds-neu-surface: var(--ds-surface-graphite);
+  --ds-neu-light: rgba(255, 255, 255, 0.09);
+  --ds-neu-dark: rgba(0, 0, 0, 0.68);
+  --ds-neu-offset: 6px;
+  --ds-neu-blur: 14px;
+  --ds-neu-border: rgba(255, 255, 255, 0.38);
+  --ds-neu-border-inset: rgba(255, 255, 255, 0.22);
+
+  /* ---------------------------------------------------------------------
+     8. Liquid Glass — tint + scrim de difusión (contrato 4.5:1)
+     El scrim es obligatorio: el tint por sí solo no garantiza contraste
+     sobre fondos claros o de alta frecuencia espacial.
+     --------------------------------------------------------------------- */
+  --ds-glass-tint-regular: rgba(22, 27, 34, 0.62);
+  --ds-glass-tint-clear: rgba(22, 27, 34, 0.42);
+  --ds-glass-tint-tinted: rgba(22, 27, 34, 0.80);
+  --ds-glass-scrim-regular: rgba(9, 13, 20, 0.62);
+  --ds-glass-scrim-clear: rgba(9, 13, 20, 0.70);
+  --ds-glass-scrim-tinted: rgba(9, 13, 20, 0.52);
+  --ds-glass-blur: 18px;
+  --ds-glass-blur-clear: 12px;
+  --ds-glass-saturate: 1.6;
+  --ds-glass-border: rgba(255, 255, 255, 0.16);
+  --ds-glass-specular: rgba(255, 255, 255, 0.22);
+  --ds-glass-elevation: 0 8px 32px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --ds-glass-radius: 20px;
+
+  /* ---------------------------------------------------------------------
+     9. Liquid Metal — fallbacks estáticos por paleta (contrato obligatorio)
+     --------------------------------------------------------------------- */
+  --ds-metal-cobalt: conic-gradient(from 135deg at 50% 50%, #0a2c6b, #1f6feb, #9cc4ff, #2f81f7, #0a2c6b);
+  --ds-metal-chrome: conic-gradient(from 135deg at 50% 50%, #262b33, #8c949e, #f5f8fc, #a8b0ba, #262b33);
+  --ds-metal-gold: conic-gradient(from 135deg at 50% 50%, #5a3a08, #b98a2e, #ffe9a8, #c89a3c, #5a3a08);
+  --ds-metal-mercury: conic-gradient(from 135deg at 50% 50%, #14181f, #6c7686, #e3e9f2, #8a94a3, #14181f);
+  --ds-metal-oil: conic-gradient(from 135deg at 50% 50%, #1b1030, #4c3a8c, #7cf2d6, #e9d4ff, #1b1030);
+  --ds-metal-gradient: var(--ds-metal-cobalt);
+  --ds-metal-label-veil: radial-gradient(ellipse at 50% 50%, rgba(8, 12, 18, 0.74) 0%, rgba(8, 12, 18, 0.42) 72%, rgba(8, 12, 18, 0.12) 100%);
+  --ds-metal-text-cobalt: linear-gradient(100deg, #dbe9ff 0%, #79aaff 24%, #2f81f7 48%, #c7e0ff 68%, #5894f6 86%, #eaf2ff 100%);
+  --ds-metal-text-chrome: linear-gradient(100deg, #ffffff 0%, #c9ced6 22%, #7c848f 46%, #eef2f8 62%, #a7afb9 84%, #ffffff 100%);
+  --ds-metal-text-gold: linear-gradient(100deg, #fff6d8 0%, #e7bf62 26%, #a97a20 48%, #ffe9a8 66%, #c89a3c 86%, #fff6d8 100%);
+  --ds-metal-text-mercury: linear-gradient(100deg, #f2f6fb 0%, #b9c2cf 24%, #79828f 48%, #e3e9f2 66%, #9aa4b2 86%, #f2f6fb 100%);
+  --ds-metal-text-oil: linear-gradient(100deg, #e9d4ff 0%, #7cf2d6 26%, #4c3a8c 50%, #e9d4ff 70%, #7cf2d6 88%, #e9d4ff 100%);
+  --ds-metal-text-gradient: var(--ds-metal-text-chrome);
+
+  /* ---------------------------------------------------------------------
+     10. Tipografía — KitKraft v4 §2: Orbitron (titulares/logotipo) ·
+         Geist (cuerpo 12–14px) · JetBrains Mono (TODA cifra, fecha, ID y
+         contador, tabular-nums + slashed-zero — ver styles.css body)
+     --------------------------------------------------------------------- */
+  --ds-font-ui: 'Geist', system-ui, -apple-system, sans-serif;
+  --ds-font-headline: 'Orbitron', sans-serif;
+  --ds-font-text: "Geist", var(--ds-font-ui);
+  --ds-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --ds-font-size-meta: 0.75rem;
+  --ds-letter-spacing-meta: 0.06em;
+
+  /* ---------------------------------------------------------------------
+     11. Movimiento
+     --------------------------------------------------------------------- */
+  --ds-motion-fast: 120ms;
+  --ds-motion-base: 240ms;
+  --ds-motion-slow: 420ms;
+  --ds-motion-entrance: 170ms;
+  --ds-motion-dialog: 160ms;
+  --ds-motion-backdrop: 140ms;
+  /* Respiración de un testigo de estado: más lenta que una transición y más
+     rápida que un ambiente. Por debajo de ~2 s parece un parpadeo de error. */
+  --ds-motion-breathe: 2.6s;
+  --ds-motion-ambient: 4s;
+  --ds-easing-standard: cubic-bezier(0.25, 0.8, 0.25, 1);
+  --ds-easing-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ds-easing-entrance: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Contrato v5.0: Profundidad cinemática, atenuación sutil y estado de fallo */
+  --ds-premium-dof-blur: 10px;
+  --ds-premium-patina-opacity: 0.36;
+  --ds-premium-transition-duration: var(--ds-motion-base);
+  --ds-premium-fault-bg: color-mix(in srgb, var(--ds-state-danger) var(--ds-soft-fill-strength), var(--ds-surface-inset));
+  --ds-premium-fault-border: color-mix(in srgb, var(--ds-state-danger) 55%, var(--ds-border-default));
+
+  /* ---------------------------------------------------------------------
+     12. Radios, espaciado y capas
+     --------------------------------------------------------------------- */
+  --ds-radius-control: 10px;
+  --ds-radius-card: 16px;
+  --ds-radius-pill: 999px;
+  --ds-space-sm: 8px;
+  --ds-space-md: 16px;
+  --ds-space-lg: 24px;
+  --ds-layer-content: 0;
+  --ds-layer-navigation: 100;
+  --ds-layer-accent: 200;
+
+  /* Opacidad del vidrio controlada por el usuario (inspirado en iOS 27).
+     0 = máximamente translúcido, 1 = totalmente teñido. */
+  --ds-glass-opacity: 0.85;
+
+  /* Interruptores de material escritos por ThemeService en <html>. */
+  --ds-engine: unknown;
+
+  /* ── Tokens from reference Frozen Foundation (temp/kitkraft-ui-main) ── */
+  --ds-glass-scrim: rgba(2, 9, 20, 0.84);
+  --ds-glass-solid-fallback: #081c36;
+  --ds-glass-surface: rgba(8, 28, 54, 0.82);
+  --ds-led-core: #3fb950;
+  --ds-radius-shell: 20px;
+  --ds-surface-abyss: #020914;
+  --ds-surface-visor: #113047;
+  --ds-surface-visor-deep: #0d2438;
+  --ds-surface-visor-top: #15354e;
+
+  /* Visor, Scrollbars, Scanlines & Deep-Sea Instrument Glass */
+  --ds-visor-bg: #121d2c;
+  --ds-visor-grad:
+    repeating-linear-gradient(
+      125deg,
+      rgba(255, 255, 255, 0.022) 0px,
+      rgba(255, 255, 255, 0.022) 1px,
+      rgba(0, 0, 0, 0.036) 1px,
+      rgba(0, 0, 0, 0.036) 2px
+    ),
+    linear-gradient(
+      135deg,
+      rgba(226, 240, 255, 0.14) 0%,
+      rgba(145, 180, 218, 0.07) 22%,
+      rgba(8, 16, 28, 0.42) 48%,
+      rgba(188, 218, 248, 0.08) 72%,
+      rgba(6, 12, 22, 0.88) 100%
+    ),
+    repeating-linear-gradient(
+      0deg,
+      transparent 0px,
+      transparent 158px,
+      rgba(2, 6, 14, 0.42) 158px,
+      rgba(2, 6, 14, 0.42) 159px,
+      rgba(210, 232, 255, 0.045) 159px,
+      rgba(210, 232, 255, 0.045) 160px
+    ),
+    linear-gradient(
+      180deg,
+      #1b2a3c 0%,
+      #132030 42%,
+      #0e1926 76%,
+      #09111b 100%
+    );
+  --ds-visor-scanline-grad:
+    repeating-linear-gradient(
+      0deg,
+      rgba(165, 210, 255, 0.025) 0px,
+      rgba(165, 210, 255, 0.025) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    var(--ds-visor-grad);
+  --ds-visor-shadow:
+    inset 1px 1px 0 rgba(238, 247, 255, 0.34),
+    inset -1px -1px 0 rgba(2, 6, 12, 0.96),
+    inset 0 0 0 3px #09121e,
+    inset 0 0 0 4px rgba(176, 206, 236, 0.28),
+    inset 0 0 0 6px #030811,
+    inset 0 0 0 7px rgba(24, 92, 204, 0.36),
+    inset 0 16px 32px rgba(1, 4, 10, 0.88),
+    inset 0 -14px 28px rgba(1, 4, 10, 0.82),
+    inset 10px 0 22px rgba(1, 4, 10, 0.56),
+    inset -10px 0 22px rgba(1, 4, 10, 0.56);
+  --ds-visor-border: #030811;
+  --ds-visor-outer-shadow:
+    0 0 0 1px rgba(210, 232, 255, 0.62),
+    0 0 0 3px #122338,
+    0 0 0 4px rgba(56, 189, 248, 0.36),
+    inset 0 16px 32px rgba(1, 4, 10, 0.88),
+    inset 0 -14px 28px rgba(1, 4, 10, 0.82),
+    0 10px 24px rgba(0, 0, 0, 0.78);
+  --ds-visor-carbon-bg: #0b0e14;
+  --ds-visor-scroll-thumb: rgba(56, 189, 248, 0.32);
+  --ds-visor-scroll-track: rgba(4, 21, 41, 0.45);
+
+  /* Carbon Shell Cards, Mother Decks, Floating Child Cards & Recessed Trays */
+  --ds-shell-card-bg: #070a0f;
+  --ds-shell-mother-bg: #080b10;
+  --ds-shell-child-bg: #080d14;
+  --ds-shell-card-shadow:
+    inset 1px 1px 0 rgba(245, 250, 255, 0.52),
+    inset -1px -1px 0 rgba(0, 0, 0, 0.94),
+    inset 0 0 0 4px rgba(4, 7, 11, 0.94),
+    inset 0 0 0 5px rgba(196, 222, 248, 0.28),
+    inset 0 0 0 6px rgba(18, 86, 196, 0.22),
+    0 2px 3px rgba(0, 0, 0, 0.95),
+    0 8px 18px rgba(1, 5, 12, 0.82),
+    0 22px 44px rgba(1, 5, 12, 0.68);
+  --ds-shell-mother-shadow:
+    inset 1px 1px 0 rgba(240, 248, 255, 0.44),
+    inset -1px -1px 0 rgba(0, 0, 0, 0.96),
+    inset 0 0 0 4px rgba(3, 6, 10, 0.96),
+    inset 0 0 0 5px rgba(176, 210, 245, 0.24),
+    inset 0 0 18px rgba(0, 0, 0, 0.45),
+    0 8px 22px rgba(1, 5, 12, 0.86);
+  --ds-shell-child-shadow:
+    inset 1px 1px 0 rgba(250, 253, 255, 0.58),
+    inset -1px -1px 0 rgba(0, 0, 0, 0.94),
+    inset 0 0 0 4px rgba(4, 7, 11, 0.94),
+    inset 0 0 0 5px rgba(196, 224, 250, 0.34),
+    inset 0 0 0 6px rgba(56, 189, 248, 0.26),
+    0 3px 5px rgba(0, 0, 0, 0.96),
+    0 12px 24px rgba(0, 4, 10, 0.9),
+    0 24px 48px rgba(0, 3, 8, 0.84);
+  --ds-shell-tray-shadow:
+    inset 0 3px 9px rgba(0, 0, 0, 0.96),
+    inset 0 0 0 3px rgba(3, 5, 8, 0.9),
+    inset 0 0 0 4px rgba(186, 208, 234, 0.14),
+    0 1px 0 rgba(255, 255, 255, 0.08);
+  --ds-shell-well-shadow:
+    inset 0 3px 7px rgba(0, 0, 0, 0.95),
+    inset 0 1px 2px rgba(0, 0, 0, 0.95),
+    inset 0 -1px 0 rgba(214, 232, 252, 0.14),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+
+  /* CNC Titanium Chassis, Crossbeams, Corner Plates, Torx & Emitter Housing */
+  --ds-chassis-titanium-grad:
+    repeating-linear-gradient(
+      125deg,
+      rgba(255, 255, 255, 0.035) 0px,
+      rgba(255, 255, 255, 0.035) 1px,
+      rgba(0, 0, 0, 0.045) 1px,
+      rgba(0, 0, 0, 0.045) 2px
+    ),
+    linear-gradient(
+      135deg,
+      #f2f7fd 0%,
+      #9cb5d0 10%,
+      #234063 22%,
+      #dbe8f6 36%,
+      #4e6e94 50%,
+      #e8f2fc 64%,
+      #223c5c 78%,
+      #cfe0f2 90%,
+      #426082 100%
+    );
+  --ds-chassis-titanium-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.92),
+    inset -1px -1px 0 rgba(8, 20, 38, 0.92),
+    inset 0 0 0 3px #1256c4,
+    inset 0 0 0 4px rgba(56, 189, 248, 0.65),
+    inset 0 0 0 7px #030912,
+    0 28px 72px rgba(0, 0, 0, 0.94),
+    0 0 48px rgba(37, 99, 235, 0.28);
+  --ds-chassis-core-grad: linear-gradient(180deg, rgba(13, 43, 78, 0.42) 0%, rgba(7, 25, 47, 0.56) 50%, rgba(13, 43, 78, 0.42) 100%);
+  --ds-chassis-deck-grad: linear-gradient(180deg, rgba(22, 34, 49, 0.52) 0%, rgba(11, 19, 31, 0.68) 50%, rgba(21, 33, 48, 0.52) 100%);
+  --ds-crossbeam-top-grad:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.03) 0px,
+      rgba(255, 255, 255, 0.03) 2px,
+      transparent 2px,
+      transparent 5px
+    ),
+    linear-gradient(180deg, #07172d 0%, #1e64d6 18%, #eef5fc 36%, #89a6c4 56%, #14428e 78%, #030913 100%);
+  --ds-crossbeam-bottom-grad:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.03) 0px,
+      rgba(255, 255, 255, 0.03) 2px,
+      transparent 2px,
+      transparent 5px
+    ),
+    linear-gradient(180deg, #030913 0%, #14428e 22%, #89a6c4 44%, #eef5fc 64%, #1e64d6 82%, #07172d 100%);
+  --ds-corner-plate-grad:
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.04) 0px,
+      rgba(255, 255, 255, 0.04) 1px,
+      rgba(0, 0, 0, 0.05) 1px,
+      rgba(0, 0, 0, 0.05) 2px
+    ),
+    linear-gradient(135deg, #f3f8ff 0%, #acc3dc 24%, #355172 52%, #9cb6d1 78%, #e5f0fc 100%);
+  --ds-collar-bezel-grad:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.035) 0px,
+      rgba(255, 255, 255, 0.035) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, #eef5fc 0%, #8aa3bf 24%, #1c2e43 50%, #9cb5cf 78%, #f0f7ff 100%);
+  --ds-collar-bezel-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(3, 9, 18, 0.9),
+    inset 0 0 0 1.5px #040b16,
+    0 3px 8px rgba(0, 0, 0, 0.82);
+  --ds-cta-collar-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(3, 9, 18, 0.92),
+    inset 0 0 0 2px #040b16,
+    inset 0 0 0 3px rgba(56, 189, 248, 0.42),
+    0 6px 16px rgba(0, 0, 0, 0.85);
+  --ds-torx-head-conic:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.85) 0%, transparent 36%),
+    conic-gradient(
+      from var(--kk-light-angle, 135deg),
+      #e6f0fc 0deg,
+      #7c98b6 62deg,
+      #1d2e44 128deg,
+      #dce9f7 192deg,
+      #344c6a 255deg,
+      #cfe0f2 315deg,
+      #e6f0fc 360deg
+    );
+  --ds-torx-cavity-grad: radial-gradient(circle at 50% 58%, #02050a 0%, #0d1624 68%, #293c56 100%);
+  --ds-torx-socket-grad: radial-gradient(circle at 32% 32%, #1e2f46 0%, #09111d 58%, #03070e 100%);
+  --ds-led-bezel-grad: radial-gradient(circle at 34% 28%, #344e6b 0%, #0b1624 58%, #040912 100%);
+  --ds-led-emitter-grad: radial-gradient(circle at 35% 35%, #a7f3b0 0%, var(--ds-led-core) 55%, #196b27 100%);
+
+  /* Navigation Keycaps & RN-05 Liquid Cobalt CTA */
+  --ds-nav-rest-bg: linear-gradient(135deg, #161d29 0%, #0b0f17 48%, #06080d 100%);
+  --ds-nav-rest-empty-bg: linear-gradient(135deg, #0d131c 0%, #080b11 65%, #05070b 100%);
+  --ds-nav-active-bg: linear-gradient(135deg, #1e4ed8 0%, #2563eb 34%, #0f2c58 64%, #38bdf8 100%);
+  --ds-nav-cta-bg: linear-gradient(135deg, #1d4ed8 0%, #2563eb 28%, #0f2d5c 52%, #38bdf8 82%, #1e40af 100%);
+  --ds-nav-cta-shadow:
+    inset 0 1.5px 1px rgba(241, 247, 255, 0.72),
+    inset 0 -3px 5px rgba(2, 9, 20, 0.82),
+    0 2px 0 #040d1a,
+    0 5px 14px rgba(2, 9, 20, 0.85);
+  --ds-nav-keycap-socket: radial-gradient(circle at 35% 30%, #101e31 0%, #050a12 100%);
+  --ds-hw-plate-outer-grad: linear-gradient(180deg, #dce8f6 0%, #7f96af 24%, #25384d 52%, #8fa6bf 82%, #dbe7f5 100%);
+  --ds-hw-plate-active-grad: linear-gradient(180deg, #93c5fd 0%, #38bdf8 26%, #1d4ed8 55%, #60a5fa 86%, #bae6fd 100%);
+  --ds-hw-plate-inner-grad: linear-gradient(180deg, rgba(16, 35, 62, 0.35) 0%, rgba(4, 8, 14, 0.88) 100%);
+  --ds-hw-plate-keycap-grad: linear-gradient(145deg, #213652 0%, #0a1422 100%);
+
+  /* Tool Hardware Shells, Controls & Cards */
+  --ds-titanium-bezel-grad:
+    radial-gradient(circle at var(--kk-light-x, 28%) var(--kk-light-y, 22%), rgba(255, 255, 255, 0.34) 0%, rgba(186, 230, 253, 0.1) 24%, transparent 52%),
+    repeating-linear-gradient(125deg, rgba(255, 255, 255, 0.032) 0px, rgba(255, 255, 255, 0.032) 1px, rgba(0, 0, 0, 0.04) 1px, rgba(0, 0, 0, 0.04) 2px),
+    linear-gradient(var(--kk-light-angle, 135deg), #eef5fc 0%, #9bb3cc 12%, #223c5c 24%, #dce8f5 38%, #4a6a8e 52%, #e6f0fa 66%, #1f3754 80%, #cddff1 92%, #3a5778 100%);
+  --ds-titanium-bezel-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.92),
+    inset -1px -1px 0 rgba(5, 13, 25, 0.94),
+    inset 0 0 0 2px rgba(6, 14, 28, 0.9),
+    0 12px 30px rgba(0, 0, 0, 0.84);
+  --ds-titanium-inner-grad:
+    radial-gradient(circle at var(--kk-light-x, 28%) var(--kk-light-y, 22%), rgba(255, 255, 255, 0.24) 0%, transparent 48%),
+    repeating-linear-gradient(125deg, rgba(255, 255, 255, 0.03) 0px, rgba(255, 255, 255, 0.03) 1px, rgba(0, 0, 0, 0.04) 1px, rgba(0, 0, 0, 0.04) 2px),
+    linear-gradient(var(--kk-light-angle, 145deg), #eef5fc 0%, #9bb4ce 18%, #3b5370 46%, #dce8f5 72%, #7c98b6 100%);
+  --ds-titanium-plate-grad: linear-gradient(180deg, #e2edf8 0%, #9ab3cc 50%, #c8daec 100%);
+  --ds-titanium-plate-ink: #0f1e32;
+  --ds-titanium-toolbar-grad:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0px, rgba(255, 255, 255, 0.03) 1px, transparent 1px, transparent 4px),
+    linear-gradient(180deg, #dce8f5 0%, #8ea8c4 48%, #c6d9ec 100%);
+  --ds-titanium-spine-grad: linear-gradient(90deg, #526c8a 0%, #edf5fc 46%, #314761 100%);
+  --ds-bay-screen-bg: #030912;
+  --ds-bay-screen-grad:
+    linear-gradient(128deg, rgba(225, 243, 255, 0.08) 0%, rgba(225, 243, 255, 0.02) 22%, transparent 24%),
+    radial-gradient(ellipse at 50% 0%, rgba(37, 99, 235, 0.16) 0%, rgba(2, 7, 14, 0.62) 74%);
+  --ds-bay-panel-grad: linear-gradient(180deg, rgba(12, 21, 34, 0.56) 0%, rgba(7, 13, 22, 0.72) 100%);
+  --ds-telemetry-well-grad: linear-gradient(180deg, rgba(6, 13, 23, 0.56) 0%, rgba(3, 7, 14, 0.72) 100%);
+  --ds-reserve-bay-grad: linear-gradient(180deg, rgba(11, 20, 32, 0.54) 0%, rgba(5, 10, 18, 0.72) 100%);
+  --ds-bevel-cobalt-grad: linear-gradient(180deg, #7dd3fc 0%, #3b82f6 16%, #1d4ed8 54%, #1e40af 82%, #60a5fa 100%);
+  --ds-bevel-cobalt-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    inset 0 -2px 4px rgba(10, 26, 74, 0.82),
+    0 0 0 2px #091322,
+    0 0 0 3px rgba(186, 218, 250, 0.48),
+    0 6px 14px rgba(15, 55, 145, 0.45);
+  --ds-bevel-obsidian-grad: linear-gradient(180deg, #253244 0%, #101824 22%, #060a10 74%, #172233 100%);
+  --ds-bevel-obsidian-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.92),
+    0 0 0 2px #050a12,
+    0 0 0 3px rgba(148, 178, 212, 0.34),
+    0 4px 10px rgba(0, 0, 0, 0.78);
+  --ds-keycap-3d-bg: linear-gradient(180deg, #1b2433 0%, #0d121b 65%, #070a10 100%);
+  --ds-keycap-3d-hover-bg: linear-gradient(180deg, #222e42 0%, #101724 68%, #090d14 100%);
+  --ds-keycap-3d-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -2px 0 rgba(0, 0, 0, 0.92), 0 3px 0 #04070b, 0 5px 10px rgba(0, 0, 0, 0.82);
+  --ds-keycap-3d-press-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.94), inset 0 -1px 0 rgba(186, 230, 253, 0.16), 0 1px 0 #04070b, 0 2px 4px rgba(0, 0, 0, 0.85);
+  --ds-zen-nameplate-grad: linear-gradient(180deg, rgba(220, 232, 245, 0.24) 0%, rgba(80, 108, 139, 0.26) 16%, rgba(12, 18, 26, 0.56) 34%, rgba(6, 9, 14, 0.72) 78%, rgba(100, 130, 163, 0.26) 100%);
+  --ds-zen-dial-grad:
+    repeating-conic-gradient(from 0deg, rgba(255, 255, 255, 0.04) 0deg 2deg, rgba(0, 0, 0, 0.06) 2deg 4deg),
+    linear-gradient(135deg, #f2f7fd 0%, #8da8c4 22%, #1b2e46 48%, #dce8f5 72%, #274366 100%);
+  --ds-ctrl-knob-ring-grad: conic-gradient(from 210deg, #eef5fc 0deg, #7c98b6 55deg, #1b2e44 115deg, #dce9f7 180deg, #425e7d 245deg, #dbe8f6 310deg, #eef5fc 360deg);
+  --ds-ctrl-knob-cap-grad: radial-gradient(circle at var(--kk-light-x, 30%) var(--kk-light-y, 26%), rgba(225, 243, 255, 0.36) 0%, rgba(77, 103, 133, 0.45) 38%, #1c2838 68%, #0a111a 100%);
+  --ds-ctrl-knob-needle-grad: linear-gradient(180deg, #bae6fd 0%, #38bdf8 40%, #2563eb 100%);
+  --ds-fader-track-grad: linear-gradient(180deg, #030508 0%, #0b111b 100%);
+  --ds-fader-thumb-grad: linear-gradient(180deg, #e6f0fc 0%, #8fa6bf 42%, #45586d 52%, #9fb4cb 100%);
+  --ds-fader-cobalt-thumb-grad: linear-gradient(180deg, #e8f2fc 0%, #8ea8c4 15%, #1d4ed8 18%, #38bdf8 50%, #1d4ed8 82%, #8ea8c4 85%, #e8f2fc 100%);
+  --ds-rocker-track-grad: linear-gradient(180deg, #04070c 0%, #0c131f 100%);
+  --ds-rocker-paddle-grad: linear-gradient(180deg, #f2f7fd 0%, #8ea8c4 45%, #344c69 100%);
+  --ds-led-socket-grad: radial-gradient(circle at 35% 30%, #7c97b5 0%, #1e2d40 52%, #050a12 100%);
+  --ds-led-dome-off-grad: radial-gradient(circle at 35% 30%, #2b3848 0%, #0d131c 70%, #04070b 100%);
+  --ds-led-dome-green-grad: radial-gradient(circle at 35% 30%, #ecfdf5 0%, #4ade80 35%, #16a34a 75%, #052e16 100%);
+  --ds-led-dome-amber-grad: radial-gradient(circle at 35% 30%, #fffbeb 0%, #fbbf24 35%, #d97706 75%, #451a03 100%);
+  --ds-led-dome-blue-grad: radial-gradient(circle at 35% 30%, #f0f9ff 0%, #38bdf8 35%, #2563eb 75%, #172554 100%);
+  --ds-stop-cap-grad: linear-gradient(180deg, #273242 0%, #101620 42%, #070a10 100%);
+  --ds-plate-tile-grad: linear-gradient(135deg, #e6f0fa 0%, #7c98b6 24%, #1e334d 50%, #cfe0f2 78%, #345172 100%);
+  --ds-badge-strip-grad: linear-gradient(135deg, #e2edf8 0%, #6d89a8 36%, #1e334d 68%, #d2e3f4 100%);
+  --ds-module-header-grad: linear-gradient(180deg, rgba(160, 192, 224, 0.16) 0%, rgba(10, 18, 30, 0.85) 100%);
+  --ds-module-featured-grad: linear-gradient(180deg, #60a5fa 0%, #2563eb 38%, #1d4ed8 80%, #1e3a8a 100%);
+
+  /* Workspaces, Notices & Mobile Surfaces */
+  --ds-hatch-bg: rgba(6, 16, 28, 0.72);
+  --ds-warning-bay-bg: rgba(120, 53, 15, 0.32);
+  --ds-warning-bay-border: rgba(245, 158, 11, 0.68);
+  --ds-warning-bay-text: #fcd34d;
+  --ds-danger-bg-soft: rgba(239, 68, 68, 0.14);
+  --ds-danger-text-soft: #fca5a5;
+  --ds-success-bg-soft: rgba(63, 185, 80, 0.14);
+  --ds-doc-sheet-bg: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+  --ds-doc-sheet-ink: #0f172a;
+  --ds-mobile-bar-bg: rgba(7, 13, 22, 0.92);
+  --ds-grid-line-color: rgba(56, 189, 248, 0.25);
+}
+
+/* Tamaño de mosaico de fibra 2x2 bloqueado a enteros 4:3 por punto de corte para evitar
+   desenfoque fraccionario o vibración subpíxel durante el desplazamiento. */
+@media (max-width: 640px) {
+  :root {
+    --ds-carbon-tile: 18px 18px;
+    --ds-carbon-tile-w: 24px;
+    --ds-carbon-tile-h: 18px;
+  }
+}
+
+@media (min-width: 640px) {
+  :root {
+    --ds-shell-gutter: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --ds-shell-gutter: 2rem;
+  }
+}
+
+@media (min-width: 1600px) {
+  :root {
+    --ds-carbon-tile: 28px 28px;
+    --ds-carbon-tile-w: 36px;
+    --ds-carbon-tile-h: 27px;
+  }
+}
+
+/* ==========================================================================
+   TEMA CLARO
+   ========================================================================== */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --ds-surface-carbon: var(--ds-surface-light-canvas);
+  --ds-surface-graphite: var(--ds-surface-light-surface);
+  --ds-surface-elevated: var(--ds-surface-light-elevated);
+  --ds-surface-dim: #dde3ea;
+  --ds-surface-inset: #e2e8f0;
+
+  --ds-text-primary: #0b1220;
+  --ds-text-secondary: #152033;
+  --ds-text-muted: #1e293b;
+  --ds-text-inverse: #ffffff;
+  --ds-text-link: #0b4fcb;
+  /* Acento como texto sobre superficie clara: 6,41:1 sobre el lienzo
+     (#f2f5f9) y 6,62:1 sobre la elevada (#ffffff). El de relleno se queda en
+     4,23:1 y no vale para texto pequeño. */
+  --ds-accent-primary-text: #0b4fcb;
+
+  /* Estados sobre lienzo claro. Los valores de tema oscuro no cumplen sobre
+     superficies claras (medidos con axe en navegador real: 2,16:1, 1,82:1 y
+     2,14:1 sobre --ds-surface-light-canvas). Espejo de STATES_LIGHT. */
+  --ds-state-success: #146c2e;
+  --ds-state-warning: #8a5300;
+  --ds-state-danger: #b42318;
+  --ds-state-info: #0b4fcb;
+
+  --ds-border-subtle: rgba(11, 18, 32, 0.10);
+  --ds-border-default: rgba(11, 18, 32, 0.20);
+  --ds-border-strong: rgba(11, 18, 32, 0.55);
+  --ds-border-inset: rgba(11, 18, 32, 0.30);
+
+  --ds-focus-ring: var(--ds-focus-ring-on-light);
+
+  --ds-neu-surface: var(--ds-surface-light-surface);
+  --ds-neu-light: rgba(255, 255, 255, 0.98);
+  --ds-neu-dark: rgba(54, 68, 90, 0.34);
+  --ds-neu-border: rgba(11, 18, 32, 0.55);
+  --ds-neu-border-inset: rgba(11, 18, 32, 0.32);
+
+  /* Profundidad en claro: la luz de rebote es blanca y la oclusión azul-gris,
+     no negra. Con negro puro el relieve se ensucia. */
+  --ds-depth-ink: rgba(38, 52, 72, 0.38);
+  --ds-depth-ink-deep: rgba(38, 52, 72, 0.52);
+  --ds-depth-glow: rgba(255, 255, 255, 0.98);
+  --ds-depth-glow-soft: rgba(255, 255, 255, 0.92);
+  --ds-bevel: inset 1px 1px 0 rgba(255, 255, 255, 0.96), inset -1px -1px 0 rgba(38, 52, 72, 0.24);
+  --ds-bevel-strong: inset 2px 2px 1px rgba(255, 255, 255, 0.98), inset -2px -2px 3px rgba(38, 52, 72, 0.30);
+  --ds-bevel-machined: inset 2px 2px 0 rgba(255, 255, 255, 0.98), inset -2px -2px 0 rgba(38, 52, 72, 0.28), inset 0 0 0 4px rgba(196, 206, 220, 0.65), inset 5px 5px 1px rgba(255, 255, 255, 0.88);
+  --ds-bevel-carbon: inset 1px 1px 0 rgba(255, 255, 255, 0.99), inset -1px -1px 0 rgba(38, 52, 72, 0.38), inset 0 0 0 3px rgba(176, 188, 206, 0.80), inset 4px 4px 1px rgba(255, 255, 255, 0.92), inset -4px -4px 2px rgba(38, 52, 72, 0.24);
+  --ds-bevel-carbon-inner: inset 1px 1px 0 rgba(255, 255, 255, 0.99), inset -1px -1px 0 rgba(38, 52, 72, 0.36), inset 0 0 0 2px rgba(176, 188, 206, 0.78), inset 3px 3px 1px rgba(255, 255, 255, 0.92), inset -3px -3px 2px rgba(38, 52, 72, 0.22);
+  --ds-double-chamfer: inset 1px 1px 0 rgba(255, 255, 255, 0.99), inset -1px -1px 0 rgba(38, 52, 72, 0.34), inset 0 0 0 2px rgba(178, 190, 208, 0.78), inset 3px 3px 0 rgba(255, 255, 255, 0.90);
+  --ds-double-trough: inset 0 2px 5px rgba(38, 52, 72, 0.28), inset 0 0 0 1px rgba(54, 68, 90, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --ds-double-inner-lift: 0 10px 22px rgba(38, 52, 72, 0.26), 0 3px 8px rgba(38, 52, 72, 0.18), -4px -4px 12px rgba(255, 255, 255, 0.96), var(--ds-rim-top);
+  --ds-double-compact-lift: 0 6px 12px rgba(38, 52, 72, 0.22), 0 2px 5px rgba(38, 52, 72, 0.16), -2px -2px 8px rgba(255, 255, 255, 0.94), var(--ds-rim-top);
+  --ds-specular: linear-gradient(142deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.30) 16%, rgba(255, 255, 255, 0.04) 36%, rgba(255, 255, 255, 0) 52%, rgba(38, 52, 72, 0.09) 74%, rgba(38, 52, 72, 0.16) 100%);
+  --ds-specular-soft: linear-gradient(142deg, rgba(255, 255, 255, 0.60) 0%, rgba(255, 255, 255, 0.12) 26%, rgba(255, 255, 255, 0) 56%, rgba(38, 52, 72, 0.10) 100%);
+  --ds-clearcoat-satin: radial-gradient(ellipse 90% 84% at 34% 28%, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.18) 42%, rgba(54, 68, 90, 0.10) 76%, rgba(54, 68, 90, 0.22) 100%);
+  --ds-carbon-cnc-depth: linear-gradient(152deg, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.12) 24%, rgba(54, 68, 90, 0) 52%, rgba(54, 68, 90, 0.14) 82%, rgba(54, 68, 90, 0.26) 100%);
+  --ds-rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  --ds-rim-bottom: inset 0 -1px 0 rgba(38, 52, 72, 0.26);
+  --ds-contact: 0 2px 3px rgba(54, 68, 90, 0.30);
+  /* Alutex Silver 3D Twill 2x2 (24x24) con curvatura cilíndrica anisotrópica, microfilamentos y contraste >= 4.5:1. */
+  --ds-carbon-weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cdefs%3E%3ClinearGradient id='wl' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23b6c4d8'/%3E%3Cstop offset='.18' stop-color='%23dee7f2'/%3E%3Cstop offset='.42' stop-color='%23f8fbff'/%3E%3Cstop offset='.6' stop-color='%23eef3fa'/%3E%3Cstop offset='.88' stop-color='%23c5d2e3'/%3E%3Cstop offset='1' stop-color='%239fb0c6'/%3E%3C/linearGradient%3E%3ClinearGradient id='vl' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%239fb0c6'/%3E%3Cstop offset='.2' stop-color='%23ccd8e8'/%3E%3Cstop offset='.48' stop-color='%23e5edf7'/%3E%3Cstop offset='.8' stop-color='%23c4d1e2'/%3E%3Cstop offset='1' stop-color='%239bb0c9'/%3E%3C/linearGradient%3E%3ClinearGradient id='cl' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%2330435e' stop-opacity='.24'/%3E%3Cstop offset='.22' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='.5' stop-color='%23fff' stop-opacity='.35'/%3E%3Cstop offset='.78' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%2330435e' stop-opacity='.28'/%3E%3C/linearGradient%3E%3Cpattern id='fl' width='24' height='2' patternUnits='userSpaceOnUse'%3E%3Crect width='24' height='.8' fill='%23fff' fill-opacity='.34'/%3E%3C/pattern%3E%3Cg id='hl'%3E%3Crect width='12' height='6' rx='.6' fill='url(%23wl)'/%3E%3Crect width='12' height='6' rx='.6' fill='url(%23fl)'/%3E%3Crect width='12' height='6' rx='.6' fill='url(%23cl)'/%3E%3C/g%3E%3Cg id='pl'%3E%3Crect width='6' height='12' rx='.6' fill='url(%23vl)'/%3E%3Cpath d='M1.5 0v12M3 0v12M4.5 0v12' stroke='%23fff' stroke-opacity='.26' stroke-width='.45'/%3E%3Crect width='6' height='1.3' fill='%2330435e' fill-opacity='.18'/%3E%3Crect y='10.7' width='6' height='1.3' fill='%2330435e' fill-opacity='.18'/%3E%3C/g%3E%3C/defs%3E%3Crect width='24' height='24' fill='%23b8c6d9'/%3E%3Cuse href='%23pl' x='12' y='-6'/%3E%3Cuse href='%23pl' x='12' y='18'/%3E%3Cuse href='%23pl' x='18' y='0'/%3E%3Cuse href='%23pl' x='0' y='6'/%3E%3Cuse href='%23pl' x='6' y='12'/%3E%3Cuse href='%23hl' x='0' y='0'/%3E%3Cuse href='%23hl' x='6' y='6'/%3E%3Cuse href='%23hl' x='12' y='12'/%3E%3Cuse href='%23hl' x='-6' y='18'/%3E%3Cuse href='%23hl' x='18' y='18'/%3E%3C/svg%3E");
+  --ds-texture-carbon: var(--ds-carbon-weave);
+  --ds-texture-metal: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.60) 0 1px, rgba(38, 52, 72, 0.06) 1px 2px, rgba(255, 255, 255, 0) 2px 5px);
+  --ds-torx-ring: rgba(54, 68, 90, 0.44);
+  --ds-torx-head: #bcc6d4;
+  --ds-torx-cavity: #2a3444;
+  --ds-torx-shine: rgba(255, 255, 255, 0.94);
+  --ds-depth-1: 0 2px 3px rgba(54, 68, 90, 0.24), 0 5px 12px rgba(54, 68, 90, 0.20), var(--ds-bevel);
+  --ds-depth-2: 0 4px 8px rgba(54, 68, 90, 0.26), 0 14px 28px rgba(54, 68, 90, 0.24), var(--ds-bevel-strong);
+  --ds-depth-3: 0 8px 18px rgba(54, 68, 90, 0.24), 0 24px 48px rgba(54, 68, 90, 0.22), 0 44px 84px rgba(54, 68, 90, 0.16), var(--ds-bevel-strong);
+  --ds-neu-raised: 12px 16px 34px rgba(54, 68, 90, 0.36), 4px 5px 10px rgba(54, 68, 90, 0.22), -10px -10px 24px rgba(255, 255, 255, 0.98), var(--ds-rim-top), var(--ds-bevel);
+  --ds-neu-raised-lg: 20px 26px 52px rgba(54, 68, 90, 0.36), 6px 8px 16px rgba(54, 68, 90, 0.24), -14px -14px 32px rgba(255, 255, 255, 0.98), var(--ds-rim-top), var(--ds-bevel-strong);
+  --ds-neu-hover: 16px 22px 44px rgba(54, 68, 90, 0.38), 5px 7px 14px rgba(54, 68, 90, 0.24), -12px -12px 30px rgba(255, 255, 255, 0.98), var(--ds-rim-top), var(--ds-bevel-strong);
+  --ds-neu-inset: inset 6px 7px 16px rgba(54, 68, 90, 0.38), inset -4px -4px 10px rgba(255, 255, 255, 0.96), inset 0 0 0 1px rgba(11, 18, 32, 0.14);
+  --ds-neu-press: inset 9px 11px 24px rgba(54, 68, 90, 0.44), inset -4px -4px 12px rgba(255, 255, 255, 0.96), var(--ds-rim-bottom);
+  --ds-neu-well-deep: inset 5px 6px 14px rgba(54, 68, 90, 0.20), inset -4px -4px 10px rgba(255, 255, 255, 0.96), inset 0 0 0 1px rgba(11, 18, 32, 0.12);
+  --ds-neu-disabled: inset 3px 3px 8px rgba(54, 68, 90, 0.24), inset -1px -1px 2px rgba(255, 255, 255, 0.92);
+  --ds-neu-chip: 3px 4px 8px rgba(54, 68, 90, 0.30), -2px -2px 5px rgba(255, 255, 255, 0.94), var(--ds-rim-top), var(--ds-bevel);
+  --ds-neu-chip-press: inset 3px 4px 7px rgba(54, 68, 90, 0.38), inset -1px -1px 2px rgba(255, 255, 255, 0.94);
+
+  --ds-lcd-surface: #090d13;
+  --ds-lcd-bezel: inset 4px 5px 11px rgba(0, 0, 0, 0.88), inset -2px -2px 5px rgba(255, 255, 255, 0.12), 0 1px 0 rgba(255, 255, 255, 0.94);
+  --ds-lcd-glow: 0 0 10px rgba(11, 79, 203, 0.18);
+  --ds-lcd-scanline: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 3px);
+  --ds-knob-cap: radial-gradient(circle at 32% 28%, #2e3642 0%, #161b23 58%, #0a0d12 100%);
+  --ds-knob-ring: conic-gradient(from 135deg, rgba(255, 255, 255, 0.98), rgba(84, 98, 120, 0.56), rgba(244, 248, 255, 0.92), rgba(74, 88, 110, 0.54), rgba(255, 255, 255, 0.98));
+  --ds-knob-well: inset 5px 6px 14px rgba(54, 68, 90, 0.42), inset -3px -3px 8px rgba(255, 255, 255, 0.96);
+  --ds-bar-3d: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 3px rgba(11, 18, 32, 0.25), 0 3px 8px rgba(54, 68, 90, 0.28);
+
+  /* Alutex claro: biseles de platino satinado con teclas y pozos de obsidiana */
+  --ds-hw-obsidian-bg: #10141c;
+  --ds-hw-obsidian-face: linear-gradient(155deg, rgba(39, 48, 64, 0.56) 0%, rgba(19, 24, 34, 0.44) 48%, rgba(8, 11, 16, 0.7) 100%);
+  --ds-hw-obsidian-press: linear-gradient(155deg, #070a0f 0%, #0e131c 58%, #1e2736 100%);
+  --ds-hw-obsidian-dome: radial-gradient(circle at 33% 28%, #343d4d 0%, #151a24 54%, #080b10 100%);
+  --ds-hw-chip-well: linear-gradient(160deg, #0b0f16 0%, #161d29 100%);
+  --ds-hw-chip-well-active: linear-gradient(160deg, #070b14 0%, #152540 100%);
+  --ds-hw-card-fill: linear-gradient(158deg, rgba(248, 250, 253, 0.62) 0%, rgba(239, 243, 248, 0.52) 56%, rgba(228, 234, 242, 0.66) 100%);
+  --ds-hw-well-fill: linear-gradient(160deg, rgba(226, 232, 241, 0.64) 0%, rgba(235, 240, 246, 0.52) 62%, rgba(244, 247, 251, 0.68) 100%);
+  --ds-hw-lcd-fill: linear-gradient(165deg, rgba(6, 9, 15, 0.7) 0%, rgba(11, 16, 24, 0.54) 62%, rgba(17, 24, 36, 0.64) 100%);
+
+  --ds-hw-text-on-obsidian: #ffffff;
+  --ds-hw-text-muted-on-obsidian: #ffffff;
+  --ds-hw-accent-on-obsidian: #94bcff;
+  --ds-hw-success-on-obsidian: #62dc73;
+  --ds-hw-warning-on-obsidian: #ffbc45;
+  --ds-hw-danger-on-obsidian: #ff948d;
+
+  --ds-hw-rim-border: rgba(54, 68, 90, 0.72);
+  --ds-hw-chrome-rim: #627084;
+  --ds-hw-metal-face: linear-gradient(135deg, #ffffff 0%, #e1e8f2 28%, #aab5c5 66%, #6e7b8e 100%);
+  --ds-hw-obsidian-cap: radial-gradient(ellipse 110% 90% at 32% 24%, #2a3344 0%, #121721 48%, #070a0f 100%);
+  --ds-hw-socket-well: 0 2px 6px rgba(38, 52, 72, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.90);
+  --ds-hw-metal-collar: linear-gradient(140deg, #ffffff 0%, #dde5f0 26%, #94a1b4 68%, #525f72 100%);
+  --ds-hw-metal-collar-active: linear-gradient(140deg, #ffffff 0%, #9ec2ff 30%, #1f6feb 72%, #0e3470 100%);
+  --ds-hw-metal-shuttle: radial-gradient(circle at 34% 30%, #ffffff 0%, #dce3ee 42%, #8e9bad 82%, #525e70 100%);
+  --ds-hw-collar-keycap: inset 0 1px 0 rgba(255, 255, 255, 0.94), inset 0 -1px 0 rgba(20, 30, 44, 0.88), inset 0 0 0 2px rgba(218, 227, 240, 0.84), inset 0 2px 4px rgba(255, 255, 255, 0.38), var(--ds-hw-socket-well);
+  --ds-hw-collar-keycap-press: inset 0 2px 7px rgba(0, 0, 0, 0.90), inset 0 -1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 2px rgba(96, 152, 255, 0.86), var(--ds-hw-socket-well);
+  --ds-hw-chip-collar: inset 0 1px 0 rgba(255, 255, 255, 0.90), inset 0 -1px 0 rgba(20, 30, 44, 0.84), inset 0 0 0 1.5px rgba(214, 224, 238, 0.78), var(--ds-hw-socket-well);
+  --ds-hw-chip-collar-active: inset 0 2px 5px rgba(0, 0, 0, 0.90), inset 0 -1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1.5px rgba(96, 152, 255, 0.90), var(--ds-hw-socket-well);
+  --ds-hw-metal-frame-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 0 -1px 0 rgba(20, 30, 44, 0.84), inset 0 0 0 3px rgba(214, 224, 238, 0.88), inset 0 0 0 4.5px rgba(14, 20, 30, 0.92);
+  --ds-hw-card-bezel: inset 0 1px 0 rgba(255, 255, 255, 0.94), inset 0 -1px 0 rgba(54, 68, 90, 0.42), inset 0 0 0 1px rgba(154, 168, 188, 0.62), inset 0 0 0 2.5px rgba(235, 240, 248, 0.78);
+  --ds-hw-piano-sheen: linear-gradient(132deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.06) 36%, rgba(54, 68, 90, 0) 38.5%, rgba(54, 68, 90, 0.045) 100%);
+  --ds-hw-rail-slat: linear-gradient(172deg, #262f3f 0%, #121721 38%, #080b11 100%);
+  --ds-hw-rail-slat-active: linear-gradient(172deg, #070a10 0%, #101c30 56%, #1c3052 100%);
+  --ds-hw-beam-white: linear-gradient(90deg, rgba(148, 188, 255, 0.30) 0%, rgba(244, 248, 255, 0.95) 32%, #ffffff 50%, rgba(244, 248, 255, 0.95) 68%, rgba(148, 188, 255, 0.30) 100%);
+  --ds-hw-dimple: radial-gradient(circle at 38% 36%, rgba(18, 24, 34, 0.85) 0%, rgba(86, 100, 122, 0.70) 56%, rgba(255, 255, 255, 0.94) 100%);
+  --ds-hw-knob-conic: conic-gradient(from 135deg, #6e7b8e 0deg, #eaeff7 38deg, #ffffff 66deg, #98a4b7 118deg, #606d80 182deg, #dce4ef 232deg, #ffffff 260deg, #8b97aa 316deg, #6e7b8e 360deg);
+  --ds-hw-perforation: radial-gradient(circle at 50% 50%, rgba(8, 12, 19, 0.96) 0 1.25px, rgba(255, 255, 255, 0.68) 1.35px 1.85px, transparent 2px), radial-gradient(circle at 50% 50%, rgba(8, 12, 19, 0.96) 0 1.25px, rgba(255, 255, 255, 0.50) 1.35px 1.85px, transparent 2px);
+  --ds-hw-slider-track: linear-gradient(180deg, #0d1118 0%, #171d28 62%, #293344 100%);
+  --ds-hw-slider-streak: var(--ds-hw-beam-white);
+  --ds-hw-slider-glow: 0 0 9px rgba(31, 111, 235, 0.45), 0 0 3px rgba(255, 255, 255, 0.90);
+  --ds-hw-lcd-glass: linear-gradient(134deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.025) 34%, transparent 36%, rgba(0, 0, 0, 0.44) 100%);
+
+  /* Vidrio claro: peor caso medido con el scrim al 55 % (slider a 0):
+     regular 11.41:1, clear 8.76:1, tinted 14.69:1 sobre fondo oscuro. */
+  --ds-glass-tint-regular: rgba(255, 255, 255, 0.66);
+  --ds-glass-tint-clear: rgba(255, 255, 255, 0.46);
+  --ds-glass-tint-tinted: rgba(255, 255, 255, 0.84);
+  --ds-glass-scrim-regular: rgba(255, 255, 255, 0.62);
+  --ds-glass-scrim-clear: rgba(255, 255, 255, 0.72);
+  --ds-glass-scrim-tinted: rgba(255, 255, 255, 0.52);
+  --ds-glass-border: rgba(11, 18, 32, 0.22);
+  --ds-glass-specular: rgba(255, 255, 255, 0.85);
+  --ds-glass-elevation: 0 8px 32px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  /* Metal tipográfico bruñido en claro: contraste >= 3:1 sobre Alutex (#e8edf3) para las 5 paletas. */
+  --ds-metal-text-cobalt: linear-gradient(100deg, #072257 0%, #0b4fcb 28%, #1e429f 52%, #09358c 74%, #072257 100%);
+  --ds-metal-text-chrome: linear-gradient(100deg, #1b2230 0%, #4b5568 26%, #1f2937 52%, #525f73 76%, #141b26 100%);
+  --ds-metal-text-gold: linear-gradient(100deg, #4b2d03 0%, #8a5300 28%, #5e3804 54%, #9a6209 76%, #422702 100%);
+  --ds-metal-text-mercury: linear-gradient(100deg, #131b29 0%, #3d4b63 28%, #1c2638 54%, #47566e 76%, #0f1622 100%);
+  --ds-metal-text-oil: linear-gradient(100deg, #1f1147 0%, #3f2885 28%, #0f4c45 54%, #3c227a 76%, #180d38 100%);
+  --ds-metal-text-gradient: var(--ds-metal-text-cobalt);
+  --ds-metal-label-veil: radial-gradient(ellipse at 50% 50%, rgba(8, 12, 18, 0.78) 0%, rgba(8, 12, 18, 0.48) 72%, rgba(8, 12, 18, 0.16) 100%);
+
+  /* Alutex Light equivalents for Shell, Visor, Titanium, Cards & Workspaces */
+  --ds-surface-abyss: #dfe6ef;
+  --ds-surface-visor: #eef3f9;
+  --ds-surface-visor-deep: #e2e9f2;
+  --ds-surface-visor-top: #f7f9fc;
+  --ds-visor-bg: #ecf1f7;
+  --ds-visor-grad: linear-gradient(180deg, #f8fafd 0%, #eff4fa 48%, #e4ebf4 100%);
+  --ds-visor-scanline-grad:
+    repeating-linear-gradient(
+      0deg,
+      rgba(11, 79, 203, 0.025) 0px,
+      rgba(11, 79, 203, 0.025) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    var(--ds-visor-grad);
+  --ds-visor-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.96),
+    inset -1px -1px 0 rgba(54, 68, 90, 0.24),
+    inset 0 0 0 3px #dce4ef,
+    inset 0 0 0 4px rgba(255, 255, 255, 0.85);
+  --ds-visor-border: rgba(54, 68, 90, 0.45);
+  --ds-visor-outer-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.92),
+    0 0 0 3px #d2dce8,
+    0 8px 20px rgba(54, 68, 90, 0.18);
+  --ds-visor-carbon-bg: #dde5ef;
+  --ds-visor-scroll-thumb: rgba(11, 79, 203, 0.35);
+  --ds-visor-scroll-track: rgba(203, 213, 225, 0.55);
+
+  --ds-shell-card-bg: var(--ds-surface-light-surface);
+  --ds-shell-mother-bg: var(--ds-surface-light-canvas);
+  --ds-shell-child-bg: var(--ds-surface-light-elevated);
+  --ds-shell-card-shadow: var(--ds-neu-raised), var(--ds-bevel-carbon);
+  --ds-shell-mother-shadow: var(--ds-neu-raised), var(--ds-bevel);
+  --ds-shell-child-shadow: var(--ds-neu-raised), var(--ds-bevel-carbon);
+  --ds-shell-tray-shadow: var(--ds-neu-inset);
+  --ds-shell-well-shadow: var(--ds-neu-well-deep);
+
+  --ds-chassis-titanium-grad:
+    repeating-linear-gradient(
+      125deg,
+      rgba(255, 255, 255, 0.55) 0px,
+      rgba(255, 255, 255, 0.55) 1px,
+      rgba(54, 68, 90, 0.04) 1px,
+      rgba(54, 68, 90, 0.04) 2px
+    ),
+    linear-gradient(135deg, #ffffff 0%, #dce4ef 22%, #a8b7ca 46%, #f4f7fb 68%, #9aa9be 100%);
+  --ds-chassis-titanium-shadow:
+    inset 1px 1px 0 #ffffff,
+    inset -1px -1px 0 rgba(54, 68, 90, 0.38),
+    inset 0 0 0 3px #0b4fcb,
+    0 20px 48px rgba(38, 52, 72, 0.24);
+  --ds-chassis-core-grad: linear-gradient(180deg, rgba(232, 237, 244, 0.52) 0%, rgba(220, 228, 239, 0.64) 50%, rgba(232, 237, 244, 0.52) 100%);
+  --ds-chassis-deck-grad: linear-gradient(180deg, rgba(243, 246, 250, 0.56) 0%, rgba(230, 236, 244, 0.68) 50%, rgba(241, 245, 250, 0.56) 100%);
+  --ds-titanium-bezel-grad: linear-gradient(var(--kk-light-angle, 135deg), #ffffff 0%, #e2e9f2 24%, #b5c3d5 48%, #f8fafd 72%, #c7d3e2 100%);
+  --ds-titanium-bezel-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 rgba(54, 68, 90, 0.34), 0 8px 20px rgba(38, 52, 72, 0.18);
+  --ds-titanium-inner-grad: linear-gradient(var(--kk-light-angle, 145deg), #ffffff 0%, #e4ebf4 36%, #c6d2e1 72%, #f4f7fb 100%);
+  --ds-titanium-plate-grad: linear-gradient(180deg, #ffffff 0%, #d4deeb 52%, #eef3f9 100%);
+  --ds-titanium-plate-ink: #0b1220;
+  --ds-titanium-toolbar-grad: linear-gradient(180deg, #ffffff 0%, #d9e2ee 50%, #eef3f9 100%);
+  --ds-titanium-spine-grad: linear-gradient(90deg, #b3c1d4 0%, #ffffff 48%, #99a9be 100%);
+  --ds-bay-screen-bg: #070b12;
+  --ds-bay-panel-grad: linear-gradient(180deg, rgba(244, 247, 251, 0.56) 0%, rgba(231, 237, 245, 0.68) 100%);
+  --ds-telemetry-well-grad: linear-gradient(180deg, rgba(16, 22, 32, 0.54) 0%, rgba(8, 12, 19, 0.72) 100%);
+  --ds-reserve-bay-grad: linear-gradient(180deg, rgba(246, 249, 252, 0.56) 0%, rgba(233, 239, 247, 0.68) 100%);
+  --ds-plate-tile-grad: linear-gradient(135deg, #ffffff 0%, #d9e2ee 34%, #b4c3d6 68%, #f4f7fb 100%);
+  --ds-badge-strip-grad: linear-gradient(135deg, #ffffff 0%, #d5dfec 44%, #b2c1d4 76%, #eef3f9 100%);
+  --ds-module-header-grad: linear-gradient(180deg, rgba(11, 79, 203, 0.08) 0%, rgba(226, 232, 240, 0.92) 100%);
+  --ds-hatch-bg: rgba(242, 245, 249, 0.92);
+  --ds-warning-bay-bg: rgba(138, 83, 0, 0.12);
+  --ds-warning-bay-border: rgba(138, 83, 0, 0.52);
+  --ds-warning-bay-text: #8a5300;
+  --ds-danger-bg-soft: rgba(180, 35, 24, 0.12);
+  --ds-danger-text-soft: #b42318;
+  --ds-success-bg-soft: rgba(20, 108, 46, 0.12);
+  --ds-mobile-bar-bg: rgba(242, 245, 249, 0.94);
+  --ds-glass-scrim: rgba(11, 18, 32, 0.56);
+  --ds-glass-solid-fallback: #f2f5f9;
+  --ds-glass-surface: rgba(242, 245, 249, 0.92);
+  --ds-grid-line-color: rgba(11, 79, 203, 0.18);
+}
+
+/* ==========================================================================
+   TEMA DE ALTO CONTRASTE / prefers-contrast: more
+   Degradación explícita: nunca "desaparece" un material sin sustituto.
+   ========================================================================== */
+:root[data-theme='high-contrast'],
+:root[data-contrast='more'],
+:root[data-ds-contrast='more'] {
+  --ds-surface-carbon: #000000;
+  --ds-surface-graphite: #000000;
+  --ds-surface-elevated: #000000;
+  --ds-surface-dim: #000000;
+  --ds-surface-inset: #000000;
+  --ds-text-primary: #ffffff;
+  --ds-text-secondary: #ffffff;
+  --ds-text-muted: #ffffff;
+  --ds-text-link: #9ecbff;
+  --ds-border-subtle: #ffffff;
+  --ds-border-default: #ffffff;
+  --ds-border-strong: #ffffff;
+  --ds-neu-surface: #000000;
+  --ds-neu-border: #ffffff;
+  --ds-glass-tint-regular: #000000;
+  --ds-glass-tint-clear: #000000;
+  --ds-glass-tint-tinted: #000000;
+  --ds-glass-border: #ffffff;
+  --ds-glass-elevation: none;
+
+  /* La profundidad no se finge cuando el sistema impone los colores: se
+     sustituye por el borde que ya define este bloque. */
+  --ds-neu-raised: none;
+  --ds-neu-raised-lg: none;
+  --ds-neu-inset: none;
+  --ds-neu-press: none;
+  --ds-neu-well-deep: none;
+  --ds-depth-1: none;
+  --ds-depth-2: none;
+  --ds-depth-3: none;
+  --ds-bevel: none;
+  --ds-bevel-strong: none;
+  --ds-bevel-machined: none;
+  --ds-bevel-carbon: none;
+  --ds-specular: none;
+  --ds-specular-soft: none;
+  --ds-clearcoat-satin: none;
+  --ds-carbon-cnc-depth: none;
+  --ds-rim-top: none;
+  --ds-rim-bottom: none;
+  --ds-contact: none;
+  --ds-carbon-weave: none;
+  --ds-texture-carbon: none;
+  --ds-texture-metal: none;
+  --ds-neu-hover: none;
+  --ds-neu-disabled: none;
+  --ds-neu-chip: none;
+  --ds-neu-chip-press: none;
+  --ds-lcd-surface: #000000;
+  --ds-lcd-bezel: none;
+  --ds-lcd-glow: none;
+  --ds-lcd-scanline: none;
+  --ds-knob-cap: #000000;
+  --ds-knob-ring: none;
+  --ds-knob-well: none;
+  --ds-bar-3d: none;
+  --ds-hw-obsidian-bg: #000000;
+  --ds-hw-obsidian-face: none;
+  --ds-hw-obsidian-press: none;
+  --ds-hw-obsidian-dome: #000000;
+  --ds-hw-chip-well: none;
+  --ds-hw-chip-well-active: none;
+  --ds-hw-text-on-obsidian: #ffffff;
+  --ds-hw-text-muted-on-obsidian: #ffffff;
+  --ds-hw-accent-on-obsidian: #9ecbff;
+  --ds-hw-success-on-obsidian: #ffffff;
+  --ds-hw-warning-on-obsidian: #ffffff;
+  --ds-hw-danger-on-obsidian: #ffffff;
+  --ds-hw-rim-border: #ffffff;
+  --ds-hw-metal-collar: none;
+  --ds-hw-metal-shuttle: #ffffff;
+  --ds-hw-collar-keycap: none;
+  --ds-hw-collar-keycap-press: none;
+  --ds-hw-chip-collar: none;
+  --ds-hw-chip-collar-active: none;
+  --ds-hw-metal-frame-shadow: none;
+  --ds-hw-knob-conic: none;
+  --ds-hw-perforation: none;
+  --ds-hw-slider-track: none;
+  --ds-hw-slider-streak: none;
+  --ds-hw-lcd-glass: none;
+  --ds-hw-chrome-rim: #ffffff;
+  --ds-hw-metal-face: none;
+  --ds-hw-obsidian-cap: none;
+  --ds-hw-socket-well: none;
+  --ds-hw-metal-collar-active: none;
+  --ds-hw-slider-glow: none;
+  --ds-hw-card-bezel: none;
+  --ds-hw-piano-sheen: none;
+  --ds-hw-card-fill: none;
+  --ds-hw-well-fill: none;
+  --ds-hw-lcd-fill: none;
+  --ds-hw-rail-slat: none;
+  --ds-hw-rail-slat-active: none;
+  --ds-hw-beam-white: none;
+  --ds-hw-dimple: none;
+  --ds-surface-bright: #000000;
+  --ds-border-inset: #ffffff;
+  --ds-accent-glow: none;
+  --ds-shadow-skeuo-md: none;
+  --ds-shadow-skeuo-xl: none;
+  --ds-metal-text-cobalt: none;
+  --ds-metal-text-chrome: none;
+  --ds-metal-text-gold: none;
+  --ds-metal-text-mercury: none;
+  --ds-metal-text-oil: none;
+  --ds-metal-text-gradient: none;
+  --ds-bevel-carbon-inner: none;
+  --ds-double-chamfer: none;
+  --ds-double-trough: none;
+  --ds-double-inner-lift: none;
+  --ds-double-compact-lift: none;
+  --ds-surface-abyss: #000000;
+  --ds-surface-visor: #000000;
+  --ds-surface-visor-deep: #000000;
+  --ds-surface-visor-top: #000000;
+  --ds-visor-bg: #000000;
+  --ds-visor-grad: none;
+  --ds-visor-scanline-grad: none;
+  --ds-visor-shadow: none;
+  --ds-visor-border: #ffffff;
+  --ds-visor-outer-shadow: none;
+  --ds-visor-carbon-bg: #000000;
+  --ds-shell-card-bg: #000000;
+  --ds-shell-mother-bg: #000000;
+  --ds-shell-child-bg: #000000;
+  --ds-shell-card-shadow: none;
+  --ds-shell-mother-shadow: none;
+  --ds-shell-child-shadow: none;
+  --ds-shell-tray-shadow: none;
+  --ds-shell-well-shadow: none;
+  --ds-chassis-titanium-grad: none;
+  --ds-chassis-titanium-shadow: none;
+  --ds-chassis-core-grad: none;
+  --ds-chassis-deck-grad: none;
+  --ds-crossbeam-top-grad: none;
+  --ds-crossbeam-bottom-grad: none;
+  --ds-corner-plate-grad: none;
+  --ds-collar-bezel-grad: none;
+  --ds-collar-bezel-shadow: none;
+  --ds-cta-collar-shadow: none;
+  --ds-titanium-bezel-grad: none;
+  --ds-titanium-bezel-shadow: none;
+  --ds-titanium-inner-grad: none;
+  --ds-titanium-plate-grad: none;
+  --ds-titanium-plate-ink: #ffffff;
+  --ds-titanium-toolbar-grad: none;
+  --ds-titanium-spine-grad: none;
+  --ds-bay-screen-bg: #000000;
+  --ds-bay-screen-grad: none;
+  --ds-bay-panel-grad: none;
+  --ds-telemetry-well-grad: none;
+  --ds-reserve-bay-grad: none;
+  --ds-nav-rest-bg: #000000;
+  --ds-nav-rest-empty-bg: #000000;
+  --ds-nav-active-bg: #ffffff;
+  --ds-nav-cta-bg: #ffffff;
+  --ds-nav-cta-shadow: none;
+  --ds-nav-keycap-socket: #000000;
+  --ds-bevel-cobalt-grad: #ffffff;
+  --ds-bevel-cobalt-shadow: none;
+  --ds-bevel-obsidian-grad: #000000;
+  --ds-bevel-obsidian-shadow: none;
+  --ds-keycap-3d-bg: #000000;
+  --ds-keycap-3d-hover-bg: #000000;
+  --ds-keycap-3d-shadow: none;
+  --ds-keycap-3d-press-shadow: none;
+  --ds-plate-tile-grad: none;
+  --ds-badge-strip-grad: none;
+  --ds-module-header-grad: none;
+  --ds-module-featured-grad: none;
+  --ds-hatch-bg: #000000;
+  --ds-doc-sheet-bg: #000000;
+  --ds-doc-sheet-ink: #ffffff;
+  --ds-mobile-bar-bg: #000000;
+  --ds-glass-surface: #000000;
+  --ds-glass-scrim: #000000;
+  --ds-glass-solid-fallback: #000000;
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-theme='light']) {
+    --ds-surface-carbon: #000000;
+    --ds-surface-graphite: #000000;
+    --ds-text-primary: #ffffff;
+    --ds-text-secondary: #ffffff;
+    --ds-text-muted: #ffffff;
+    --ds-border-default: #ffffff;
+    --ds-border-strong: #ffffff;
+    --ds-neu-border: #ffffff;
+    --ds-glass-tint-regular: #000000;
+    --ds-glass-tint-clear: #000000;
+    --ds-glass-border: #ffffff;
+    --ds-carbon-weave: none;
+    --ds-texture-carbon: none;
+    --ds-clearcoat-satin: none;
+    --ds-carbon-cnc-depth: none;
+    --ds-bevel-carbon: none;
+    --ds-hw-obsidian-bg: #000000;
+    --ds-hw-obsidian-face: none;
+    --ds-hw-obsidian-press: none;
+    --ds-hw-obsidian-dome: #000000;
+    --ds-hw-chip-well: none;
+    --ds-hw-chip-well-active: none;
+    --ds-hw-text-on-obsidian: #ffffff;
+    --ds-hw-text-muted-on-obsidian: #ffffff;
+    --ds-hw-accent-on-obsidian: #9ecbff;
+    --ds-hw-rim-border: #ffffff;
+    --ds-hw-metal-collar: none;
+    --ds-hw-collar-keycap: none;
+    --ds-hw-collar-keycap-press: none;
+    --ds-hw-chip-collar: none;
+    --ds-hw-chip-collar-active: none;
+    --ds-hw-metal-frame-shadow: none;
+    --ds-hw-knob-conic: none;
+    --ds-hw-perforation: none;
+    --ds-hw-slider-track: none;
+    --ds-hw-slider-streak: none;
+    --ds-hw-lcd-glass: none;
+    --ds-hw-chrome-rim: #ffffff;
+    --ds-hw-metal-face: none;
+    --ds-hw-obsidian-cap: none;
+    --ds-hw-socket-well: none;
+    --ds-hw-metal-collar-active: none;
+    --ds-hw-slider-glow: none;
+    --ds-hw-card-bezel: none;
+    --ds-hw-piano-sheen: none;
+    --ds-hw-card-fill: none;
+    --ds-hw-well-fill: none;
+    --ds-hw-lcd-fill: none;
+    --ds-hw-rail-slat: none;
+    --ds-hw-rail-slat-active: none;
+    --ds-hw-beam-white: none;
+    --ds-hw-dimple: none;
+    --ds-surface-bright: #000000;
+    --ds-border-inset: #ffffff;
+    --ds-accent-glow: none;
+    --ds-shadow-skeuo-md: none;
+    --ds-shadow-skeuo-xl: none;
+    --ds-metal-text-cobalt: none;
+    --ds-metal-text-chrome: none;
+    --ds-metal-text-gold: none;
+    --ds-metal-text-mercury: none;
+    --ds-metal-text-oil: none;
+    --ds-metal-text-gradient: none;
+    --ds-bevel-carbon-inner: none;
+    --ds-double-chamfer: none;
+    --ds-double-trough: none;
+    --ds-double-inner-lift: none;
+    --ds-double-compact-lift: none;
+    --ds-surface-abyss: #000000;
+    --ds-visor-bg: #000000;
+    --ds-visor-grad: none;
+    --ds-visor-scanline-grad: none;
+    --ds-visor-shadow: none;
+    --ds-visor-outer-shadow: none;
+    --ds-shell-card-bg: #000000;
+    --ds-shell-mother-bg: #000000;
+    --ds-shell-child-bg: #000000;
+    --ds-shell-card-shadow: none;
+    --ds-shell-mother-shadow: none;
+    --ds-shell-child-shadow: none;
+    --ds-chassis-titanium-grad: none;
+    --ds-titanium-bezel-grad: none;
+    --ds-bay-screen-grad: none;
+    --ds-nav-rest-bg: #000000;
+    --ds-glass-surface: #000000;
+  }
+}
+
+/* ==========================================================================
+   MATERIAL: NEUMORPHISM / SOFT UI (Content layer)
+   ========================================================================== */
+.ds-layer-content {
+  position: relative;
+  z-index: var(--ds-layer-content);
+}
+
+.ds-layer-navigation {
+  position: relative;
+  z-index: var(--ds-layer-navigation);
+  isolation: isolate;
+}
+
+.ds-layer-accent {
+  position: relative;
+  z-index: var(--ds-layer-accent);
+}
+
+.ds-neu {
+  position: relative;
+  background: var(--ds-neu-surface);
+  border: 1px solid var(--ds-neu-border);
+  border-radius: var(--ds-radius-card);
+  box-shadow:
+    var(--ds-neu-offset) calc(var(--ds-neu-offset) * 1.45) calc(var(--ds-neu-blur) * 1.33) var(--ds-neu-dark),
+    calc(var(--ds-neu-offset) * -0.8) calc(var(--ds-neu-offset) * -0.8) calc(var(--ds-neu-blur) * 0.84) var(--ds-neu-light);
+  color: var(--ds-text-primary);
+  transition:
+    box-shadow var(--ds-motion-fast) var(--ds-easing-standard),
+    transform var(--ds-motion-fast) var(--ds-easing-standard),
+    border-color var(--ds-motion-fast) var(--ds-easing-standard);
+}
+
+/* Bisel superior: refuerza la extrusión sin depender solo de la sombra. */
+.ds-neu::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--ds-highlight-135);
+  opacity: 0.55;
+  mix-blend-mode: screen;
+}
+
+.ds-neu--inset {
+  box-shadow: var(--ds-neu-inset);
+  border-color: var(--ds-neu-border-inset);
+}
+
+.ds-neu--inset::after {
+  opacity: 0.25;
+}
+
+.ds-neu--interactive {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ds-neu--interactive:active,
+.ds-neu--pressed {
+  box-shadow: var(--ds-neu-inset);
+  transform: translateY(1.5px) scale(0.988);
+}
+
+.ds-neu--interactive:focus-visible {
+  outline: var(--ds-focus-width) solid var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-offset);
+}
+
+/* ==========================================================================
+   MATERIAL: LIQUID GLASS (Navigation layer)
+   ========================================================================== */
+.ds-glass {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--ds-glass-radius);
+  background-color: var(--ds-glass-tint, var(--ds-glass-tint-regular));
+  border: 1px solid var(--ds-glass-border);
+  box-shadow: var(--ds-glass-elevation);
+  color: var(--ds-text-primary);
+  transition:
+    background-color var(--ds-motion-base) var(--ds-easing-standard),
+    border-color var(--ds-motion-base) var(--ds-easing-standard);
+}
+
+/* La superficie "activa" (solo se aplica si el runtime lo autoriza). */
+.ds-glass--active {
+  -webkit-backdrop-filter: blur(var(--ds-glass-blur)) saturate(var(--ds-glass-saturate));
+  backdrop-filter: blur(var(--ds-glass-blur)) saturate(var(--ds-glass-saturate));
+}
+
+.ds-glass--clear {
+  --ds-glass-tint: var(--ds-glass-tint-clear);
+  --ds-glass-scrim: var(--ds-glass-scrim-clear);
+  --ds-glass-blur: var(--ds-glass-blur-clear);
+}
+
+.ds-glass--tinted {
+  --ds-glass-tint: var(--ds-glass-tint-tinted);
+  --ds-glass-scrim: var(--ds-glass-scrim-tinted);
+}
+
+/* Scrim de difusión: garantiza >= 4.5:1 también sobre fondos claros. */
+.ds-glass__scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--ds-glass-scrim, var(--ds-glass-scrim-regular));
+  opacity: calc(0.55 + var(--ds-glass-opacity) * 0.45);
+}
+
+/* Reflejo especular del borde superior (no es decoración gratuita: define
+   el borde del material y por tanto la jerarquía). */
+.ds-glass__specular {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 1px 0 var(--ds-glass-specular),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+}
+
+.ds-glass__content {
+  position: relative;
+  z-index: 1;
+}
+
+/* Fallback sólido: SIEMPRE presente como base del DOM. */
+.ds-glass--solid {
+  background-color: var(--ds-surface-graphite);
+  border: 2px solid var(--ds-border-strong);
+  box-shadow: var(--ds-shadow-skeuo-md);
+}
+
+.ds-glass--solid .ds-glass__scrim {
+  display: none;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ds-glass--active {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--ds-surface-graphite);
+    border-width: 2px;
+    border-color: var(--ds-border-strong);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Refracción real (SVG displacement) — Chromium-only, opt-in.
+   El `@supports` NO sirve: Safari/Firefox parsean `url()` y pintan nada.
+   Por eso el gate es `data-ds-engine='chromium'` + opt-in explícito.
+   La refracción siempre se suma al blur base, nunca lo sustituye.
+   -------------------------------------------------------------------------- */
+:root[data-ds-engine='chromium'] .ds-glass[data-ds-refraction='on'].ds-glass--active {
+  -webkit-backdrop-filter: url(#ds-glass-refraction) blur(var(--ds-glass-blur)) saturate(var(--ds-glass-saturate));
+  backdrop-filter: url(#ds-glass-refraction) blur(var(--ds-glass-blur)) saturate(var(--ds-glass-saturate));
+}
+
+/* Variance for a "clear" surface sitting over rich media, with the dimmer
+   applied by the scrim token above (never rely on the blur alone). */
+
+/* ==========================================================================
+   MATERIAL: LIQUID METAL (Accent layer)
+   ========================================================================== */
+.ds-metal-surface {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-image: var(--ds-metal-gradient);
+  background-color: var(--ds-surface-graphite);
+  border-radius: var(--ds-radius-control);
+  color: var(--ds-text-primary);
+}
+
+/* El canvas lo crea el renderer (solo cliente) y es puramente decorativo. */
+.ds-metal-surface > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  border-radius: inherit;
+  z-index: 0;
+}
+
+.ds-metal-surface--fallback {
+  background-image: var(--ds-metal-gradient);
+}
+
+/* Gradiente estático siempre disponible bajo el shader y como fallback. */
+.ds-metal-surface__fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--ds-metal-gradient);
+  opacity: 1;
+  transition: opacity var(--ds-motion-base) var(--ds-easing-standard);
+}
+
+/* Velo de contraste: garantiza 4.5:1 para la etiqueta sobre cualquier píxel. */
+.ds-metal-surface__veil {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: var(--ds-metal-label-veil);
+}
+
+.ds-metal-surface__content {
+  position: relative;
+  z-index: 2;
+}
+
+/* Texto metálico: texto real en el DOM pintado con background-clip: text.
+   Uso exclusivo en titulares >= 24px (contraste de texto grande 3:1). */
+.ds-metal-text {
+  background-image: var(--ds-metal-text-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  font-family: var(--ds-font-headline);
+  font-optical-sizing: auto;
+  font-style: normal;
+  letter-spacing: -0.02em;
+  /* El color de respaldo garantiza legibilidad si background-clip falla. */
+  text-shadow: none;
+}
+
+@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+  .ds-metal-text {
+    color: var(--ds-text-primary);
+    -webkit-text-fill-color: var(--ds-text-primary);
+    background-image: none;
+  }
+}
+
+/* ==========================================================================
+   ESTADOS DE DEGRADACIÓN GLOBALES
+   Escritos por ThemeService en <html data-ds-*>.
+   ========================================================================== */
+
+/* Sin transparencia: el vidrio se vuelve sólido, sin excepciones. */
+@media (prefers-reduced-transparency: reduce) {
+  .ds-glass--active {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--ds-surface-graphite);
+    border-width: 2px;
+    border-color: var(--ds-border-strong);
+  }
+
+  .ds-glass__scrim {
+    display: none;
+  }
+}
+
+:root[data-ds-glass-mode='solid'] .ds-glass--active {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--ds-surface-graphite);
+  border-width: 2px;
+  border-color: var(--ds-border-strong);
+}
+
+:root[data-ds-glass-mode='solid'] .ds-glass__scrim {
+  display: none;
+}
+
+:root[data-ds-reduced-transparency='true'] .ds-glass--active {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--ds-surface-graphite);
+  border-width: 2px;
+  border-color: var(--ds-border-strong);
+}
+
+:root[data-ds-reduced-transparency='true'] .ds-glass__scrim {
+  display: none;
+}
+
+/* Modo movimiento reducido: ningún material anima su superficie. */
+/* El desplazamiento de prensa es de puntero, no de teclado: quien pulsa Enter
+   o Espacio ve el estado presionado (sombra hundida) pero el botón no se mueve
+   bajo el foco. `:active` también se dispara al activar con teclado, así que el
+   `transform` no puede vivir fuera de esta consulta. */
+@media (hover: hover) and (pointer: fine) {
+  .ds-metal-surface:active,
+  .ds-metal-surface__fallback:active,
+  .ds-metal-button:active:not([disabled]),
+  .ds-neu--interactive:active,
+  .ds-lab-button:active,
+  .ds-skeuo-toggle:active .ds-skeuo-toggle__thumb {
+    transform: translateY(1.5px) scale(0.985);
+  }
+
+  .ds-skeuo-toggle[aria-checked='true']:active .ds-skeuo-toggle__thumb {
+    transform: translateX(26px) scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-neu,
+  .ds-glass,
+  .ds-metal-surface,
+  .ds-metal-surface__fallback,
+  .ds-metal-button,
+  .ds-skeuo-toggle__thumb {
+    transition-duration: 1ms !important;
+    animation: none !important;
+  }
+
+  .ds-neu--interactive:active,
+  .ds-neu--pressed,
+  .ds-metal-surface:active,
+  .ds-metal-surface__fallback:active,
+  .ds-metal-button:active:not([disabled]),
+  .ds-lab-button:active,
+  .ds-skeuo-toggle:active .ds-skeuo-toggle__thumb {
+    transform: none;
+  }
+}
+
+:root[data-ds-reduced-motion='true'] :is(.ds-neu, .ds-glass, .ds-metal-surface, .ds-metal-surface__fallback, .ds-metal-button, .ds-skeuo-toggle__thumb, .ds-lab-button) {
+  transition-duration: 1ms !important;
+  animation: none !important;
+}
+
+:root[data-ds-reduced-motion='true'] :is(.ds-neu--interactive:active, .ds-neu--pressed, .ds-metal-surface:active, .ds-metal-surface__fallback:active, .ds-metal-button:active:not([disabled]), .ds-lab-button:active, .ds-skeuo-toggle:active .ds-skeuo-toggle__thumb) {
+  transform: none;
+}
+
+/* forced-colors (Windows High Contrast): los materiales se sustituyen por
+   bordes del sistema. Nunca se deja un canvas sin sustituto textual. */
+@media (forced-colors: active) {
+  .ds-glass,
+  .ds-neu,
+  .ds-metal-surface,
+  .ds-metal-button,
+  .ds-lab-chip,
+  .ds-lab-button,
+  .ds-skeuo-toggle__track,
+  .ds-skeuo-toggle__thumb {
+    background: Canvas;
+    background-image: none;
+    color: CanvasText;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+
+  .ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__track,
+  .ds-lab-button[aria-pressed='true'] {
+    background: Highlight;
+    color: HighlightText;
+    border: 2px solid Highlight;
+  }
+
+  .ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__thumb {
+    background: HighlightText;
+    border: 2px solid Highlight;
+  }
+
+  .ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__thumb::after {
+    background: Highlight;
+  }
+
+  .ds-glass--active {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .ds-glass__scrim,
+  .ds-metal-surface__fallback,
+  .ds-metal-surface__veil,
+  .ds-metal-surface > canvas,
+  .ds-skeuo-toggle__track::before {
+    display: none;
+  }
+
+  .ds-metal-surface__content,
+  .ds-metal-button__label {
+    color: CanvasText;
+    text-shadow: none;
+  }
+
+  .ds-metal-text {
+    background-image: none;
+    color: CanvasText;
+    -webkit-text-fill-color: CanvasText;
+  }
+}
+
+:root[data-theme='high-contrast'],
+:root[data-contrast='more'],
+:root[data-ds-contrast='more'] {
+  --ds-metal-gradient: none;
+}
+
+:root[data-theme='high-contrast'] :is(.ds-lab-chip, .ds-lab-button, .ds-skeuo-toggle__track, .ds-metal-button),
+:root[data-contrast='more'] :is(.ds-lab-chip, .ds-lab-button, .ds-skeuo-toggle__track, .ds-metal-button),
+:root[data-ds-contrast='more'] :is(.ds-lab-chip, .ds-lab-button, .ds-skeuo-toggle__track, .ds-metal-button) {
+  background: var(--ds-hw-obsidian-bg);
+  background-image: none;
+  background-clip: border-box;
+  border: 1px solid var(--ds-border-strong);
+  box-shadow: none;
+  color: var(--ds-text-primary);
+}
+
+:root[data-theme='high-contrast'] :is(.ds-skeuo-toggle__track::before, .ds-metal-button :is(.ds-metal-surface__fallback, .ds-metal-surface__veil)),
+:root[data-contrast='more'] :is(.ds-skeuo-toggle__track::before, .ds-metal-button :is(.ds-metal-surface__fallback, .ds-metal-surface__veil)),
+:root[data-ds-contrast='more'] :is(.ds-skeuo-toggle__track::before, .ds-metal-button :is(.ds-metal-surface__fallback, .ds-metal-surface__veil)) {
+  display: none;
+}
+
+:root[data-theme='high-contrast'] .ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__track,
+:root[data-contrast='more'] .ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__track,
+:root[data-ds-contrast='more'] .ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__track,
+:root[data-theme='high-contrast'] .ds-lab-button[aria-pressed='true'],
+:root[data-contrast='more'] .ds-lab-button[aria-pressed='true'],
+:root[data-ds-contrast='more'] .ds-lab-button[aria-pressed='true'] {
+  background: var(--ds-text-primary);
+  color: var(--ds-surface-carbon);
+  border: 2px solid var(--ds-text-primary);
+  font-weight: 800;
+}
+
+:root[data-theme='high-contrast'] .ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__thumb,
+:root[data-contrast='more'] .ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__thumb,
+:root[data-ds-contrast='more'] .ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__thumb {
+  background: var(--ds-surface-carbon);
+  border: 2px solid var(--ds-surface-carbon);
+}
+
+:root[data-theme='high-contrast'] .ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__thumb::after,
+:root[data-contrast='more'] .ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__thumb::after,
+:root[data-ds-contrast='more'] .ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__thumb::after {
+  background: var(--ds-text-primary);
+}
+
+:root[data-theme='high-contrast'] .ds-metal-text,
+:root[data-contrast='more'] .ds-metal-text,
+:root[data-ds-contrast='more'] .ds-metal-text {
+  background-image: none !important;
+  color: var(--ds-text-primary);
+  -webkit-text-fill-color: var(--ds-text-primary);
+}
+
+@media (prefers-contrast: more) {
+  .ds-skeuo-toggle__track::before,
+  .ds-metal-button :is(.ds-metal-surface__fallback, .ds-metal-surface__veil) {
+    display: none;
+  }
+
+  .ds-lab-chip,
+  .ds-lab-button,
+  .ds-skeuo-toggle__track,
+  .ds-metal-button {
+    background: var(--ds-surface-carbon);
+    background-image: none;
+    background-clip: border-box;
+    border: 1px solid var(--ds-border-strong);
+    box-shadow: none;
+    color: var(--ds-text-primary);
+  }
+
+  .ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__track,
+  .ds-lab-button[aria-pressed='true'] {
+    background: var(--ds-text-primary);
+    color: var(--ds-surface-carbon);
+    border: 2px solid var(--ds-text-primary);
+    font-weight: 800;
+  }
+
+  .ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__thumb {
+    background: var(--ds-surface-carbon);
+    border: 2px solid var(--ds-surface-carbon);
+  }
+
+  .ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__thumb::after {
+    background: var(--ds-text-primary);
+  }
+
+  .ds-metal-text {
+    background-image: none !important;
+    color: var(--ds-text-primary);
+    -webkit-text-fill-color: var(--ds-text-primary);
+  }
+}
+
+/* ==========================================================================
+   ZERO-PILL Y METADATOS (compatibilidad con el contrato DESIGN.md)
+   ========================================================================== */
+.ds-metadata {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-family: var(--ds-font-mono);
+  font-optical-sizing: auto;
+  font-style: normal;
+  font-weight: 500;
+  font-size: var(--ds-font-size-meta);
+  letter-spacing: var(--ds-letter-spacing-meta);
+  text-transform: uppercase;
+  color: var(--ds-text-muted);
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.ds-metadata__sep {
+  color: var(--ds-border-default);
+}
+
+.ds-mono {
+  font-family: var(--ds-font-mono);
+  font-optical-sizing: auto;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   COMPONENTES BASE: TOGGLE SKELETOMÓRFICO Y TARJETA
+   ========================================================================== */
+.ds-skeuo-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: var(--ds-font-ui);
+  color: var(--ds-text-primary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ds-skeuo-toggle:focus-visible {
+  outline: var(--ds-focus-width) solid var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-offset);
+  border-radius: var(--ds-radius-control);
+}
+
+.ds-skeuo-toggle__track {
+  position: relative;
+  flex: none;
+  width: 60px;
+  height: 34px;
+  padding: 3px;
+  border-radius: var(--ds-radius-pill);
+  border: 2px solid transparent;
+  background-color: var(--ds-hw-obsidian-bg);
+  background-image: var(--ds-hw-perforation), var(--ds-hw-chip-well), var(--ds-hw-metal-collar);
+  background-size: 6px 6px, 6px 6px, 100% 100%, 100% 100%;
+  background-position: 0 0, 3px 3px, 0 0, 0 0;
+  background-origin: padding-box, padding-box, padding-box, border-box;
+  background-clip: padding-box, padding-box, padding-box, border-box;
+  box-shadow: var(--ds-neu-well-deep), var(--ds-hw-chip-collar);
+  transition:
+    background-color var(--ds-motion-base) var(--ds-easing-standard),
+    border-color var(--ds-motion-fast) var(--ds-easing-standard),
+    box-shadow var(--ds-motion-fast) var(--ds-easing-standard);
+}
+
+.ds-skeuo-toggle__track::before {
+  content: '';
+  position: absolute;
+  inset: 9px 9px;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-hw-slider-track);
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.90), inset 0 -1px 0 rgba(255, 255, 255, 0.20);
+  pointer-events: none;
+}
+
+.ds-skeuo-toggle__thumb {
+  position: relative;
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ds-hw-metal-shuttle);
+  border: 1px solid var(--ds-hw-rim-border);
+  box-shadow: var(--ds-neu-chip), var(--ds-bevel-strong);
+  transition: transform var(--ds-motion-fast) var(--ds-easing-spring), background var(--ds-motion-fast) var(--ds-easing-standard);
+}
+
+.ds-skeuo-toggle__thumb::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: var(--ds-hw-obsidian-dome);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 1px 1px rgba(0, 0, 0, 0.65);
+}
+
+.ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__thumb {
+  transform: translateX(26px);
+  background: var(--ds-hw-metal-shuttle);
+  border-color: var(--ds-accent-primary);
+}
+
+.ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__thumb::after {
+  background: radial-gradient(circle at 32% 28%, var(--ds-text-on-accent) 0%, var(--ds-accent-primary-text) 55%, var(--ds-accent-primary) 100%);
+}
+
+.ds-skeuo-toggle[aria-checked='true'] .ds-skeuo-toggle__track {
+  background-color: color-mix(in srgb, var(--ds-accent-primary) 34%, var(--ds-hw-obsidian-bg));
+  background-image: var(--ds-hw-perforation), var(--ds-hw-chip-well-active), var(--ds-hw-metal-collar-active);
+  box-shadow: var(--ds-neu-well-deep), var(--ds-hw-chip-collar-active);
+}
+
+.ds-skeuo-toggle[disabled] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ds-skeuo-toggle__label {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.ds-skeuo-toggle__meta {
+  color: var(--ds-text-primary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  font-family: var(--ds-font-mono);
+  font-optical-sizing: auto;
+}
+
+/* ==========================================================================
+   BOTÓN METÁLICO (Unified Rounded Cobalt-Blue Glass)
+   ========================================================================== */
+.ds-metal-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--ds-cobalt-glass-border, rgba(121, 170, 255, 0.56));
+  border-radius: var(--ds-radius-btn, 12px);
+  background-color: var(--ds-cobalt-glass-bg, #0d2140);
+  background-image: var(--ds-cobalt-glass-face, var(--ds-metal-cobalt));
+  color: var(--ds-text-on-accent);
+  font-family: var(--ds-font-mono);
+  font-optical-sizing: auto;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+  isolation: isolate;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: var(--ds-cobalt-glass-shadow, 0 4px 14px rgba(0, 0, 0, 0.55));
+  transition:
+    transform var(--ds-motion-fast) var(--ds-easing-standard),
+    box-shadow var(--ds-motion-fast) var(--ds-easing-standard);
+}
+
+.ds-metal-button--sm {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 12px;
+  border-radius: var(--ds-radius-btn, 12px);
+}
+
+.ds-metal-button--md {
+  min-height: 40px;
+  padding: 8px 18px;
+  font-size: 12px;
+  border-radius: var(--ds-radius-btn, 12px);
+}
+
+.ds-metal-button--hero {
+  min-height: 44px;
+  padding: 10px 20px;
+  font-size: 12px;
+  font-weight: 900;
+  border-radius: var(--ds-radius-btn, 12px);
+}
+
+.ds-metal-button:hover:not([disabled]) {
+  border-color: var(--ds-cobalt-glass-border-hover, #79aaff);
+  background-image: var(--ds-cobalt-glass-hover-face, var(--ds-metal-cobalt));
+  box-shadow: var(--ds-cobalt-glass-hover-shadow, 0 6px 20px var(--ds-accent-glow));
+}
+
+.ds-metal-button:focus-visible {
+  outline: var(--ds-focus-width) solid var(--ds-focus-ring);
+  outline-offset: 3px;
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--ds-surface-carbon) 86%, transparent),
+    inset 0 1px 0 var(--ds-depth-glow-soft);
+}
+
+.ds-metal-button[disabled] {
+  cursor: not-allowed;
+  opacity: 0.55;
+  filter: saturate(0.6);
+}
+
+.ds-metal-button__label {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+.ds-metal-button__bevel {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: var(--ds-hw-metal-frame-shadow);
+}
+
+/* ==========================================================================
+   PRIMITIVAS DE REJILLA DEL LABORATORIO DE MATERIALES
+   ========================================================================== */
+.ds-lab-section {
+  border-radius: var(--ds-radius-double-inner);
+  padding: var(--ds-space-lg);
+}
+
+.ds-lab-swatch {
+  border-radius: var(--ds-radius-control);
+  border: 1px solid var(--ds-border-strong);
+  min-height: 44px;
+}
+
+.ds-lab-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 7px;
+  border: 2px solid transparent;
+  background-color: var(--ds-hw-obsidian-bg);
+  background-image: var(--ds-hw-chip-well), var(--ds-hw-metal-collar);
+  background-origin: padding-box, border-box;
+  background-clip: padding-box, border-box;
+  box-shadow: var(--ds-neu-chip), var(--ds-hw-chip-collar);
+  color: var(--ds-hw-text-on-obsidian);
+  font-family: var(--ds-font-mono);
+  font-optical-sizing: auto;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  font-size: 12px;
+}
+
+.ds-lab-chip--ok {
+  border-color: color-mix(in srgb, var(--ds-hw-success-on-obsidian) 65%, transparent);
+  background-clip: border-box;
+  background-image: var(--ds-hw-chip-well);
+  color: var(--ds-hw-success-on-obsidian);
+}
+
+.ds-lab-chip--fail {
+  border-color: color-mix(in srgb, var(--ds-hw-danger-on-obsidian) 72%, transparent);
+  background-clip: border-box;
+  background-image: var(--ds-hw-chip-well);
+  color: var(--ds-hw-danger-on-obsidian);
+}
+
+/* Botón de control secundario del laboratorio (Cobalt-Blue Glass + Collar Keycap) */
+.ds-lab-button {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: var(--ds-radius-btn, 12px);
+  border: 1.5px solid var(--ds-cobalt-glass-border, rgba(121, 170, 255, 0.56));
+  background-color: var(--ds-cobalt-glass-bg, #0d2140);
+  background-image: var(--ds-cobalt-glass-face, var(--ds-hw-obsidian-face));
+  box-shadow: var(--ds-cobalt-glass-shadow), var(--ds-hw-collar-keycap);
+  color: var(--ds-text-on-accent);
+  font-family: var(--ds-font-mono);
+  font-optical-sizing: auto;
+  font-weight: 600;
+  letter-spacing: 0.025em;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color var(--ds-motion-fast) var(--ds-easing-standard), box-shadow var(--ds-motion-fast) var(--ds-easing-standard), transform var(--ds-motion-fast) var(--ds-easing-standard);
+}
+
+.ds-lab-button:hover {
+  border-color: var(--ds-cobalt-glass-border-hover, #79aaff);
+  background-image: var(--ds-cobalt-glass-hover-face, var(--ds-hw-obsidian-face));
+  box-shadow: var(--ds-cobalt-glass-hover-shadow), var(--ds-hw-collar-keycap);
+}
+
+.ds-lab-button:focus-visible {
+  outline: var(--ds-focus-width) solid var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-offset);
+}
+
+.ds-lab-button[aria-pressed='true'] {
+  border-color: var(--ds-cobalt-glass-border-hover, #79aaff);
+  background-color: var(--ds-accent-primary);
+  background-image: var(--ds-cobalt-glass-hover-face, var(--ds-hw-obsidian-press));
+  box-shadow: var(--ds-cobalt-glass-press-shadow), var(--ds-hw-collar-keycap-press);
+  color: var(--ds-text-on-accent);
+  font-weight: 800;
+}
+
+/* ==========================================================================
+   CSS HOUDINI @property — Interpolación nativa GPU para telemetría LCD v5.0
+   ========================================================================== */
+@property --ds-odometer-value {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --ds-lcd-sweep-opacity {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+

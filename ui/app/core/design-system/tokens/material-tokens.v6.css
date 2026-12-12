@@ -1,0 +1,148 @@
+/*
+ * KitKraft.tools Design System — v6.0 «Unified Hardware Instrument & Monetization Edition»
+ * Strict additive superset over v4.0 + v5.0. Zero literal hexes; composes --ds-* tokens.
+ */
+
+@property --ds-chamfer-sheen {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 135deg;
+}
+
+@property --ds-drawer-progress {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+:root {
+  --ds-tray-recess: inset 0 2px 6px var(--ds-depth-ink), inset 0 1px 0 var(--ds-depth-glow-soft);
+  --ds-chamfer-highlight: linear-gradient(
+    var(--ds-chamfer-sheen),
+    var(--ds-depth-glow-soft) 0%,
+    transparent 45%,
+    var(--ds-depth-ink) 100%
+  );
+  --ds-pro-badge-glow: 0 0 12px color-mix(in srgb, var(--ds-accent-primary-text) 28%, transparent);
+
+  /* v6.1 Cyberindustrial Hardware Precision (UI-screens parity) */
+  --ds-oled-bg: color-mix(in srgb, var(--ds-surface-inset) 92%, black);
+  --ds-oled-scanlines: repeating-linear-gradient(
+    0deg,
+    transparent 0px,
+    transparent 2px,
+    color-mix(in srgb, var(--ds-depth-glow-soft) 55%, transparent) 2px,
+    color-mix(in srgb, var(--ds-depth-glow-soft) 55%, transparent) 3px
+  );
+  --ds-oled-glow: 0 0 24px color-mix(in srgb, var(--ds-accent-primary) 22%, transparent);
+  --ds-bezel-aluminum: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--ds-surface-bright) 78%, white) 0%,
+    var(--ds-surface-elevated) 38%,
+    var(--ds-surface-dim) 68%,
+    color-mix(in srgb, var(--ds-surface-bright) 64%, white) 100%
+  );
+  --ds-keycap-primary-bg: linear-gradient(
+    180deg,
+    var(--ds-accent-primary-hover) 0%,
+    var(--ds-accent-primary) 55%,
+    var(--ds-accent-primary-dim) 100%
+  );
+  --ds-keycap-primary-glow:
+    0 0 16px color-mix(in srgb, var(--ds-accent-primary) 52%, transparent),
+    inset 0 1px 0 var(--ds-depth-glow);
+
+  /* v6.3 Unified Cobalt-Blue Glass Buttons, Rounded Geometry & Carbon Interior Bays */
+  --ds-radius-btn: var(--ds-radius-2);
+  --ds-radius-select: var(--ds-radius-2);
+  --ds-radius-modal: var(--ds-radius-3);
+
+  --ds-cobalt-glass-bg: color-mix(in srgb, var(--ds-accent-primary-dim) 46%, var(--ds-hw-obsidian-bg));
+  --ds-cobalt-glass-face:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--ds-text-on-accent) 26%, transparent) 0%,
+      color-mix(in srgb, var(--ds-accent-primary-text) 16%, transparent) 24%,
+      transparent 44%,
+      color-mix(in srgb, var(--ds-depth-ink-deep) 44%, transparent) 100%
+    ),
+    radial-gradient(
+      ellipse 120% 90% at 28% 18%,
+      color-mix(in srgb, var(--ds-accent-primary-hover) 58%, transparent) 0%,
+      color-mix(in srgb, var(--ds-accent-primary) 42%, transparent) 46%,
+      color-mix(in srgb, var(--ds-accent-primary-dim) 64%, var(--ds-hw-obsidian-bg)) 100%
+    );
+  --ds-cobalt-glass-hover-face:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--ds-text-on-accent) 34%, transparent) 0%,
+      color-mix(in srgb, var(--ds-accent-primary-text) 24%, transparent) 26%,
+      transparent 48%,
+      color-mix(in srgb, var(--ds-depth-ink-deep) 36%, transparent) 100%
+    ),
+    radial-gradient(
+      ellipse 125% 95% at 28% 16%,
+      color-mix(in srgb, var(--ds-accent-primary-text) 48%, var(--ds-accent-primary-hover)) 0%,
+      color-mix(in srgb, var(--ds-accent-primary-hover) 56%, transparent) 48%,
+      color-mix(in srgb, var(--ds-accent-primary) 68%, var(--ds-hw-obsidian-bg)) 100%
+    );
+  --ds-cobalt-glass-active-face:
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--ds-depth-ink-deep) 48%, transparent) 0%,
+      color-mix(in srgb, var(--ds-accent-primary) 54%, transparent) 52%,
+      color-mix(in srgb, var(--ds-accent-primary-hover) 68%, transparent) 100%
+    );
+  --ds-cobalt-glass-border: color-mix(in srgb, var(--ds-accent-primary-text) 56%, var(--ds-border-strong));
+  --ds-cobalt-glass-border-hover: color-mix(in srgb, var(--ds-accent-primary-text) 86%, var(--ds-text-on-accent));
+  --ds-cobalt-glass-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ds-text-on-accent) 44%, transparent),
+    inset 0 -2px 4px color-mix(in srgb, var(--ds-depth-ink-deep) 72%, transparent),
+    inset 0 0 12px color-mix(in srgb, var(--ds-accent-primary-hover) 26%, transparent),
+    0 4px 12px color-mix(in srgb, var(--ds-depth-ink-deep) 66%, transparent),
+    0 0 16px color-mix(in srgb, var(--ds-accent-primary) 30%, transparent);
+  --ds-cobalt-glass-hover-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ds-text-on-accent) 58%, transparent),
+    inset 0 -2px 4px color-mix(in srgb, var(--ds-depth-ink-deep) 64%, transparent),
+    inset 0 0 16px color-mix(in srgb, var(--ds-accent-primary-text) 34%, transparent),
+    0 6px 16px color-mix(in srgb, var(--ds-depth-ink-deep) 70%, transparent),
+    0 0 22px color-mix(in srgb, var(--ds-accent-primary) 46%, transparent);
+  --ds-cobalt-glass-press-shadow:
+    inset 0 2px 6px color-mix(in srgb, var(--ds-depth-ink-deep) 88%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--ds-accent-primary-text) 38%, transparent),
+    0 1px 3px color-mix(in srgb, var(--ds-depth-ink-deep) 75%, transparent),
+    0 0 12px color-mix(in srgb, var(--ds-accent-primary) 38%, transparent);
+}
+
+:root[data-theme='light'] {
+  --ds-oled-bg: var(--ds-surface-inset);
+  --ds-bezel-aluminum: linear-gradient(
+    135deg,
+    var(--ds-surface-light-elevated) 0%,
+    var(--ds-surface-light-surface) 50%,
+    var(--ds-surface-light-canvas) 100%
+  );
+  --ds-cobalt-glass-bg: color-mix(in srgb, var(--ds-accent-primary-dim) 76%, black);
+  --ds-cobalt-glass-border: color-mix(in srgb, var(--ds-accent-primary) 72%, var(--ds-border-strong));
+  --ds-cobalt-glass-border-hover: var(--ds-accent-primary);
+}
+
+:root[data-theme='high-contrast'],
+:root[data-contrast='more'],
+:root[data-ds-contrast='more'] {
+  --ds-oled-bg: var(--ds-surface-carbon);
+  --ds-oled-scanlines: none;
+  --ds-oled-glow: none;
+  --ds-bezel-aluminum: none;
+  --ds-keycap-primary-bg: var(--ds-accent-primary);
+  --ds-keycap-primary-glow: none;
+  --ds-cobalt-glass-bg: var(--ds-surface-carbon);
+  --ds-cobalt-glass-face: none;
+  --ds-cobalt-glass-hover-face: none;
+  --ds-cobalt-glass-active-face: none;
+  --ds-cobalt-glass-border: var(--ds-border-strong);
+  --ds-cobalt-glass-border-hover: var(--ds-border-strong);
+  --ds-cobalt-glass-shadow: none;
+  --ds-cobalt-glass-hover-shadow: none;
+  --ds-cobalt-glass-press-shadow: none;
+}

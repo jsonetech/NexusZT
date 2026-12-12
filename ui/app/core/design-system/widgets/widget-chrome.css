@@ -1,0 +1,224 @@
+/* KitKraft.tools · WidgetChrome v5 — primitivas globales.
+   Importar desde src/styles.css:  @import './app/core/design-system/widgets/widget-chrome.css';
+   Cero hex literales: todo color/sombra/radio proviene de tokens --ds-*.
+   RN-13: solo transform/opacity/filter se animan; box-shadow es estático. */
+
+.widget-host-slot { display: contents; }
+
+.widget.neo-card {
+  position: fixed;
+  left: 0;
+  top: 0;
+  container: kk-widget / inline-size;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 16px);
+  max-width: calc(100dvw - 16px);
+  padding: 20px 16px 16px; /* hueco de tornillería Torx (inset 12px, Ø10px) */
+  overscroll-behavior: contain;
+  pointer-events: auto;
+  transition: filter var(--ds-motion-base) var(--ds-easing-standard);
+}
+.widget--glide {
+  transition:
+    translate var(--ds-motion-enter) var(--ds-easing-spring-linear, var(--ds-easing-spring)),
+    filter var(--ds-motion-base) var(--ds-easing-standard);
+}
+.widget--lift,
+.widget--dragging,
+.widget--resizing {
+  filter: drop-shadow(0 18px 28px var(--ds-depth-ink));
+  z-index: var(--ds-z-widget-drag, 900) !important;
+  will-change: translate;
+}
+.widget--pin-anim { animation: kk-widget-pin var(--ds-motion-base) var(--ds-easing-spring-linear, var(--ds-easing-spring)); }
+@keyframes kk-widget-pin { from { scale: 0.985; } }
+
+.widget__bar {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  touch-action: none;
+  cursor: grab;
+  border-radius: var(--ds-radius-control, 10px);
+  padding: 2px 4px;
+}
+.widget--dragging .widget__bar { cursor: grabbing; }
+.widget--pinned .widget__bar { box-shadow: var(--ds-hw-chip-collar-active); }
+
+.widget__grip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  touch-action: none;
+  cursor: grab;
+}
+.widget__grip-dots {
+  width: 10px;
+  height: 16px;
+  background-image: radial-gradient(circle at 50% 50%, var(--ds-hw-rim-border) 0 1.25px, transparent 1.6px);
+  background-size: 5px 5px;
+}
+.widget__icon { font-size: 14px; color: var(--ds-hw-accent-on-obsidian); }
+.widget__title {
+  flex: 1 1 calc(100% - 90px);
+  min-width: 0;
+  margin: 0;
+  font: 600 13px/1.2 var(--ds-font-headline);
+  letter-spacing: 0.04em;
+  color: var(--ds-hw-text-on-obsidian);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.widget__meta { margin: 0 0 0 auto; font: 500 11px var(--ds-font-mono); color: var(--ds-text-secondary); }
+.widget__controls { display: flex; gap: 4px; margin-left: auto; }
+.widget__ctl {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-grid;
+  place-items: center;
+  font: 600 13px var(--ds-font-mono);
+  color: var(--ds-hw-text-on-obsidian);
+}
+.widget__ctl[aria-pressed='true'] { box-shadow: var(--ds-neu-chip-press), var(--ds-hw-collar-keycap-press); }
+.widget__ctl--close:hover { color: var(--ds-hw-danger-on-obsidian); }
+
+.widget__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--ds-radius-2, 12px);
+  padding: 12px;
+  background-color: var(--ds-shell-card-bg);
+  background-image:
+    var(--ds-specular-soft),
+    var(--ds-carbon-cnc-depth),
+    var(--ds-texture-carbon);
+  background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
+  border: 1px solid var(--ds-border-default);
+  scrollbar-width: thin;
+  scrollbar-color: var(--ds-hw-rim-border) var(--ds-surface-inset);
+}
+.widget__body::-webkit-scrollbar { width: 10px; height: 10px; }
+.widget__body::-webkit-scrollbar-track { background: var(--ds-surface-inset); box-shadow: var(--ds-neu-inset); border-radius: var(--ds-radius-1, 8px); }
+.widget__body::-webkit-scrollbar-thumb {
+  background: var(--ds-hw-metal-collar);
+  border-radius: var(--ds-radius-1, 8px);
+  border: 2px solid var(--ds-surface-inset);
+}
+.widget__body::-webkit-scrollbar-thumb:hover { background: var(--ds-hw-metal-collar-active); }
+
+.widget > .widget__resize {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 22px;
+  height: 22px;
+  touch-action: none;
+  cursor: nwse-resize;
+  background:
+    linear-gradient(135deg, transparent 0 45%, var(--ds-hw-rim-border) 45% 55%, transparent 55% 70%, var(--ds-hw-rim-border) 70% 80%, transparent 80%);
+  border-radius: var(--ds-radius-1, 8px);
+}
+.widget__resize:focus-visible,
+.widget__grip:focus-visible,
+.widget__ctl:focus-visible,
+.widget__menu-item:focus-visible {
+  outline: var(--ds-focus-width, 3px) solid var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-offset, 2px);
+}
+
+.widget__menu {
+  margin: 0;
+  padding: 6px;
+  display: grid;
+  gap: 4px;
+  width: 248px;
+  border-radius: var(--ds-radius-2, 12px);
+  border: 1px solid var(--ds-cobalt-glass-border);
+  box-shadow: var(--ds-shadow-skeuo-md);
+  background-color: var(--ds-shell-card-bg);
+  background-image:
+    var(--ds-specular-soft),
+    var(--ds-carbon-cnc-depth),
+    var(--ds-texture-carbon);
+  background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
+}
+.widget__menu[hidden] { display: none; }
+.widget__menu[popover]:not(:popover-open) { display: none; }
+.widget__menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  font: 500 12px var(--ds-font-ui);
+  color: var(--ds-text-primary);
+}
+@supports (anchor-name: --kk-a) {
+  .widget__menu:popover-open,
+  .widget__menu[popover] {
+    position: fixed;
+    inset: auto;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline;
+    margin: 6px;
+  }
+}
+
+/* Container queries: el widget se adapta a SÍ MISMO, no al viewport. */
+@container kk-widget (max-width: 600px) {
+  /* Panels were authored for the full viewport. A wide desktop does not make
+     a 360px floating instrument wide: collapse their viewport-only columns. */
+  .widget__body :is([class*='md:grid-cols-'], [class*='lg:grid-cols-'], [class*='xl:grid-cols-']) { grid-template-columns: minmax(0, 1fr); }
+  .widget__body :is([class*='md:col-span-'], [class*='lg:col-span-']) { grid-column: auto; }
+  .widget__body :is([class*='md:flex-row'], [class*='lg:flex-row']) { flex-direction: column; align-items: stretch; }
+}
+@container kk-widget (max-width: 320px) {
+  .widget__meta { display: none; }
+  .widget__title { font-size: 12px; }
+}
+@container kk-widget (max-width: 260px) {
+  .widget__icon { display: none; }
+  .widget__ctl { min-width: 36px; }
+  .widget__more,
+  .widget__ctl[aria-label*='PiP'],
+  .widget__ctl[aria-label*='circuito'] { display: none; }
+}
+
+/* KK-WIDGET-LOADING: surcos maquinados (cero spinners/shimmer) */
+.widget--loading .widget__body {
+  background-image: repeating-linear-gradient(
+    180deg,
+    var(--ds-surface-inset) 0 10px,
+    color-mix(in srgb, var(--ds-surface-graphite) 65%, var(--ds-surface-inset)) 10px 22px
+  );
+}
+
+/* KK-WIDGET-FAULT: el texto/borde comunica el fallo; el LED nunca cambia a rojo */
+.widget--fault .widget__bar {
+  box-shadow: inset 0 0 0 1px var(--ds-state-danger);
+}
+.widget--fault .widget__led {
+  background: var(--ds-state-success);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget, .widget--glide { transition: none; }
+  .widget--pin-anim { animation: none; }
+  .widget--lift, .widget--dragging, .widget--resizing { will-change: auto; }
+}
+@media (forced-colors: active) {
+  .widget { box-shadow: none; border: 1px solid CanvasText; filter: none; }
+  .widget__led { forced-color-adjust: none; background: Highlight; box-shadow: none; }
+  .widget__menu { box-shadow: none; border: 1px solid CanvasText; }
+  .widget__resize { background: CanvasText; }
+}
+@media print { .widget { display: none; } }

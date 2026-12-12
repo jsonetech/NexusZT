@@ -20,10 +20,119 @@ function applyTheme(theme) {
   $("theme-toggle-btn").textContent = `Theme: ${theme[0].toUpperCase()}${theme.slice(1)}`;
 }
 
+function applyMaterial(materialId) {
+  const mat = materialId || "carbon-3k";
+  document.documentElement.dataset.material = mat;
+  try {
+    localStorage.setItem("nexus_zt_material", mat);
+  } catch { /* ignore */ }
+  document.querySelectorAll("[data-material-opt]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.materialOpt === mat);
+  });
+}
+
 function switchView(viewId, label) {
-  document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === viewId));
+  document.querySelectorAll(".nav-btn").forEach((b) => {
+    const isActive = b.dataset.view === viewId;
+    b.classList.toggle("active", isActive);
+    b.classList.toggle("kk-liquid-metal-btn--nav-active", isActive);
+    const collar = b.closest(".kk-nav-collar");
+    if (collar) collar.classList.toggle("kk-nav-collar--active", isActive);
+  });
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${viewId}`));
-  $("view-heading").textContent = label;
+  $("view-heading").textContent = label || viewId;
+}
+
+// 100% Port of SpecularLightingService v5 (computeNwSpecular + 0.12 lerp rAF) + [appTilt]
+function initOpticalPhysics() {
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches;
+  if (reducedMotion || coarsePointer) return;
+
+  const REST = { x: 18, y: 16, angle: 135, opacity: 0.45 };
+  const SPEC_LERP = 0.12;
+  const SEL = ".neo-card, .neo-bezel-chassis, .ds-neu-card, .card, .acp-card";
+  const targets = new Map();
+  let rafId = null;
+
+  const clamp = (v, min, max) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min);
+  const round1 = (v) => Math.round(v * 10) / 10;
+  const round2 = (v) => Math.round(v * 100) / 100;
+
+  function computeNwSpecular(box, clientX, clientY) {
+    if (!box.width || !box.height) return REST;
+    const halfW = box.width / 2;
+    const halfH = box.height / 2;
+    const nx = clamp((clientX - (box.left + halfW)) / halfW, -1, 1);
+    const ny = clamp((clientY - (box.top + halfH)) / halfH, -1, 1);
+    const radial = Math.min(1, Math.hypot(nx, ny));
+    return {
+      x: round1(REST.x + nx * 12),
+      y: round1(REST.y + ny * 10),
+      angle: round1(REST.angle + (nx - ny) * 9),
+      opacity: round2(0.88 - radial * 0.14),
+      nx,
+      ny,
+    };
+  }
+
+  function step() {
+    let active = false;
+    for (const [el, st] of targets) {
+      st.x += (st.tx - st.x) * SPEC_LERP;
+      st.y += (st.ty - st.y) * SPEC_LERP;
+      el.style.setProperty("--neo-spec-x", `${round1(st.x)}%`);
+      el.style.setProperty("--neo-spec-y", `${round1(st.y)}%`);
+      if (Math.abs(st.tx - st.x) > 0.05 || Math.abs(st.ty - st.y) > 0.05) {
+        active = true;
+      }
+    }
+    rafId = active ? requestAnimationFrame(step) : null;
+  }
+
+  document.addEventListener("pointermove", (ev) => {
+    const rootX = clamp((ev.clientX / Math.max(1, window.innerWidth)) * 100, 10, 90);
+    const rootY = clamp((ev.clientY / Math.max(1, window.innerHeight)) * 100, 10, 90);
+    document.documentElement.style.setProperty("--kk-light-x", `${round1(rootX)}%`);
+    document.documentElement.style.setProperty("--kk-light-y", `${round1(rootY)}%`);
+
+    const card = ev.target?.closest?.(SEL);
+    if (!card) return;
+    const box = card.getBoundingClientRect();
+    const spec = computeNwSpecular(box, ev.clientX, ev.clientY);
+    card.style.setProperty("--neo-spec-angle", `${spec.angle}deg`);
+    card.style.setProperty("--neo-spec-opacity", `${spec.opacity}`);
+    if (card.classList.contains("neo-tilt")) {
+      card.style.setProperty("--tilt-x", `${round2(-spec.ny * 2.5)}deg`);
+      card.style.setProperty("--tilt-y", `${round2(spec.nx * 2.5)}deg`);
+      card.style.setProperty("--specular-x", `${round1(50 + spec.nx * 35)}%`);
+      card.style.setProperty("--specular-y", `${round1(50 + spec.ny * 35)}%`);
+    }
+    let st = targets.get(card);
+    if (!st) {
+      st = { x: REST.x, y: REST.y, tx: spec.x, ty: spec.y };
+      targets.set(card, st);
+    } else {
+      st.tx = spec.x;
+      st.ty = spec.y;
+    }
+    if (!rafId) rafId = requestAnimationFrame(step);
+  }, { passive: true });
+
+  document.addEventListener("pointerout", (ev) => {
+    const card = ev.target?.closest?.(SEL);
+    if (!card || card.contains(ev.relatedTarget)) return;
+    const st = targets.get(card);
+    if (st) {
+      st.tx = REST.x;
+      st.ty = REST.y;
+      if (!rafId) rafId = requestAnimationFrame(step);
+    }
+    if (card.classList.contains("neo-tilt")) {
+      card.style.setProperty("--tilt-x", "0deg");
+      card.style.setProperty("--tilt-y", "0deg");
+    }
+  }, { passive: true });
 }
 
 async function refreshAll() {
@@ -688,6 +797,37 @@ function wireEvents() {
     await gwRequest("/admin/arbiter/toggle", { method: "POST", body: JSON.stringify({}) });
     refreshAll();
   });
+  $("kill-switch-rack-btn")?.addEventListener("click", async () => {
+    await gwRequest("/admin/arbiter/toggle", { method: "POST", body: JSON.stringify({}) });
+    const led = $("rack-led");
+    if (led) {
+      led.classList.add("neo-led--ack");
+      setTimeout(() => led.classList.remove("neo-led--ack"), 650);
+    }
+    refreshAll();
+  });
+  $("logo-home-btn")?.addEventListener("click", () => switchView("overview", "Overview & Telemetry"));
+  $("material-picker-grid")?.addEventListener("click", (ev) => {
+    const btn = ev.target?.closest?.("[data-material-opt]");
+    if (btn) applyMaterial(btn.dataset.materialOpt);
+  });
+  $("acp-violations-btn")?.addEventListener("click", async () => {
+    const dlg = $("acp-receipts-dialog");
+    const pre = $("acp-receipts-pre");
+    const title = $("acp-receipts-title");
+    if (title) title.textContent = "O3 Binding Violations (NX-AUDIT-007)";
+    if (pre) pre.textContent = "Loading O3.binding_violation events...";
+    dlg?.showModal();
+    try {
+      const res = await gwRequest("/admin/acp/violations");
+      if (pre) pre.textContent = JSON.stringify(res.json || res.text, null, 2);
+      const count = res.json?.count ?? 0;
+      const vp = $("violations-pill");
+      if (vp) setPill(vp, `O3 Violations: ${count}`, count > 0 ? "err" : "ok");
+    } catch (e) {
+      if (pre) pre.textContent = String(e);
+    }
+  });
   $("theme-toggle-btn").addEventListener("click", () => {
     const order = ["auto", "dark", "light"];
     const next = order[(order.indexOf(loadSettings().theme) + 1) % order.length];
@@ -709,7 +849,9 @@ function wireEvents() {
 
 const initial = loadSettings();
 applyTheme(initial.theme);
+applyMaterial(localStorage.getItem("nexus_zt_material") || "carbon-3k");
 wireEvents();
+initOpticalPhysics();
 initDesktopControls();
 initExperimentalBrowserApis();
 refreshAll();

@@ -1,0 +1,93 @@
+/* ==========================================================================
+   KitKraft · Acabados físicos 8K — registro de propiedades (v7.0)
+
+   Este archivo solo registra las propiedades animables de la luz global. Todo
+   el material (tokens de superficie, carbono y los 17 acabados) vive en
+   `/assets/materials-pack.css`, que se enlaza bajo demanda:
+
+   - al abrir el selector de materiales,
+   - al restaurar un acabado distinto del predeterminado (script anti-FOUC),
+   - en tiempo ocioso (`MaterialsPackService.preloadWhenIdle`).
+
+   Motivo: cada ruta prerenderizada incrusta el CSS crítico en su HTML. Un
+   acabado que solo se ve al elegirlo no debe pesar en las 1560 páginas.
+   ========================================================================== */
+
+@property --kk-light-x {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 28%;
+}
+
+@property --kk-light-y {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 22%;
+}
+
+@property --kk-light-angle {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 135deg;
+}
+
+
+/*
+ * Respaldo mínimo de la miniatura: la hoja con los 18 acabados llega después
+ * (diferida), así que antes de su `load` el swatch se pinta con la superficie
+ * hundida del contrato v6 en lugar de quedarse transparente.
+ */
+.kk-mat-preview {
+  background-color: var(--ds-surface-inset);
+}
+
+
+/* ==========================================================================
+   Valores por defecto --kk-mat-* (portados desde
+   extracted/src/app/core/design-system/tokens/material-tokens.css).
+
+   La capa de consumidores (src/styles.css y hardware-shells.css) lee estos
+   tokens; sin este bloque, antes de enlazar /assets/materials-pack.css
+   (diferida) cualquier var(--kk-mat-*) sin fallback resolvería a nada y la
+   superficie parpadearía. Los valores reproducen el acabado por defecto
+   (carbono 3K), así el aspecto previo al load del paquete no cambia.
+
+   La capa de textura (`layers`) NO se registra aquí a propósito: el guard
+   console-materials.spec.ts exige que el bundle crítico no lleve acabados
+   (esa capa viaja sólo en la hoja diferida); la capa de consumidores
+   usa el respaldo literal de la textura en su lugar.
+   ========================================================================== */
+:root {
+  --kk-text-shadow: 0 1px 2px rgba(2, 6, 14, 0.9);
+
+  --kk-mat-base: #070b12;
+  --kk-mat-mother-base: #04070c;
+  --kk-mat-canvas-color: #020813;
+  --kk-mat-canvas-glow: rgba(37, 99, 235, 0.28);
+  --kk-mat-deck-top: #182638;
+  --kk-mat-deck-mid: #0c1624;
+  --kk-mat-deck-bot: #162334;
+  --kk-mat-chassis-tint: rgba(56, 189, 248, 0.06);
+  --kk-mat-clearcoat: linear-gradient(
+    126deg,
+    rgba(241, 248, 255, 0.17) 0%,
+    rgba(210, 236, 255, 0.06) 23%,
+    transparent 24.6%,
+    transparent 74%,
+    rgba(56, 189, 248, 0.09) 100%
+  );
+  --kk-mat-scrim: linear-gradient(
+    145deg,
+    rgba(235, 246, 255, 0.04) 0%,
+    rgba(4, 9, 17, 0.14) 50%,
+    rgba(2, 5, 11, 0.34) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(4, 9, 17, 0.32) 0%,
+    rgba(3, 7, 14, 0.48) 54%,
+    rgba(2, 5, 11, 0.64) 100%
+  );
+  --kk-mat-sizes: 100% 100%, 100% 100%, 32px 32px, 100% 100%;
+  --kk-mat-pos: 0 0, 0 0, 0 0, 0 0;
+}

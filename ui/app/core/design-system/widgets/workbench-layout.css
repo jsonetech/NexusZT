@@ -1,0 +1,19 @@
+/* Visual composition only. The tool engines/forms and their v4/KitKraft_OS
+   templates are unchanged. A floating widget is not a full-width viewport:
+   adapt its existing grids to the actual instrument width (DESIGN §6.4). */
+app-tool-workbench { display: block; min-width: 0; width: 100%; }
+.widget__body app-tool-workbench :is(input, select, textarea, pre, output, svg, canvas) { max-width: 100%; }
+.widget__body app-tool-workbench :is(.neo-bezel-chassis, .kk-chassis-double, .kk-chassis-double__inner) { min-width: 0; }
+@container kk-widget (max-width: 460px) {
+  /* Stack viewport-responsive form/result columns, not fixed swatch grids. */
+  .widget__body app-tool-workbench :is(.grid[class*=':grid-cols-'], .grid[class*='grid-cols-']):not(.grid-cols-6) { grid-template-columns: minmax(0, 1fr); }
+  .widget__body app-tool-workbench :is(.grid[class*=':grid-cols-'], .grid[class*='grid-cols-']):not(.grid-cols-6) > [class*='col-span-'] { grid-column: 1 / -1; }
+  .widget__body app-tool-workbench .kk-tool-console { grid-template-columns: minmax(0, 1fr); }
+  .widget__body app-tool-workbench :is(.neo-lcd, .neo-well-deep) { overflow-x: auto; }
+  .widget__body app-tool-workbench .flex { flex-wrap: wrap; }
+}
+.kk-mobile-shell-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; padding: .75rem 1rem; }
+.kk-mobile-shell-brand { background: transparent; padding: 0; border: 0; cursor: pointer; }
+.kk-mobile-shell-brand img { display: block; width: clamp(145px, 45vw, 240px); height: auto; }
+.kk-mobile-shell-header > a { font: 600 11px var(--ds-font-mono); padding: .65rem; min-height: 44px; border-radius: var(--ds-radius-1); display: inline-flex; align-items: center; text-decoration: none; }
+.kk-mobile-shell-header > p { width: 100%; font-size: 10px; margin: 0; letter-spacing: .1em; }
