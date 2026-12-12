@@ -23,7 +23,10 @@ CREATE TABLE IF NOT EXISTS sessions (
 ";
 
 /// Decrypted session record retrieved from [`SessionStore`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// `Debug` leaves the payload out: it holds the session's cookies and tokens, and a record that
+/// ends up in a log line or a failed assertion must not carry them along.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionRecord {
     /// End-user identifier.
     pub user_id: String,
@@ -33,6 +36,24 @@ pub struct SessionRecord {
     pub payload: Value,
     /// Optional Unix timestamp (seconds) when the session expires.
     pub expires_at_unix: Option<i64>,
+}
+
+impl std::fmt::Debug for SessionRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Destructured, so that a field added later has to be considered here.
+        let Self {
+            user_id,
+            provider,
+            payload: _,
+            expires_at_unix,
+        } = self;
+        f.debug_struct("SessionRecord")
+            .field("user_id", user_id)
+            .field("provider", provider)
+            .field("payload", &format_args!("<redacted>"))
+            .field("expires_at_unix", expires_at_unix)
+            .finish()
+    }
 }
 
 /// Encrypted SQLite-backed session/credential store.
@@ -219,4 +240,27 @@ fn now_unix() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn debug_shows_whose_session_it_is_but_never_what_is_in_it() {
+        let record = SessionRecord {
+            user_id: "alice".to_owned(),
+            provider: "deepseek-web".to_owned(),
+            payload: json!({ "cookie": "canary-session-cookie", "tokens": ["canary-token"] }),
+            expires_at_unix: Some(1_900_000_000),
+        };
+        for rendering in [format!("{record:?}"), format!("{record:#?}")] {
+            assert!(!rendering.contains("canary"), "{rendering}");
+            assert!(rendering.contains("payload: <redacted>"), "{rendering}");
+            for shown in ["alice", "deepseek-web", "1900000000"] {
+                assert!(rendering.contains(shown), "{shown} is missing: {rendering}");
+            }
+        }
+    }
 }

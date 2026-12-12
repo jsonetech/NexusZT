@@ -56,16 +56,23 @@ cargo build --release -p nexus-gateway
 2. Fill in the environment file with real values **on the host only**. The
    only required variable is `NEXUS_ZT_TOKEN` (the bearer token); the gateway
    refuses to start while it is empty. Optional variables, commented out in the
-   template, cover the model provider (`NVIDIA_API_KEY`, `NEXUS_ZT_MODEL_ID`),
-   the network stack (`WG_*`, `SS_*`, only read once the matching
-   `[network.*]` section is uncommented in the config) and
-   `NEXUS_ZT_LOG_FILE` (append the JSON logs to a file instead of stdout; the
-   Windows installer sets it, see §5). See
+   template, cover the model provider (`NVIDIA_API_KEY`, `NEXUS_ZT_MODEL_ID`)
+   and `NEXUS_ZT_LOG_FILE` (append the JSON logs to a file instead of stdout;
+   the Windows installer sets it, see §5). The `WG_*` and `SS_*` variables
+   belong to the `[network.*]` sections, which this build cannot use: it
+   refuses to start with one (see §8). See
    `scripts/deploy/nexus-zt.env.template`.
 
    Environment files are read verbatim (no `${...}` expansion), so write plain
    `NAME=value` lines. In the TOML config, `${NAME}` is required and
-   `${NAME:-default}` falls back to `default` when `NAME` is unset or empty.
+   `${NAME:-default}` falls back to `default` when `NAME` is unset or empty. It
+   works in every string and path of every section, `[routing]` and `[cache]`
+   included.
+
+   The gateway does not start with a key it does not know: a typo such as
+   `[buget]`, or `max_concurrent_request`, stops it with an error that names
+   the key and lists the valid ones, instead of leaving a limit at its default
+   without a word. This holds for every section.
 
 3. The gateway selects its config from `NEXUS_ZT_CONFIG`
    (default `config/nexus-zt.toml`). The systemd unit and the Windows install
@@ -179,6 +186,18 @@ Remove-Item -Recurse -Force C:\nexus-zt-v5
   typed `5xx` rather than crashing.
 - TLS trust anchors are not yet wired for outbound provider calls; configure a
   reachable model endpoint and trust store before production use.
+- Outbound WireGuard and Shadowsocks tunnels are not available. The
+  `[network.wireguard]` and `[network.shadowsocks]` sections are checked and
+  nothing more: no tunnel is brought up, so a configured one would only make
+  requests leave the host directly while looking tunnelled. The gateway
+  therefore refuses to start with either section present (an invalid one is
+  reported as invalid). Tunnel the host instead, with a WireGuard interface or
+  a system proxy.
+- Credentials stay out of log lines. When the configuration is printed with
+  `Debug` (`{:?}`), the gateway token, the WireGuard private key, the
+  Shadowsocks password and the provider API key show as `<redacted>` (or
+  `<empty>` when not set), and so do the cookie values and session payloads the
+  gateway holds. The configuration file itself is not touched.
 - Each user has a token allowance (`[budget]` in `config/nexus-zt-v5.toml`:
   1,000,000 tokens per 24 hours by default, estimated at about four characters
   per token, prompt and reply together). A user over the limit gets `429` with

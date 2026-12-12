@@ -15,6 +15,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::fmt;
 use std::path::{Path, PathBuf};
 
 const MAX_EXPANSION_DEPTH: usize = 16;
@@ -77,7 +78,7 @@ pub enum ConfigError {
 
 /// Top-level gateway configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Config {
     /// HTTP gateway settings.
     pub gateway: GatewayConfig,
@@ -166,7 +167,7 @@ fn expand_tilde(path: &Path) -> PathBuf {
 
 /// Multi-provider routing, per-session concurrency, and fallback chains.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct RoutingConfig {
     /// Maximum concurrent in-flight requests per `(provider, account_id)` session.
     pub max_in_flight_per_session: usize,
@@ -208,7 +209,7 @@ impl Default for RoutingConfig {
 /// every request and never meet `max_tokens_per_user`. Set `max_tokens_total`
 /// to bound what the token as a whole can spend.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct BudgetConfig {
     /// Tokens one user may use per window.
     pub max_tokens_per_user: u64,
@@ -238,7 +239,7 @@ impl Default for BudgetConfig {
 
 /// Exact + semantic SQLite response cache settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct ResponseCacheConfig {
     /// Whether response caching is enabled.
     pub enabled: bool,
@@ -270,8 +271,8 @@ impl Default for ResponseCacheConfig {
 }
 
 /// HTTP listener and request limits.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct GatewayConfig {
     /// Address to bind the HTTP listener to.
     pub host: String,
@@ -289,7 +290,7 @@ pub struct GatewayConfig {
 
 /// Browser pool settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct BrowserConfig {
     /// Chromium instances reachable over the DevTools protocol.
     pub chromium_instances: Vec<ChromiumInstance>,
@@ -303,7 +304,7 @@ pub struct BrowserConfig {
 
 /// One Chromium instance controlled over CDP.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct ChromiumInstance {
     /// CDP/DevTools port.
     pub port: u16,
@@ -315,7 +316,7 @@ pub struct ChromiumInstance {
 
 /// Firefox sidecar configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct FirefoxSidecar {
     /// WebSocket endpoint of the Playwright BiDi sidecar.
     pub endpoint: String,
@@ -325,7 +326,7 @@ pub struct FirefoxSidecar {
 
 /// Outbound network configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct NetworkConfig {
     /// Optional WireGuard tunnel.
     pub wireguard: Option<WireGuardConfig>,
@@ -334,8 +335,8 @@ pub struct NetworkConfig {
 }
 
 /// WireGuard tunnel parameters.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct WireGuardConfig {
     /// Tunnel private key.
     pub private_key: String,
@@ -346,8 +347,8 @@ pub struct WireGuardConfig {
 }
 
 /// Shadowsocks proxy parameters.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct ShadowsocksConfig {
     /// Proxy server as `host:port`.
     pub server: String,
@@ -359,7 +360,7 @@ pub struct ShadowsocksConfig {
 
 /// Credential store configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct AuthConfig {
     /// Path to the SQLite session database.
     pub db_path: PathBuf,
@@ -378,8 +379,8 @@ pub enum MasterKeySource {
 }
 
 /// Upstream provider configuration.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct ProvidersConfig {
     /// API key for Kimi via the NVIDIA endpoint, if configured.
     pub kimi_api_key: Option<String>,
@@ -393,7 +394,7 @@ pub struct ProvidersConfig {
 /// kernel-authorized `credsd` daemon described in the v5 roadmap. The roadmap
 /// field `credsd_socket` is therefore named `broker_socket` here.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct SecretsConfig {
     /// Path to the local broker socket.
     pub broker_socket: PathBuf,
@@ -403,7 +404,7 @@ pub struct SecretsConfig {
 
 /// Logical credential names resolved through the secret broker.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct CredentialNames {
     /// Name of the browser session-cookie bundle.
     pub session_cookies: String,
@@ -415,7 +416,7 @@ pub struct CredentialNames {
 
 /// Cryptographic provider settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct CryptoConfig {
     /// Whether a FIPS-validated `aws-lc-rs` build is required.
     pub fips_enabled: bool,
@@ -425,7 +426,7 @@ pub struct CryptoConfig {
 
 /// Agent engine settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct AgentConfig {
     /// Maximum number of agent loop iterations per request.
     pub max_iterations: usize,
@@ -447,7 +448,7 @@ pub enum ContextStrategy {
 
 /// Durable runtime settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct DurableConfig {
     /// Selected durable backend.
     pub backend: DurableBackendConfig,
@@ -455,12 +456,107 @@ pub struct DurableConfig {
 
 /// Durable execution backend available in the self-hosted profile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum DurableBackendConfig {
     /// SQLite-backed local runtime.
     SelfHosted {
         /// Path to the SQLite database holding durable state.
         db_path: PathBuf,
     },
+}
+
+/// A secret as `Debug` shows it: whether there is one, never what it is.
+///
+/// The `Debug` impls of the configuration structs that hold a credential print it through this
+/// type, so logging a configuration (`{:?}`, `tracing::debug!(?config)`) or a panic message that
+/// embeds one cannot leak the bearer token, a key or a password. A secret that is empty (or only
+/// whitespace) is shown as `<empty>`, which is what a half-filled configuration looks like.
+#[derive(Clone, Copy)]
+pub struct Redacted {
+    present: bool,
+}
+
+impl Redacted {
+    /// Describe `secret` without revealing it.
+    #[must_use]
+    pub fn of(secret: impl AsRef<[u8]>) -> Self {
+        Self {
+            present: !secret.as_ref().iter().all(u8::is_ascii_whitespace),
+        }
+    }
+}
+
+impl fmt::Debug for Redacted {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(if self.present {
+            "<redacted>"
+        } else {
+            "<empty>"
+        })
+    }
+}
+
+impl fmt::Debug for GatewayConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Destructured, so that a new field cannot be left out of this impl by accident.
+        let Self {
+            host,
+            port,
+            token,
+            max_concurrent_requests,
+            request_timeout_secs,
+        } = self;
+        f.debug_struct("GatewayConfig")
+            .field("host", host)
+            .field("port", port)
+            .field("token", &Redacted::of(token))
+            .field("max_concurrent_requests", max_concurrent_requests)
+            .field("request_timeout_secs", request_timeout_secs)
+            .finish()
+    }
+}
+
+impl fmt::Debug for WireGuardConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            private_key,
+            peer_public_key,
+            endpoint,
+        } = self;
+        f.debug_struct("WireGuardConfig")
+            .field("private_key", &Redacted::of(private_key))
+            .field("peer_public_key", peer_public_key)
+            .field("endpoint", endpoint)
+            .finish()
+    }
+}
+
+impl fmt::Debug for ShadowsocksConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            server,
+            password,
+            method,
+        } = self;
+        f.debug_struct("ShadowsocksConfig")
+            .field("server", server)
+            .field("password", &Redacted::of(password))
+            .field("method", method)
+            .finish()
+    }
+}
+
+impl fmt::Debug for ProvidersConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            kimi_api_key,
+            nvidia_base_url,
+        } = self;
+        f.debug_struct("ProvidersConfig")
+            .field("kimi_api_key", &kimi_api_key.as_ref().map(Redacted::of))
+            .field("nvidia_base_url", nvidia_base_url)
+            .finish()
+    }
 }
 
 impl Default for GatewayConfig {
@@ -609,7 +705,7 @@ impl Default for DurableBackendConfig {
 /// The circuit breaker and the time limiter guard the chat-completion route
 /// only; the health, metrics, admin and UI routes are never refused by them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct ResilienceConfig {
     /// Whether the circuit breaker guards the chat-completion route.
     pub circuit_breaker_enabled: bool,
@@ -909,6 +1005,39 @@ impl ExpandEnv for ResilienceConfig {
     }
 }
 
+impl ExpandEnv for BudgetConfig {
+    fn expand_env(&mut self) -> Result<(), ConfigError> {
+        // Numbers only.
+        Ok(())
+    }
+}
+
+/// The values are expanded; the keys (model names) are taken literally.
+impl<T: ExpandEnv> ExpandEnv for BTreeMap<String, T> {
+    fn expand_env(&mut self) -> Result<(), ConfigError> {
+        for value in self.values_mut() {
+            value.expand_env()?;
+        }
+        Ok(())
+    }
+}
+
+impl ExpandEnv for RoutingConfig {
+    fn expand_env(&mut self) -> Result<(), ConfigError> {
+        self.fallback_chains.expand_env()?;
+        self.smart_light_model.expand_env()?;
+        self.smart_heavy_model.expand_env()?;
+        Ok(())
+    }
+}
+
+impl ExpandEnv for ResponseCacheConfig {
+    fn expand_env(&mut self) -> Result<(), ConfigError> {
+        self.db_path.expand_env()?;
+        Ok(())
+    }
+}
+
 impl ExpandEnv for Config {
     fn expand_env(&mut self) -> Result<(), ConfigError> {
         self.gateway.expand_env()?;
@@ -921,6 +1050,9 @@ impl ExpandEnv for Config {
         self.agent.expand_env()?;
         self.durable.expand_env()?;
         self.resilience.expand_env()?;
+        self.routing.expand_env()?;
+        self.cache.expand_env()?;
+        self.budget.expand_env()?;
         Ok(())
     }
 }
@@ -1489,5 +1621,416 @@ session_cookies = "${{{cookies}}}"
         std::fs::remove_file(&path).expect("temp config should be removed");
         std::env::remove_var(&cookies_key);
         std::env::remove_var(&token_key);
+    }
+
+    // --- Strictness, expansion and redaction, checked over the whole configuration ----------
+
+    /// Every section and key of [`Config`], with a placeholder in every string that can hold one
+    /// (`FULLVAR` is replaced by the name of a test variable).
+    ///
+    /// Adding a field to the configuration makes `the_full_config_names_every_field` fail until
+    /// it is added here, and that is what brings it under the expansion and strictness tests
+    /// below: neither can be forgotten for a new section.
+    const FULL_CONFIG: &str = r#"
+[gateway]
+host = "${FULLVAR}"
+port = 3002
+token = "${FULLVAR}"
+max_concurrent_requests = 100
+request_timeout_secs = 120
+
+[browser]
+ephemeral = true
+max_contexts_per_user = 5
+
+[[browser.chromium_instances]]
+port = 9222
+providers = ["${FULLVAR}", "kimi-web"]
+executable_path = "${FULLVAR}"
+
+[browser.firefox_sidecar]
+endpoint = "${FULLVAR}"
+providers = ["${FULLVAR}"]
+
+[network.wireguard]
+private_key = "${FULLVAR}"
+peer_public_key = "${FULLVAR}"
+endpoint = "${FULLVAR}"
+
+[network.shadowsocks]
+server = "${FULLVAR}"
+password = "${FULLVAR}"
+method = "${FULLVAR}"
+
+[auth]
+db_path = "${FULLVAR}"
+master_key_source = { File = "${FULLVAR}" }
+
+[providers]
+kimi_api_key = "${FULLVAR}"
+nvidia_base_url = "${FULLVAR}"
+
+[secrets]
+broker_socket = "${FULLVAR}"
+
+[secrets.credential_names]
+session_cookies = "${FULLVAR}"
+provider_tokens = "${FULLVAR}"
+audit_signing_key = "${FULLVAR}"
+
+[crypto]
+fips_enabled = false
+pqc_enabled = false
+
+[agent]
+max_iterations = 10
+context_manager = "Offload"
+
+[durable.backend.SelfHosted]
+db_path = "${FULLVAR}"
+
+[resilience]
+circuit_breaker_enabled = true
+failure_rate_percent = 50
+sliding_window_size = 10
+window_secs = 60
+timeout_secs = 120
+retry_max_attempts = 3
+
+[routing]
+max_in_flight_per_session = 1
+coalesce_in_flight = true
+smart_light_model = "${FULLVAR}"
+smart_heavy_model = "${FULLVAR}"
+smart_token_threshold = 600
+
+[routing.fallback_chains]
+default = ["${FULLVAR}", "fallback-${FULLVAR}"]
+
+[cache]
+enabled = true
+db_path = "${FULLVAR}"
+ttl_secs = 3600
+semantic_threshold_pct = 100
+max_entries = 2000
+
+[budget]
+max_tokens_per_user = 1000
+max_tokens_total = 0
+window_secs = 60
+max_tracked_users = 10
+"#;
+
+    fn full_config_text(var: &str) -> String {
+        FULL_CONFIG.replace("FULLVAR", var)
+    }
+
+    /// The path of every key below `value`, `[]` standing for "an element of an array".
+    fn key_paths(value: &toml::Value, prefix: &str, out: &mut std::collections::BTreeSet<String>) {
+        match value {
+            toml::Value::Table(table) => {
+                for (key, inner) in table {
+                    let path = if prefix.is_empty() {
+                        key.clone()
+                    } else {
+                        format!("{prefix}.{key}")
+                    };
+                    key_paths(inner, &path, out);
+                }
+            }
+            toml::Value::Array(items) => {
+                for item in items {
+                    key_paths(item, &format!("{prefix}[]"), out);
+                }
+            }
+            _ => {
+                out.insert(prefix.to_owned());
+            }
+        }
+    }
+
+    /// Every string below `value`.
+    fn strings_of<'a>(value: &'a toml::Value, out: &mut Vec<&'a str>) {
+        match value {
+            toml::Value::String(text) => out.push(text),
+            toml::Value::Table(table) => table.values().for_each(|inner| strings_of(inner, out)),
+            toml::Value::Array(items) => items.iter().for_each(|inner| strings_of(inner, out)),
+            _ => {}
+        }
+    }
+
+    /// The location of every table in `value` (the root included), as the keys and array
+    /// indexes that lead to it.
+    fn table_locations(value: &toml::Value, here: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
+        match value {
+            toml::Value::Table(table) => {
+                out.push(here.clone());
+                for (key, inner) in table {
+                    here.push(key.clone());
+                    table_locations(inner, here, out);
+                    here.pop();
+                }
+            }
+            toml::Value::Array(items) => {
+                for (index, item) in items.iter().enumerate() {
+                    here.push(index.to_string());
+                    table_locations(item, here, out);
+                    here.pop();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn table_at<'a>(root: &'a mut toml::Value, location: &[String]) -> &'a mut toml::Table {
+        let mut here = root;
+        for step in location {
+            here = match here {
+                toml::Value::Table(table) => table.get_mut(step).expect("a key on the path"),
+                toml::Value::Array(items) => items
+                    .get_mut(step.parse::<usize>().expect("an index on the path"))
+                    .expect("an element on the path"),
+                _ => unreachable!("the path leads through tables and arrays only"),
+            };
+        }
+        match here {
+            toml::Value::Table(table) => table,
+            _ => unreachable!("the path ends at a table"),
+        }
+    }
+
+    #[test]
+    fn the_full_config_names_every_field() {
+        let text = full_config_text("UNUSED");
+        let config: Config = toml::from_str(&text).expect("the full config parses");
+        let (mut written, mut read) = (Default::default(), Default::default());
+        key_paths(
+            &toml::from_str::<toml::Value>(&text).expect("valid TOML"),
+            "",
+            &mut written,
+        );
+        key_paths(
+            &toml::Value::try_from(&config).expect("a config serialises"),
+            "",
+            &mut read,
+        );
+        assert_eq!(
+            written, read,
+            "FULL_CONFIG and `Config` disagree on the keys: add the new field to FULL_CONFIG \
+             (and to `ExpandEnv` if it holds a string or a path)"
+        );
+    }
+
+    #[test]
+    fn every_string_in_every_section_is_expanded() {
+        let var = test_env("FULL");
+        std::env::set_var(&var, "expanded");
+        let text = full_config_text(&var);
+        let mut config: Config = toml::from_str(&text).expect("the full config parses");
+        let expansion = config.expand_env();
+        std::env::remove_var(&var);
+        expansion.expect("every placeholder is set");
+
+        let mut before = Vec::new();
+        let input: toml::Value = toml::from_str(&text).expect("valid TOML");
+        strings_of(&input, &mut before);
+        let with_placeholders = before.iter().filter(|text| text.contains("${")).count();
+        assert!(
+            with_placeholders >= 25,
+            "the full config has many placeholders"
+        );
+
+        let output = toml::Value::try_from(&config).expect("a config serialises");
+        let mut after = Vec::new();
+        strings_of(&output, &mut after);
+        let left: Vec<_> = after.iter().filter(|text| text.contains("${")).collect();
+        assert!(left.is_empty(), "placeholders left unexpanded: {left:?}");
+        let expanded = after
+            .iter()
+            .filter(|text| text.contains("expanded"))
+            .count();
+        assert_eq!(expanded, with_placeholders, "{after:?}");
+    }
+
+    #[test]
+    fn routing_and_cache_settings_are_expanded() {
+        let (model, dir) = (test_env("ROUTE_MODEL"), test_env("CACHE_DIR"));
+        let unset = test_env("ROUTE_UNSET");
+        std::env::set_var(&model, "kimi-k3.1-pro");
+        std::env::set_var(&dir, "/srv/nexus");
+        let text = format!(
+            r#"
+[routing]
+smart_light_model = "${{{model}}}"
+smart_heavy_model = "${{{unset}:-claude-web}}"
+
+[routing.fallback_chains]
+default = ["${{{model}}}", "claude-web"]
+
+[cache]
+db_path = "${{{dir}}}/cache.db"
+"#
+        );
+        let mut config: Config = toml::from_str(&text).expect("valid config");
+        let expansion = config.expand_env();
+        std::env::remove_var(&model);
+        std::env::remove_var(&dir);
+        expansion.expect("the variables are set");
+
+        assert_eq!(config.routing.smart_light_model, "kimi-k3.1-pro");
+        assert_eq!(config.routing.smart_heavy_model, "claude-web");
+        assert_eq!(
+            config.routing.fallback_chains["default"],
+            ["kimi-k3.1-pro", "claude-web"]
+        );
+        assert_eq!(config.cache.db_path, PathBuf::from("/srv/nexus/cache.db"));
+    }
+
+    #[test]
+    fn a_placeholder_in_routing_or_cache_that_cannot_be_filled_is_an_error() {
+        let missing = test_env("NEVER_SET");
+        for section in [
+            format!("[routing]\nsmart_light_model = \"${{{missing}}}\"\n"),
+            format!("[routing.fallback_chains]\ndefault = [\"${{{missing}}}\"]\n"),
+            format!("[cache]\ndb_path = \"${{{missing}}}\"\n"),
+        ] {
+            let mut config: Config = toml::from_str(&section).expect("valid config");
+            assert!(
+                matches!(config.expand_env(), Err(ConfigError::MissingEnvVar(name)) if name == missing),
+                "{section}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_keys_of_a_fallback_chain_are_taken_literally() {
+        let mut config: Config =
+            toml::from_str("[routing.fallback_chains]\n\"${NOT_EXPANDED}\" = [\"a\"]\n")
+                .expect("valid config");
+        config.expand_env().expect("nothing to expand in a value");
+        assert!(config
+            .routing
+            .fallback_chains
+            .contains_key("${NOT_EXPANDED}"));
+    }
+
+    #[test]
+    fn an_unknown_key_is_rejected_in_every_section() {
+        let input: toml::Value = toml::from_str(&full_config_text("X")).expect("valid TOML");
+        let (mut tables, mut here) = (Vec::new(), Vec::new());
+        table_locations(&input, &mut here, &mut tables);
+        assert!(
+            tables.len() >= 15,
+            "the full config has many tables: {tables:?}"
+        );
+
+        for location in tables {
+            let mut doc = input.clone();
+            table_at(&mut doc, &location).insert("zz_unknown".to_owned(), toml::Value::Integer(1));
+            let text = toml::to_string(&doc).expect("a document serialises");
+            let err = toml::from_str::<Config>(&text).expect_err("a stray key must not be ignored");
+            // An externally tagged enum (`{ File = "..." }`, `{ SelfHosted = { .. } }`) is refused
+            // for its shape ("wanted exactly 1 element") without naming the key; every struct
+            // names it.
+            let is_enum =
+                location == ["auth", "master_key_source"] || location == ["durable", "backend"];
+            if !is_enum {
+                assert!(
+                    err.to_string().contains("zz_unknown"),
+                    "{location:?}: the error should name the key: {err}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_misspelled_section_is_an_error_that_names_it() {
+        let path =
+            std::env::temp_dir().join(format!("nexus-zt-test-{}-typo.toml", std::process::id()));
+        std::fs::write(&path, "[buget]\nmax_tokens_per_user = 5\n").expect("temp config");
+        let err = Config::load(&path).expect_err("`[buget]` is not a section");
+        std::fs::remove_file(&path).expect("temp config removed");
+        let text = err.to_string();
+        assert!(matches!(err, ConfigError::Parse { .. }), "{text}");
+        assert!(text.contains("unknown field `buget`"), "{text}");
+        assert!(text.contains("budget"), "it lists what is expected: {text}");
+    }
+
+    #[test]
+    fn the_shipped_configs_and_the_readme_sample_are_valid_configs() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        for file in ["config/nexus-zt.toml", "config/nexus-zt-v5.toml"] {
+            let text = std::fs::read_to_string(format!("{root}/{file}")).expect("a shipped config");
+            if let Err(err) = toml::from_str::<Config>(&text) {
+                panic!("{file}: {err}");
+            }
+        }
+
+        let readme = std::fs::read_to_string(format!("{root}/README.md")).expect("the README");
+        let sample = readme
+            .split("## Configuration")
+            .nth(1)
+            .and_then(|rest| rest.split("```toml\n").nth(1))
+            .and_then(|rest| rest.split("```").next())
+            .expect("a ```toml block under \"## Configuration\"");
+        if let Err(err) = toml::from_str::<Config>(sample) {
+            panic!("the README's configuration sample: {err}");
+        }
+    }
+
+    #[test]
+    fn debug_never_prints_a_credential() {
+        let mut config: Config = toml::from_str(&full_config_text("X")).expect("full config");
+        config.gateway.host = "gateway.example".to_owned();
+        config.gateway.token = "canary-gateway-token".to_owned();
+        config.providers.kimi_api_key = Some("canary-kimi-key".to_owned());
+        let wireguard = config.network.wireguard.as_mut().expect("wireguard");
+        wireguard.private_key = "canary-wireguard-key".to_owned();
+        wireguard.peer_public_key = "visible-peer-key".to_owned();
+        let shadowsocks = config.network.shadowsocks.as_mut().expect("shadowsocks");
+        shadowsocks.password = "canary-shadowsocks-password".to_owned();
+
+        for rendering in [format!("{config:?}"), format!("{config:#?}")] {
+            for canary in [
+                "canary-gateway-token",
+                "canary-kimi-key",
+                "canary-wireguard-key",
+                "canary-shadowsocks-password",
+            ] {
+                assert!(!rendering.contains(canary), "{canary} leaked: {rendering}");
+            }
+            assert!(rendering.contains("<redacted>"), "{rendering}");
+            // What is not a secret stays, so that the output is still useful.
+            for visible in ["gateway.example", "visible-peer-key", "3002"] {
+                assert!(
+                    rendering.contains(visible),
+                    "{visible} is missing: {rendering}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn debug_tells_a_missing_secret_from_a_present_one() {
+        let gateway = GatewayConfig::default();
+        assert!(format!("{gateway:?}").contains("token: <empty>"));
+        let gateway = GatewayConfig {
+            token: "x".to_owned(),
+            ..GatewayConfig::default()
+        };
+        assert!(format!("{gateway:?}").contains("token: <redacted>"));
+
+        let providers = ProvidersConfig::default();
+        assert!(format!("{providers:?}").contains("kimi_api_key: None"));
+        let providers = ProvidersConfig {
+            kimi_api_key: Some("x".to_owned()),
+            ..ProvidersConfig::default()
+        };
+        assert!(format!("{providers:?}").contains("kimi_api_key: Some(<redacted>)"));
+
+        assert_eq!(format!("{:?}", Redacted::of("")), "<empty>");
+        assert_eq!(format!("{:?}", Redacted::of(" \t\n")), "<empty>");
+        assert_eq!(format!("{:?}", Redacted::of(b"key")), "<redacted>");
+        assert_eq!(format!("{:?}", Redacted::of(Vec::<u8>::new())), "<empty>");
     }
 }

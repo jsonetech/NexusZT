@@ -5,6 +5,7 @@
 //! provided here for tests and for local development without a broker.
 
 use async_trait::async_trait;
+use nexus_core::config::Redacted;
 
 use crate::error::SecretsResult;
 
@@ -30,12 +31,29 @@ pub trait SecretProvider: Send + Sync {
 /// A [`SecretProvider`] backed by fixed in-memory values.
 ///
 /// Useful for tests and for local development where no broker is available. It
-/// never touches the network or the filesystem.
-#[derive(Debug, Clone, Default)]
+/// never touches the network or the filesystem. `Debug` says which values are
+/// set and never what they are.
+#[derive(Clone, Default)]
 pub struct StaticSecretProvider {
     session_cookies: Vec<u8>,
     provider_token: String,
     audit_signing_key: Vec<u8>,
+}
+
+impl std::fmt::Debug for StaticSecretProvider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Destructured, so that a field added later has to be considered here.
+        let Self {
+            session_cookies,
+            provider_token,
+            audit_signing_key,
+        } = self;
+        f.debug_struct("StaticSecretProvider")
+            .field("session_cookies", &Redacted::of(session_cookies))
+            .field("provider_token", &Redacted::of(provider_token))
+            .field("audit_signing_key", &Redacted::of(audit_signing_key))
+            .finish()
+    }
 }
 
 impl StaticSecretProvider {
@@ -90,6 +108,26 @@ mod tests {
         assert_eq!(
             provider.audit_signing_key().await.expect("audit key"),
             b"audit-key".to_vec()
+        );
+    }
+
+    #[test]
+    fn debug_says_which_values_are_set_and_never_what_they_are() {
+        // Bytes would be listed as numbers by a derived `Debug`, so the whole output is pinned.
+        let provider =
+            StaticSecretProvider::new(vec![0xAB, 0xCD], "canary-token", vec![0xEF, 0x01, 0x23]);
+        assert_eq!(
+            format!("{provider:?}"),
+            "StaticSecretProvider { session_cookies: <redacted>, provider_token: <redacted>, \
+             audit_signing_key: <redacted> }"
+        );
+        assert!(!format!("{provider:#?}").contains("canary"));
+
+        let unset = StaticSecretProvider::default();
+        assert_eq!(
+            format!("{unset:?}"),
+            "StaticSecretProvider { session_cookies: <empty>, provider_token: <empty>, \
+             audit_signing_key: <empty> }"
         );
     }
 
