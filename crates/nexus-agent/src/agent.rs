@@ -77,10 +77,20 @@ impl NexusAgent {
     /// session tool resolves credentials for the correct user. `max_iterations`
     /// bounds the number of agent turns for this call.
     ///
+    /// Every call starts from an empty conversation. A Strands agent keeps its
+    /// messages from one invocation to the next, and the gateway shares one agent
+    /// between all its callers: a kept conversation would put one caller's prompts
+    /// and replies in front of the model while it answers another, and would let a
+    /// request that was abandoned half way (its client left) leave its leftovers
+    /// behind. A caller that wants earlier turns in context sends them in `prompt`,
+    /// as the gateway does with the messages of a chat request.
+    ///
     /// # Errors
     ///
     /// Returns [`AgentError::Strands`] if the invocation fails.
     pub async fn invoke(&mut self, prompt: &str, user_id: &str) -> Result<String, AgentError> {
+        self.agent.messages_mut().clear();
+
         let state = InvocationState::new();
         let _ = state.insert(UserId(user_id.to_owned()));
 
@@ -164,5 +174,30 @@ mod tests {
             .expect("invocation should succeed");
 
         assert_eq!(text, "Hello from Strands");
+    }
+
+    #[tokio::test]
+    async fn a_callers_conversation_is_not_carried_into_the_next_call() {
+        let model = MockModel::from_turns(["first reply", "second reply"]);
+        let mut agent =
+            NexusAgent::new(&config(ContextStrategy::Summarize), static_secrets(), model)
+                .expect("agent should build");
+
+        agent
+            .invoke("the first caller's question", "user-1")
+            .await
+            .expect("first call");
+        assert_eq!(agent.agent.messages().len(), 2, "a question and its reply");
+
+        let text = agent
+            .invoke("the second caller's question", "user-2")
+            .await
+            .expect("second call");
+        assert_eq!(text, "second reply");
+        assert_eq!(
+            agent.agent.messages().len(),
+            2,
+            "only the second caller's exchange is in the conversation"
+        );
     }
 }

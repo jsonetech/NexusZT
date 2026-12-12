@@ -50,6 +50,18 @@ pub enum SecretsError {
     #[error("broker returned a non-UTF-8 value for a text credential")]
     InvalidUtf8,
 
+    /// A user id or provider name cannot be part of a secret id.
+    ///
+    /// Raised before the broker is contacted. See [`validate_user_id`](crate::validate_user_id)
+    /// and [`validate_provider`](crate::validate_provider) for the rules.
+    #[error("the {what} {reason}")]
+    InvalidIdentifier {
+        /// What was checked: `"user id"` or `"provider"`.
+        what: &'static str,
+        /// What is wrong with it, for example `"contains a path separator"`.
+        reason: &'static str,
+    },
+
     /// Unix domain sockets are unavailable on this platform.
     ///
     /// Returned instead of attempting a connection on targets where

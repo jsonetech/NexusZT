@@ -1,10 +1,17 @@
 //! Central configuration for the NEXUS-ZT gateway.
 //!
 //! Configuration is read from TOML. Every `${NAME}` placeholder found in a
-//! string field is replaced with the value of the `NAME` environment variable.
+//! string field is replaced with the value of the `NAME` environment variable,
+//! and `${NAME:-default}` falls back to `default` when `NAME` is unset or
+//! empty (the default is literal text and is only expanded when it is used; it
+//! may itself contain placeholders).
+//!
 //! Expansion is recursive: if an environment value itself contains a
 //! placeholder, that placeholder is expanded too. A cycle is reported as an
-//! error after a bounded number of expansions.
+//! error after a bounded number of expansions. A variable whose value is just
+//! its own placeholder (`NAME=${NAME}`, an unfilled line copied from an
+//! environment-file template) is treated as unset instead of being reported as
+//! a cycle.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -50,6 +57,22 @@ pub enum ConfigError {
     /// Expansion exceeded the recursion limit, which indicates a cycle.
     #[error("environment variable expansion exceeded {0} steps (possible cycle)")]
     ExpansionTooDeep(usize),
+
+    /// A variable is still set to its own placeholder (`NAME=${NAME}`), which
+    /// is what an unfilled environment-file template line looks like.
+    #[error(
+        "environment variable {0} is set to its own placeholder ${{{0}}}; put a real value in \
+         your environment file or remove the line"
+    )]
+    UnfilledPlaceholder(String),
+
+    /// The gateway bearer token is empty, so every protected request would be
+    /// rejected.
+    #[error(
+        "gateway.token is empty: set NEXUS_ZT_TOKEN (every protected endpoint rejects requests \
+         while the token is empty)"
+    )]
+    EmptyGatewayToken,
 }
 
 /// Top-level gateway configuration.
@@ -84,6 +107,8 @@ pub struct Config {
     pub routing: RoutingConfig,
     /// Exact + semantic SQLite response cache settings.
     pub cache: ResponseCacheConfig,
+    /// Per-user token budget enforced before an upstream model is called.
+    pub budget: BudgetConfig,
 }
 
 impl Config {
@@ -170,6 +195,47 @@ impl Default for RoutingConfig {
     }
 }
 
+/// Token budget enforced before an upstream model is called.
+///
+/// Usage is measured with the same heuristic as the `usage` block of a chat
+/// completion (about four characters per token). A request is charged for its
+/// prompt and its reply only when an upstream model answered it: a request that
+/// fails, and a reply served from the response cache, cost nothing. Usage is
+/// kept in memory, so it starts from zero after a restart.
+///
+/// The gateway authenticates with one shared token, so the `user` of a request
+/// is a name the caller chose, not an identity: a caller can name a new user for
+/// every request and never meet `max_tokens_per_user`. Set `max_tokens_total`
+/// to bound what the token as a whole can spend.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BudgetConfig {
+    /// Tokens one user may use per window.
+    pub max_tokens_per_user: u64,
+    /// Tokens all users together may use per window, whatever users the
+    /// requests name. `0` (the default) sets no such limit.
+    pub max_tokens_total: u64,
+    /// Length of the budget window in seconds, counted from the user's first
+    /// charge in it. `0` turns the reset off: the allowance then lasts until the
+    /// gateway restarts.
+    pub window_secs: u64,
+    /// Maximum number of distinct users tracked at once. Past it, the user whose
+    /// window started longest ago is forgotten (and so starts from a full
+    /// allowance again).
+    pub max_tracked_users: usize,
+}
+
+impl Default for BudgetConfig {
+    fn default() -> Self {
+        Self {
+            max_tokens_per_user: 1_000_000,
+            max_tokens_total: 0,
+            window_secs: 86_400,
+            max_tracked_users: 10_000,
+        }
+    }
+}
+
 /// Exact + semantic SQLite response cache settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -180,7 +246,12 @@ pub struct ResponseCacheConfig {
     pub db_path: PathBuf,
     /// Entry time-to-live, in seconds.
     pub ttl_secs: u64,
-    /// Semantic trigram cosine similarity threshold in percent (`0..=100`, `100` = exact only).
+    /// Semantic trigram cosine similarity threshold in percent (`0..=100`).
+    ///
+    /// `100` (the default) means exact matches only. Lower values (for example
+    /// `90`) also serve a cached reply for a *similar* prompt, which can return
+    /// the wrong answer for near-duplicates such as "...in Python" versus
+    /// "...in Rust", so fuzzy matching is opt-in.
     pub semantic_threshold_pct: u8,
     /// Maximum number of cached entries retained in SQLite.
     pub max_entries: usize,
@@ -192,7 +263,7 @@ impl Default for ResponseCacheConfig {
             enabled: true,
             db_path: expand_tilde(Path::new("~/.nexus-zt/v5/response_cache.db")),
             ttl_secs: 3600,
-            semantic_threshold_pct: 88,
+            semantic_threshold_pct: 100,
             max_entries: 2000,
         }
     }
@@ -402,6 +473,26 @@ impl Default for GatewayConfig {
     }
 }
 
+impl GatewayConfig {
+    /// Check that a bearer token is configured.
+    ///
+    /// The authentication middleware never authenticates against an empty
+    /// token, so a gateway started without one would boot and then answer every
+    /// protected request with `401`. Binaries call this right after loading the
+    /// configuration to fail fast with an actionable message instead.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::EmptyGatewayToken`] when the token is empty or
+    /// only whitespace.
+    pub fn require_token(&self) -> Result<(), ConfigError> {
+        if self.token.trim().is_empty() {
+            return Err(ConfigError::EmptyGatewayToken);
+        }
+        Ok(())
+    }
+}
+
 impl Default for BrowserConfig {
     fn default() -> Self {
         Self {
@@ -544,23 +635,80 @@ trait ExpandEnv {
     fn expand_env(&mut self) -> Result<(), ConfigError>;
 }
 
+/// Index of the `}` that closes a placeholder whose body starts at `tail[0]`.
+///
+/// Nested `${...}` inside the body (a default that is itself a placeholder) are
+/// balanced, so `${A:-${B}}` closes at the outer brace.
+fn placeholder_end(tail: &str) -> Option<usize> {
+    let bytes = tail.as_bytes();
+    let mut depth = 1usize;
+    let mut index = 0usize;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'$' if bytes.get(index + 1) == Some(&b'{') => {
+                depth += 1;
+                index += 2;
+                continue;
+            }
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(index);
+                }
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    None
+}
+
 fn expand_env_string(input: &str) -> Result<String, ConfigError> {
     let mut current = input.to_owned();
     let mut steps = 0usize;
 
     while let Some(start) = current.find("${") {
         let tail = &current[start + 2..];
-        let end = tail
-            .find('}')
+        let end = placeholder_end(tail)
             .ok_or_else(|| ConfigError::UnterminatedPlaceholder(current.clone()))?;
-        let name = &tail[..end];
+        let body = &tail[..end];
+        let (name, default) = match body.split_once(":-") {
+            Some((name, default)) => (name, Some(default)),
+            None => (body, None),
+        };
         if name.is_empty() {
             return Err(ConfigError::EmptyEnvVarName(current.clone()));
         }
 
-        let value = std::env::var(name).map_err(|_| ConfigError::MissingEnvVar(name.to_owned()))?;
+        let value = match std::env::var(name) {
+            Ok(value) => Some(value),
+            Err(std::env::VarError::NotPresent) => None,
+            Err(std::env::VarError::NotUnicode(_)) => {
+                return Err(ConfigError::MissingEnvVar(name.to_owned()));
+            }
+        };
+        // `NAME=${NAME}` is an unfilled template line, not a value.
+        let unfilled = value
+            .as_deref()
+            .is_some_and(|value| value.trim() == format!("${{{name}}}"));
+        let replacement = match (value, default) {
+            (Some(_), Some(default)) if unfilled => default.to_owned(),
+            (Some(value), Some(default)) => {
+                if value.is_empty() {
+                    default.to_owned()
+                } else {
+                    value
+                }
+            }
+            (None, Some(default)) => default.to_owned(),
+            (Some(_), None) if unfilled => {
+                return Err(ConfigError::UnfilledPlaceholder(name.to_owned()));
+            }
+            (Some(value), None) => value,
+            (None, None) => return Err(ConfigError::MissingEnvVar(name.to_owned())),
+        };
         let stop = start + 2 + end + 1;
-        current.replace_range(start..stop, &value);
+        current.replace_range(start..stop, &replacement);
 
         steps += 1;
         if steps > MAX_EXPANSION_DEPTH {
@@ -764,6 +912,45 @@ impl ExpandEnv for Config {
 mod tests {
     use super::*;
 
+    #[test]
+    fn budget_defaults_to_one_million_tokens_per_day() {
+        let budget = Config::default().budget;
+        assert_eq!(budget.max_tokens_per_user, 1_000_000);
+        assert_eq!(budget.window_secs, 86_400);
+        assert_eq!(budget.max_tracked_users, 10_000);
+        assert_eq!(budget.max_tokens_total, 0, "no ceiling over all users");
+    }
+
+    #[test]
+    fn the_ceiling_over_all_users_is_read_from_the_budget_section() {
+        let config: Config =
+            toml::from_str("[budget]\nmax_tokens_total = 5000000\n").expect("valid TOML");
+        assert_eq!(config.budget.max_tokens_total, 5_000_000);
+        assert_eq!(
+            config.budget.max_tokens_per_user,
+            BudgetConfig::default().max_tokens_per_user
+        );
+    }
+
+    #[test]
+    fn budget_section_overrides_only_the_keys_it_names() {
+        let config: Config =
+            toml::from_str("[budget]\nmax_tokens_per_user = 500\nwindow_secs = 60\n")
+                .expect("valid TOML");
+        assert_eq!(config.budget.max_tokens_per_user, 500);
+        assert_eq!(config.budget.window_secs, 60);
+        assert_eq!(
+            config.budget.max_tracked_users,
+            BudgetConfig::default().max_tracked_users
+        );
+    }
+
+    #[test]
+    fn a_config_without_a_budget_section_uses_the_defaults() {
+        let config: Config = toml::from_str("[gateway]\nport = 3002\n").expect("valid TOML");
+        assert_eq!(config.budget, BudgetConfig::default());
+    }
+
     fn test_env(name: &str) -> String {
         format!("NEXUS_ZT_TEST_{}_{}", std::process::id(), name)
     }
@@ -824,6 +1011,111 @@ mod tests {
             expand_env_string(&input),
             Err(ConfigError::MissingEnvVar(name)) if name == key
         ));
+    }
+
+    #[test]
+    fn default_applies_only_when_the_variable_is_unset_or_empty() {
+        let unset = test_env("DEFAULT_UNSET");
+        let empty = test_env("DEFAULT_EMPTY");
+        let set = test_env("DEFAULT_SET");
+        std::env::set_var(&empty, "");
+        std::env::set_var(&set, "real");
+
+        let with_default = |name: &str| expand_env_string(&format!("[${{{name}:-fallback}}]"));
+        assert_eq!(with_default(&unset).expect("unset"), "[fallback]");
+        assert_eq!(with_default(&empty).expect("empty"), "[fallback]");
+        assert_eq!(with_default(&set).expect("set"), "[real]");
+
+        // An empty default is allowed and yields an empty string.
+        assert_eq!(
+            expand_env_string(&format!("${{{unset}:-}}")).expect("empty default"),
+            ""
+        );
+        // Without a default an empty value is still a value (unchanged behaviour).
+        assert_eq!(
+            expand_env_string(&format!("${{{empty}}}")).expect("empty value"),
+            ""
+        );
+
+        std::env::remove_var(&empty);
+        std::env::remove_var(&set);
+    }
+
+    #[test]
+    fn default_may_be_a_placeholder_and_is_only_expanded_when_used() {
+        let primary = test_env("NESTED_PRIMARY");
+        let secondary = test_env("NESTED_SECONDARY");
+        let never_set = test_env("NESTED_NEVER_SET");
+        std::env::set_var(&secondary, "from-secondary");
+
+        let input = format!("${{{primary}:-${{{secondary}}}}}");
+        assert_eq!(
+            expand_env_string(&input).expect("falls back to secondary"),
+            "from-secondary"
+        );
+
+        // The default references a variable that does not exist, but the
+        // primary is set, so the default is never evaluated.
+        std::env::set_var(&primary, "from-primary");
+        let input = format!("${{{primary}:-${{{never_set}}}}}");
+        assert_eq!(
+            expand_env_string(&input).expect("default is lazy"),
+            "from-primary"
+        );
+
+        std::env::remove_var(&primary);
+        std::env::remove_var(&secondary);
+    }
+
+    #[test]
+    fn unfilled_template_line_is_not_reported_as_a_cycle() {
+        let key = test_env("UNFILLED");
+        std::env::set_var(&key, format!("${{{key}}}"));
+
+        // No default: a precise error rather than "possible cycle".
+        assert!(matches!(
+            expand_env_string(&format!("${{{key}}}")),
+            Err(ConfigError::UnfilledPlaceholder(name)) if name == key
+        ));
+        // With a default it behaves like an unset variable.
+        assert_eq!(
+            expand_env_string(&format!("${{{key}:-fallback}}")).expect("default applies"),
+            "fallback"
+        );
+
+        std::env::remove_var(&key);
+    }
+
+    #[test]
+    fn real_cycles_are_still_detected() {
+        let a = test_env("CYCLE_A");
+        let b = test_env("CYCLE_B");
+        std::env::set_var(&a, format!("${{{b}}}"));
+        std::env::set_var(&b, format!("${{{a}}}"));
+
+        assert!(matches!(
+            expand_env_string(&format!("${{{a}}}")),
+            Err(ConfigError::ExpansionTooDeep(_))
+        ));
+
+        std::env::remove_var(&a);
+        std::env::remove_var(&b);
+    }
+
+    #[test]
+    fn require_token_rejects_empty_and_blank_tokens() {
+        let mut gateway = GatewayConfig::default();
+        assert!(matches!(
+            gateway.require_token(),
+            Err(ConfigError::EmptyGatewayToken)
+        ));
+        gateway.token = "   ".to_owned();
+        assert!(matches!(
+            gateway.require_token(),
+            Err(ConfigError::EmptyGatewayToken)
+        ));
+        gateway.token = "secret".to_owned();
+        assert!(gateway.require_token().is_ok());
     }
 
     #[test]
@@ -988,8 +1280,8 @@ kimi_api_key = "${{{kimi}}}"
         // section) bypass `expand_tilde_paths`, so each Default must expand
         // `~` itself. A literal `~` path makes sqlite open
         // `<cwd>/~/.nexus-zt/...` instead of the home directory.
-        let home_set = std::env::var_os("USERPROFILE").is_some()
-            || std::env::var_os("HOME").is_some();
+        let home_set =
+            std::env::var_os("USERPROFILE").is_some() || std::env::var_os("HOME").is_some();
         if !home_set {
             return;
         }

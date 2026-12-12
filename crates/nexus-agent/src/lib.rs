@@ -27,7 +27,7 @@ mod tools;
 mod toon;
 
 pub use agent::NexusAgent;
-pub use budget::BudgetGuard;
+pub use budget::{BudgetGuard, Reservation};
 pub use context::context_manager_for;
 pub use error::{AgentError, SessionToolError};
 pub use session_injector::{

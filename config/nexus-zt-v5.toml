@@ -4,6 +4,7 @@
 [gateway]
 host = "127.0.0.1"
 port = 3002
+# Required: the gateway refuses to start while NEXUS_ZT_TOKEN is unset or empty.
 token = "${NEXUS_ZT_TOKEN}"
 max_concurrent_requests = 100
 request_timeout_secs = 120
@@ -24,22 +25,28 @@ providers = ["claude-web", "chatgpt-web"]
 endpoint = "ws://127.0.0.1:9224/bidi"
 providers = ["gemini-web", "grok-web"]
 
-[network.wireguard]
-private_key = "${WG_PRIVATE_KEY}"
-peer_public_key = "${WG_PEER_PUBLIC_KEY}"
-endpoint = "${WG_ENDPOINT}"
-
-[network.shadowsocks]
-server = "${SS_SERVER}"
-password = "${SS_PASSWORD}"
-method = "${SS_METHOD}"
+# Optional outbound tunnels. They are off by default because every variable a
+# section references is mandatory once the section is present: uncomment a
+# section and export its variables (see scripts/deploy/nexus-zt.env.template)
+# to enable it.
+#
+# [network.wireguard]
+# private_key = "${WG_PRIVATE_KEY}"
+# peer_public_key = "${WG_PEER_PUBLIC_KEY}"
+# endpoint = "${WG_ENDPOINT}"
+#
+# [network.shadowsocks]
+# server = "${SS_SERVER}"
+# password = "${SS_PASSWORD}"
+# method = "${SS_METHOD}"
 
 [auth]
 db_path = "~/.nexus-zt/sessions.db"
 master_key_source = "Keyring"
 
 [providers]
-kimi_api_key = "${NVIDIA_API_KEY}"
+# Optional: with no NVIDIA_API_KEY the gateway starts without an upstream provider.
+kimi_api_key = "${NVIDIA_API_KEY:-}"
 nvidia_base_url = "https://integrate.api.nvidia.com/v1"
 
 [secrets]
@@ -51,7 +58,10 @@ provider_tokens = "nexus/provider-tokens"
 audit_signing_key = "nexus/audit-signing-key"
 
 [crypto]
-fips_enabled = true
+# `true` makes the gateway refuse to start unless the binary was built with
+# `--features fips` (needs cmake and a C toolchain). The default build uses the
+# portable aws-lc-rs provider, so it ships with FIPS off.
+fips_enabled = false
 pqc_enabled = true
 
 [agent]
@@ -75,5 +85,23 @@ default = ["claude-web", "chatgpt-web", "kimi-k3.1-pro"]
 enabled = true
 db_path = "~/.nexus-zt/v5/response_cache.db"
 ttl_secs = 3600
-semantic_threshold_pct = 88
+# 100 = exact matches only. Lower it (for example 90) to also serve a cached
+# reply for a *similar* prompt; near-duplicates can then return a wrong answer.
+semantic_threshold_pct = 100
 max_entries = 2000
+
+[budget]
+# Tokens one user may use per window: prompt + reply, estimated at about four
+# characters per token. Requests that fail, and replies served from the cache,
+# are not charged. A user over the limit gets 429 with a Retry-After header.
+max_tokens_per_user = 1000000
+# Tokens ALL users together may use per window, whatever user names the requests
+# carry. The gateway has one shared token, so a `user` is only a label the caller
+# chose and a per-user allowance cannot stop a caller that keeps changing it; this
+# limit can. 0 = no such limit. Over it, a request gets the same 429.
+max_tokens_total = 0
+# Seconds until a user's allowance resets (counted from their first charge in
+# the window). 0 = never: the allowance then lasts until the gateway restarts.
+window_secs = 86400
+# Distinct users tracked at once; past this the oldest window is forgotten.
+max_tracked_users = 10000

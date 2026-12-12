@@ -12,8 +12,10 @@
 
 mod client;
 mod error;
+mod ident;
 mod provider;
 
 pub use client::BasilSecretProvider;
 pub use error::{SecretsError, SecretsResult};
+pub use ident::{validate_provider, validate_user_id};
 pub use provider::{SecretProvider, StaticSecretProvider};

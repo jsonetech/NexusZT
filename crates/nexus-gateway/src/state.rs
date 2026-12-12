@@ -116,6 +116,7 @@ impl AppState {
             config.routing.max_in_flight_per_session,
             config.routing.coalesce_in_flight,
         ));
+        let budget = Arc::new(BudgetGuard::from_config(&config.budget));
         Self {
             config,
             secrets: None,
@@ -124,7 +125,7 @@ impl AppState {
             provider: None,
             auth: None,
             network,
-            budget: Arc::new(BudgetGuard::new(1_000_000)),
+            budget,
             arbiter: Arc::new(FormatArbiter::default()),
             metrics_registry,
             cache_metrics,

@@ -21,6 +21,7 @@ use nexus_core::config::CredentialNames;
 use tonic::transport::Channel;
 
 use crate::error::{SecretsError, SecretsResult};
+use crate::ident::{validate_provider, validate_user_id};
 use crate::provider::SecretProvider;
 
 /// Default per-request timeout, matching the Basil client default.
@@ -148,12 +149,17 @@ impl BasilSecretProvider {
 #[async_trait]
 impl SecretProvider for BasilSecretProvider {
     async fn session_cookies(&self, user_id: &str) -> SecretsResult<Vec<u8>> {
+        invalid_identifier("user id", validate_user_id(user_id))?;
         let secret_id = format!("{}/{}", self.credential_names.session_cookies, user_id);
         let mut clone = self.clone();
         clone.fetch(secret_id).await
     }
 
     async fn provider_token(&self, provider: &str, user_id: &str) -> SecretsResult<String> {
+        // Both parts come from outside (the caller's `user`, the model's choice of provider):
+        // neither may change which secret the id names.
+        invalid_identifier("provider", validate_provider(provider))?;
+        invalid_identifier("user id", validate_user_id(user_id))?;
         let secret_id = format!(
             "{}/{}/{}",
             self.credential_names.provider_tokens, provider, user_id
@@ -168,6 +174,11 @@ impl SecretProvider for BasilSecretProvider {
         let mut clone = self.clone();
         clone.fetch(secret_id).await
     }
+}
+
+/// Turns the verdict of an identifier check into a [`SecretsError`].
+fn invalid_identifier(what: &'static str, checked: Result<(), &'static str>) -> SecretsResult<()> {
+    checked.map_err(|reason| SecretsError::InvalidIdentifier { what, reason })
 }
 
 /// Establish a tonic [`Channel`] over the broker's Unix socket.
@@ -273,6 +284,37 @@ mod tests {
         assert!(matches!(
             err,
             SecretsError::SocketNotFound { .. } | SecretsError::UnsupportedPlatform
+        ));
+    }
+
+    #[tokio::test]
+    async fn identifiers_that_would_change_the_secret_id_never_reach_the_broker() {
+        // The socket does not exist, so a request that got as far as the broker would fail
+        // with SocketNotFound: InvalidIdentifier proves it was stopped before.
+        let provider = BasilSecretProvider::lazy("/nonexistent/broker.sock", names());
+        let rejected = |err: SecretsError, what: &str| {
+            assert!(
+                matches!(&err, SecretsError::InvalidIdentifier { what: w, .. } if *w == what),
+                "{err:?}"
+            );
+        };
+
+        let err = provider.provider_token("deepseek", "../alice").await;
+        rejected(err.expect_err("path in user id"), "user id");
+        let err = provider.provider_token("deepseek/alice", "bob").await;
+        rejected(err.expect_err("path in provider"), "provider");
+        let err = provider.provider_token("", "bob").await;
+        rejected(err.expect_err("empty provider"), "provider");
+        let err = provider.session_cookies("a/b").await;
+        rejected(err.expect_err("path in user id"), "user id");
+
+        // A well-formed pair gets as far as looking for the broker.
+        let err = provider
+            .provider_token("deepseek", "alice@example.com")
+            .await;
+        assert!(!matches!(
+            err.expect_err("no broker"),
+            SecretsError::InvalidIdentifier { .. }
         ));
     }
 

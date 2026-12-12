@@ -2,24 +2,44 @@
 
 use std::sync::Arc;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use axum::ServiceExt;
-use nexus_agent::NexusAgent;
-use nexus_core::config::Config;
-use nexus_crypto::CryptoError;
-use nexus_durable::{AgentscopeDurableBackend, DurableBackend};
-use nexus_gateway::{build_app, AppState};
-use nexus_providers::NvidiaKimiClient;
-use nexus_secrets::{BasilSecretProvider, SecretProvider, StaticSecretProvider};
-use tokio::sync::Mutex;
+use nexus_gateway::{bootstrap, build_app, logging};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
-/// Default model id used when `NEXUS_ZT_MODEL_ID` is unset.
-///
-/// No live model is bundled in the self-hosted profile: the agent is built with
-/// this Bedrock-style id, and if no reachable model is configured the chat
-/// endpoint returns a typed 5xx rather than panicking.
-const DEFAULT_MODEL_ID: &str = "anthropic.claude-3-5-sonnet-20241022-v2:0";
+/// Initialise gateway logging: JSON lines on stdout, or appended to the file
+/// named by `NEXUS_ZT_LOG_FILE` (a Windows service has no console).
+fn init_gateway_tracing() {
+    let registry = tracing_subscriber::registry()
+        .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")));
+
+    let log_file = logging::log_file_from_env().and_then(|path| {
+        match logging::open_log_file(&path) {
+            Ok(file) => Some(file),
+            Err(err) => {
+                // Logging is not up yet, so stderr is the only place to say so.
+                eprintln!(
+                    "cannot open the log file {}: {err}; logging to stdout instead",
+                    path.display()
+                );
+                None
+            }
+        }
+    });
+
+    match log_file {
+        Some(file) => registry
+            .with(
+                tracing_subscriber::fmt::layer()
+                    .json()
+                    .with_writer(std::sync::Mutex::new(file)),
+            )
+            .init(),
+        None => registry
+            .with(tracing_subscriber::fmt::layer().json())
+            .init(),
+    }
+}
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -30,10 +50,7 @@ async fn main() -> Result<()> {
         _ => {}
     }
 
-    tracing_subscriber::registry()
-        .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
-        .with(tracing_subscriber::fmt::layer().json())
-        .init();
+    init_gateway_tracing();
 
     // On Windows, when the process is launched by the Service Control Manager
     // (SCM), hand control to the service dispatcher and block until the service
@@ -53,97 +70,9 @@ async fn main() -> Result<()> {
         }
     }
 
-    let config_path =
-        std::env::var("NEXUS_ZT_CONFIG").unwrap_or_else(|_| "config/nexus-zt.toml".to_owned());
-    let config = Config::load(&config_path)?;
-
-    // 1. Install the process-wide crypto provider before any TLS. A second call
-    //    (already installed) is tolerated.
-    if let Some(crypto) = &config.crypto {
-        match nexus_crypto::install_crypto_provider(crypto.fips_enabled) {
-            Ok(()) | Err(CryptoError::ProviderAlreadyInstalled) => {}
-            Err(err) => return Err(err.into()),
-        }
-    }
-
-    // 2. Secret provider: a lazy Basil broker client when configured, otherwise
-    //    an in-memory static provider for broker-less local runs.
-    let secrets: Arc<dyn SecretProvider> = match &config.secrets {
-        Some(cfg) => Arc::new(BasilSecretProvider::lazy(
-            cfg.broker_socket.clone(),
-            cfg.credential_names.clone(),
-        )),
-        None => Arc::new(StaticSecretProvider::default()),
-    };
-
-    // 3. Agent engine with a configurable model id.
-    let agent_cfg = config.agent.clone().unwrap_or_default();
-    let model_id =
-        std::env::var("NEXUS_ZT_MODEL_ID").unwrap_or_else(|_| DEFAULT_MODEL_ID.to_owned());
-    let agent = NexusAgent::new(&agent_cfg, Arc::clone(&secrets), model_id)?;
-    let agent = Arc::new(Mutex::new(agent));
-
-    // 4. Durable backend (self-hosted SQLite only in this profile).
-    let durable_cfg = config.durable.clone().unwrap_or_default();
-    let durable = AgentscopeDurableBackend::from_config(&durable_cfg)?;
-    let durable: Arc<dyn DurableBackend> = Arc::new(durable);
-
-    // 5. Kimi/NVIDIA provider client, built from config when both the API key
-    //    and base URL are configured. When present, the chat endpoint routes
-    //    through this real provider instead of the (model-less) agent.
-    let provider = match (
-        &config.providers.kimi_api_key,
-        &config.providers.nvidia_base_url,
-    ) {
-        (Some(key), Some(base)) if !key.is_empty() && !base.is_empty() => {
-            Some(Arc::new(NvidiaKimiClient::new(key.clone(), base.clone())))
-        }
-        _ => None,
-    };
-
-    // Capture the bind address before `config` is moved into the state.
-    let addr = format!("{}:{}", config.gateway.host, config.gateway.port);
-
-    // 6. Encrypted SQLite session store (nexus-auth). Best-effort at startup:
-    //    a missing master key degrades to `auth_store_ready: false` without
-    //    blocking the gateway.
-    let auth = match nexus_auth::SessionStore::open(&config.auth) {
-        Ok(store) => Some(Arc::new(store)),
-        Err(err) => {
-            tracing::warn!(error = %err, "session store unavailable; auth_store_ready=false");
-            None
-        }
-    };
-
-    // 9. SQLite exact + semantic response cache. Best-effort at startup.
-    let response_cache = if config.cache.enabled {
-        match nexus_gateway::response_cache::ResponseCache::open(&config.cache) {
-            Ok(cache) => Some(Arc::new(cache)),
-            Err(err) => {
-                tracing::warn!(error = %err, "response cache unavailable");
-                None
-            }
-        }
-    } else {
-        None
-    };
-
-    let state = AppState::new(config)
-        .with_secrets(secrets)
-        .with_agent(agent)
-        .with_durable(durable);
-    let state = match provider {
-        Some(provider) => state.with_provider(provider),
-        None => state,
-    };
-    let state = match auth {
-        Some(auth) => state.with_auth(auth),
-        None => state,
-    };
-    let state = match response_cache {
-        Some(cache) => state.with_response_cache(cache),
-        None => state,
-    };
+    let config = bootstrap::load_config(&bootstrap::config_path())?;
+    let addr = bootstrap::bind_address(&config);
+    let state = bootstrap::build_state(config)?;
 
     let app = build_app(state)?;
     let listener = tokio::net::TcpListener::bind(&addr).await?;

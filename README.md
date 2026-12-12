@@ -49,7 +49,7 @@ All routes are protected by bearer token authentication (`gateway.token`), reque
 | `GET /health` | Liveness check (`200 OK`). |
 | `GET /ready` | Subsystem readiness (`crypto`, `durable`, `secrets`, `agent`). |
 | `GET /metrics` | Prometheus text exposition (`toon_cache_hits_total`, `toon_cache_misses_total`, `toon_cache_entries`, `toon_tokens_saved_total`). |
-| `POST /v1/chat/completions` | Chat completion with opt-in `x-preprocess-structured: true` (`PromptPreprocessor`) or `x-format-arbiter: true` (persistent `FormatArbiter`), per-user `BudgetGuard`, retry layer, and durable step recording. |
+| `POST /v1/chat/completions` | Chat completion with opt-in `x-preprocess-structured: true` (`PromptPreprocessor`) or `x-format-arbiter: true` (persistent `FormatArbiter`), per-user `BudgetGuard` (`429` + `Retry-After` when a user's token allowance for the window is used up; see `[budget]`), retry layer, and durable step recording. |
 | `POST /admin/capture` | Encrypted session/cookie capture into `CaptureStore`. |
 | `GET /admin/errors` | Bounded O(1) `RecentErrorsRing` snapshot and observed `rate_per_second`. |
 | `GET /admin/arbiter` | Live `FormatArbiter` state (`toon_disabled`, `cache_size`, `cache_hit_ratio`, `network_healthy`, `auth_store_ready`). |
@@ -58,7 +58,7 @@ All routes are protected by bearer token authentication (`gateway.token`), reque
 
 ## Configuration
 
-Load configuration from TOML (e.g. `config/nexus-zt.toml`). Environment variables are expanded via `${VAR_NAME}`:
+Load configuration from TOML (e.g. `config/nexus-zt.toml`). Environment variables are expanded via `${VAR_NAME}`, or `${VAR_NAME:-default}` to fall back to a default when the variable is unset or empty:
 
 ```toml
 [gateway]
@@ -83,6 +83,13 @@ providers = ["gemini-web", "grok-web"]
 [auth]
 db_path = "~/.nexus-zt/sessions.db"
 master_key_source = "Keyring"
+
+# Optional: token allowances (these are the defaults).
+[budget]
+max_tokens_per_user = 1000000 # prompt + reply tokens per user and window
+max_tokens_total = 0          # all users together; 0 = no limit (a `user` is only a label)
+window_secs = 86400           # 0 = never reset (until restart)
+max_tracked_users = 10000
 ```
 
 ---
@@ -110,12 +117,16 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full technical details.
 ## Build, Test & Benchmark
 
 ```bash
-# Check formatting and lints across all 12 crates
+# Check formatting and lints across the whole workspace (what CI runs)
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --all-targets --locked -- -D warnings
 
-# Run full workspace test suite (188 tests)
-cargo test --workspace
+# Run the full workspace test suite
+cargo test --workspace --locked
+
+# Boot the real binary against every shipped config and check /health + auth
+cargo build --locked -p nexus-gateway --bin nexus-gateway
+scripts/ci/smoke-boot.sh target/debug/nexus-gateway
 
 # Run TOON experimental benchmark on default corpus
 cargo run --release -p nexus-context --bin toon-lab -- --out ./lab-out
@@ -124,3 +135,10 @@ cargo run --release -p nexus-context --bin toon-lab -- --out ./lab-out
 cargo run --release -p nexus-context --bin toon-lab -- --out ./lab-out \
   --file path/to/data1.json --file path/to/data2.json
 ```
+
+### Continuous integration
+
+- `.github/workflows/ci.yml` runs on every pull request and every push to `main`: `cargo fmt --check`, clippy with `-D warnings` and the test suite on Linux and Windows, and a smoke boot of the shipped configs.
+- `.github/workflows/release.yml` runs on `vX.Y.Z` tags. It publishes only after the tag matches the workspace version (`scripts/ci/check_release_tag.py`) and `ci.yml` passes, and only the publishing job has write access.
+- `.github/workflows/nightly-acp.yml` runs the ACP conformance gate and the upstream drift tripwire.
+- The Rust toolchain is pinned in `rust-toolchain.toml`; bump it deliberately rather than tracking `stable`. Third-party actions are pinned to commit SHAs.

@@ -14,9 +14,12 @@ No real secret is ever stored in a tracked file.
 - **Rust toolchain** (the workspace is built with cargo 1.100.1; edition 2021).
 - **Build dependencies** for the portable `aws-lc-rs` crypto provider: a C
   toolchain (MSVC on Windows, `build-essential` on Debian/Ubuntu).
-- **Optional — FIPS**: enabling the `fips` feature of `nexus-crypto` additionally
+- **Optional — FIPS**: building with `--features fips`
+  (`cargo build --release -p nexus-gateway --features fips`) additionally
   requires `cmake` plus a C/C++ toolchain. The default build is portable and does
-  **not** require FIPS.
+  **not** require FIPS, and the shipped configs set `crypto.fips_enabled = false`.
+  Setting it to `true` on a build without the feature makes the gateway refuse to
+  start (it never silently falls back to a non-FIPS provider).
 - **Optional — Basil secret broker**: if `config.secrets.broker_socket` is set,
   run the local `basil-core` broker and point the socket path at it. Without a
   broker the gateway falls back to an in-memory static provider for local runs.
@@ -51,9 +54,18 @@ cargo build --release -p nexus-gateway
    ```
 
 2. Fill in the environment file with real values **on the host only**. The
-   required variable is `NEXUS_ZT_TOKEN` (the bearer token). Optional variables
-   cover the model provider (`NVIDIA_API_KEY`, `NEXUS_ZT_MODEL_ID`) and the
-   network stack (`WG_*`, `SS_*`). See `scripts/deploy/nexus-zt.env.template`.
+   only required variable is `NEXUS_ZT_TOKEN` (the bearer token); the gateway
+   refuses to start while it is empty. Optional variables, commented out in the
+   template, cover the model provider (`NVIDIA_API_KEY`, `NEXUS_ZT_MODEL_ID`),
+   the network stack (`WG_*`, `SS_*`, only read once the matching
+   `[network.*]` section is uncommented in the config) and
+   `NEXUS_ZT_LOG_FILE` (append the JSON logs to a file instead of stdout; the
+   Windows installer sets it, see §5). See
+   `scripts/deploy/nexus-zt.env.template`.
+
+   Environment files are read verbatim (no `${...}` expansion), so write plain
+   `NAME=value` lines. In the TOML config, `${NAME}` is required and
+   `${NAME:-default}` falls back to `default` when `NAME` is unset or empty.
 
 3. The gateway selects its config from `NEXUS_ZT_CONFIG`
    (default `config/nexus-zt.toml`). The systemd unit and the Windows install
@@ -83,16 +95,27 @@ sudo cp scripts/deploy/nexus-zt-v5.logrotate /etc/logrotate.d/nexus-zt-v5
 
 ## 5. Run as a Windows service
 
-The binary exposes a Windows service entry point,
-`nexus_gateway::service::run`, compiled only on Windows
-(`#[cfg(windows)]`). It registers an SCM control handler, reports `Running`,
-starts the same gateway on a Tokio runtime, and shuts down gracefully on `Stop`.
+The binary has a Windows service entry point, `nexus_gateway::service::run`
+(compiled only on Windows). `main` tries it first: when the Service Control
+Manager (SCM) started the process, the gateway runs as a service; when you start
+the binary from a console, it runs as an ordinary program.
 
-> **Integration note:** `service::run` is the SCM dispatcher entry. To launch
-> the service, the binary's `main` must dispatch to `service::run()` when
-> started by the Service Control Manager (a `#[cfg(windows)]` branch in
-> `main.rs`). Until that branch is wired, use the console binary directly for
-> local runs; the module and scripts below are ready for that one-line wiring.
+As a service it builds the same gateway as the console binary (upstream
+provider, session store and response cache included) and behaves like this:
+
+- It reports *start pending* while the configuration is loaded and the listener
+  is bound, and *running* only once the gateway is listening. The gateway has 60
+  seconds to become ready.
+- If the gateway cannot start (unreadable configuration, an empty
+  `NEXUS_ZT_TOKEN`, a port that is already in use), crashes, or ends without
+  being asked to, the service stops **with a failure** (service-specific exit
+  code 1). `sc.exe query nexus-zt-v5` then shows it as stopped instead of
+  running, the recovery actions below apply, and the reason is in the log file.
+- On `Stop` it shuts the gateway down gracefully (30 seconds allowed).
+- A service has no console, so its logs go to the file named by
+  `NEXUS_ZT_LOG_FILE` (JSON lines, appended; missing directories are created).
+  The install script sets it to `<InstallDir>\logs\nexus-zt.log` unless you pass
+  `-LogFile` or set the variable in the environment file.
 
 Register, start, and manage the service (elevated PowerShell):
 
@@ -103,14 +126,17 @@ Register, start, and manage the service (elevated PowerShell):
 # Inspect.
 Get-Service nexus-zt-v5
 sc.exe query nexus-zt-v5
+Get-Content -Tail 50 C:\nexus-zt-v5\logs\nexus-zt.log
 
 # Remove.
 .\scripts\deploy\uninstall-windows-service.ps1
 ```
 
-The install script writes `NEXUS_ZT_CONFIG` and the parsed environment file into
-the service's registry `Environment` multi-string, so secrets are not embedded
-in the command line. Failure recovery is set to restart after 5s (three times).
+The install script writes `NEXUS_ZT_CONFIG`, `NEXUS_ZT_LOG_FILE` and the parsed
+environment file into the service's registry `Environment` multi-string, so
+secrets are not embedded in the command line. Failure recovery is set to restart
+after 5s (three times), and applies both when the process dies and when the
+service stops itself with a failure code (`sc.exe failureflag`).
 
 ## 6. Health and readiness checks
 
@@ -153,4 +179,36 @@ Remove-Item -Recurse -Force C:\nexus-zt-v5
   typed `5xx` rather than crashing.
 - TLS trust anchors are not yet wired for outbound provider calls; configure a
   reachable model endpoint and trust store before production use.
+- Each user has a token allowance (`[budget]` in `config/nexus-zt-v5.toml`:
+  1,000,000 tokens per 24 hours by default, estimated at about four characters
+  per token, prompt and reply together). A user over the limit gets `429` with
+  a `Retry-After` header; requests that fail and replies served from the
+  response cache are not charged. Usage lives in memory and starts from zero
+  after a restart.
+- **Who "the user" is.** The gateway has one shared bearer token
+  (`NEXUS_ZT_TOKEN`), so everybody who holds it is the same principal. The `user`
+  / `user_id` of a request (`default` when absent or blank) is a name the caller
+  picks and is **not authenticated**. It decides which per-user allowance a
+  request is charged to, which secrets the agent's `check_session_status` tool
+  looks up on the broker (`<provider-tokens>/<provider>/<user>`), and which
+  concurrent requests may be answered once. Nothing stops a caller from naming
+  somebody else, or a new name for every request, so the per-user allowance
+  is a fairness tool between clients you trust, not a security limit. What
+  bounds the token as a whole is `max_tokens_total` in `[budget]` (`0`, the
+  default, means no limit): it counts every request whatever user it names,
+  forgetting a user does not give its tokens back, and a refusal is the same
+  `429` `budget_exceeded` with a `Retry-After` header and no token counts (they
+  would tell each caller what the others used). If users must not be able to
+  act as each other, run one gateway and token per trust domain, or put a proxy
+  in front that authenticates them and sets `user` itself.
+- A `user` has to be one plain name: 1 to 128 bytes, no control characters,
+  no `/` or `\`, not `.` or `..`. Anything else is a `400` (`invalid_request`).
+  The same rule guards the broker ids, and the provider the model passes to
+  `check_session_status` is held to letters, digits, `-`, `_` and `.` (at most
+  64 bytes), so neither can name a different secret than the one intended.
+- The agent engine is a single shared instance that serves one request at a time,
+  so requests routed to it queue behind each other. Every call starts from an
+  empty conversation (the chat endpoint puts the request's own messages in the
+  prompt): the agent used to keep its history between calls, which put one
+  caller's messages in front of the model while it answered the next.
 - Keep the environment file mode `0600` and never commit it.

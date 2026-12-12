@@ -9,7 +9,7 @@ use axum::{
 };
 use nexus_agent::NexusAgent;
 use nexus_core::config::{AgentConfig, Config};
-use nexus_durable::{DurableBackend, DurableResult, StepFn};
+use nexus_durable::{AgentscopeDurableBackend, DurableBackend, DurableResult, StepFn};
 use nexus_gateway::{build_app, build_router, AppState};
 use nexus_secrets::StaticSecretProvider;
 use serde_json::{json, Value};
@@ -24,6 +24,17 @@ struct FakeDurable;
 impl DurableBackend for FakeDurable {
     async fn run_step(&self, _name: &str, payload: Value, step: StepFn) -> DurableResult<Value> {
         step(payload).await
+    }
+}
+
+/// A durable backend that replays one fixed, stale record for every step, like
+/// a ledger whose identity ignores the payload.
+struct StaleDurable;
+
+#[async_trait]
+impl DurableBackend for StaleDurable {
+    async fn run_step(&self, _name: &str, _payload: Value, _step: StepFn) -> DurableResult<Value> {
+        Ok(json!({ "id": "chatcmpl-stale", "reply": "stale reply" }))
     }
 }
 
@@ -161,6 +172,280 @@ async fn chat_invokes_agent_and_records_durable_step() {
     assert_eq!(response.status(), StatusCode::OK);
     let body = json_body(response).await;
     assert_eq!(body["reply"], "Hello from gateway");
+}
+
+/// Build a state with an in-process agent that answers with `turns` in order.
+fn agent_state(turns: [&'static str; 2], durable: Arc<dyn DurableBackend>) -> AppState {
+    let mut config = Config::default();
+    config.gateway.token = "secret".to_owned();
+    agent_state_with(config, turns, durable)
+}
+
+/// Like [`agent_state`], for a caller-supplied configuration.
+fn agent_state_with(
+    config: Config,
+    turns: [&'static str; 2],
+    durable: Arc<dyn DurableBackend>,
+) -> AppState {
+    let secrets: Arc<dyn nexus_secrets::SecretProvider> = Arc::new(StaticSecretProvider::new(
+        b"cookies".to_vec(),
+        "token",
+        b"audit",
+    ));
+    let agent = NexusAgent::new(
+        &AgentConfig::default(),
+        secrets,
+        MockModel::from_turns(turns),
+    )
+    .expect("agent should build");
+    AppState::new(config)
+        .with_durable(durable)
+        .with_agent(Arc::new(Mutex::new(agent)))
+}
+
+#[tokio::test]
+async fn chat_with_the_real_ledger_returns_each_requests_own_reply() {
+    // Regression: the ledger identity used to come from the step name alone, so
+    // every chat request after the first was answered with the first reply.
+    let ledger = AgentscopeDurableBackend::in_memory().expect("in-memory ledger");
+    let router = build_router(agent_state(["reply one", "reply two"], Arc::new(ledger)));
+    let ask = || {
+        json_request(
+            "POST",
+            "/v1/chat/completions",
+            "secret",
+            json!({ "user_id": "user-1", "prompt": "the very same prompt" }),
+        )
+    };
+
+    let first = router.clone().oneshot(ask()).await.expect("first");
+    assert_eq!(first.status(), StatusCode::OK);
+    let first = json_body(first).await;
+    let second = router.oneshot(ask()).await.expect("second");
+    assert_eq!(second.status(), StatusCode::OK);
+    let second = json_body(second).await;
+
+    assert_eq!(first["reply"], "reply one");
+    assert_eq!(second["reply"], "reply two");
+    assert_ne!(first["id"], second["id"], "completion ids are unique");
+}
+
+#[tokio::test]
+async fn chat_never_returns_a_stale_durable_record() {
+    // Even if the ledger replays a record that belongs to another request, the
+    // handler serves the reply it just produced.
+    let router = build_router(agent_state(
+        ["fresh reply", "unused"],
+        Arc::new(StaleDurable),
+    ));
+    let response = router
+        .oneshot(json_request(
+            "POST",
+            "/v1/chat/completions",
+            "secret",
+            json!({ "user_id": "user-1", "prompt": "hello" }),
+        ))
+        .await
+        .expect("router should respond");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = json_body(response).await;
+    assert_eq!(body["reply"], "fresh reply");
+    assert_ne!(body["id"], "chatcmpl-stale");
+}
+
+/// A configuration where every user may use `max_tokens` per hour.
+fn budget_config(max_tokens: u64) -> Config {
+    let mut config = Config::default();
+    config.gateway.token = "secret".to_owned();
+    config.budget.max_tokens_per_user = max_tokens;
+    config.budget.window_secs = 3600;
+    config
+}
+
+fn chat_as(user: &str, prompt: &str) -> Request<Body> {
+    json_request(
+        "POST",
+        "/v1/chat/completions",
+        "secret",
+        json!({ "user_id": user, "prompt": prompt }),
+    )
+}
+
+#[tokio::test]
+async fn an_exhausted_budget_is_a_429_with_retry_after() {
+    // 40 characters are 10 estimated prompt tokens; the 2-character reply adds 1.
+    let prompt = "x".repeat(40);
+    let state = agent_state_with(budget_config(12), ["ok", "unused"], Arc::new(FakeDurable));
+    let budget = Arc::clone(&state.budget);
+    let router = build_router(state);
+
+    let first = router
+        .clone()
+        .oneshot(chat_as("alice", &prompt))
+        .await
+        .expect("first response");
+    assert_eq!(first.status(), StatusCode::OK);
+    assert_eq!(
+        budget.remaining("alice"),
+        1,
+        "10 prompt + 1 reply tokens charged out of 12"
+    );
+
+    let second = router
+        .clone()
+        .oneshot(chat_as("alice", &prompt))
+        .await
+        .expect("second response");
+    assert_eq!(second.status(), StatusCode::TOO_MANY_REQUESTS);
+    let retry_after = second
+        .headers()
+        .get("retry-after")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok())
+        .expect("a numeric Retry-After header");
+    assert!((1..=3600).contains(&retry_after));
+    assert_eq!(json_body(second).await["error"], "budget_exceeded");
+
+    // The refusal charged nothing, and another user has their own allowance.
+    assert_eq!(budget.remaining("alice"), 1);
+    let bob = router
+        .oneshot(chat_as("bob", &prompt))
+        .await
+        .expect("bob's response");
+    assert_eq!(bob.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_ceiling_over_all_users_stops_a_caller_who_keeps_changing_its_name() {
+    // Each request is 10 prompt tokens + 1 reply token. Everybody has a large personal
+    // allowance, but all users together may use 22 tokens: two requests.
+    let prompt = "x".repeat(40);
+    let mut config = budget_config(1_000_000);
+    config.budget.max_tokens_total = 22;
+    let router = build_router(agent_state_with(
+        config,
+        ["ok", "ok"],
+        Arc::new(FakeDurable),
+    ));
+
+    for user in ["alice", "bob"] {
+        let response = router
+            .clone()
+            .oneshot(chat_as(user, &prompt))
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::OK, "{user}");
+    }
+
+    let refused = router
+        .oneshot(chat_as("carol", &prompt))
+        .await
+        .expect("carol's response");
+    assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
+    let retry_after = refused
+        .headers()
+        .get("retry-after")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok())
+        .expect("a numeric Retry-After header");
+    assert!((1..=3600).contains(&retry_after));
+    let body = json_body(refused).await;
+    assert_eq!(body["error"], "budget_exceeded");
+    let message = body["message"].as_str().expect("a message");
+    assert!(
+        !message.chars().any(|c| c.is_ascii_digit()),
+        "the body must not tell carol what the others used: {message}"
+    );
+}
+
+#[tokio::test]
+async fn a_user_name_that_could_change_what_an_id_names_is_a_400() {
+    let state = agent_state_with(
+        budget_config(1_000),
+        ["ok", "unused"],
+        Arc::new(FakeDurable),
+    );
+    let budget = Arc::clone(&state.budget);
+    let router = build_router(state);
+
+    for user in ["../admin", "a/b", "a\\b", "..", "a\nb"] {
+        let response = router
+            .clone()
+            .oneshot(chat_as(user, "hello"))
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{user:?}");
+        assert_eq!(json_body(response).await["error"], "invalid_request");
+    }
+    assert_eq!(budget.remaining("default"), 1_000, "nothing was charged");
+
+    // A blank name is the same as none: the request is served as "default".
+    let blank = router
+        .oneshot(chat_as("", "hello"))
+        .await
+        .expect("response");
+    assert_eq!(blank.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_failed_request_does_not_consume_budget() {
+    // No agent is wired, so the model call fails with a 503.
+    let state = AppState::new(budget_config(1_000)).with_durable(Arc::new(FakeDurable));
+    let budget = Arc::clone(&state.budget);
+
+    let response = build_router(state)
+        .oneshot(chat_as("alice", "a question that cannot be answered"))
+        .await
+        .expect("router should respond");
+
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        budget.remaining("alice"),
+        1_000,
+        "the reservation was refunded"
+    );
+}
+
+#[tokio::test]
+async fn a_cache_hit_does_not_consume_budget() {
+    let config = budget_config(1_000);
+    let cache = Arc::new(
+        nexus_gateway::response_cache::ResponseCache::open_in_memory(&config.cache)
+            .expect("in-memory cache"),
+    );
+    let state = agent_state_with(config, ["cached reply", "unused"], Arc::new(FakeDurable))
+        .with_response_cache(cache);
+    let budget = Arc::clone(&state.budget);
+    let router = build_router(state);
+    let x_cache = |res: &axum::response::Response| {
+        res.headers()
+            .get("x-cache")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned)
+    };
+
+    let first = router
+        .clone()
+        .oneshot(chat_as("alice", "a question worth caching"))
+        .await
+        .expect("first response");
+    assert_eq!(first.status(), StatusCode::OK);
+    assert_eq!(x_cache(&first).as_deref(), Some("MISS"));
+    let after_first = budget.remaining("alice");
+    assert!(after_first < 1_000, "an upstream reply is charged");
+
+    let second = router
+        .oneshot(chat_as("alice", "a question worth caching"))
+        .await
+        .expect("second response");
+    assert_eq!(second.status(), StatusCode::OK);
+    assert_eq!(x_cache(&second).as_deref(), Some("HIT-EXACT"));
+    assert_eq!(
+        budget.remaining("alice"),
+        after_first,
+        "a cache hit is free"
+    );
 }
 
 #[tokio::test]
@@ -465,6 +750,85 @@ async fn fallback_chain_rotates_and_response_cache_hits() {
         res2.headers().get("x-cache").and_then(|v| v.to_str().ok()),
         Some("HIT-EXACT")
     );
+}
+
+#[tokio::test]
+async fn chat_cache_is_scoped_to_the_whole_conversation() {
+    // Two conversations that end with the same user message but differ in the
+    // system prompt must not share a cached reply; an identical conversation
+    // still hits the cache.
+    let mut cfg = Config::default();
+    cfg.gateway.token = "secret".to_owned();
+    let cache = Arc::new(
+        nexus_gateway::response_cache::ResponseCache::open_in_memory(&cfg.cache)
+            .expect("in-memory cache"),
+    );
+    let secrets: Arc<dyn nexus_secrets::SecretProvider> = Arc::new(StaticSecretProvider::new(
+        b"cookies".to_vec(),
+        "token",
+        b"audit",
+    ));
+    let agent = Arc::new(Mutex::new(
+        NexusAgent::new(
+            &AgentConfig::default(),
+            secrets,
+            MockModel::from_turns(["reply one", "reply two"]),
+        )
+        .expect("agent should build"),
+    ));
+    let state = AppState::new(cfg)
+        .with_durable(Arc::new(FakeDurable))
+        .with_agent(agent)
+        .with_response_cache(cache);
+    let router = build_router(state);
+
+    let ask = |system: &str| {
+        json_request(
+            "POST",
+            "/v1/chat/completions",
+            "secret",
+            json!({
+                "user": "context-user",
+                "messages": [
+                    { "role": "system", "content": system },
+                    { "role": "user", "content": "continue" }
+                ]
+            }),
+        )
+    };
+    let cache_header = |res: &axum::response::Response| {
+        res.headers()
+            .get("x-cache")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned)
+    };
+
+    let first = router
+        .clone()
+        .oneshot(ask("You are a Rust tutor."))
+        .await
+        .expect("first response");
+    assert_eq!(first.status(), StatusCode::OK);
+    assert_eq!(cache_header(&first).as_deref(), Some("MISS"));
+
+    // Same last message, different system prompt: a miss with a fresh reply.
+    let second = router
+        .clone()
+        .oneshot(ask("You are a pirate."))
+        .await
+        .expect("second response");
+    assert_eq!(second.status(), StatusCode::OK);
+    assert_eq!(cache_header(&second).as_deref(), Some("MISS"));
+    let second_body = json_body(second).await;
+    assert_eq!(second_body["reply"], "reply two");
+
+    // Identical conversation: served from the cache.
+    let third = router
+        .oneshot(ask("You are a pirate."))
+        .await
+        .expect("third response");
+    assert_eq!(third.status(), StatusCode::OK);
+    assert_eq!(cache_header(&third).as_deref(), Some("HIT-EXACT"));
 }
 
 #[tokio::test]
