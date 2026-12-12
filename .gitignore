@@ -7,3 +7,4 @@
 *.log
 .DS_Store
 apps/nexus-desktop/target/
+crates/nexus-rune-ui/target/

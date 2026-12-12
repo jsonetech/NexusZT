@@ -1,0 +1,1373 @@
+/* ==========================================================================
+   KitKraft · Acabados físicos 8K — paquete extendido (17 materiales)
+
+   GENERADO A MANO, NO por build. Se enlaza bajo demanda desde
+   `MaterialsPackService` (`<link data-kk-materials-pack>`), así que el bundle
+   crítico no paga nada por él.
+
+   Reglas:
+   - Cero texturas rasterizadas: gradientes CSS + SVG inline (`%23` para `#`).
+   - Especificidad (0, 2, 0) en cada selector de material.
+   - Cada acabado redefine su jerarquía `--ds-text-*` (WCAG AA+) y el velo
+     `--kk-mat-text-veil` que protege el texto sobre la textura.
+   - La luz global (`--kk-light-x`, `--kk-light-y`, `--kk-light-angle`) mueve
+     los barnices y los conos anisotrópicos.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   0 · Capa base, acabado predeterminado y consumidores
+   (trasladados aquí desde el bundle crítico: ver material-tokens.v7.css)
+   -------------------------------------------------------------------------- */
+
+/* --------------------------------------------------------------------------
+   Respaldo estructural: tokens de superficie del carbono.
+   (Sin overrides de `--ds-text-*`: ver regla 5 de la cabecera.)
+   -------------------------------------------------------------------------- */
+
+:root {
+  --kk-mat-base: #070b12;
+  --kk-mat-mother-base: #04070c;
+  --kk-mat-canvas-color: #020813;
+  --kk-mat-canvas-glow: rgba(37, 99, 235, 0.28);
+  --kk-mat-deck-top: #182638;
+  --kk-mat-deck-mid: #0c1624;
+  --kk-mat-deck-bot: #162334;
+  --kk-mat-chassis-tint: rgba(56, 189, 248, 0.06);
+  --kk-mat-clearcoat: linear-gradient(
+    126deg,
+    rgba(241, 248, 255, 0.17) 0%,
+    rgba(210, 236, 255, 0.06) 23%,
+    transparent 24.6%,
+    transparent 74%,
+    rgba(56, 189, 248, 0.09) 100%
+  );
+  --kk-mat-scrim: linear-gradient(
+    145deg,
+    rgba(235, 246, 255, 0.04) 0%,
+    rgba(4, 9, 17, 0.14) 50%,
+    rgba(2, 5, 11, 0.34) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(4, 9, 17, 0.32) 0%,
+    rgba(3, 7, 14, 0.48) 54%,
+    rgba(2, 5, 11, 0.64) 100%
+  );
+  --kk-mat-layers:
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.032) 0px,
+      rgba(255, 255, 255, 0.032) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(186, 230, 253, 0.028) 0px,
+      rgba(186, 230, 253, 0.028) 1px,
+      rgba(0, 0, 0, 0.24) 1px,
+      rgba(0, 0, 0, 0.24) 4px
+    ),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><defs><linearGradient id='h' x1='0' y1='0' x2='0' y2='1'><stop offset='0%25' stop-color='%23020407'/><stop offset='18%25' stop-color='%231a2536'/><stop offset='44%25' stop-color='%234c6282'/><stop offset='52%25' stop-color='%236480a6'/><stop offset='64%25' stop-color='%2333455f'/><stop offset='84%25' stop-color='%23131b28'/><stop offset='100%25' stop-color='%23020306'/></linearGradient><linearGradient id='v' x1='0' y1='0' x2='1' y2='0'><stop offset='0%25' stop-color='%23020407'/><stop offset='20%25' stop-color='%23162030'/><stop offset='46%25' stop-color='%233a4c67'/><stop offset='54%25' stop-color='%234b6285'/><stop offset='68%25' stop-color='%2329374d'/><stop offset='86%25' stop-color='%23111823'/><stop offset='100%25' stop-color='%23010305'/></linearGradient><linearGradient id='aoH' x1='0' y1='0' x2='1' y2='0'><stop offset='0%25' stop-color='%23000000' stop-opacity='0.76'/><stop offset='16%25' stop-color='%23000000' stop-opacity='0'/><stop offset='84%25' stop-color='%23000000' stop-opacity='0'/><stop offset='100%25' stop-color='%23000000' stop-opacity='0.78'/></linearGradient><linearGradient id='aoV' x1='0' y1='0' x2='0' y2='1'><stop offset='0%25' stop-color='%23000000' stop-opacity='0.78'/><stop offset='16%25' stop-color='%23000000' stop-opacity='0'/><stop offset='84%25' stop-color='%23000000' stop-opacity='0'/><stop offset='100%25' stop-color='%23000000' stop-opacity='0.76'/></linearGradient></defs><rect width='32' height='32' fill='%23020408'/><g><rect x='0' y='0' width='16' height='8' fill='url(%23h)'/><rect x='0' y='0' width='16' height='8' fill='url(%23aoH)'/><rect x='8' y='8' width='16' height='8' fill='url(%23h)'/><rect x='8' y='8' width='16' height='8' fill='url(%23aoH)'/><rect x='16' y='16' width='16' height='8' fill='url(%23h)'/><rect x='16' y='16' width='16' height='8' fill='url(%23aoH)'/><rect x='24' y='24' width='16' height='8' fill='url(%23h)'/><rect x='24' y='24' width='16' height='8' fill='url(%23aoH)'/><rect x='-8' y='24' width='16' height='8' fill='url(%23h)'/><rect x='-8' y='24' width='16' height='8' fill='url(%23aoH)'/></g><g><rect x='16' y='0' width='8' height='16' fill='url(%23v)'/><rect x='16' y='0' width='8' height='16' fill='url(%23aoV)'/><rect x='24' y='8' width='8' height='16' fill='url(%23v)'/><rect x='24' y='8' width='8' height='16' fill='url(%23aoV)'/><rect x='0' y='16' width='8' height='16' fill='url(%23v)'/><rect x='0' y='16' width='8' height='16' fill='url(%23aoV)'/><rect x='8' y='24' width='8' height='16' fill='url(%23v)'/><rect x='8' y='24' width='8' height='16' fill='url(%23aoV)'/><rect x='8' y='-8' width='8' height='16' fill='url(%23v)'/><rect x='8' y='-8' width='8' height='16' fill='url(%23aoV)'/><rect x='24' y='-8' width='8' height='16' fill='url(%23v)'/><rect x='24' y='-8' width='8' height='16' fill='url(%23aoV)'/></g><path d='M0 2h32M0 4h32M0 6h32M0 10h32M0 12h32M0 14h32M0 18h32M0 20h32M0 22h32M0 26h32M0 28h32M0 30h32' stroke='%23e2f0ff' stroke-opacity='0.065' stroke-width='0.45'/><path d='M2 0v32M4 0v32M6 0v32M10 0v32M12 0v32M14 0v32M18 0v32M20 0v32M22 0v32M26 0v32M28 0v32M30 0v32' stroke='%23000000' stroke-opacity='0.14' stroke-width='0.45'/></svg>"),
+    linear-gradient(180deg, #0d1420 0%, #06090f 58%, #030509 100%);
+  --kk-mat-sizes: 100% 100%, 100% 100%, 32px 32px, 100% 100%;
+  --kk-mat-pos: 0 0, 0 0, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   1 · Fibra de Carbono 8K — acabado predeterminado y por defecto del selector.
+   Especificidad (0, 2, 0): `:root[data-material]` gana al `:root` de v4/v6.
+   -------------------------------------------------------------------------- */
+
+:root[data-material='carbon-3k'],
+.kk-mat-preview[data-material='carbon-3k'] {
+  --ds-text-primary: #f3f8ff;
+  --ds-text-secondary: #b4cbe4;
+  --ds-text-muted: #8ea7c4;
+  --ds-text-link: #4cc9f0;
+  --ds-accent-primary-text: #4cc9f0;
+  --ds-hw-text-on-obsidian: #eef6ff;
+  --ds-focus-ring: #4cc9f0;
+  --kk-text-shadow: 0 1px 2px rgba(2, 6, 14, 0.9);
+
+  --kk-mat-base: #070b12;
+  --kk-mat-mother-base: #04070c;
+  --kk-mat-canvas-color: #020813;
+  --kk-mat-canvas-glow: rgba(37, 99, 235, 0.28);
+  --kk-mat-deck-top: #182638;
+  --kk-mat-deck-mid: #0c1624;
+  --kk-mat-deck-bot: #162334;
+  --kk-mat-chassis-tint: rgba(56, 189, 248, 0.06);
+  --kk-mat-clearcoat: linear-gradient(
+    126deg,
+    rgba(241, 248, 255, 0.17) 0%,
+    rgba(210, 236, 255, 0.06) 23%,
+    transparent 24.6%,
+    transparent 74%,
+    rgba(56, 189, 248, 0.09) 100%
+  );
+  --kk-mat-scrim: linear-gradient(
+    145deg,
+    rgba(235, 246, 255, 0.04) 0%,
+    rgba(4, 9, 17, 0.14) 50%,
+    rgba(2, 5, 11, 0.34) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(4, 9, 17, 0.32) 0%,
+    rgba(3, 7, 14, 0.48) 54%,
+    rgba(2, 5, 11, 0.64) 100%
+  );
+  --kk-mat-layers:
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.032) 0px,
+      rgba(255, 255, 255, 0.032) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(186, 230, 253, 0.028) 0px,
+      rgba(186, 230, 253, 0.028) 1px,
+      rgba(0, 0, 0, 0.24) 1px,
+      rgba(0, 0, 0, 0.24) 4px
+    ),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><defs><linearGradient id='h' x1='0' y1='0' x2='0' y2='1'><stop offset='0%25' stop-color='%23020407'/><stop offset='18%25' stop-color='%231a2536'/><stop offset='44%25' stop-color='%234c6282'/><stop offset='52%25' stop-color='%236480a6'/><stop offset='64%25' stop-color='%2333455f'/><stop offset='84%25' stop-color='%23131b28'/><stop offset='100%25' stop-color='%23020306'/></linearGradient><linearGradient id='v' x1='0' y1='0' x2='1' y2='0'><stop offset='0%25' stop-color='%23020407'/><stop offset='20%25' stop-color='%23162030'/><stop offset='46%25' stop-color='%233a4c67'/><stop offset='54%25' stop-color='%234b6285'/><stop offset='68%25' stop-color='%2329374d'/><stop offset='86%25' stop-color='%23111823'/><stop offset='100%25' stop-color='%23010305'/></linearGradient><linearGradient id='aoH' x1='0' y1='0' x2='1' y2='0'><stop offset='0%25' stop-color='%23000000' stop-opacity='0.76'/><stop offset='16%25' stop-color='%23000000' stop-opacity='0'/><stop offset='84%25' stop-color='%23000000' stop-opacity='0'/><stop offset='100%25' stop-color='%23000000' stop-opacity='0.78'/></linearGradient><linearGradient id='aoV' x1='0' y1='0' x2='0' y2='1'><stop offset='0%25' stop-color='%23000000' stop-opacity='0.78'/><stop offset='16%25' stop-color='%23000000' stop-opacity='0'/><stop offset='84%25' stop-color='%23000000' stop-opacity='0'/><stop offset='100%25' stop-color='%23000000' stop-opacity='0.76'/></linearGradient></defs><rect width='32' height='32' fill='%23020408'/><g><rect x='0' y='0' width='16' height='8' fill='url(%23h)'/><rect x='0' y='0' width='16' height='8' fill='url(%23aoH)'/><rect x='8' y='8' width='16' height='8' fill='url(%23h)'/><rect x='8' y='8' width='16' height='8' fill='url(%23aoH)'/><rect x='16' y='16' width='16' height='8' fill='url(%23h)'/><rect x='16' y='16' width='16' height='8' fill='url(%23aoH)'/><rect x='24' y='24' width='16' height='8' fill='url(%23h)'/><rect x='24' y='24' width='16' height='8' fill='url(%23aoH)'/><rect x='-8' y='24' width='16' height='8' fill='url(%23h)'/><rect x='-8' y='24' width='16' height='8' fill='url(%23aoH)'/></g><g><rect x='16' y='0' width='8' height='16' fill='url(%23v)'/><rect x='16' y='0' width='8' height='16' fill='url(%23aoV)'/><rect x='24' y='8' width='8' height='16' fill='url(%23v)'/><rect x='24' y='8' width='8' height='16' fill='url(%23aoV)'/><rect x='0' y='16' width='8' height='16' fill='url(%23v)'/><rect x='0' y='16' width='8' height='16' fill='url(%23aoV)'/><rect x='8' y='24' width='8' height='16' fill='url(%23v)'/><rect x='8' y='24' width='8' height='16' fill='url(%23aoV)'/><rect x='8' y='-8' width='8' height='16' fill='url(%23v)'/><rect x='8' y='-8' width='8' height='16' fill='url(%23aoV)'/><rect x='24' y='-8' width='8' height='16' fill='url(%23v)'/><rect x='24' y='-8' width='8' height='16' fill='url(%23aoV)'/></g><path d='M0 2h32M0 4h32M0 6h32M0 10h32M0 12h32M0 14h32M0 18h32M0 20h32M0 22h32M0 26h32M0 28h32M0 30h32' stroke='%23e2f0ff' stroke-opacity='0.065' stroke-width='0.45'/><path d='M2 0v32M4 0v32M6 0v32M10 0v32M12 0v32M14 0v32M18 0v32M20 0v32M22 0v32M26 0v32M28 0v32M30 0v32' stroke='%23000000' stroke-opacity='0.14' stroke-width='0.45'/></svg>"),
+    linear-gradient(180deg, #0d1420 0%, #06090f 58%, #030509 100%);
+  --kk-mat-sizes: 100% 100%, 100% 100%, 32px 32px, 100% 100%;
+  --kk-mat-pos: 0 0, 0 0, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   Consumidores de superficie
+   -------------------------------------------------------------------------- */
+
+.kk-outer-canvas {
+  background-color: var(--kk-mat-canvas-color, #020914);
+  background-image:
+    radial-gradient(ellipse at 50% 8%, var(--kk-mat-canvas-glow, rgba(37, 99, 235, 0.24)) 0%, transparent 62%),
+    var(--kk-mat-clearcoat),
+    linear-gradient(180deg, rgba(2, 7, 16, 0.22) 0%, rgba(2, 6, 14, 0.44) 100%),
+    var(--kk-mat-layers);
+  background-size: 100% 100%, 100% 100%, 100% 100%, var(--kk-mat-sizes);
+  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos);
+  color: var(--ds-text-primary);
+  transition: background-color var(--ds-motion-base) var(--ds-easing-standard);
+}
+
+/* Muestra del material: miniatura viva, en cualquier tamaño. */
+.kk-mat-preview {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: var(--kk-mat-base);
+  background-image:
+    radial-gradient(
+      circle at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+      rgba(226, 242, 255, 0.22) 0%,
+      transparent 56%
+    ),
+    var(--kk-mat-clearcoat),
+    var(--kk-mat-scrim),
+    var(--kk-mat-layers);
+  background-size: 100% 100%, 100% 100%, 100% 100%, var(--kk-mat-sizes);
+  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos);
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.28),
+    inset -1px -1px 0 rgba(0, 0, 0, 0.88),
+    inset 0 4px 12px rgba(0, 0, 0, 0.52);
+  transition: background-color var(--ds-motion-fast) var(--ds-easing-standard);
+}
+
+/* Velo de contraste: garantiza AA+ para texto sobre cualquier acabado. */
+.kk-mat-surface {
+  position: relative;
+  isolation: isolate;
+  color: var(--ds-text-primary);
+  text-shadow: var(--kk-text-shadow, 0 1px 3px rgba(2, 5, 9, 0.98));
+  background-color: var(--kk-mat-base, #070a0f);
+  background-image:
+    radial-gradient(
+      circle at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+      rgba(218, 240, 255, 0.1) 0%,
+      rgba(56, 189, 248, 0.03) 26%,
+      transparent 58%
+    ),
+    var(--kk-mat-clearcoat),
+    var(--kk-mat-text-veil),
+    var(--kk-mat-layers);
+  background-size: 100% 100%, 100% 100%, 100% 100%, var(--kk-mat-sizes);
+  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos);
+}
+
+/*
+ * Tarjetas de la consola: el material solo se pinta cuando hay un acabado
+ * elegido. Sin `[data-material]` en `<html>`, `.neo-card` mantiene el contrato
+ * v4/v6 exacto (cero regresión visual para quien no toca el selector).
+ */
+:root[data-material] .neo-card {
+  background-color: var(--kk-mat-base, #070a0f);
+  background-image:
+    radial-gradient(
+      circle at var(--neo-spec-x, 38%) var(--neo-spec-y, 34%),
+      rgba(218, 240, 255, calc(0.24 * var(--neo-spec-opacity, 0.45))) 0%,
+      rgba(56, 189, 248, calc(0.06 * var(--neo-spec-opacity, 0.45))) 26%,
+      transparent 58%
+    ),
+    var(--kk-mat-clearcoat),
+    var(--kk-mat-text-veil),
+    var(--kk-mat-layers);
+  background-size: 100% 100%, 100% 100%, 100% 100%, var(--kk-mat-sizes);
+  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos);
+  text-shadow: var(--kk-text-shadow);
+}
+
+/*
+ * Propagación universal al SHELL (lienzo exterior, chasis, visor, bahías,
+ * rieles y barra lateral). Solo actúa bajo `:root[data-material]` (especificidad
+ * >= 0,2,0) y respeta el tema claro y los modos de alto contraste.
+ */
+:root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) :is(.kk-outer-canvas, .kk-carbon-interior) {
+  background-color: var(--kk-mat-canvas-color, #020914);
+  background-image:
+    radial-gradient(ellipse at 50% 8%, var(--kk-mat-canvas-glow, rgba(37, 99, 235, 0.24)) 0%, transparent 62%),
+    var(--kk-mat-clearcoat),
+    linear-gradient(180deg, rgba(2, 7, 16, 0.22) 0%, rgba(2, 6, 14, 0.44) 100%),
+    var(--kk-mat-layers);
+  background-size: 100% 100%, 100% 100%, 100% 100%, var(--kk-mat-sizes);
+  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos);
+}
+
+:root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) :is(.kk-carbon-bay, .kk-zone-sidebar, .neo-card--mother, .kk-chassis-double, .kk-chassis-double__inner, .kk-visor-carbon) {
+  background-color: var(--kk-mat-mother-base, #04070c);
+  background-image:
+    radial-gradient(
+      circle at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+      rgba(218, 240, 255, 0.14) 0%,
+      transparent 52%
+    ),
+    var(--kk-mat-clearcoat),
+    var(--kk-mat-text-veil),
+    var(--kk-mat-layers);
+  background-size: 100% 100%, 100% 100%, 100% 100%, var(--kk-mat-sizes);
+  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos);
+  text-shadow: var(--kk-text-shadow);
+}
+
+:root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) .kk-visor-cobalt {
+  background-color: var(--kk-mat-deck-mid, #0c1624);
+  background-image:
+    radial-gradient(
+      ellipse 90% 56% at var(--kk-light-x, 28%) 0%,
+      var(--kk-mat-canvas-glow, rgba(37, 99, 235, 0.24)) 0%,
+      transparent 68%
+    ),
+    var(--kk-mat-clearcoat),
+    var(--kk-mat-text-veil),
+    var(--kk-mat-layers);
+  background-size: 100% 100%, 100% 100%, 100% 100%, var(--kk-mat-sizes);
+  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos);
+}
+
+:root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) .kk-visor-cobalt.ds-scanlines {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(165, 210, 255, 0.028) 0px,
+      rgba(165, 210, 255, 0.028) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    radial-gradient(
+      ellipse 90% 56% at var(--kk-light-x, 28%) 0%,
+      var(--kk-mat-canvas-glow, rgba(37, 99, 235, 0.24)) 0%,
+      transparent 68%
+    ),
+    var(--kk-mat-clearcoat),
+    var(--kk-mat-text-veil),
+    var(--kk-mat-layers);
+  background-size: 100% 4px, 100% 100%, 100% 100%, 100% 100%, var(--kk-mat-sizes);
+  background-position: 0 0, 0 0, 0 0, 0 0, var(--kk-mat-pos);
+}
+
+@media (min-width: 1024px) {
+  :root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) .kk-stage--css .kk-css-chassis {
+    background:
+      linear-gradient(
+        var(--kk-light-angle, 135deg),
+        var(--kk-mat-chassis-tint, rgba(56, 189, 248, 0.12)) 0%,
+        transparent 62%
+      ),
+      var(--kk-mat-clearcoat),
+      var(--ds-chassis-titanium-grad);
+  }
+
+  :root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) .kk-stage--css :is(.kk-css-chassis-core, .kk-zone-deck, .kk-css-carbon-rail) {
+    background-color: var(--kk-mat-deck-mid, #0c1624);
+    background-image:
+      var(--kk-mat-clearcoat),
+      var(--kk-mat-text-veil),
+      var(--kk-mat-layers);
+    background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes);
+    background-position: 0 0, 0 0, var(--kk-mat-pos);
+  }
+}
+
+/* Con movimiento reducido, el barniz no se anima al mover el puntero. */
+@media (prefers-reduced-motion: reduce) {
+  .kk-outer-canvas,
+  .kk-mat-preview {
+    transition: none;
+  }
+}
+
+/* En alto contraste el velo se refuerza: el texto manda sobre la textura. */
+@media (prefers-contrast: more) {
+  :root[data-material] :is(.neo-card, .kk-carbon-bay, .kk-zone-sidebar, .kk-visor-cobalt, .kk-outer-canvas, .kk-carbon-interior),
+  .kk-mat-surface {
+    background-image:
+      linear-gradient(180deg, rgba(2, 5, 9, 0.86) 0%, rgba(2, 5, 9, 0.94) 100%),
+      var(--kk-mat-layers);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   2 · Carbono Forjado — escamas poligonales prensadas, reflectancia variable
+   -------------------------------------------------------------------------- */
+
+:root[data-material='forged-carbon'],
+.kk-mat-preview[data-material='forged-carbon'] {
+  --ds-text-primary: #f5f9ff;
+  --ds-text-secondary: #bccfe4;
+  --ds-text-muted: #93abc4;
+  --ds-text-link: #60cfff;
+  --ds-accent-primary-text: #60cfff;
+  --ds-hw-text-on-obsidian: #eff6ff;
+  --ds-focus-ring: #60cfff;
+  --kk-text-shadow: 0 1px 3px rgba(2, 5, 11, 0.94), 0 0 1px rgba(2, 5, 11, 0.85);
+
+  --kk-mat-base: #090d14;
+  --kk-mat-mother-base: #05080d;
+  --kk-mat-canvas-color: #030710;
+  --kk-mat-canvas-glow: rgba(56, 189, 248, 0.24);
+  --kk-mat-deck-top: #172130;
+  --kk-mat-deck-mid: #0b111b;
+  --kk-mat-deck-bot: #141e2c;
+  --kk-mat-chassis-tint: rgba(56, 189, 248, 0.14);
+  --kk-mat-clearcoat: linear-gradient(
+    var(--kk-light-angle, 135deg),
+    rgba(224, 242, 255, 0.18) 0%,
+    rgba(147, 197, 253, 0.06) 24%,
+    transparent 38%,
+    rgba(56, 189, 248, 0.1) 76%,
+    transparent 100%
+  );
+  --kk-mat-scrim: linear-gradient(
+    142deg,
+    rgba(220, 238, 255, 0.04) 0%,
+    rgba(7, 11, 18, 0.14) 50%,
+    rgba(2, 5, 11, 0.34) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    152deg,
+    rgba(6, 10, 17, 0.42) 0%,
+    rgba(4, 7, 13, 0.58) 55%,
+    rgba(2, 4, 9, 0.74) 100%
+  );
+  --kk-mat-layers:
+    conic-gradient(
+      from calc(var(--kk-light-angle, 135deg) * 0.4) at 32% 38%,
+      rgba(205, 234, 255, 0.16) 0deg 34deg,
+      transparent 34deg 128deg,
+      rgba(56, 189, 248, 0.09) 128deg 172deg,
+      transparent 172deg 288deg,
+      rgba(224, 242, 255, 0.12) 288deg 324deg,
+      transparent 324deg 360deg
+    ),
+    repeating-linear-gradient(
+      37deg,
+      rgba(220, 238, 255, 0.04) 0px,
+      rgba(220, 238, 255, 0.04) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'><defs><filter id='fc' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.036' numOctaves='4' seed='11' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='g'/><feComponentTransfer in='g'><feFuncR type='discrete' tableValues='0.02 0.06 0.16 0.03 0.24 0.09 0.34 0.05 0.19 0.02'/><feFuncG type='discrete' tableValues='0.03 0.09 0.22 0.04 0.31 0.12 0.43 0.07 0.25 0.03'/><feFuncB type='discrete' tableValues='0.05 0.14 0.31 0.07 0.43 0.18 0.56 0.11 0.35 0.05'/></feComponentTransfer></filter><linearGradient id='s1' x1='0' y1='0' x2='1' y2='0.6'><stop offset='0%25' stop-color='%230c1420'/><stop offset='48%25' stop-color='%233d5270'/><stop offset='100%25' stop-color='%23182334'/></linearGradient><linearGradient id='s2' x1='1' y1='0' x2='0' y2='1'><stop offset='0%25' stop-color='%23607fa8'/><stop offset='52%25' stop-color='%231e2c40'/><stop offset='100%25' stop-color='%23070b12'/></linearGradient><linearGradient id='s3' x1='0' y1='1' x2='1' y2='0'><stop offset='0%25' stop-color='%23070c14'/><stop offset='55%25' stop-color='%232c3d56'/><stop offset='100%25' stop-color='%237294bd'/></linearGradient><linearGradient id='s4' x1='0.2' y1='0' x2='0.8' y2='1'><stop offset='0%25' stop-color='%234f6a8e'/><stop offset='45%25' stop-color='%23121b28'/><stop offset='100%25' stop-color='%23314561'/></linearGradient></defs><rect width='220' height='220' filter='url(%23fc)'/><g stroke='%2393c5fd' stroke-opacity='0.24' stroke-width='0.6' stroke-linejoin='round'><polygon points='12,8 54,4 66,28 24,34' fill='url(%23s2)' fill-opacity='0.82'/><polygon points='76,12 128,4 142,26 92,38' fill='url(%23s1)' fill-opacity='0.84'/><polygon points='148,14 198,6 212,34 166,42' fill='url(%23s3)' fill-opacity='0.82'/><polygon points='28,44 74,36 86,68 42,78' fill='url(%23s4)' fill-opacity='0.84'/><polygon points='98,42 152,32 162,64 114,74' fill='url(%23s2)' fill-opacity='0.8'/><polygon points='168,52 214,42 224,78 182,86' fill='url(%23s1)' fill-opacity='0.82'/><polygon points='-52,52 -6,42 4,78 -38,86' fill='url(%23s1)' fill-opacity='0.82'/><polygon points='6,88 58,80 68,112 18,122' fill='url(%23s3)' fill-opacity='0.84'/><polygon points='74,84 122,76 138,108 86,118' fill='url(%23s1)' fill-opacity='0.82'/><polygon points='144,86 196,74 206,108 158,118' fill='url(%23s4)' fill-opacity='0.84'/><polygon points='34,126 88,118 98,152 46,162' fill='url(%23s2)' fill-opacity='0.82'/><polygon points='108,122 162,114 174,148 122,158' fill='url(%23s3)' fill-opacity='0.82'/><polygon points='176,128 228,116 238,150 188,160' fill='url(%23s1)' fill-opacity='0.84'/><polygon points='-44,128 8,116 18,150 -32,160' fill='url(%23s1)' fill-opacity='0.84'/><polygon points='14,168 68,158 78,194 24,204' fill='url(%23s4)' fill-opacity='0.82'/><polygon points='84,164 140,154 152,190 98,200' fill='url(%23s2)' fill-opacity='0.84'/><polygon points='156,170 208,162 218,198 168,208' fill='url(%23s3)' fill-opacity='0.82'/><polygon points='54,196 108,188 118,224 66,232' fill='url(%23s1)' fill-opacity='0.8'/><polygon points='54,-24 108,-32 118,4 66,12' fill='url(%23s1)' fill-opacity='0.8'/><polygon points='184,196 234,186 244,220 194,228' fill='url(%23s4)' fill-opacity='0.82'/><polygon points='-36,196 14,186 24,220 -26,228' fill='url(%23s4)' fill-opacity='0.82'/></g></svg>"),
+    linear-gradient(165deg, #111824 0%, #070b12 58%, #04060a 100%);
+  --kk-mat-sizes: 97px 97px, 100% 100%, 220px 220px, 100% 100%;
+  --kk-mat-pos: 13px 7px, 0 0, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   3 · Titanio Cepillado CNC — microrayas longitudinales + barrido especular
+   -------------------------------------------------------------------------- */
+
+:root[data-material='brushed-titanium'],
+.kk-mat-preview[data-material='brushed-titanium'] {
+  --ds-text-primary: #ffffff;
+  --ds-text-secondary: #dce8f6;
+  --ds-text-muted: #b6cae0;
+  --ds-text-link: #7dd3fc;
+  --ds-accent-primary-text: #7dd3fc;
+  --ds-hw-text-on-obsidian: #f4f9ff;
+  --ds-focus-ring: #7dd3fc;
+  --kk-text-shadow: 0 1px 3px rgba(4, 10, 20, 0.98), 0 0 8px rgba(4, 10, 20, 0.65);
+
+  --kk-mat-base: #15202e;
+  --kk-mat-mother-base: #0d1520;
+  --kk-mat-canvas-color: #08101c;
+  --kk-mat-canvas-glow: rgba(147, 197, 253, 0.26);
+  --kk-mat-deck-top: #213248;
+  --kk-mat-deck-mid: #121e2e;
+  --kk-mat-deck-bot: #1d2d42;
+  --kk-mat-chassis-tint: rgba(210, 230, 252, 0.18);
+  --kk-mat-clearcoat: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(226, 242, 255, 0.14) calc(var(--kk-light-x, 28%) - 15%),
+    rgba(255, 255, 255, 0.34) var(--kk-light-x, 28%),
+    rgba(226, 242, 255, 0.14) calc(var(--kk-light-x, 28%) + 15%),
+    transparent 100%
+  );
+  --kk-mat-scrim: linear-gradient(
+    180deg,
+    rgba(226, 240, 255, 0.06) 0%,
+    rgba(9, 16, 28, 0.14) 50%,
+    rgba(4, 9, 17, 0.34) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(8, 15, 26, 0.44) 0%,
+    rgba(6, 12, 21, 0.62) 55%,
+    rgba(4, 8, 15, 0.78) 100%
+  );
+  --kk-mat-layers:
+    repeating-linear-gradient(
+      180deg,
+      rgba(248, 252, 255, 0.075) 0px,
+      rgba(248, 252, 255, 0.075) 1px,
+      rgba(0, 0, 0, 0.22) 1px,
+      rgba(0, 0, 0, 0.22) 2px
+    ),
+    linear-gradient(
+      var(--kk-light-angle, 135deg),
+      rgba(244, 250, 255, 0.24) 0%,
+      rgba(156, 192, 228, 0.08) 26%,
+      rgba(6, 12, 22, 0.38) 52%,
+      rgba(210, 232, 255, 0.2) 76%,
+      rgba(8, 15, 26, 0.46) 100%
+    ),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='120' viewBox='0 0 240 120'><defs><filter id='bt' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.0045 0.62' numOctaves='5' seed='7' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='g'/><feComponentTransfer in='g'><feFuncR type='table' tableValues='0.04 0.09 0.17 0.27 0.39 0.22'/><feFuncG type='table' tableValues='0.07 0.14 0.24 0.36 0.50 0.30'/><feFuncB type='table' tableValues='0.11 0.20 0.33 0.48 0.65 0.41'/></feComponentTransfer></filter></defs><rect width='240' height='120' filter='url(%23bt)'/></svg>"),
+    linear-gradient(135deg, #2a3c54 0%, #172436 38%, #0e1724 70%, #213249 100%);
+  --kk-mat-sizes: 100% 100%, 100% 100%, 240px 120px, 100% 100%;
+  --kk-mat-pos: 0 0, 0 0, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   4 · Aluminio Anodizado Mate — micrograno dual, difusión suave
+   -------------------------------------------------------------------------- */
+
+:root[data-material='anodized-matte'],
+.kk-mat-preview[data-material='anodized-matte'] {
+  --ds-text-primary: #f6faff;
+  --ds-text-secondary: #c5d6e8;
+  --ds-text-muted: #9eb4cc;
+  --ds-text-link: #66c2ff;
+  --ds-accent-primary-text: #66c2ff;
+  --ds-hw-text-on-obsidian: #f2f7ff;
+  --ds-focus-ring: #66c2ff;
+  --kk-text-shadow: 0 1px 2px rgba(4, 9, 16, 0.94);
+
+  --kk-mat-base: #121b28;
+  --kk-mat-mother-base: #0b121b;
+  --kk-mat-canvas-color: #060c16;
+  --kk-mat-canvas-glow: rgba(125, 211, 252, 0.21);
+  --kk-mat-deck-top: #1d2b3e;
+  --kk-mat-deck-mid: #101926;
+  --kk-mat-deck-bot: #192536;
+  --kk-mat-chassis-tint: rgba(145, 190, 235, 0.14);
+  --kk-mat-clearcoat: radial-gradient(
+    ellipse 68% 62% at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+    rgba(224, 240, 255, 0.22) 0%,
+    rgba(104, 154, 210, 0.08) 38%,
+    transparent 70%
+  );
+  --kk-mat-scrim: linear-gradient(
+    160deg,
+    rgba(220, 238, 255, 0.04) 0%,
+    rgba(10, 18, 30, 0.14) 50%,
+    rgba(3, 7, 14, 0.34) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(8, 14, 24, 0.4) 0%,
+    rgba(6, 11, 19, 0.56) 55%,
+    rgba(4, 7, 13, 0.72) 100%
+  );
+  --kk-mat-layers:
+    radial-gradient(circle at 1.5px 1.5px, rgba(242, 249, 255, 0.11) 0.7px, transparent 0.95px),
+    radial-gradient(circle at 3px 2px, rgba(0, 0, 0, 0.42) 0.85px, transparent 1.1px),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'><defs><filter id='am' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.52' numOctaves='3' seed='19' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='g'/><feComponentTransfer in='g'><feFuncR type='table' tableValues='0.04 0.09 0.15 0.24'/><feFuncG type='table' tableValues='0.06 0.13 0.21 0.32'/><feFuncB type='table' tableValues='0.09 0.19 0.30 0.44'/></feComponentTransfer></filter></defs><rect width='160' height='160' filter='url(%23am)'/></svg>"),
+    linear-gradient(160deg, #1f2e42 0%, #111a28 52%, #0a1019 100%);
+  --kk-mat-sizes: 4px 4px, 6px 6px, 160px 160px, 100% 100%;
+  --kk-mat-pos: 0 0, 1px 2px, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   5 · Malla Hexagonal Kevlar — panal balístico con celdas hundidas
+   -------------------------------------------------------------------------- */
+
+:root[data-material='kevlar-hex'],
+.kk-mat-preview[data-material='kevlar-hex'] {
+  --ds-text-primary: #f4f8ff;
+  --ds-text-secondary: #b8cde3;
+  --ds-text-muted: #92aac4;
+  --ds-text-link: #54cbff;
+  --ds-accent-primary-text: #54cbff;
+  --ds-hw-text-on-obsidian: #edf5ff;
+  --ds-focus-ring: #54cbff;
+  --kk-text-shadow: 0 1px 3px rgba(2, 5, 12, 0.95);
+
+  --kk-mat-base: #0a1019;
+  --kk-mat-mother-base: #05090f;
+  --kk-mat-canvas-color: #030812;
+  --kk-mat-canvas-glow: rgba(56, 189, 248, 0.26);
+  --kk-mat-deck-top: #152336;
+  --kk-mat-deck-mid: #0b1420;
+  --kk-mat-deck-bot: #132030;
+  --kk-mat-chassis-tint: rgba(28, 56, 96, 0.22);
+  --kk-mat-clearcoat: radial-gradient(
+    ellipse 64% 58% at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+    rgba(210, 236, 255, 0.18) 0%,
+    rgba(56, 189, 248, 0.06) 36%,
+    transparent 68%
+  );
+  --kk-mat-scrim: linear-gradient(
+    140deg,
+    rgba(220, 238, 255, 0.04) 0%,
+    rgba(6, 11, 20, 0.14) 50%,
+    rgba(2, 6, 13, 0.34) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    152deg,
+    rgba(4, 9, 17, 0.38) 0%,
+    rgba(3, 7, 14, 0.56) 54%,
+    rgba(2, 5, 11, 0.72) 100%
+  );
+  --kk-mat-layers:
+    repeating-linear-gradient(
+      60deg,
+      rgba(168, 206, 245, 0.032) 0px,
+      rgba(168, 206, 245, 0.032) 1px,
+      transparent 1px,
+      transparent 6px
+    ),
+    repeating-linear-gradient(
+      -60deg,
+      rgba(56, 189, 248, 0.026) 0px,
+      rgba(56, 189, 248, 0.026) 1px,
+      transparent 1px,
+      transparent 6px
+    ),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='56' viewBox='0 0 32 56'><defs><radialGradient id='sock' cx='40%25' cy='36%25' r='70%25'><stop offset='0%25' stop-color='%2323344d'/><stop offset='54%25' stop-color='%230e1623'/><stop offset='100%25' stop-color='%23020408'/></radialGradient><pattern id='ar' width='4' height='4' patternUnits='userSpaceOnUse'><path d='M0 2h4M2 0v4' stroke='%2393c5fd' stroke-opacity='0.11' stroke-width='0.65'/></pattern><g id='cell'><polygon points='0,-15.8 13.7,-7.9 13.7,7.9 0,15.8 -13.7,7.9 -13.7,-7.9' fill='url(%23sock)'/><polygon points='0,-15.8 13.7,-7.9 13.7,7.9 0,15.8 -13.7,7.9 -13.7,-7.9' fill='url(%23ar)'/><polyline points='-13.7,7.9 -13.7,-7.9 0,-15.8 13.7,-7.9' fill='none' stroke='%23010306' stroke-width='2.2'/><polyline points='-13.7,7.9 0,15.8 13.7,7.9 13.7,-7.9' fill='none' stroke='%2388add4' stroke-opacity='0.72' stroke-width='1.35'/><polygon points='0,-17.8 15.4,-8.9 15.4,8.9 0,17.8 -15.4,8.9 -15.4,-8.9' fill='none' stroke='%233d5878' stroke-width='1.3'/></g></defs><rect width='32' height='56' fill='%2303060c'/><use href='%23cell' x='16' y='18'/><use href='%23cell' x='0' y='46'/><use href='%23cell' x='32' y='46'/><use href='%23cell' x='0' y='-10'/><use href='%23cell' x='32' y='-10'/></svg>"),
+    linear-gradient(180deg, #101928 0%, #070c14 58%, #04070c 100%);
+  --kk-mat-sizes: 100% 100%, 100% 100%, 32px 56px, 100% 100%;
+  --kk-mat-pos: 0 0, 0 0, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   6 · Obsidiana Vitrificada — vidrio mineral con celosía de grafeno
+   -------------------------------------------------------------------------- */
+
+:root[data-material='obsidian-graphene'],
+.kk-mat-preview[data-material='obsidian-graphene'] {
+  --ds-text-primary: #f5faff;
+  --ds-text-secondary: #bbd3ec;
+  --ds-text-muted: #90adc9;
+  --ds-text-link: #5ad8ff;
+  --ds-accent-primary-text: #5ad8ff;
+  --ds-hw-text-on-obsidian: #eef7ff;
+  --ds-focus-ring: #5ad8ff;
+  --kk-text-shadow: 0 1px 2px rgba(1, 3, 8, 0.96);
+
+  --kk-mat-base: #040810;
+  --kk-mat-mother-base: #02050a;
+  --kk-mat-canvas-color: #01040a;
+  --kk-mat-canvas-glow: rgba(37, 99, 235, 0.32);
+  --kk-mat-deck-top: #0f1c30;
+  --kk-mat-deck-mid: #060d18;
+  --kk-mat-deck-bot: #0c1728;
+  --kk-mat-chassis-tint: rgba(16, 44, 92, 0.3);
+  --kk-mat-clearcoat: linear-gradient(
+    124deg,
+    rgba(224, 242, 255, 0.2) 0%,
+    rgba(186, 230, 253, 0.06) 24%,
+    transparent 25.4%,
+    transparent 74%,
+    rgba(56, 189, 248, 0.14) 100%
+  );
+  --kk-mat-scrim: linear-gradient(
+    145deg,
+    rgba(186, 230, 253, 0.04) 0%,
+    rgba(2, 6, 14, 0.18) 48%,
+    rgba(1, 3, 8, 0.38) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(2, 6, 14, 0.34) 0%,
+    rgba(2, 5, 11, 0.52) 55%,
+    rgba(1, 3, 7, 0.68) 100%
+  );
+  --kk-mat-layers:
+    radial-gradient(
+      circle at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+      rgba(125, 211, 252, 0.2) 0%,
+      rgba(37, 99, 235, 0.08) 32%,
+      transparent 58%
+    ),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='28' height='48' viewBox='0 0 28 48'><path d='M14 0v8l14 8v16l-14 8v8M14 8L0 16v16l14 8' fill='none' stroke='%232563eb' stroke-opacity='0.22' stroke-width='1.1' transform='translate(7 12)'/><path d='M14 0v8l14 8v16l-14 8v8M14 8L0 16v16l14 8' fill='none' stroke='%237dd3fc' stroke-opacity='0.24' stroke-width='0.85'/><g fill='%23bae6fd' fill-opacity='0.52'><circle cx='14' cy='8' r='1.15'/><circle cx='28' cy='16' r='1.15'/><circle cx='0' cy='16' r='1.15'/><circle cx='28' cy='32' r='1.15'/><circle cx='0' cy='32' r='1.15'/><circle cx='14' cy='40' r='1.15'/></g></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'><defs><filter id='og' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.018' numOctaves='4' seed='33' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='g'/><feComponentTransfer in='g'><feFuncR type='table' tableValues='0.008 0.018 0.04 0.08 0.02'/><feFuncG type='table' tableValues='0.018 0.04 0.085 0.16 0.05'/><feFuncB type='table' tableValues='0.04 0.085 0.175 0.30 0.10'/></feComponentTransfer></filter></defs><rect width='220' height='220' filter='url(%23og)'/></svg>"),
+    linear-gradient(180deg, #091222 0%, #03070f 60%, #010307 100%);
+  --kk-mat-sizes: 100% 100%, 28px 48px, 220px 220px, 100% 100%;
+  --kk-mat-pos: 0 0, 0 0, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   7 · Mármol Nero Marquina — calcita negra, vetas de marfil y pirita
+   -------------------------------------------------------------------------- */
+
+:root[data-material='nero-marquina'],
+.kk-mat-preview[data-material='nero-marquina'] {
+  --ds-text-primary: #fffdf7;
+  --ds-text-secondary: #e4ded2;
+  --ds-text-muted: #c2b9a8;
+  --ds-text-link: #f6c453;
+  --ds-accent-primary-text: #f6c453;
+  --ds-hw-text-on-obsidian: #faf6ec;
+  --ds-focus-ring: #f6c453;
+  --kk-text-shadow: 0 1px 3px rgba(2, 3, 6, 0.98), 0 0 8px rgba(2, 3, 6, 0.78);
+
+  --kk-mat-base: #07080c;
+  --kk-mat-mother-base: #040508;
+  --kk-mat-canvas-color: #020306;
+  --kk-mat-canvas-glow: rgba(246, 196, 83, 0.16);
+  --kk-mat-deck-top: #12151d;
+  --kk-mat-deck-mid: #090b10;
+  --kk-mat-deck-bot: #0f121a;
+  --kk-mat-chassis-tint: rgba(246, 226, 184, 0.1);
+  --kk-mat-clearcoat: linear-gradient(
+    128deg,
+    rgba(255, 250, 240, 0.18) 0%,
+    rgba(245, 232, 208, 0.05) 24%,
+    transparent 25.4%,
+    transparent 76%,
+    rgba(246, 196, 83, 0.08) 100%
+  );
+  --kk-mat-scrim: linear-gradient(
+    142deg,
+    rgba(255, 250, 240, 0.03) 0%,
+    rgba(5, 7, 11, 0.14) 50%,
+    rgba(2, 4, 8, 0.36) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(4, 5, 9, 0.5) 0%,
+    rgba(3, 4, 8, 0.66) 54%,
+    rgba(2, 3, 6, 0.8) 100%
+  );
+  --kk-mat-layers:
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256'><defs><filter id='nm1' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.011 0.017' numOctaves='5' seed='14' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  1 0 0 0 0' result='g'/><feComponentTransfer in='g'><feFuncR type='table' tableValues='0 0 0 0 0 0.78 1.00 0.78 0 0 0 0 0'/><feFuncG type='table' tableValues='0 0 0 0 0 0.60 0.99 0.60 0 0 0 0 0'/><feFuncB type='table' tableValues='0 0 0 0 0 0.30 0.95 0.30 0 0 0 0 0'/><feFuncA type='table' tableValues='0 0 0 0 0 0.45 0.96 0.45 0 0 0 0 0'/></feComponentTransfer></filter></defs><rect width='256' height='256' filter='url(%23nm1)'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256'><defs><filter id='nm2' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.022 0.015' numOctaves='4' seed='42' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='0 0 0 0 0.84  0 0 0 0 0.88  0 0 0 0 0.94  1 0 0 0 0'/><feComponentTransfer><feFuncA type='table' tableValues='0 0 0 0 0.08 0.54 0.08 0 0 0 0'/></feComponentTransfer></filter></defs><rect width='256' height='256' filter='url(%23nm2)'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'><defs><filter id='nm3' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.024' numOctaves='4' seed='5' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='g'/><feComponentTransfer in='g'><feFuncR type='table' tableValues='0.015 0.035 0.075 0.115 0.025'/><feFuncG type='table' tableValues='0.016 0.038 0.08 0.12 0.028'/><feFuncB type='table' tableValues='0.022 0.048 0.098 0.145 0.038'/></feComponentTransfer></filter></defs><rect width='220' height='220' filter='url(%23nm3)'/></svg>"),
+    linear-gradient(170deg, #0b0d13 0%, #05060a 56%, #020306 100%);
+  --kk-mat-sizes: 256px 256px, 256px 256px, 220px 220px, 100% 100%;
+  --kk-mat-pos: 0 0, 47px 29px, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   8 · Mármol Verde Alpi — serpentina alpina con brecha esmeralda
+   -------------------------------------------------------------------------- */
+
+:root[data-material='verde-alpi'],
+.kk-mat-preview[data-material='verde-alpi'] {
+  --ds-text-primary: #f2fcf8;
+  --ds-text-secondary: #c4e5d9;
+  --ds-text-muted: #98c4b5;
+  --ds-text-link: #5eead4;
+  --ds-accent-primary-text: #5eead4;
+  --ds-hw-text-on-obsidian: #ecfaf4;
+  --ds-focus-ring: #5eead4;
+  --kk-text-shadow: 0 1px 3px rgba(1, 10, 8, 0.98), 0 0 8px rgba(1, 10, 8, 0.74);
+
+  --kk-mat-base: #05130f;
+  --kk-mat-mother-base: #020b09;
+  --kk-mat-canvas-color: #020807;
+  --kk-mat-canvas-glow: rgba(52, 211, 153, 0.24);
+  --kk-mat-deck-top: #0d251e;
+  --kk-mat-deck-mid: #061511;
+  --kk-mat-deck-bot: #0b1f19;
+  --kk-mat-chassis-tint: rgba(52, 211, 153, 0.12);
+  --kk-mat-clearcoat: linear-gradient(
+    128deg,
+    rgba(220, 252, 238, 0.18) 0%,
+    rgba(167, 243, 208, 0.05) 24%,
+    transparent 25.4%,
+    transparent 76%,
+    rgba(52, 211, 153, 0.1) 100%
+  );
+  --kk-mat-scrim: linear-gradient(
+    142deg,
+    rgba(218, 245, 236, 0.03) 0%,
+    rgba(4, 15, 12, 0.14) 50%,
+    rgba(2, 8, 7, 0.36) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(3, 14, 11, 0.46) 0%,
+    rgba(2, 10, 8, 0.64) 54%,
+    rgba(1, 6, 5, 0.78) 100%
+  );
+  --kk-mat-layers:
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256'><defs><filter id='va1' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.014 0.019' numOctaves='5' seed='21' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  1 0 0 0 0' result='g'/><feComponentTransfer in='g'><feFuncR type='table' tableValues='0 0 0 0 0 0.22 0.94 0.22 0 0 0 0 0'/><feFuncG type='table' tableValues='0 0 0 0 0 0.84 1.00 0.84 0 0 0 0 0'/><feFuncB type='table' tableValues='0 0 0 0 0 0.58 0.97 0.58 0 0 0 0 0'/><feFuncA type='table' tableValues='0 0 0 0 0 0.48 0.94 0.48 0 0 0 0 0'/></feComponentTransfer></filter></defs><rect width='256' height='256' filter='url(%23va1)'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256'><defs><filter id='va2' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.025 0.017' numOctaves='4' seed='63' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='0 0 0 0 0.36  0 0 0 0 0.94  0 0 0 0 0.72  1 0 0 0 0'/><feComponentTransfer><feFuncA type='table' tableValues='0 0 0 0 0.08 0.54 0.08 0 0 0 0'/></feComponentTransfer></filter></defs><rect width='256' height='256' filter='url(%23va2)'/></svg>"),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'><defs><filter id='va3' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.028' numOctaves='4' seed='9' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='g'/><feComponentTransfer in='g'><feFuncR type='table' tableValues='0.01 0.025 0.07 0.03 0.11 0.018'/><feFuncG type='table' tableValues='0.04 0.095 0.21 0.115 0.30 0.065'/><feFuncB type='table' tableValues='0.03 0.07 0.16 0.085 0.22 0.05'/></feComponentTransfer></filter></defs><rect width='220' height='220' filter='url(%23va3)'/></svg>"),
+    linear-gradient(175deg, #0a221b 0%, #05130f 56%, #020807 100%);
+  --kk-mat-sizes: 256px 256px, 256px 256px, 220px 220px, 100% 100%;
+  --kk-mat-pos: 0 0, 31px 19px, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   9 · Basalto Volcánico — roca ígnea porosa con motas de feldespato
+   -------------------------------------------------------------------------- */
+
+:root[data-material='volcanic-basalt'],
+.kk-mat-preview[data-material='volcanic-basalt'] {
+  --ds-text-primary: #f6f8fb;
+  --ds-text-secondary: #c8d0dc;
+  --ds-text-muted: #9faab9;
+  --ds-text-link: #7dd3fc;
+  --ds-accent-primary-text: #7dd3fc;
+  --ds-hw-text-on-obsidian: #f1f5f9;
+  --ds-focus-ring: #7dd3fc;
+  --kk-text-shadow: 0 1px 3px rgba(2, 4, 7, 0.96);
+
+  --kk-mat-base: #0c0e13;
+  --kk-mat-mother-base: #07090c;
+  --kk-mat-canvas-color: #040508;
+  --kk-mat-canvas-glow: rgba(148, 163, 184, 0.18);
+  --kk-mat-deck-top: #171c24;
+  --kk-mat-deck-mid: #0c0f15;
+  --kk-mat-deck-bot: #141920;
+  --kk-mat-chassis-tint: rgba(148, 163, 184, 0.1);
+  --kk-mat-clearcoat: radial-gradient(
+    ellipse 70% 62% at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+    rgba(232, 240, 250, 0.13) 0%,
+    rgba(148, 163, 184, 0.04) 36%,
+    transparent 68%
+  );
+  --kk-mat-scrim: linear-gradient(
+    160deg,
+    rgba(226, 232, 240, 0.035) 0%,
+    rgba(9, 11, 16, 0.14) 50%,
+    rgba(3, 4, 7, 0.34) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(7, 9, 13, 0.36) 0%,
+    rgba(5, 7, 10, 0.54) 55%,
+    rgba(3, 4, 7, 0.7) 100%
+  );
+  --kk-mat-layers:
+    radial-gradient(
+      circle at 3px 3px,
+      rgba(224, 234, 246, 0.14) 0.55px,
+      rgba(0, 0, 0, 0.76) 1.25px,
+      transparent 1.65px
+    ),
+    radial-gradient(
+      circle at 5px 4px,
+      rgba(0, 0, 0, 0.82) 1.15px,
+      rgba(176, 194, 216, 0.09) 1.7px,
+      transparent 2.1px
+    ),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'><defs><filter id='vb' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='turbulence' baseFrequency='0.092' numOctaves='3' seed='17' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='g'/><feComponentTransfer in='g'><feFuncR type='table' tableValues='0.008 0.025 0.09 0.14 0.19 0.29'/><feFuncG type='table' tableValues='0.01 0.03 0.105 0.16 0.215 0.32'/><feFuncB type='table' tableValues='0.014 0.04 0.13 0.19 0.25 0.37'/></feComponentTransfer></filter></defs><rect width='200' height='200' filter='url(%23vb)'/></svg>"),
+    linear-gradient(180deg, #161b24 0%, #0c0f15 55%, #06080c 100%);
+  --kk-mat-sizes: 8px 8px, 13px 13px, 200px 200px, 100% 100%;
+  --kk-mat-pos: 0 0, 3px 4px, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   10 · Pizarra Natural Hendida — estratos laminares y mica
+   -------------------------------------------------------------------------- */
+
+:root[data-material='cleft-slate'],
+.kk-mat-preview[data-material='cleft-slate'] {
+  --ds-text-primary: #f5f9ff;
+  --ds-text-secondary: #c5d6e9;
+  --ds-text-muted: #9eb3cb;
+  --ds-text-link: #68cbff;
+  --ds-accent-primary-text: #68cbff;
+  --ds-hw-text-on-obsidian: #eff6ff;
+  --ds-focus-ring: #68cbff;
+  --kk-text-shadow: 0 1px 3px rgba(3, 6, 11, 0.96);
+
+  --kk-mat-base: #0b1119;
+  --kk-mat-mother-base: #060a10;
+  --kk-mat-canvas-color: #03070c;
+  --kk-mat-canvas-glow: rgba(125, 211, 252, 0.2);
+  --kk-mat-deck-top: #172330;
+  --kk-mat-deck-mid: #0d1520;
+  --kk-mat-deck-bot: #141f2c;
+  --kk-mat-chassis-tint: rgba(125, 175, 225, 0.12);
+  --kk-mat-clearcoat: radial-gradient(
+    ellipse 64% 56% at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+    rgba(210, 232, 255, 0.17) 0%,
+    rgba(125, 185, 240, 0.06) 38%,
+    transparent 68%
+  );
+  --kk-mat-scrim: linear-gradient(
+    145deg,
+    rgba(224, 240, 255, 0.04) 0%,
+    rgba(9, 15, 23, 0.14) 50%,
+    rgba(3, 6, 11, 0.34) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(7, 12, 19, 0.4) 0%,
+    rgba(5, 9, 15, 0.56) 55%,
+    rgba(3, 6, 11, 0.72) 100%
+  );
+  --kk-mat-layers:
+    repeating-linear-gradient(
+      171deg,
+      rgba(220, 236, 255, 0.052) 0px,
+      rgba(220, 236, 255, 0.052) 1px,
+      rgba(0, 0, 0, 0.26) 1px,
+      rgba(0, 0, 0, 0.26) 3px,
+      transparent 3px,
+      transparent 7px
+    ),
+    radial-gradient(circle at 2px 2px, rgba(214, 232, 252, 0.085) 0.7px, transparent 1px),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256'><defs><filter id='cs' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.010 0.052' numOctaves='5' seed='28' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='g'/><feComponentTransfer in='g'><feFuncR type='discrete' tableValues='0.02 0.07 0.14 0.03 0.19 0.08 0.23 0.04'/><feFuncG type='discrete' tableValues='0.035 0.105 0.195 0.05 0.26 0.12 0.31 0.07'/><feFuncB type='discrete' tableValues='0.055 0.15 0.26 0.08 0.34 0.17 0.40 0.11'/></feComponentTransfer></filter></defs><rect width='256' height='256' filter='url(%23cs)'/></svg>"),
+    linear-gradient(175deg, #162230 0%, #0c131c 55%, #060a10 100%);
+  --kk-mat-sizes: 100% 100%, 7px 7px, 256px 256px, 100% 100%;
+  --kk-mat-pos: 0 0, 1px 2px, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   11 · Nogal Negro Arquitectónico — veta catedral en espresso
+   -------------------------------------------------------------------------- */
+
+:root[data-material='dark-walnut'],
+.kk-mat-preview[data-material='dark-walnut'] {
+  --ds-text-primary: #fff8ee;
+  --ds-text-secondary: #e7cfb5;
+  --ds-text-muted: #c8aa8b;
+  --ds-text-link: #f5b841;
+  --ds-accent-primary-text: #f5b841;
+  --ds-hw-text-on-obsidian: #fff5e8;
+  --ds-focus-ring: #f5b841;
+  --kk-text-shadow: 0 1px 3px rgba(10, 5, 2, 0.98), 0 0 8px rgba(10, 5, 2, 0.72);
+
+  --kk-mat-base: #150c07;
+  --kk-mat-mother-base: #0a0604;
+  --kk-mat-canvas-color: #060403;
+  --kk-mat-canvas-glow: rgba(245, 184, 65, 0.18);
+  --kk-mat-deck-top: #20140d;
+  --kk-mat-deck-mid: #120b07;
+  --kk-mat-deck-bot: #1a100a;
+  --kk-mat-chassis-tint: rgba(217, 136, 56, 0.12);
+  --kk-mat-clearcoat: radial-gradient(
+    ellipse 66% 54% at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+    rgba(255, 232, 198, 0.16) 0%,
+    rgba(217, 119, 6, 0.06) 38%,
+    transparent 68%
+  );
+  --kk-mat-scrim: linear-gradient(
+    145deg,
+    rgba(255, 232, 206, 0.03) 0%,
+    rgba(16, 10, 6, 0.14) 50%,
+    rgba(6, 3, 2, 0.36) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(16, 9, 4, 0.44) 0%,
+    rgba(10, 6, 3, 0.62) 54%,
+    rgba(5, 3, 1, 0.78) 100%
+  );
+  --kk-mat-layers:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 224, 190, 0.042) 0px,
+      rgba(255, 224, 190, 0.042) 1px,
+      rgba(0, 0, 0, 0.28) 1px,
+      rgba(0, 0, 0, 0.28) 2.5px,
+      transparent 2.5px,
+      transparent 6px
+    ),
+    repeating-linear-gradient(
+      91.5deg,
+      transparent 0px,
+      transparent 9px,
+      rgba(6, 3, 1, 0.42) 9px,
+      rgba(6, 3, 1, 0.42) 11px
+    ),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256'><defs><filter id='dw' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.007 0.095' numOctaves='4' seed='31' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='g'/><feComponentTransfer in='g'><feFuncR type='table' tableValues='0.04 0.18 0.34 0.08 0.41 0.21 0.06 0.28'/><feFuncG type='table' tableValues='0.02 0.10 0.20 0.045 0.245 0.125 0.032 0.165'/><feFuncB type='table' tableValues='0.012 0.055 0.115 0.025 0.14 0.07 0.02 0.095'/></feComponentTransfer></filter></defs><rect width='256' height='256' filter='url(%23dw)'/></svg>"),
+    linear-gradient(180deg, #1f130c 0%, #120b07 58%, #080403 100%);
+  --kk-mat-sizes: 100% 100%, 100% 100%, 256px 256px, 100% 100%;
+  --kk-mat-pos: 0 0, 0 0, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   12 · Cuero Técnico Graneado — poro celular con sheen satinado
+   -------------------------------------------------------------------------- */
+
+:root[data-material='grained-leather'],
+.kk-mat-preview[data-material='grained-leather'] {
+  --ds-text-primary: #f8f6f2;
+  --ds-text-secondary: #d0cbc2;
+  --ds-text-muted: #aaa39a;
+  --ds-text-link: #74c7fc;
+  --ds-accent-primary-text: #74c7fc;
+  --ds-hw-text-on-obsidian: #f4f1ec;
+  --ds-focus-ring: #74c7fc;
+  --kk-text-shadow: 0 1px 3px rgba(3, 4, 7, 0.96);
+
+  --kk-mat-base: #0a0c12;
+  --kk-mat-mother-base: #05070b;
+  --kk-mat-canvas-color: #030407;
+  --kk-mat-canvas-glow: rgba(96, 165, 250, 0.18);
+  --kk-mat-deck-top: #161b26;
+  --kk-mat-deck-mid: #0b0e14;
+  --kk-mat-deck-bot: #131822;
+  --kk-mat-chassis-tint: rgba(148, 163, 184, 0.09);
+  --kk-mat-clearcoat: radial-gradient(
+    ellipse 64% 58% at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+    rgba(220, 236, 255, 0.17) 0%,
+    rgba(148, 163, 184, 0.05) 36%,
+    transparent 68%
+  );
+  --kk-mat-scrim: linear-gradient(
+    152deg,
+    rgba(235, 244, 255, 0.035) 0%,
+    rgba(8, 10, 15, 0.14) 50%,
+    rgba(3, 4, 7, 0.34) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(6, 8, 13, 0.38) 0%,
+    rgba(5, 6, 10, 0.56) 55%,
+    rgba(3, 4, 7, 0.72) 100%
+  );
+  --kk-mat-layers:
+    radial-gradient(
+      circle at 2px 2px,
+      rgba(242, 248, 255, 0.09) 0.75px,
+      rgba(0, 0, 0, 0.52) 1.7px,
+      transparent 2.3px
+    ),
+    radial-gradient(
+      circle at 3px 3px,
+      rgba(64, 78, 102, 0.38) 1px,
+      rgba(0, 0, 0, 0.62) 2.1px,
+      transparent 2.7px
+    ),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'><defs><filter id='gl' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='turbulence' baseFrequency='0.11' numOctaves='2' seed='44' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='g'/><feComponentTransfer in='g'><feFuncR type='table' tableValues='0.012 0.08 0.145 0.18 0.22'/><feFuncG type='table' tableValues='0.015 0.095 0.17 0.21 0.255'/><feFuncB type='table' tableValues='0.022 0.125 0.22 0.27 0.33'/></feComponentTransfer></filter></defs><rect width='180' height='180' filter='url(%23gl)'/></svg>"),
+    linear-gradient(180deg, #151b26 0%, #0a0d13 58%, #050609 100%);
+  --kk-mat-sizes: 5px 5px, 7px 7px, 180px 180px, 100% 100%;
+  --kk-mat-pos: 0 0, 2px 3px, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   13 · Cerámica Raku Esmaltada — craquelado vítreo y facetas de cobre
+   -------------------------------------------------------------------------- */
+
+:root[data-material='raku-ceramic'],
+.kk-mat-preview[data-material='raku-ceramic'] {
+  --ds-text-primary: #f7fafa;
+  --ds-text-secondary: #cde0e2;
+  --ds-text-muted: #9ab5b9;
+  --ds-text-link: #5eead4;
+  --ds-accent-primary-text: #5eead4;
+  --ds-hw-text-on-obsidian: #f1f8f8;
+  --ds-focus-ring: #5eead4;
+  --kk-text-shadow: 0 1px 3px rgba(2, 5, 9, 0.98), 0 0 8px rgba(2, 5, 9, 0.78);
+
+  --kk-mat-base: #070b10;
+  --kk-mat-mother-base: #04060a;
+  --kk-mat-canvas-color: #020407;
+  --kk-mat-canvas-glow: rgba(45, 212, 191, 0.22);
+  --kk-mat-deck-top: #131e24;
+  --kk-mat-deck-mid: #080d12;
+  --kk-mat-deck-bot: #10191f;
+  --kk-mat-chassis-tint: rgba(94, 234, 212, 0.12);
+  --kk-mat-clearcoat: linear-gradient(
+    126deg,
+    rgba(232, 252, 250, 0.24) 0%,
+    rgba(153, 246, 228, 0.08) 23%,
+    transparent 24.8%,
+    transparent 73%,
+    rgba(217, 119, 6, 0.13) 100%
+  );
+  --kk-mat-scrim: linear-gradient(
+    145deg,
+    rgba(220, 250, 246, 0.035) 0%,
+    rgba(5, 9, 14, 0.15) 50%,
+    rgba(2, 4, 8, 0.36) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(4, 7, 11, 0.46) 0%,
+    rgba(3, 5, 9, 0.64) 54%,
+    rgba(2, 3, 6, 0.8) 100%
+  );
+  --kk-mat-layers:
+    conic-gradient(
+      from calc(var(--kk-light-angle, 135deg) * 0.45) at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+      rgba(94, 234, 212, 0.2) 0deg 46deg,
+      rgba(245, 158, 11, 0.14) 46deg 98deg,
+      transparent 98deg 208deg,
+      rgba(45, 212, 191, 0.15) 208deg 268deg,
+      rgba(217, 119, 6, 0.11) 268deg 316deg,
+      transparent 316deg 360deg
+    ),
+    radial-gradient(
+      circle at 3px 3px,
+      rgba(0, 0, 0, 0.9) 0.7px,
+      rgba(153, 246, 228, 0.24) 1.2px,
+      transparent 1.7px
+    ),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'><defs><filter id='rkG' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.022' numOctaves='4' seed='19' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='g'/><feComponentTransfer in='g'><feFuncR type='table' tableValues='0.015 0.04 0.10 0.18 0.06 0.02'/><feFuncG type='table' tableValues='0.03 0.09 0.17 0.12 0.19 0.04'/><feFuncB type='table' tableValues='0.04 0.11 0.19 0.08 0.18 0.06'/></feComponentTransfer></filter><filter id='rkC' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='turbulence' baseFrequency='0.038' numOctaves='3' seed='51' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  1 0 0 0 0' result='g'/><feComponentTransfer in='g'><feFuncR type='table' tableValues='0 0 0 0.06 0.01 0 0 0'/><feFuncG type='table' tableValues='0 0 0 0.12 0.015 0 0 0'/><feFuncB type='table' tableValues='0 0 0 0.12 0.02 0 0 0'/><feFuncA type='table' tableValues='0 0 0 0.55 0.92 0.55 0 0'/></feComponentTransfer></filter><linearGradient id='rg1' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%23254b4d'/><stop offset='52%25' stop-color='%230e2126'/><stop offset='100%25' stop-color='%23050b0e'/></linearGradient><linearGradient id='rg2' x1='0.1' y1='0' x2='0.9' y2='1'><stop offset='0%25' stop-color='%23593317'/><stop offset='45%25' stop-color='%231c282b'/><stop offset='100%25' stop-color='%23070b0f'/></linearGradient><linearGradient id='rg3' x1='0' y1='0.2' x2='1' y2='0.8'><stop offset='0%25' stop-color='%231e4449'/><stop offset='58%25' stop-color='%230d1921'/><stop offset='100%25' stop-color='%2304070a'/></linearGradient><linearGradient id='rg4' x1='1' y1='0' x2='0' y2='1'><stop offset='0%25' stop-color='%232e5954'/><stop offset='48%25' stop-color='%23142228'/><stop offset='100%25' stop-color='%23080c10'/></linearGradient></defs><rect width='220' height='220' filter='url(%23rkG)'/><g fill-opacity='0.78' stroke-linejoin='round'><polygon points='0,0 56,0 44,42 0,34' fill='url(%23rg1)'/><polygon points='56,0 124,0 112,38 72,48 44,42' fill='url(%23rg2)'/><polygon points='124,0 184,0 176,44 112,38' fill='url(%23rg3)'/><polygon points='184,0 220,0 220,34 176,44' fill='url(%23rg1)'/><polygon points='0,34 44,42 58,92 18,104 0,94' fill='url(%23rg4)'/><polygon points='44,42 72,48 112,38 122,86 78,102 58,92' fill='url(%23rg3)'/><polygon points='112,38 176,44 168,94 122,86' fill='url(%23rg2)'/><polygon points='176,44 220,34 220,94 168,94' fill='url(%23rg4)'/><polygon points='0,94 18,104 34,158 0,164' fill='url(%23rg2)'/><polygon points='18,104 58,92 78,102 88,152 34,158' fill='url(%23rg1)'/><polygon points='78,102 122,86 146,138 104,160 88,152' fill='url(%23rg4)'/><polygon points='122,86 168,94 188,144 146,138' fill='url(%23rg3)'/><polygon points='168,94 220,94 220,164 188,144' fill='url(%23rg2)'/><polygon points='0,164 34,158 56,220 0,220' fill='url(%23rg1)'/><polygon points='34,158 88,152 104,160 124,220 56,220' fill='url(%23rg3)'/><polygon points='104,160 146,138 184,220 124,220' fill='url(%23rg2)'/><polygon points='146,138 188,144 220,164 220,220 184,220' fill='url(%23rg1)'/></g><g fill='none' stroke='%2399f6e4' stroke-opacity='0.28' stroke-width='0.85' transform='translate(1.1 1.1)'><path d='M56,0 L44,42 L58,92 L78,102 L88,152 L104,160 L124,220 M124,0 L112,38 L122,86 L146,138 L184,220 M184,0 L176,44 L168,94 L188,144 L220,164 M0,34 L44,42 L72,48 L112,38 L176,44 L220,34 M0,94 L18,104 L58,92 M122,86 L168,94 L220,94 M0,164 L34,158 L88,152 M104,160 L146,138 L188,144 M18,104 L34,158 L56,220'/></g><g fill='none' stroke='%23f59e0b' stroke-opacity='0.22' stroke-width='0.7' transform='translate(-0.9 -0.9)'><path d='M56,0 L44,42 L58,92 L78,102 L88,152 M124,0 L112,38 L122,86 L146,138 L184,220 M0,34 L44,42 L72,48 L112,38 L176,44'/></g><g fill='none' stroke='%23010204' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'><path d='M56,0 L44,42 L58,92 L78,102 L88,152 L104,160 L124,220 M124,0 L112,38 L122,86 L146,138 L184,220 M184,0 L176,44 L168,94 L188,144 L220,164 M0,34 L44,42 L72,48 L112,38 L176,44 L220,34 M0,94 L18,104 L58,92 M122,86 L168,94 L220,94 M0,164 L34,158 L88,152 M104,160 L146,138 L188,144 M18,104 L34,158 L56,220'/></g><rect width='220' height='220' filter='url(%23rkC)' opacity='0.52'/></svg>"),
+    linear-gradient(168deg, #101922 0%, #070b10 58%, #030508 100%);
+  --kk-mat-sizes: 100% 100%, 14px 14px, 220px 220px, 100% 100%;
+  --kk-mat-pos: 0 0, 2px 5px, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   14 · Vidrio Dicroico Ahumado — interferencia de película delgada
+   -------------------------------------------------------------------------- */
+
+:root[data-material='dichroic-glass'],
+.kk-mat-preview[data-material='dichroic-glass'] {
+  --ds-text-primary: #f5fbff;
+  --ds-text-secondary: #c5dff5;
+  --ds-text-muted: #96b8d6;
+  --ds-text-link: #67e8f9;
+  --ds-accent-primary-text: #67e8f9;
+  --ds-hw-text-on-obsidian: #eef9ff;
+  --ds-focus-ring: #67e8f9;
+  --kk-text-shadow: 0 1px 3px rgba(2, 6, 14, 0.98), 0 0 8px rgba(2, 6, 14, 0.78);
+
+  --kk-mat-base: #050b16;
+  --kk-mat-mother-base: #03070f;
+  --kk-mat-canvas-color: #02050c;
+  --kk-mat-canvas-glow: rgba(103, 232, 249, 0.26);
+  --kk-mat-deck-top: #10213d;
+  --kk-mat-deck-mid: #071020;
+  --kk-mat-deck-bot: #0e1d36;
+  --kk-mat-chassis-tint: rgba(103, 232, 249, 0.16);
+  --kk-mat-clearcoat: linear-gradient(
+    var(--kk-light-angle, 135deg),
+    rgba(240, 252, 255, 0.28) 0%,
+    rgba(103, 232, 249, 0.14) 20%,
+    rgba(129, 140, 248, 0.08) 23.5%,
+    transparent 25.5%,
+    transparent 69%,
+    rgba(56, 189, 248, 0.18) 85%,
+    rgba(192, 132, 252, 0.11) 100%
+  );
+  --kk-mat-scrim: linear-gradient(
+    142deg,
+    rgba(224, 248, 255, 0.045) 0%,
+    rgba(4, 9, 20, 0.16) 50%,
+    rgba(2, 5, 12, 0.38) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(4, 9, 19, 0.44) 0%,
+    rgba(3, 7, 15, 0.62) 54%,
+    rgba(2, 4, 10, 0.78) 100%
+  );
+  --kk-mat-layers:
+    linear-gradient(
+      calc(var(--kk-light-angle, 135deg) - 18deg),
+      transparent 0%,
+      rgba(34, 211, 238, 0.15) calc(var(--kk-light-x, 28%) - 18%),
+      rgba(56, 189, 248, 0.28) calc(var(--kk-light-x, 28%) - 3%),
+      rgba(129, 140, 248, 0.22) calc(var(--kk-light-x, 28%) + 9%),
+      rgba(232, 121, 249, 0.14) calc(var(--kk-light-x, 28%) + 19%),
+      rgba(45, 212, 191, 0.17) calc(var(--kk-light-x, 28%) + 31%),
+      transparent 94%
+    ),
+    repeating-linear-gradient(
+      128deg,
+      rgba(224, 248, 255, 0.12) 0px,
+      rgba(224, 248, 255, 0.12) 1px,
+      rgba(56, 189, 248, 0.06) 1px,
+      rgba(10, 22, 46, 0.16) 7px,
+      rgba(1, 4, 10, 0.62) 12px,
+      rgba(129, 140, 248, 0.09) 13px,
+      transparent 15px,
+      transparent 18px
+    ),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'><defs><filter id='dgC' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.011 0.025' numOctaves='4' seed='37' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='g'/><feComponentTransfer in='g'><feFuncR type='table' tableValues='0.01 0.03 0.10 0.20 0.05 0.015'/><feFuncG type='table' tableValues='0.04 0.13 0.24 0.15 0.28 0.05'/><feFuncB type='table' tableValues='0.09 0.24 0.38 0.44 0.36 0.12'/></feComponentTransfer></filter><linearGradient id='df1' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%2367e8f9' stop-opacity='0.34'/><stop offset='52%25' stop-color='%231d4ed8' stop-opacity='0.14'/><stop offset='100%25' stop-color='%23020612' stop-opacity='0.58'/></linearGradient><linearGradient id='df2' x1='1' y1='0' x2='0' y2='1'><stop offset='0%25' stop-color='%23c084fc' stop-opacity='0.24'/><stop offset='48%25' stop-color='%230ea5e9' stop-opacity='0.16'/><stop offset='100%25' stop-color='%23030712' stop-opacity='0.62'/></linearGradient><linearGradient id='df3' x1='0' y1='1' x2='1' y2='0'><stop offset='0%25' stop-color='%23020612' stop-opacity='0.6'/><stop offset='54%25' stop-color='%232dd4bf' stop-opacity='0.22'/><stop offset='100%25' stop-color='%23e0f2fe' stop-opacity='0.32'/></linearGradient></defs><rect width='220' height='220' filter='url(%23dgC)'/><g stroke-linejoin='round'><polygon points='0,0 74,0 48,68 0,52' fill='url(%23df1)' stroke='%23a5f3fc' stroke-opacity='0.32' stroke-width='0.7'/><polygon points='74,0 162,0 132,74 48,68' fill='url(%23df2)' stroke='%23c4b5fd' stroke-opacity='0.28' stroke-width='0.7'/><polygon points='162,0 220,0 220,52 132,74' fill='url(%23df3)' stroke='%2399f6e4' stroke-opacity='0.3' stroke-width='0.7'/><polygon points='0,52 48,68 82,144 0,136' fill='url(%23df3)' stroke='%23bae6fd' stroke-opacity='0.26' stroke-width='0.7'/><polygon points='48,68 132,74 156,148 82,144' fill='url(%23df1)' stroke='%23e0f2fe' stroke-opacity='0.36' stroke-width='0.75'/><polygon points='132,74 220,52 220,136 156,148' fill='url(%23df2)' stroke='%23a5f3fc' stroke-opacity='0.28' stroke-width='0.7'/><polygon points='0,136 82,144 74,220 0,220' fill='url(%23df2)' stroke='%23c4b5fd' stroke-opacity='0.26' stroke-width='0.7'/><polygon points='82,144 156,148 162,220 74,220' fill='url(%23df3)' stroke='%2399f6e4' stroke-opacity='0.32' stroke-width='0.7'/><polygon points='156,148 220,136 220,220 162,220' fill='url(%23df1)' stroke='%23bae6fd' stroke-opacity='0.3' stroke-width='0.7'/></g></svg>"),
+    linear-gradient(172deg, #0b1a34 0%, #050c19 58%, #02050c 100%);
+  --kk-mat-sizes: 100% 100%, 100% 100%, 220px 220px, 100% 100%;
+  --kk-mat-pos: 0 0, 0 0, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   15 · Nácar Abulón Oscuro — terrazas de aragonito e iridiscencia pavo real
+   -------------------------------------------------------------------------- */
+
+:root[data-material='abalone-nacre'],
+.kk-mat-preview[data-material='abalone-nacre'] {
+  --ds-text-primary: #f6fcfb;
+  --ds-text-secondary: #c9e5e1;
+  --ds-text-muted: #9bc2bd;
+  --ds-text-link: #5eead4;
+  --ds-accent-primary-text: #5eead4;
+  --ds-hw-text-on-obsidian: #eefaf8;
+  --ds-focus-ring: #5eead4;
+  --kk-text-shadow: 0 1px 3px rgba(2, 8, 10, 0.98), 0 0 8px rgba(2, 8, 10, 0.8);
+
+  --kk-mat-base: #051114;
+  --kk-mat-mother-base: #03090b;
+  --kk-mat-canvas-color: #020608;
+  --kk-mat-canvas-glow: rgba(45, 212, 191, 0.24);
+  --kk-mat-deck-top: #0e242a;
+  --kk-mat-deck-mid: #061317;
+  --kk-mat-deck-bot: #0b1e24;
+  --kk-mat-chassis-tint: rgba(94, 234, 212, 0.14);
+  --kk-mat-clearcoat: radial-gradient(
+    ellipse 64% 58% at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+    rgba(220, 252, 248, 0.22) 0%,
+    rgba(94, 234, 212, 0.1) 34%,
+    transparent 68%
+  );
+  --kk-mat-scrim: linear-gradient(
+    144deg,
+    rgba(224, 252, 248, 0.04) 0%,
+    rgba(4, 14, 17, 0.16) 50%,
+    rgba(2, 7, 9, 0.36) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(3, 12, 14, 0.5) 0%,
+    rgba(2, 8, 10, 0.68) 54%,
+    rgba(1, 5, 7, 0.82) 100%
+  );
+  --kk-mat-layers:
+    conic-gradient(
+      from calc(var(--kk-light-angle, 135deg) * 0.5) at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+      rgba(45, 212, 191, 0.22) 0deg 58deg,
+      rgba(56, 189, 248, 0.18) 58deg 124deg,
+      rgba(139, 92, 246, 0.15) 124deg 186deg,
+      rgba(16, 185, 129, 0.19) 186deg 262deg,
+      rgba(103, 232, 249, 0.17) 262deg 322deg,
+      rgba(45, 212, 191, 0.22) 322deg 360deg
+    ),
+    repeating-radial-gradient(
+      ellipse at 22% 116%,
+      rgba(224, 252, 248, 0.09) 0px,
+      rgba(224, 252, 248, 0.09) 0.8px,
+      rgba(0, 0, 0, 0.44) 1.5px,
+      transparent 2.5px,
+      transparent 7px
+    ),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256'><defs><filter id='abS' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.008 0.020' numOctaves='5' seed='77' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='g'/><feComponentTransfer in='g'><feFuncR type='table' tableValues='0.015 0.03 0.08 0.16 0.24 0.11 0.03 0.09'/><feFuncG type='table' tableValues='0.03 0.18 0.30 0.23 0.14 0.28 0.07 0.22'/><feFuncB type='table' tableValues='0.04 0.20 0.29 0.36 0.30 0.33 0.13 0.26'/></feComponentTransfer></filter><filter id='abV' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.016 0.032' numOctaves='4' seed='15' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  1 0 0 0 0' result='g'/><feComponentTransfer in='g'><feFuncR type='table' tableValues='0 0 0 0.35 0.02 0 0 0'/><feFuncG type='table' tableValues='0 0 0 0.85 0.05 0 0 0'/><feFuncB type='table' tableValues='0 0 0 0.78 0.08 0 0 0'/><feFuncA type='table' tableValues='0 0 0 0.42 0.88 0.42 0 0'/></feComponentTransfer></filter></defs><rect width='256' height='256' filter='url(%23abS)'/><rect width='256' height='256' filter='url(%23abV)' opacity='0.58'/><g fill='none' stroke='%23ccfbf1' stroke-opacity='0.22' stroke-width='0.9'><path d='M0,28 C58,12 96,44 148,26 C192,10 226,38 256,28'/><path d='M0,74 C52,92 108,54 156,78 C202,98 228,62 256,74'/><path d='M0,126 C64,104 114,142 168,122 C210,106 232,136 256,126'/><path d='M0,180 C56,198 102,162 154,182 C198,200 224,170 256,180'/><path d='M0,228 C60,210 112,244 166,224 C208,210 232,238 256,228'/></g><g fill='none' stroke='%23010608' stroke-opacity='0.68' stroke-width='1.8' transform='translate(0 1.4)'><path d='M0,28 C58,12 96,44 148,26 C192,10 226,38 256,28'/><path d='M0,74 C52,92 108,54 156,78 C202,98 228,62 256,74'/><path d='M0,126 C64,104 114,142 168,122 C210,106 232,136 256,126'/><path d='M0,180 C56,198 102,162 154,182 C198,200 224,170 256,180'/><path d='M0,228 C60,210 112,244 166,224 C208,210 232,238 256,228'/></g></svg>"),
+    linear-gradient(172deg, #0b2026 0%, #051115 58%, #020709 100%);
+  --kk-mat-sizes: 100% 100%, 100% 100%, 256px 256px, 100% 100%;
+  --kk-mat-pos: 0 0, 0 0, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   16 · Resina Ámbar Ahumada — dispersión volumétrica y microburbujas 3D
+   -------------------------------------------------------------------------- */
+
+:root[data-material='smoked-amber'],
+.kk-mat-preview[data-material='smoked-amber'] {
+  --ds-text-primary: #fff8ee;
+  --ds-text-secondary: #eed6b4;
+  --ds-text-muted: #ccb089;
+  --ds-text-link: #fbbf24;
+  --ds-accent-primary-text: #fbbf24;
+  --ds-hw-text-on-obsidian: #fff6e9;
+  --ds-focus-ring: #fbbf24;
+  --kk-text-shadow: 0 1px 3px rgba(10, 4, 1, 0.98), 0 0 8px rgba(10, 4, 1, 0.8);
+
+  --kk-mat-base: #130903;
+  --kk-mat-mother-base: #090402;
+  --kk-mat-canvas-color: #060301;
+  --kk-mat-canvas-glow: rgba(245, 158, 11, 0.24);
+  --kk-mat-deck-top: #231208;
+  --kk-mat-deck-mid: #120903;
+  --kk-mat-deck-bot: #1b0e05;
+  --kk-mat-chassis-tint: rgba(245, 158, 11, 0.16);
+  --kk-mat-clearcoat: linear-gradient(
+    126deg,
+    rgba(255, 242, 214, 0.25) 0%,
+    rgba(251, 191, 36, 0.1) 23%,
+    transparent 25.5%,
+    transparent 73%,
+    rgba(217, 119, 6, 0.14) 100%
+  );
+  --kk-mat-scrim: linear-gradient(
+    145deg,
+    rgba(255, 232, 196, 0.04) 0%,
+    rgba(16, 8, 3, 0.16) 50%,
+    rgba(6, 3, 1, 0.38) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(14, 7, 2, 0.46) 0%,
+    rgba(10, 5, 2, 0.64) 54%,
+    rgba(5, 2, 1, 0.8) 100%
+  );
+  --kk-mat-layers:
+    radial-gradient(
+      ellipse 62% 54% at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+      rgba(253, 224, 71, 0.22) 0%,
+      rgba(245, 158, 11, 0.15) 28%,
+      rgba(180, 83, 9, 0.09) 52%,
+      transparent 76%
+    ),
+    radial-gradient(
+      circle at 14px 12px,
+      rgba(255, 251, 235, 0.46) 0.5px,
+      rgba(251, 191, 36, 0.24) 1.4px,
+      rgba(69, 26, 3, 0.68) 2.2px,
+      transparent 2.8px
+    ),
+    radial-gradient(
+      circle at 22px 26px,
+      rgba(254, 240, 138, 0.3) 0.45px,
+      rgba(217, 119, 6, 0.16) 1.1px,
+      rgba(20, 8, 2, 0.56) 1.8px,
+      transparent 2.4px
+    ),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><defs><filter id='saF' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.009 0.015' numOctaves='5' seed='64' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='g'/><feComponentTransfer in='g'><feFuncR type='table' tableValues='0.03 0.12 0.28 0.48 0.22 0.07 0.34'/><feFuncG type='table' tableValues='0.012 0.05 0.125 0.24 0.095 0.028 0.16'/><feFuncB type='table' tableValues='0.004 0.014 0.032 0.06 0.022 0.008 0.04'/></feComponentTransfer></filter><radialGradient id='sp1' cx='36%25' cy='34%25' r='68%25'><stop offset='0%25' stop-color='%23fef3c7' stop-opacity='0.62'/><stop offset='42%25' stop-color='%23f59e0b' stop-opacity='0.38'/><stop offset='100%25' stop-color='%23451a03' stop-opacity='0.12'/></radialGradient><linearGradient id='sp2' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%23fde68a' stop-opacity='0.48'/><stop offset='55%25' stop-color='%23b45309' stop-opacity='0.28'/><stop offset='100%25' stop-color='%231c0a02' stop-opacity='0.4'/></linearGradient></defs><rect width='240' height='240' filter='url(%23saF)'/><g><polygon points='28,34 46,24 54,42 36,52' fill='url(%23sp2)' stroke='%23fef3c7' stroke-opacity='0.34' stroke-width='0.6'/><ellipse cx='116' cy='58' rx='18' ry='10' transform='rotate(-24 116 58)' fill='url(%23sp1)' stroke='%23fde68a' stroke-opacity='0.28' stroke-width='0.55'/><polygon points='178,42 198,32 208,52 184,58' fill='url(%23sp2)' stroke='%23fef3c7' stroke-opacity='0.3' stroke-width='0.6'/><ellipse cx='68' cy='132' rx='14' ry='8' transform='rotate(18 68 132)' fill='url(%23sp1)' stroke='%23fde68a' stroke-opacity='0.3' stroke-width='0.55'/><polygon points='146,128 172,118 182,142 152,148' fill='url(%23sp2)' stroke='%23fef3c7' stroke-opacity='0.32' stroke-width='0.6'/><ellipse cx='204' cy='176' rx='12' ry='7' transform='rotate(-32 204 176)' fill='url(%23sp1)' stroke='%23fde68a' stroke-opacity='0.28' stroke-width='0.5'/><polygon points='38,188 64,176 72,202 44,208' fill='url(%23sp2)' stroke='%23fef3c7' stroke-opacity='0.32' stroke-width='0.6'/><ellipse cx='122' cy='204' rx='16' ry='9' transform='rotate(12 122 204)' fill='url(%23sp1)' stroke='%23fde68a' stroke-opacity='0.26' stroke-width='0.5'/></g></svg>"),
+    linear-gradient(170deg, #271306 0%, #140903 58%, #070301 100%);
+  --kk-mat-sizes: 100% 100%, 43px 41px, 67px 59px, 240px 240px, 100% 100%;
+  --kk-mat-pos: 0 0, 9px 7px, 29px 19px, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   17 · Terrazzo Veneciano Oscuro — áridos de cuarzo, latón y serpentina
+   -------------------------------------------------------------------------- */
+
+:root[data-material='dark-terrazzo'],
+.kk-mat-preview[data-material='dark-terrazzo'] {
+  --ds-text-primary: #f8fafc;
+  --ds-text-secondary: #d2dbe6;
+  --ds-text-muted: #9daabc;
+  --ds-text-link: #7dd3fc;
+  --ds-accent-primary-text: #7dd3fc;
+  --ds-hw-text-on-obsidian: #f1f5f9;
+  --ds-focus-ring: #7dd3fc;
+  --kk-text-shadow: 0 1px 3px rgba(3, 5, 9, 0.98), 0 0 8px rgba(3, 5, 9, 0.84);
+
+  --kk-mat-base: #0d1016;
+  --kk-mat-mother-base: #080a0f;
+  --kk-mat-canvas-color: #040609;
+  --kk-mat-canvas-glow: rgba(125, 211, 252, 0.2);
+  --kk-mat-deck-top: #181f2a;
+  --kk-mat-deck-mid: #0e1219;
+  --kk-mat-deck-bot: #151b24;
+  --kk-mat-chassis-tint: rgba(203, 213, 225, 0.12);
+  --kk-mat-clearcoat: radial-gradient(
+    ellipse 68% 60% at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+    rgba(241, 245, 249, 0.18) 0%,
+    rgba(148, 163, 184, 0.06) 36%,
+    transparent 68%
+  );
+  --kk-mat-scrim: linear-gradient(
+    145deg,
+    rgba(226, 232, 240, 0.035) 0%,
+    rgba(10, 13, 18, 0.16) 50%,
+    rgba(4, 6, 9, 0.36) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(8, 10, 15, 0.52) 0%,
+    rgba(6, 8, 12, 0.7) 54%,
+    rgba(4, 5, 9, 0.84) 100%
+  );
+  --kk-mat-layers:
+    radial-gradient(
+      ellipse 64% 56% at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+      rgba(248, 250, 252, 0.15) 0%,
+      rgba(148, 163, 184, 0.05) 35%,
+      transparent 66%
+    ),
+    radial-gradient(
+      circle at 2px 2px,
+      rgba(248, 250, 252, 0.14) 0.45px,
+      rgba(0, 0, 0, 0.46) 0.95px,
+      transparent 1.4px
+    ),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><defs><filter id='tzM' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='0.18' numOctaves='3' seed='8' stitchTiles='stitch' result='n'/><feColorMatrix in='n' type='matrix' values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='g'/><feComponentTransfer in='g'><feFuncR type='table' tableValues='0.035 0.06 0.09 0.12'/><feFuncG type='table' tableValues='0.042 0.072 0.105 0.135'/><feFuncB type='table' tableValues='0.056 0.092 0.13 0.165'/></feComponentTransfer></filter><linearGradient id='tQ' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%23f1f5f9'/><stop offset='52%25' stop-color='%23cbd5e1'/><stop offset='100%25' stop-color='%2364748b'/></linearGradient><linearGradient id='tB' x1='0' y1='0' x2='1' y2='0.6'><stop offset='0%25' stop-color='%23fde68a'/><stop offset='46%25' stop-color='%23d97706'/><stop offset='100%25' stop-color='%2378350f'/></linearGradient><linearGradient id='tS' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%2334d399'/><stop offset='48%25' stop-color='%230f3d32'/><stop offset='100%25' stop-color='%23051914'/></linearGradient><linearGradient id='tA' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%23475569'/><stop offset='52%25' stop-color='%231e293b'/><stop offset='100%25' stop-color='%230f172a'/></linearGradient><linearGradient id='tL' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%2393c5fd'/><stop offset='48%25' stop-color='%23334155'/><stop offset='100%25' stop-color='%230f172a'/></linearGradient></defs><rect width='240' height='240' filter='url(%23tzM)'/><g stroke='%23020407' stroke-width='1.15' stroke-linejoin='round'><polygon points='14,12 38,8 46,28 20,34' fill='url(%23tQ)' fill-opacity='0.88'/><polygon points='72,16 102,10 112,34 84,42 66,28' fill='url(%23tA)' fill-opacity='0.96'/><polygon points='140,10 160,18 152,36 130,26' fill='url(%23tB)' fill-opacity='0.86'/><polygon points='188,20 218,14 224,42 194,48' fill='url(%23tL)' fill-opacity='0.88'/><polygon points='26,60 48,52 56,74 32,82' fill='url(%23tS)' fill-opacity='0.9'/><polygon points='82,68 118,56 128,82 94,94' fill='url(%23tQ)' fill-opacity='0.84'/><polygon points='154,54 178,48 184,70 160,76' fill='url(%23tA)' fill-opacity='0.94'/><polygon points='202,78 228,70 232,98 206,104' fill='url(%23tQ)' fill-opacity='0.82'/><polygon points='-38,78 -12,70 -8,98 -34,104' fill='url(%23tQ)' fill-opacity='0.82'/><polygon points='12,110 42,100 50,128 18,134' fill='url(%23tL)' fill-opacity='0.86'/><polygon points='72,116 94,108 100,132 76,136' fill='url(%23tB)' fill-opacity='0.82'/><polygon points='128,104 162,94 172,124 136,132' fill='url(%23tA)' fill-opacity='0.96'/><polygon points='186,120 214,112 222,140 192,146' fill='url(%23tS)' fill-opacity='0.86'/><polygon points='34,158 62,148 70,176 40,182' fill='url(%23tA)' fill-opacity='0.94'/><polygon points='98,162 126,152 134,178 104,186' fill='url(%23tQ)' fill-opacity='0.86'/><polygon points='156,156 182,148 190,174 162,180' fill='url(%23tL)' fill-opacity='0.88'/><polygon points='16,198 42,190 48,214 20,220' fill='url(%23tB)' fill-opacity='0.82'/><polygon points='82,202 112,194 118,220 88,224' fill='url(%23tA)' fill-opacity='0.96'/><polygon points='144,194 176,186 182,216 150,220' fill='url(%23tQ)' fill-opacity='0.82'/><polygon points='198,190 226,184 232,212 204,218' fill='url(%23tS)' fill-opacity='0.88'/><polygon points='56,42 64,38 68,48 58,52' fill='url(%23tB)'/><polygon points='136,72 144,68 148,78 138,82' fill='url(%23tQ)'/><polygon points='62,142 70,138 74,148 64,152' fill='url(%23tS)'/><polygon points='176,184 184,180 188,190 178,194' fill='url(%23tB)'/></g><g fill='none' stroke='%23f8fafc' stroke-opacity='0.24' stroke-width='0.55'><path d='M14,12 L38,8 M82,68 L118,56 M140,10 L160,18 M12,110 L42,100 M98,162 L126,152 M144,194 L176,186'/></g></svg>"),
+    linear-gradient(175deg, #171c25 0%, #0d1016 58%, #07090d 100%);
+  --kk-mat-sizes: 100% 100%, 9px 9px, 240px 240px, 100% 100%;
+  --kk-mat-pos: 0 0, 2px 3px, 0 0, 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   18 · Tejido Acústico Bafle — urdimbre hopsack con oclusión ambiental
+   -------------------------------------------------------------------------- */
+
+:root[data-material='acoustic-weave'],
+.kk-mat-preview[data-material='acoustic-weave'] {
+  --ds-text-primary: #f6f8fb;
+  --ds-text-secondary: #cad4e0;
+  --ds-text-muted: #9ba8b9;
+  --ds-text-link: #60a5fa;
+  --ds-accent-primary-text: #60a5fa;
+  --ds-hw-text-on-obsidian: #eff4fa;
+  --ds-focus-ring: #60a5fa;
+  --kk-text-shadow: 0 1px 3px rgba(2, 4, 8, 0.98), 0 0 8px rgba(2, 4, 8, 0.72);
+
+  --kk-mat-base: #0b0f16;
+  --kk-mat-mother-base: #06090e;
+  --kk-mat-canvas-color: #030509;
+  --kk-mat-canvas-glow: rgba(96, 165, 250, 0.2);
+  --kk-mat-deck-top: #151c27;
+  --kk-mat-deck-mid: #0c1018;
+  --kk-mat-deck-bot: #131924;
+  --kk-mat-chassis-tint: rgba(148, 163, 184, 0.09);
+  --kk-mat-clearcoat: radial-gradient(
+    ellipse 74% 68% at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+    rgba(226, 236, 248, 0.13) 0%,
+    rgba(148, 163, 184, 0.04) 40%,
+    transparent 70%
+  );
+  --kk-mat-scrim: linear-gradient(
+    152deg,
+    rgba(226, 236, 248, 0.03) 0%,
+    rgba(7, 10, 15, 0.14) 50%,
+    rgba(3, 5, 9, 0.34) 100%
+  );
+  --kk-mat-text-veil: linear-gradient(
+    155deg,
+    rgba(6, 9, 14, 0.4) 0%,
+    rgba(5, 7, 11, 0.58) 55%,
+    rgba(3, 5, 8, 0.74) 100%
+  );
+  --kk-mat-layers:
+    radial-gradient(
+      ellipse 68% 62% at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+      rgba(226, 236, 250, 0.13) 0%,
+      rgba(148, 163, 184, 0.04) 38%,
+      transparent 70%
+    ),
+    radial-gradient(
+      circle at 1.5px 1.5px,
+      rgba(226, 236, 250, 0.08) 0.55px,
+      rgba(0, 0, 0, 0.36) 1.05px,
+      transparent 1.35px
+    ),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><defs><linearGradient id='wy' x1='0' y1='0' x2='0' y2='1'><stop offset='0%25' stop-color='%23020306'/><stop offset='20%25' stop-color='%231d2736'/><stop offset='48%25' stop-color='%234b5e78'/><stop offset='56%25' stop-color='%235d7391'/><stop offset='72%25' stop-color='%2329374b'/><stop offset='88%25' stop-color='%23111722'/><stop offset='100%25' stop-color='%23020305'/></linearGradient><linearGradient id='wx' x1='0' y1='0' x2='1' y2='0'><stop offset='0%25' stop-color='%23020306'/><stop offset='22%25' stop-color='%23182130'/><stop offset='50%25' stop-color='%233d4e66'/><stop offset='58%25' stop-color='%234c617d'/><stop offset='74%25' stop-color='%23232f42'/><stop offset='90%25' stop-color='%230e141e'/><stop offset='100%25' stop-color='%23010204'/></linearGradient><linearGradient id='aoH' x1='0' y1='0' x2='1' y2='0'><stop offset='0%25' stop-color='%23000000' stop-opacity='0.84'/><stop offset='18%25' stop-color='%23000000' stop-opacity='0'/><stop offset='82%25' stop-color='%23000000' stop-opacity='0'/><stop offset='100%25' stop-color='%23000000' stop-opacity='0.86'/></linearGradient><linearGradient id='aoV' x1='0' y1='0' x2='0' y2='1'><stop offset='0%25' stop-color='%23000000' stop-opacity='0.86'/><stop offset='18%25' stop-color='%23000000' stop-opacity='0'/><stop offset='82%25' stop-color='%23000000' stop-opacity='0'/><stop offset='100%25' stop-color='%23000000' stop-opacity='0.84'/></linearGradient></defs><rect width='32' height='32' fill='%23020408'/><g><rect x='0' y='1' width='15' height='6' rx='1.5' fill='url(%23wy)'/><rect x='0' y='1' width='15' height='6' rx='1.5' fill='url(%23aoH)'/><rect x='0' y='9' width='15' height='6' rx='1.5' fill='url(%23wy)'/><rect x='0' y='9' width='15' height='6' rx='1.5' fill='url(%23aoH)'/><rect x='16' y='17' width='15' height='6' rx='1.5' fill='url(%23wy)'/><rect x='16' y='17' width='15' height='6' rx='1.5' fill='url(%23aoH)'/><rect x='16' y='25' width='15' height='6' rx='1.5' fill='url(%23wy)'/><rect x='16' y='25' width='15' height='6' rx='1.5' fill='url(%23aoH)'/></g><g><rect x='17' y='0' width='6' height='15' rx='1.5' fill='url(%23wx)'/><rect x='17' y='0' width='6' height='15' rx='1.5' fill='url(%23aoV)'/><rect x='25' y='0' width='6' height='15' rx='1.5' fill='url(%23wx)'/><rect x='25' y='0' width='6' height='15' rx='1.5' fill='url(%23aoV)'/><rect x='1' y='16' width='6' height='15' rx='1.5' fill='url(%23wx)'/><rect x='1' y='16' width='6' height='15' rx='1.5' fill='url(%23aoV)'/><rect x='9' y='16' width='6' height='15' rx='1.5' fill='url(%23wx)'/><rect x='9' y='16' width='6' height='15' rx='1.5' fill='url(%23aoV)'/></g><path d='M1 3L4 6M5 2L8 6M9 2L12 6M13 2L15 5M1 11L4 14M5 10L8 14M9 10L12 14M13 10L15 13M17 19L20 22M21 18L24 22M25 18L28 22M29 18L31 21M17 27L20 30M21 26L24 30M25 26L28 30M29 26L31 29' stroke='%23e2e8f0' stroke-opacity='0.14' stroke-width='0.55'/><path d='M19 1L22 4M18 5L22 8M18 9L22 12M27 1L30 4M26 5L30 8M26 9L30 12M3 17L6 20M2 21L6 24M2 25L6 28M11 17L14 20M10 21L14 24M10 25L14 28' stroke='%23cbd5e1' stroke-opacity='0.12' stroke-width='0.55'/></svg>"),
+    linear-gradient(180deg, #131a26 0%, #0b0f16 58%, #05070b 100%);
+  --kk-mat-sizes: 100% 100%, 4px 4px, 32px 32px, 100% 100%;
+  --kk-mat-pos: 0 0, 1px 1px, 0 0, 0 0;
+}

@@ -52,7 +52,7 @@ pub struct IncomingMessage {
 /// Request body accepted by `/v1/chat/completions`.
 ///
 /// Supports both the legacy `{ user_id, prompt }` shape and the OpenAI
-/// `{ model, messages, stream, user }` shape used by Hermes Agent and OpenCode.
+/// `{ model, messages, stream, user }` shape used by ACP agents and OpenAI clients.
 #[derive(Debug, Deserialize)]
 pub struct ChatRequest {
     /// Identifier of the end user the request is on behalf of (legacy).

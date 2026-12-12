@@ -10,6 +10,7 @@
 @import "./app/core/design-system/styles/hardware-shells.css";
 @import "./app/core/design-system/widgets/widget-chrome.css";
 @import "./app/core/design-system/widgets/workbench-layout.css";
+@import "./app/core/design-system/materials/materials-pack.css";
 
 /* KitKraft v6 — Self-hosted typographic triad + Material Icons */
 @font-face {
@@ -57,8 +58,6 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* Luz global del SHELL (GlobalLightService): coordenadas de especular
-   compartidas por toda la consola vía custom properties registradas. */
 @property --kk-light-x {
   syntax: '<percentage>';
   inherits: true;
@@ -75,22 +74,6 @@
   initial-value: 135deg;
 }
 
-/* U0: aquí vivía una paleta Base Graphite duplicada (--surface-*, --primary-cobalt,
-   --success-emerald, --glass-* y las sombras --shadow-layer-*). Estaba sin usar
-   (0 referencias en plantillas y componentes) y era oscura por definición, así que
-   en tema claro pintaba superficies equivocadas. La única fuente de valores es
-   material-tokens.css. */
-
-/* Reduced Transparency Mode Fallbacks */
-@media (prefers-reduced-transparency: reduce) {
-  .tactile-glass,
-  [data-glass-panel] {
-    backdrop-filter: none !important;
-    background-color: var(--ds-surface-graphite) !important;
-  }
-}
-
-/* Zero-Pill Typography Hierarchy (DESIGN.md · Orbitron 400..900) */
 .metadata-unboxed {
   display: inline-flex;
   align-items: center;
@@ -112,14 +95,22 @@
   font-weight: 600;
 }
 
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+}
+
 body {
   font-family: var(--ds-font-ui);
   font-optical-sizing: auto;
   font-style: normal;
   font-weight: 400;
-  line-height: 1.6;
-  /* KitKraft v4 §2 — TODA cifra es monoespaciada tabular con cero cortado,
-     heredada desde el body para que ningún número proporcional se cuele. */
+  line-height: 1.5;
   font-variant-numeric: tabular-nums slashed-zero;
   background-color: var(--ds-surface-carbon);
   background-image:
@@ -138,3651 +129,210 @@ button, input, select, textarea {
   font-style: normal;
 }
 
-:root:not([data-theme='light']) body {
-  letter-spacing: 0.015em;
-}
-
-h1, h2, h3, h4, .font-headline {
-  font-family: var(--ds-font-headline);
-  font-optical-sizing: auto;
-  font-style: normal;
-  text-wrap: balance;
-  letter-spacing: -0.015em;
-}
-
-h1 {
-  font-weight: 900;
-  letter-spacing: -0.025em;
-  line-height: 1.12;
-}
-
-h2 {
-  font-weight: 800;
-  letter-spacing: -0.015em;
-  line-height: 1.2;
-}
-
-h3, h4 {
-  font-weight: 700;
-  line-height: 1.25;
-}
-
-code, kbd, pre, .font-mono, .tabular-nums {
-  font-family: var(--ds-font-mono);
-  font-optical-sizing: auto;
-  font-style: normal;
-  font-variant-numeric: tabular-nums slashed-zero;
-}
-
-.material-icons, mat-icon {
-  font-family: 'Material Icons', 'Material Symbols Outlined', sans-serif;
-  font-optical-sizing: none;
-  font-weight: normal;
-  font-style: normal;
-  font-size: 24px;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  display: inline-block;
-  white-space: nowrap;
-  word-wrap: normal;
-  direction: ltr;
-  -webkit-font-feature-settings: 'liga';
-  -webkit-font-smoothing: antialiased;
-}
-
-/* Neo-Skeuomorphic 135° NW Lighting Rig and Inset Well Physics */
-/*
- * P1-1: estas utilidades heredadas eran oscuras y con colores literales.
- * Ahora consumen el registro de tokens, así que responden a tema claro,
- * alto contraste y colores forzados sin duplicar reglas.
- *
- * `.tactile-glass` ya NO usa `backdrop-filter`: el vidrio es exclusivo de la
- * capa de navegación (anexo §3) y las vistas no deben gastar el presupuesto.
- * Conserva el brillo con `--ds-highlight-135`, así que se lee como material
- * sin pedir un filtro por tarjeta.
- */
-/* Superficie elevada genérica: relieve + especular + bisel, en un solo lugar.
-   Se usa cuando una vista necesita una pieza con volumen sin crear su propio
-   material (y sin gastar el presupuesto de 4 kB del componente). */
-.neo-surface {
-  position: relative;
-  isolation: isolate;
-  backface-visibility: hidden;
-  border-radius: var(--ds-radius-3);
-  box-shadow: var(--ds-neu-raised), var(--ds-bevel-carbon);
-  border: 1px solid var(--ds-border-default);
-  background-color: var(--ds-surface-carbon);
-  background-image: var(--ds-specular), var(--ds-carbon-cnc-depth), var(--ds-clearcoat-satin), var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos);
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-  background-attachment: scroll, scroll, scroll, scroll;
-}
-
-/* La misma pieza un escalón por encima: chasis, bandejas, paneles flotantes. */
-.neo-surface-lg {
-  position: relative;
-  isolation: isolate;
-  backface-visibility: hidden;
-  border-radius: var(--ds-radius-4);
-  box-shadow: var(--ds-neu-raised-lg), var(--ds-bevel-carbon);
-  border: 1px solid var(--ds-border-strong);
-  background-color: var(--ds-surface-carbon);
-  background-image: var(--ds-specular), var(--ds-carbon-cnc-depth), var(--ds-clearcoat-satin), var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos);
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-  background-attachment: scroll, scroll, scroll, scroll;
-}
-
-/* Sólo el filo: para piezas que ya tienen fondo y necesitan el canto biselado. */
-.neo-bevel {
-  box-shadow: var(--ds-bevel);
-}
-
-/* Hueco profundo: pozos, ranuras y carriles con borde mecanizado y bisel plata/platino. */
-.neo-well-deep {
-  background-color: var(--ds-surface-inset);
-  color: var(--ds-text-primary);
-  box-shadow: var(--ds-neu-well-deep), var(--ds-hw-chip-collar);
-  background-image: var(--ds-hw-piano-sheen), var(--ds-specular-soft), var(--ds-hw-well-fill), var(--ds-texture-carbon), var(--ds-hw-metal-collar);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile), 100% 100%;
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos-inner), 0 0;
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat, no-repeat;
-  background-origin: padding-box, padding-box, padding-box, padding-box, border-box;
-  background-clip: padding-box, padding-box, padding-box, padding-box, border-box;
-  border: 1.5px solid transparent;
-  transition: box-shadow var(--ds-motion-fast) var(--ds-easing-standard);
-}
-
-.neo-well-deep:focus-within {
-  box-shadow: var(--ds-neu-well-deep), var(--ds-hw-chip-collar-active), inset 0 0 0 1px var(--ds-accent-primary);
-}
-
-/* Placa estructural de fibra de carbono 3K (oscuro) / Alutex (claro) con barniz satinado. */
-.neo-metal {
-  background-color: var(--ds-surface-carbon);
-  background-image: var(--ds-clearcoat-satin), var(--ds-texture-carbon);
-  background-size: 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, var(--ds-carbon-pos);
-  box-shadow: var(--ds-neu-raised-lg), var(--ds-bevel-carbon);
-  border: 1px solid var(--ds-border-strong);
-  border-radius: var(--ds-radius-3);
-  background-repeat: no-repeat, repeat;
-  background-attachment: scroll, scroll;
-  background-clip: border-box;
-  isolation: isolate;
-  backface-visibility: hidden;
-}
-
-/* Bandeja interior: el contenido se apoya dentro del chasis sobre fibra de carbono mecanizada. */
-.neo-tray {
-  background-color: var(--ds-shell-card-bg);
-  box-shadow: var(--ds-neu-inset);
-  border-radius: var(--ds-radius-2);
-  border: 1px solid var(--ds-border-default);
-  background-image:
-    var(--ds-specular-soft),
-    var(--ds-carbon-cnc-depth),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos-inner);
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-}
-
-/* ---------------------------------------------------------------------------
-   Inclinación 3D real. El relieve es estático (luz a 135°); lo que añade esto es
-   el paralaje: la pieza gira hacia el puntero unos pocos grados, con el borde
-   lejano hundiéndose en su sombra. Se aplica con `[appTilt]`, que sólo escribe
-   `--tilt-x`/`--tilt-y`; aquí no hay lógica.
-   --------------------------------------------------------------------------- */
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .neo-tilt {
-    transform: perspective(1200px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
-    transform-style: preserve-3d;
-    /* Rápido al entrar, lento al volver: el giro sigue al puntero y la vuelta
-       se asienta. Sin `will-change` permanente, que reserva memoria en cada
-       tarjeta de la rejilla. */
-    transition: transform var(--ds-motion-base) var(--ds-easing-spring);
-  }
-
-  .neo-tilt:hover {
-    transition-duration: var(--ds-motion-fast);
-  }
-
-  /* El contenido no se deforma: la pieza gira, el texto no. */
-  .neo-tilt > * {
-    transform: translateZ(0);
-  }
-
-  .neo-card.neo-tilt {
-    background-image:
-      radial-gradient(280px circle at var(--specular-x, 20%) var(--specular-y, 20%), var(--ds-depth-glow-soft) 0%, transparent 72%),
-      var(--ds-carbon-cnc-depth),
-      var(--ds-clearcoat-satin),
-      var(--ds-texture-carbon),
-      var(--ds-hw-metal-collar);
-    background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile), 100% 100%;
-    background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos), 0 0;
-    background-repeat: no-repeat, no-repeat, no-repeat, repeat, no-repeat;
-    background-origin: padding-box, padding-box, padding-box, padding-box, border-box;
-    background-clip: padding-box, padding-box, padding-box, padding-box, border-box;
-  }
-
-  .neo-surface.neo-tilt,
-  .neo-surface-lg.neo-tilt {
-    background-image:
-      radial-gradient(280px circle at var(--specular-x, 20%) var(--specular-y, 20%), var(--ds-depth-glow) 0%, transparent 72%),
-      var(--ds-carbon-cnc-depth),
-      var(--ds-clearcoat-satin),
-      var(--ds-texture-carbon);
-    background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-    background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos);
-    background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-  }
-
-  .neo-tilt .ds-neu-card {
-    background-image:
-      radial-gradient(260px circle at var(--specular-x, 20%) var(--specular-y, 20%), var(--ds-depth-glow-soft) 0%, transparent 70%),
-      var(--ds-carbon-cnc-depth),
-      var(--ds-clearcoat-satin),
-      var(--ds-texture-carbon);
-    background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-    background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos);
-    background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-  }
-}
-
-/* Sin puntero fino o con movimiento reducido, la pieza queda plana y sin
-   transición: el estado final es el mismo, sin animación que lo anuncie. */
-@media (prefers-reduced-motion: reduce), (hover: none), (pointer: coarse) {
-  .neo-tilt {
-    transform: none;
-    transition: none;
-  }
-}
-
-/* ---------------------------------------------------------------------------
-   Tarjetas: anatomía de una pieza mecanizada, no de un rectángulo con sombra.
-   Capas de abajo arriba: cuerpo con especular, relieve neumórfico, contacto,
-   filo superior interior y —si se pide— cuatro tornillos en las esquinas.
-   --------------------------------------------------------------------------- */
-.neo-card {
-  position: relative;
-  isolation: isolate;
-  backface-visibility: hidden;
-  background-color: var(--ds-surface-carbon);
-  background-image: var(--ds-specular), var(--ds-carbon-cnc-depth), var(--ds-clearcoat-satin), var(--ds-texture-carbon), var(--ds-hw-metal-collar);
-  box-shadow: var(--ds-neu-raised), var(--ds-contact), var(--ds-bevel-carbon), inset 0 0 0 1px var(--ds-depth-glow-soft), inset 0 0 0 3px color-mix(in srgb, var(--ds-surface-carbon) 85%, black), inset 0 0 0 4px var(--ds-border-strong);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile), 100% 100%;
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos), 0 0;
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat, no-repeat;
-  background-attachment: scroll, scroll, scroll, scroll, scroll;
-  background-origin: padding-box, padding-box, padding-box, padding-box, border-box;
-  background-clip: padding-box, padding-box, padding-box, padding-box, border-box;
-  border: 1.5px solid transparent;
-  border-radius: var(--ds-radius-3);
-}
-
-.neo-card > :not(.neo-torx):not(.kk-torx-sprite) {
-  position: relative;
-  z-index: 1;
-}
-
-/* Segunda línea de luz, más fina que el bisel: filo superior interior. */
-.neo-card::before {
-  content: '';
-  position: absolute;
-  inset: 1px 1px auto 1px;
-  height: 46%;
-  border-radius: calc(var(--ds-radius-3) - 2px) calc(var(--ds-radius-3) - 2px) 0 0;
-  background: linear-gradient(180deg, var(--ds-depth-glow-soft) 0%, transparent 100%);
-  pointer-events: none;
-  z-index: 0;
-}
-
-/* Tornillos Torx T10 anodizados avellanados en las cuatro esquinas.
-   Decorativos (pseudo-elemento fuera del flujo). */
-.neo-card--screwed::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  border-radius: inherit;
-  pointer-events: none;
-  background-repeat: no-repeat;
-  background-image:
-    radial-gradient(circle, transparent 0 1.8px, var(--ds-torx-head) 1.9px 3.3px, var(--ds-torx-ring) 3.4px 4px, var(--ds-depth-ink) 4.1px 4.7px, transparent 4.8px),
-    radial-gradient(circle, transparent 0 1.8px, var(--ds-torx-head) 1.9px 3.3px, var(--ds-torx-ring) 3.4px 4px, var(--ds-depth-ink) 4.1px 4.7px, transparent 4.8px),
-    radial-gradient(circle, transparent 0 1.8px, var(--ds-torx-head) 1.9px 3.3px, var(--ds-torx-ring) 3.4px 4px, var(--ds-depth-ink) 4.1px 4.7px, transparent 4.8px),
-    radial-gradient(circle, transparent 0 1.8px, var(--ds-torx-head) 1.9px 3.3px, var(--ds-torx-ring) 3.4px 4px, var(--ds-depth-ink) 4.1px 4.7px, transparent 4.8px),
-    repeating-conic-gradient(from 12deg, var(--ds-torx-cavity) 0deg 28deg, var(--ds-torx-head) 28deg 60deg),
-    repeating-conic-gradient(from 24deg, var(--ds-torx-cavity) 0deg 28deg, var(--ds-torx-head) 28deg 60deg),
-    repeating-conic-gradient(from 6deg, var(--ds-torx-cavity) 0deg 28deg, var(--ds-torx-head) 28deg 60deg),
-    repeating-conic-gradient(from 18deg, var(--ds-torx-cavity) 0deg 28deg, var(--ds-torx-head) 28deg 60deg);
-  background-size: 10px 10px, 10px 10px, 10px 10px, 10px 10px, 5px 5px, 5px 5px, 5px 5px, 5px 5px;
-  background-position: left 4px top 4px, right 4px top 4px, left 4px bottom 4px, right 4px bottom 4px, left 6.5px top 6.5px, right 6.5px top 6.5px, left 6.5px bottom 6.5px, right 6.5px bottom 6.5px;
-}
-
-/* Dual-tone hardware ink scoping: obsidian keycaps, slats, wells, LCDs, and LED housings
-   keep high-contrast luminous ink even in Light Mode (Satin Platinum bezels + Obsidian keys). */
-:root:not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])
-  :is(.neo-keycap, .neo-btn-secondary, .neo-chip, .neo-lcd, .neo-rail-item, .ds-lab-chip, .ds-lab-button, .neo-led-housing):not(.hb-success-fill):not(.hb-success-bg):not(.zen-accent-bg):not(.wr-accent-bg):not(.hb-accent-bg):not(.gd-accent-bg):not(.capture-chip[aria-pressed='true']):not(.kk-btn-danger) {
-  --ds-text-primary: var(--ds-hw-text-on-obsidian);
-  --ds-text-secondary: var(--ds-hw-text-on-obsidian);
-  --ds-text-muted: var(--ds-hw-text-on-obsidian);
-  --ds-text-link: var(--ds-hw-accent-on-obsidian);
-  --ds-accent-primary-text: var(--ds-hw-accent-on-obsidian);
-  --ds-state-success: var(--ds-hw-success-on-obsidian);
-  --ds-state-warning: var(--ds-hw-warning-on-obsidian);
-  --ds-state-danger: var(--ds-hw-danger-on-obsidian);
-  --ds-state-info: var(--ds-hw-accent-on-obsidian);
-}
-
-/* Preserve solid fill rendering on semantic state chips/buttons that compose with .neo-keycap */
-:is(.hb-success-fill, .hb-success-bg, .zen-accent-bg, .wr-accent-bg, .hb-accent-bg, .gd-accent-bg, .capture-chip[aria-pressed='true'], .kk-btn-danger) {
-  background-clip: border-box;
-}
-
-/* Chip / Badge: pozo de obsidiana hundido con canto biselado plata/platino.
-   Zero-Pill: radio técnico de 8px (var(--ds-radius-1)) por defecto. */
-.neo-chip {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.16rem 0.6rem;
-  border-radius: var(--ds-radius-1);
-  border: 1.5px solid transparent;
-  background-color: var(--ds-hw-obsidian-bg);
-  background-image: var(--ds-hw-piano-sheen), var(--ds-hw-chip-well), var(--ds-hw-metal-collar);
-  background-origin: padding-box, padding-box, border-box;
-  background-clip: padding-box, padding-box, border-box;
-  box-shadow: var(--ds-neu-chip), var(--ds-hw-chip-collar);
-  color: var(--ds-hw-text-on-obsidian);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.neo-chip--pill {
-  border-radius: var(--ds-radius-1);
-}
-
-.neo-chip[aria-pressed='true'],
-.neo-chip.is-active {
-  background-image: var(--ds-hw-piano-sheen), var(--ds-hw-chip-well-active), var(--ds-hw-metal-collar-active);
-  box-shadow: var(--ds-neu-chip-press), var(--ds-hw-chip-collar-active);
-  color: var(--ds-hw-text-on-obsidian);
-  font-weight: 800;
-}
-
-.neo-chip--accent {
-  background-image: var(--ds-hw-piano-sheen), var(--ds-hw-chip-well-active), var(--ds-hw-metal-collar-active);
-  color: var(--ds-hw-accent-on-obsidian);
-}
-
-.neo-chip--success {
-  color: var(--ds-hw-success-on-obsidian);
-  border-color: color-mix(in srgb, var(--ds-hw-success-on-obsidian) 40%, transparent);
-}
-
-.neo-chip--warning {
-  color: var(--ds-hw-warning-on-obsidian);
-  border-color: color-mix(in srgb, var(--ds-hw-warning-on-obsidian) 40%, transparent);
-}
-
-.neo-chip--danger {
-  color: var(--ds-hw-danger-on-obsidian);
-  border-color: color-mix(in srgb, var(--ds-hw-danger-on-obsidian) 40%, transparent);
-}
-
-/* Cápsula Split Metal-Perf: tapa plata cepillada con hoyuelo + rejilla microperforada obsidiana. */
-.neo-chip--split {
-  padding-left: 1.95rem;
-  padding-right: 0.68rem;
-  background-image:
-    var(--ds-hw-piano-sheen),
-    var(--ds-hw-perforation),
-    var(--ds-hw-chip-well),
-    var(--ds-hw-metal-collar);
-  background-size: 100% 100%, 6px 6px, 6px 6px, 100% 100%, 100% 100%;
-  background-position: 0 0, 0 0, 3px 3px, 0 0, 0 0;
-  background-origin: padding-box, padding-box, padding-box, padding-box, border-box;
-  background-clip: padding-box, padding-box, padding-box, padding-box, border-box;
-  color: var(--ds-hw-text-on-obsidian);
-}
-
-.neo-chip--split::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 1.55rem;
-  border-radius: calc(var(--ds-radius-1) - 1.5px) 0 0 calc(var(--ds-radius-1) - 1.5px);
-  border-right: 1px solid var(--ds-hw-rim-border);
-  background-image: var(--ds-hw-dimple), var(--ds-hw-metal-face);
-  background-size: 7px 7px, 100% 100%;
-  background-position: center, 0 0;
-  background-repeat: no-repeat;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.72),
-    inset -1px 0 2px rgba(0, 0, 0, 0.55);
-  pointer-events: none;
-}
-
-/* Testigo luminoso: la única luz que emite el sistema. Se apaga con el
-   contraste alto, donde el color no puede llevar información. */
-.neo-led {
-  display: inline-block;
-  width: 0.45rem;
-  height: 0.45rem;
-  border-radius: var(--ds-radius-pill);
-  background-color: var(--ds-led-emerald);
-  box-shadow: var(--ds-led-emerald-glow), inset 0 -1px 1px rgba(0, 0, 0, 0.35);
-  flex-shrink: 0;
-}
-
-.neo-led--cobalt,
-.neo-led--active {
-  background-color: var(--ds-led-cobalt);
-  box-shadow: var(--ds-led-cobalt-glow), inset 0 -1px 1px rgba(0, 0, 0, 0.35);
-}
-
-.neo-led--warning {
-  background-color: var(--ds-led-amber);
-  box-shadow: var(--ds-led-amber-glow), inset 0 -1px 1px rgba(0, 0, 0, 0.35);
-}
-
-.neo-led--danger {
-  background-color: var(--ds-led-coral);
-  box-shadow: var(--ds-led-coral-glow), inset 0 -1px 1px rgba(0, 0, 0, 0.35);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .neo-led--pulse {
-    animation: neo-led-pulse 2.4s ease-in-out infinite;
-  }
-}
-
-@keyframes neo-led-pulse {
-  0%, 100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.45;
-    transform: scale(0.92);
-  }
-}
-
-/* Ranura grabada: 1 px oscuro y 1 px de luz debajo. Es el detalle que hace que
-   una separación parezca tallada en el material y no dibujada encima. */
-.neo-engraved {
-  height: 1px;
-  border: 0;
-  background: color-mix(in srgb, var(--ds-depth-ink-deep) 58%, transparent);
-  box-shadow: 0 1px 0 var(--ds-depth-glow-soft);
-}
-
-/* ---------------------------------------------------------------------------
-   Medidor: pista hundida con marcas y relleno elevado. Es el único sitio del
-   sistema donde una pieza crece, así que el relieve tiene que decir qué es
-   soporte y qué es contenido: la pista es un pozo, el relleno una pieza.
-   --------------------------------------------------------------------------- */
-.neo-meter {
-  position: relative;
+/* ============================================================================
+ * ConsoleShell Structural Layout (Full-Viewport Responsive + Torx PNG Assets)
+ * ============================================================================ */
+.kk-css-screw-socket .kk-torx-sprite {
+  width: clamp(24px, 1.9vw, 30px);
+  height: clamp(24px, 1.9vw, 30px);
   display: block;
+}
+
+.kk-outer-canvas {
+  min-height: 100dvh;
   width: 100%;
-  height: 0.68rem;
-  overflow: hidden;
-  border-radius: var(--ds-radius-pill);
-  border: 1px solid var(--ds-hw-rim-border);
-  background-color: var(--ds-hw-obsidian-bg);
-  box-shadow: var(--ds-neu-chip-press), var(--ds-hw-chip-collar);
-  background-image:
-    linear-gradient(90deg, transparent 4%, rgba(255, 255, 255, 0.28) 50%, transparent 96%),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 12%),
-    var(--ds-hw-slider-track);
-  background-size: 92% 1px, 100% 100%, 100% 100%;
-  background-position: 50% 50%, 0 0, 0 0;
-  background-repeat: no-repeat, repeat, no-repeat;
-}
-
-.neo-meter__fill {
-  position: relative;
-  height: 100%;
-  border-radius: inherit;
-  background-color: var(--ds-accent-primary);
-  /* Haz luminoso blanco central + especular metálico encima del acento semántico. */
-  background-image:
-    var(--ds-hw-beam-white),
-    var(--ds-specular-soft);
-  background-size: 96% 2px, 100% 100%;
-  background-position: 50% 50%, 0 0;
-  background-repeat: no-repeat, no-repeat;
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ds-text-on-accent) 55%, transparent),
-    0 0 10px color-mix(in srgb, var(--ds-text-on-accent) 45%, transparent),
-    0 1px 2px rgba(0, 0, 0, 0.55);
-  /* Sin transición del ancho: animar una propiedad de layout está prohibido por
-     la guarda de movimiento (U5 · P2-3), y un medidor no necesita animarse para
-     entenderse. El ancho cambia con el dato, no con el tiempo. */
-}
-
-.neo-meter--success .neo-meter__fill {
-  background-color: var(--ds-state-success);
-}
-
-.neo-meter--warning .neo-meter__fill {
-  background-color: var(--ds-state-warning);
-}
-
-.neo-meter--danger .neo-meter__fill {
-  background-color: var(--ds-state-danger);
-}
-
-/* Bisel CNC de carbono mecanizado sobre vidrio. No añade desenfoque: es sólo un aro. */
-.neo-bezel-glass.ds-glass {
-  box-shadow:
-    var(--ds-glass-elevation),
-    inset 0 0 0 1px color-mix(in srgb, var(--ds-text-primary) 20%, transparent),
-    inset 0 0 0 3px color-mix(in srgb, var(--ds-surface-carbon) 65%, transparent),
-    inset 1px 1px 0 3px var(--ds-depth-glow-soft);
-}
-
-/* Riel de navegación: chasis de fibra de carbono 2x2 / Alutex sin radio, con chaflán derecho. */
-.neo-rail {
-  background-color: var(--ds-surface-carbon);
-  background-image: var(--ds-clearcoat-satin), var(--ds-texture-carbon);
-  background-size: 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, var(--ds-carbon-pos);
-  background-repeat: no-repeat, repeat;
-  background-attachment: scroll, scroll;
-  backface-visibility: hidden;
-  box-shadow:
-    inset -1px 0 0 var(--ds-border-strong),
-    inset -3px 0 6px color-mix(in srgb, var(--ds-surface-carbon) 55%, transparent),
-    inset 0 1px 0 var(--ds-depth-glow),
-    var(--ds-contact);
-}
-
-/* Tecla física cristal azul cobalto redondeada: bisel especular + collarín metálico. */
-.neo-keycap {
-  border-radius: var(--ds-radius-btn);
-  background-color: var(--ds-cobalt-glass-bg);
-  background-image: var(--ds-cobalt-glass-face), var(--ds-hw-metal-collar);
-  background-origin: padding-box, padding-box, border-box;
-  background-clip: padding-box, padding-box, border-box;
-  color: var(--ds-text-on-accent);
-  font-weight: 600;
-  letter-spacing: 0.025em;
-  border: 1.5px solid var(--ds-cobalt-glass-border);
-  box-shadow: var(--ds-cobalt-glass-shadow), var(--ds-hw-collar-keycap);
-  /* Same hardware as KitKraft_OS; v5 keeps shadow swaps discrete (RN-13). */
-  transition:
-    filter var(--ds-motion-fast) var(--ds-easing-standard),
-    transform var(--ds-motion-fast) var(--ds-easing-press);
-}
-
-.neo-keycap:focus-visible {
-  outline: var(--ds-focus-width) solid var(--ds-focus-ring);
-  outline-offset: var(--ds-focus-offset);
-}
-
-.neo-keycap:active,
-.neo-keycap[aria-pressed='true'],
-.neo-keycap.is-active {
-  border-color: var(--ds-cobalt-glass-border-hover);
-  background-image: var(--ds-cobalt-glass-hover-face), var(--ds-hw-metal-collar-active);
-  box-shadow: var(--ds-cobalt-glass-press-shadow), var(--ds-hw-collar-keycap-press);
-  font-weight: 800;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .neo-keycap:active {
-    transform: translateY(1.5px) scale(0.985);
-  }
-
-  .neo-keycap:hover {
-    border-color: var(--ds-cobalt-glass-border-hover);
-    background-image: var(--ds-cobalt-glass-hover-face), var(--ds-hw-metal-collar-active);
-    box-shadow: var(--ds-cobalt-glass-hover-shadow), var(--ds-hw-collar-keycap);
-  }
-}
-
-.neo-keycap--accent {
-  border-color: var(--ds-accent-primary);
-  box-shadow: var(--ds-neu-raised), var(--ds-hw-collar-keycap), 0 0 12px color-mix(in srgb, var(--ds-accent-primary) 35%, transparent);
-}
-
-.neo-keycap--sm {
-  padding: 0.25rem 0.6rem;
-  font-size: 0.75rem;
-}
-
-.neo-keycap--lg {
-  padding: 0.65rem 1.25rem;
-  font-size: 0.95rem;
-}
-
-/* Barra listón obsidiana con bisel plata y LED lateral para el menú lateral. */
-.neo-rail-item {
-  border-radius: var(--ds-radius-control);
-  border: 1.5px solid transparent;
-  background-color: var(--ds-hw-obsidian-bg);
-  background-image: var(--ds-hw-piano-sheen), var(--ds-hw-rail-slat), var(--ds-hw-metal-collar);
-  background-origin: padding-box, padding-box, border-box;
-  background-clip: padding-box, padding-box, border-box;
-  box-shadow: var(--ds-neu-chip), var(--ds-hw-chip-collar);
-  color: var(--ds-hw-text-on-obsidian);
-  font-weight: 700;
-  letter-spacing: 0.025em;
-  transition:
-    box-shadow var(--ds-motion-fast) var(--ds-easing-standard),
-    color var(--ds-motion-fast) var(--ds-easing-standard),
-    transform var(--ds-motion-fast) var(--ds-easing-standard);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .neo-rail-item:hover {
-    background-image: var(--ds-hw-piano-sheen), var(--ds-hw-rail-slat), var(--ds-hw-metal-collar-active);
-    box-shadow: var(--ds-neu-chip), var(--ds-hw-chip-collar-active);
-    color: var(--ds-hw-text-on-obsidian);
-  }
-}
-
-.neo-rail-item[aria-current='page'] {
-  background-color: var(--ds-hw-obsidian-bg);
-  background-image: var(--ds-hw-piano-sheen), var(--ds-hw-rail-slat-active), var(--ds-hw-metal-collar-active);
-  box-shadow:
-    var(--ds-neu-chip-press),
-    var(--ds-hw-collar-keycap-press),
-    inset 3px 0 0 var(--ds-hw-accent-on-obsidian);
-  color: var(--ds-hw-text-on-obsidian);
-  font-weight: 800;
-  letter-spacing: 0.03em;
-}
-
-/* Barra del dock: sólo los cantos. El vidrio no se toca — es su única
-   superficie y su presupuesto ya está contado. */
-.neo-dock {
-  box-shadow: inset 0 1px 0 var(--ds-depth-glow), inset 0 -1px 0 color-mix(in srgb, var(--ds-surface-carbon) 55%, transparent);
-}
-
-/* Texto en relieve: sombra de 1 px que sugiere estampado sin tocar el color. */
-.neo-emboss {
-  text-shadow: 0 1px 0 var(--ds-depth-glow-soft);
-}
-
-/* Chasis CNC de fibra de carbono sarga 2x2 satinada / Alutex para cabinas y paneles principales. */
-.neo-bezel-chassis {
-  position: relative;
-  background-color: color-mix(in srgb, var(--ds-surface-carbon) 92%, black);
-  background-image:
-    var(--ds-specular),
-    var(--ds-carbon-cnc-depth),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos);
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-  background-attachment: scroll, scroll, scroll, scroll;
-  background-clip: border-box;
-  border: 1px solid var(--ds-border-strong);
-  border-radius: var(--ds-radius-4);
-  box-shadow:
-    var(--ds-neu-raised-lg),
-    var(--ds-bevel-carbon),
-    inset 0 0 0 1px var(--ds-depth-glow-soft),
-    inset 0 0 0 4px color-mix(in srgb, var(--ds-surface-carbon) 85%, black),
-    inset 0 0 0 5px var(--ds-border-strong),
-    inset 0 1px 0 5px var(--ds-depth-glow);
-  isolation: isolate;
-  backface-visibility: hidden;
-}
-
-/* Dynamic 135-degree NW specular highlight and 3D tilt defaults */
-:root {
-  --neo-spec-x: 18%;
-  --neo-spec-y: 16%;
-  --neo-spec-angle: 135deg;
-  --neo-spec-opacity: 0.45;
-  --tilt-x: 0deg;
-  --tilt-y: 0deg;
-  --tilt-nx: 0;
-  --tilt-ny: 0;
-}
-
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) .neo-card {
-    transition:
-      box-shadow var(--ds-motion-fast) var(--ds-easing-standard),
-      border-color var(--ds-motion-fast) var(--ds-easing-standard),
-      filter var(--ds-motion-fast) var(--ds-easing-standard);
-  }
-
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) .neo-card:not(.neo-card--mother):not(.neo-card--mother *),
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) .neo-card.neo-tilt:not(.neo-card--mother):not(.neo-card--mother *) {
-    background-image:
-      radial-gradient(
-        circle at var(--neo-spec-x, 38%) var(--neo-spec-y, 34%),
-        rgba(210, 236, 255, calc(0.22 * var(--neo-spec-opacity, 0.45))) 0%,
-        rgba(56, 189, 248, calc(0.06 * var(--neo-spec-opacity, 0.45))) 26%,
-        transparent 58%
-      ),
-      linear-gradient(
-        132deg,
-        rgba(235, 246, 255, 0.11) 0%,
-        rgba(255, 255, 255, 0.025) 25%,
-        transparent 27%,
-        rgba(0, 0, 0, 0.22) 72%,
-        rgba(56, 189, 248, 0.07) 100%
-      ),
-      var(--ds-texture-carbon);
-    background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
-    background-position: 0 0, 0 0, var(--ds-carbon-pos);
-    background-repeat: no-repeat, no-repeat, repeat;
-  }
-
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) .neo-card:not(.neo-card--mother):not(.neo-card--mother *):hover {
-    filter: brightness(1.05) contrast(1.02);
-    box-shadow: var(--ds-neu-hover), var(--ds-contact), var(--ds-bevel-carbon);
-  }
-
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) .neo-card.neo-tilt::before {
-    opacity: clamp(0.45, calc(0.85 - (var(--tilt-nx, 0) + var(--tilt-ny, 0)) * 0.18), 1);
-    transition: opacity var(--ds-motion-fast) var(--ds-easing-standard);
-  }
-
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) .neo-surface.neo-tilt,
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) .neo-surface-lg.neo-tilt {
-    background-image:
-      radial-gradient(300px circle at var(--neo-spec-x, 18%) var(--neo-spec-y, 16%), color-mix(in srgb, var(--ds-depth-glow) calc(var(--neo-spec-opacity, 0.45) * 90%), transparent) 0%, transparent 70%),
-      linear-gradient(var(--neo-spec-angle, 135deg), var(--ds-depth-glow-soft) 0%, transparent 46%),
-      var(--ds-carbon-cnc-depth),
-      var(--ds-clearcoat-satin),
-      var(--ds-texture-carbon);
-    background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-    background-position: 0 0, 0 0, 0 0, 0 0, var(--ds-carbon-pos);
-    background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat;
-  }
-
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) .neo-bezel-chassis,
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) .neo-bezel-chassis.neo-tilt {
-    background-image:
-      radial-gradient(340px circle at var(--neo-spec-x, 18%) var(--neo-spec-y, 16%), color-mix(in srgb, var(--ds-depth-glow) calc(var(--neo-spec-opacity, 0.45) * 95%), transparent) 0%, transparent 70%),
-      linear-gradient(var(--neo-spec-angle, 135deg), var(--ds-depth-glow-soft) 0%, transparent 46%),
-      var(--ds-carbon-cnc-depth),
-      var(--ds-clearcoat-satin),
-      var(--ds-texture-carbon);
-    background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-    background-position: 0 0, 0 0, 0 0, 0 0, var(--ds-carbon-pos);
-    background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat;
-  }
-
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) .ds-neu-card,
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) .neo-tilt .ds-neu-card {
-    background-image:
-      radial-gradient(
-        320px circle at var(--neo-spec-x, 18%) var(--neo-spec-y, 16%),
-        color-mix(in srgb, var(--ds-depth-glow) calc(var(--neo-spec-opacity, 0.45) * 95%), transparent) 0%,
-        transparent 68%
-      ),
-      linear-gradient(
-        var(--neo-spec-angle, 135deg),
-        var(--ds-depth-glow-soft) 0%,
-        transparent 46%
-      ),
-      var(--ds-carbon-cnc-depth),
-      var(--ds-clearcoat-satin),
-      var(--ds-texture-carbon);
-    background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-    background-position: 0 0, 0 0, 0 0, 0 0, var(--ds-carbon-pos);
-    background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat;
-  }
-}
-
-/* Pantalla LCD empotrada con marco metálico chaflanado, vidrio obsidiana y fibra de carbono 3D. */
-.neo-lcd {
-  position: relative;
-  background-color: var(--ds-lcd-surface);
-  background-image: var(--ds-hw-lcd-glass), var(--ds-lcd-scanline), var(--ds-hw-lcd-fill), var(--ds-texture-carbon), var(--ds-hw-metal-collar);
-  background-size: 100% 100%, 100% 4px, 100% 100%, var(--ds-carbon-tile), 100% 100%;
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos-inner), 0 0;
-  background-repeat: no-repeat, repeat, no-repeat, repeat, no-repeat;
-  background-origin: padding-box, padding-box, padding-box, padding-box, border-box;
-  background-clip: padding-box, padding-box, padding-box, padding-box, border-box;
-  border: 2px solid transparent;
-  border-radius: var(--ds-radius-2);
-  box-shadow: var(--ds-lcd-bezel), var(--ds-hw-metal-frame-shadow), var(--ds-lcd-glow);
-  color: var(--ds-hw-text-on-obsidian);
-  font-family: var(--ds-font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.neo-lcd--cobalt,
-.neo-lcd--telemetry {
-  color: var(--ds-accent-primary-text);
-  box-shadow: var(--ds-lcd-bezel), var(--ds-hw-metal-frame-shadow), 0 0 14px var(--ds-lcd-phosphor-cobalt);
-}
-
-.neo-lcd--compact {
-  padding: 0.25rem 0.5rem;
-  font-size: 0.75rem;
-  border-radius: var(--ds-radius-1);
-}
-
-/* Barrido del LCD. La rejilla de `--ds-lcd-scanline` es estática: esto es lo
-   único que se mueve, y sólo si el movimiento está permitido. La banda vive
-   dentro del marco, así que la pantalla no necesita recortar nada ajeno. */
-@media (prefers-reduced-motion: no-preference) {
-  .neo-lcd::after {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 30%;
-    border-radius: inherit;
-    pointer-events: none;
-    background-image: linear-gradient(
-      180deg,
-      transparent 0%,
-      color-mix(in srgb, var(--ds-hw-success-on-obsidian) 12%, transparent) 50%,
-      transparent 100%
-    );
-    animation: neo-lcd-sweep var(--ds-motion-ambient) linear infinite;
-  }
-
-  .neo-lcd--cobalt::after,
-  .neo-lcd--telemetry::after {
-    background-image: linear-gradient(
-      180deg,
-      transparent 0%,
-      color-mix(in srgb, var(--ds-accent-primary-text) 16%, transparent) 50%,
-      transparent 100%
-    );
-  }
-}
-
-@keyframes neo-lcd-sweep {
-  from { transform: translateY(-100%); }
-  to { transform: translateY(430%); }
-}
-
-/* Sin movimiento, la banda desaparece: la rejilla ya da el aspecto de pantalla. */
-@media (prefers-reduced-motion: reduce) {
-  .neo-lcd::after {
-    content: none;
-  }
-}
-
-:root[data-ds-reduced-motion='true'] .neo-lcd::after {
-  content: none;
-}
-
-/* Ranura profunda con filo metálico para alojar selectores segmentados e interruptores. */
-.neo-switch-well {
-  background-color: var(--ds-hw-obsidian-bg);
-  background-image: var(--ds-hw-chip-well), var(--ds-hw-metal-collar);
-  background-origin: padding-box, border-box;
-  background-clip: padding-box, border-box;
-  border: 1.5px solid transparent;
-  border-radius: var(--ds-radius-2);
-  box-shadow: var(--ds-neu-well-deep), var(--ds-hw-chip-collar);
-}
-
-/* Surco mecanizado horizontal doble-biselado entre módulos de consola. */
-.neo-groove {
-  height: 2px;
-  border: 0;
-  border-radius: var(--ds-radius-pill);
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--ds-depth-ink-deep) 8%,
-    var(--ds-depth-ink-deep) 92%,
-    transparent 100%
-  );
-  box-shadow: 0 1px 0 var(--ds-depth-glow);
-}
-
-/* Rejilla acústica micro-perforada escalonada en bisel metálico (puramente decorativa). */
-.neo-vent {
-  display: inline-flex;
-  align-items: center;
-  min-width: 56px;
-  height: 16px;
-  padding: 2px 6px;
-  border-radius: var(--ds-radius-pill);
-  border: 2px solid transparent;
-  background-color: var(--ds-hw-obsidian-bg);
-  background-image: var(--ds-hw-perforation), var(--ds-hw-chip-well), var(--ds-hw-metal-collar);
-  background-size: 6px 6px, 6px 6px, 100% 100%, 100% 100%;
-  background-position: 0 0, 3px 3px, 0 0, 0 0;
-  background-origin: padding-box, padding-box, padding-box, border-box;
-  background-clip: padding-box, padding-box, padding-box, border-box;
-  box-shadow: var(--ds-neu-chip-press), var(--ds-hw-chip-collar);
-}
-
-.neo-vent > span {
-  display: none;
-}
-
-/* Barra 3D extruida con bisel superior, especular y sombra inferior. */
-.neo-3d-bar {
-  background-image: var(--ds-specular-soft);
-  box-shadow: var(--ds-bar-3d);
-}
-
-/* Actuadores físicos principales y secundarios unificados en cristal azul cobalto redondeado. */
-.neo-btn-primary {
-  border-radius: var(--ds-radius-btn);
-  background-color: var(--ds-accent-primary);
-  background-image: var(--ds-cobalt-glass-face), var(--ds-hw-metal-collar);
-  background-origin: padding-box, padding-box, border-box;
-  background-clip: padding-box, padding-box, border-box;
-  color: var(--ds-text-on-accent);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  border: 1.5px solid var(--ds-cobalt-glass-border-hover);
-  box-shadow: var(--ds-cobalt-glass-shadow), var(--ds-hw-metal-frame-shadow);
-  transition:
-    box-shadow var(--ds-motion-fast) var(--ds-easing-standard),
-    transform var(--ds-motion-fast) var(--ds-easing-standard);
-}
-
-.neo-btn-primary:active {
-  box-shadow: var(--ds-cobalt-glass-press-shadow), var(--ds-hw-collar-keycap-press);
-}
-
-.neo-btn-secondary {
-  border-radius: var(--ds-radius-btn);
-  background-color: var(--ds-cobalt-glass-bg);
-  background-image: var(--ds-cobalt-glass-face), var(--ds-hw-metal-collar);
-  background-origin: padding-box, padding-box, border-box;
-  background-clip: padding-box, padding-box, border-box;
-  color: var(--ds-text-on-accent);
-  font-weight: 600;
-  letter-spacing: 0.025em;
-  border: 1.5px solid var(--ds-cobalt-glass-border);
-  box-shadow: var(--ds-cobalt-glass-shadow), var(--ds-hw-collar-keycap);
-  transition:
-    box-shadow var(--ds-motion-fast) var(--ds-easing-standard),
-    border-color var(--ds-motion-fast) var(--ds-easing-standard),
-    transform var(--ds-motion-fast) var(--ds-easing-standard);
-}
-
-.neo-btn-secondary:active {
-  background-image: var(--ds-cobalt-glass-active-face), var(--ds-hw-metal-collar-active);
-  box-shadow: var(--ds-cobalt-glass-press-shadow), var(--ds-hw-collar-keycap-press);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .neo-btn-primary:active,
-  .neo-btn-secondary:active {
-    transform: translateY(1.5px) scale(0.985);
-  }
-
-  .neo-btn-primary:hover {
-    border-color: var(--ds-cobalt-glass-border-hover);
-    background-image: var(--ds-cobalt-glass-hover-face), var(--ds-hw-metal-collar-active);
-    box-shadow: var(--ds-cobalt-glass-hover-shadow), var(--ds-hw-metal-frame-shadow);
-  }
-
-  .neo-btn-secondary:hover {
-    border-color: var(--ds-cobalt-glass-border-hover);
-    background-image: var(--ds-cobalt-glass-hover-face), var(--ds-hw-metal-collar-active);
-    box-shadow: var(--ds-cobalt-glass-hover-shadow), var(--ds-hw-collar-keycap);
-  }
-}
-
-.neo-btn-primary:disabled,
-.neo-btn-secondary:disabled {
-  box-shadow: var(--ds-neu-disabled);
-  background-image: none;
-  border-color: var(--ds-border-default);
-  cursor: not-allowed;
-}
-
-.tactile-raised {
-  background-color: var(--ds-surface-graphite);
-  box-shadow: var(--ds-neu-raised);
-  border: 1px solid var(--ds-border-subtle);
-  background-image: var(--ds-specular), var(--ds-clearcoat-satin), var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, var(--ds-carbon-pos);
-  background-repeat: no-repeat, no-repeat, repeat;
-  transition:
-    box-shadow var(--ds-motion-fast) var(--ds-easing-standard),
-    transform var(--ds-motion-fast) var(--ds-easing-standard);
-}
-
-.tactile-raised:active {
-  box-shadow: var(--ds-neu-press);
-}
-
-/* Igual que en los botones: el hundimiento es de puntero. Con teclado, el foco
-   ya se ve en el anillo; mover el control bajo el foco lo desalinea. */
-@media (hover: hover) and (pointer: fine) {
-  .tactile-raised:active {
-    transform: translateY(2px) scale(0.98);
-  }
-}
-
-.tactile-well,
-.neo-well {
-  background-color: var(--ds-surface-inset);
-  box-shadow: var(--ds-neu-well-deep), var(--ds-hw-chip-collar);
-  background-image: var(--ds-hw-piano-sheen), var(--ds-specular-soft), var(--ds-hw-well-fill), var(--ds-texture-carbon), var(--ds-hw-metal-collar);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile), 100% 100%;
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos-inner), 0 0;
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat, no-repeat;
-  background-origin: padding-box, padding-box, padding-box, padding-box, border-box;
-  background-clip: padding-box, padding-box, padding-box, padding-box, border-box;
-  border: 1.5px solid transparent;
-}
-
-.tactile-glass {
-  background-color: var(--ds-surface-graphite);
-  box-shadow: var(--ds-depth-2);
-  border: 1px solid var(--ds-border-default);
-  background-image: var(--ds-specular), var(--ds-clearcoat-satin), var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, var(--ds-carbon-pos);
-  background-repeat: no-repeat, no-repeat, repeat;
-}
-
-/*
- * Mapa de calor de hábitos (P1-1): la intensidad es un token del elemento, no
- * un hex por celda. El tema claro y el alto contraste solo redefinen estos
- * niveles; las 365 celdas heredan.
- */
-    app-habits-view {
-      --hb-heat-1: color-mix(in srgb, var(--ds-state-success) 22%, var(--ds-surface-inset));
-      --hb-heat-2: color-mix(in srgb, var(--ds-state-success) 40%, var(--ds-surface-inset));
-      --hb-heat-3: color-mix(in srgb, var(--ds-state-success) 62%, var(--ds-surface-inset));
-      --hb-heat-4: color-mix(in srgb, var(--ds-state-success) 82%, var(--ds-surface-inset));
-      --hb-heat-5: var(--ds-state-success);
-      --hb-heat-label: color-mix(in srgb, var(--ds-state-success) 30%, var(--ds-text-primary));
-
-      --hb-glow-1: 0 0 4px color-mix(in srgb, var(--ds-state-success) 30%, transparent);
-      --hb-glow-2: 0 0 6px color-mix(in srgb, var(--ds-state-success) 40%, transparent);
-      --hb-glow-3: 0 0 8px color-mix(in srgb, var(--ds-state-success) 40%, transparent);
-      --hb-glow-4: 0 0 12px color-mix(in srgb, var(--ds-state-success) 50%, transparent);
-      --hb-glow-5: 0 0 16px color-mix(in srgb, var(--ds-state-success) 65%, transparent);
-    }
-
-/*
- * Fondo de diálogo (P1-1): un único token, sin `backdrop-filter` en el velo.
- * Así el diálogo no compite por el presupuesto de vidrio y el contraste del
- * texto no depende de lo que haya detrás.
- */
-.ds-dialog-backdrop {
-  background: color-mix(in srgb, var(--ds-surface-carbon) 82%, transparent);
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .ds-dialog-backdrop {
-    background: var(--ds-surface-carbon);
-  }
-}
-
-:root[data-ds-reduced-transparency='true'] .ds-dialog-backdrop,
-:root[data-ds-glass-mode='solid'] .ds-dialog-backdrop {
-  background: var(--ds-surface-carbon);
-}
-
-:root[data-ds-glass-mode='solid'] .neo-bezel-glass.ds-glass {
-  box-shadow: var(--ds-shadow-skeuo-md), inset 0 0 0 1px var(--ds-border-strong);
-}
-
-/* Native select menus remain legible across dark, light, and high-contrast themes */
-select option {
-  background-color: var(--ds-surface-elevated);
-  color: var(--ds-text-primary);
-}
-
-/* Light Mode Inner Surface Polish: Platinum recessed switch trays, crisp inset wells & native selects */
-:root[data-theme='light']:not([data-theme='high-contrast']):not([data-contrast='more']) .neo-switch-well {
-  background-color: var(--ds-surface-inset);
-  background-image: var(--ds-hw-piano-sheen), var(--ds-hw-well-fill), var(--ds-hw-metal-collar);
-  background-origin: padding-box, padding-box, border-box;
-  background-clip: padding-box, padding-box, border-box;
-  box-shadow: var(--ds-neu-inset), var(--ds-hw-card-bezel);
-  color: var(--ds-text-primary);
-}
-
-:root[data-theme='light']:not([data-theme='high-contrast']):not([data-contrast='more'])
-  :is(.neo-well-deep, .neo-well, .tactile-well) {
-  box-shadow:
-    var(--ds-neu-well-deep),
-    inset 0 1px 0 color-mix(in srgb, var(--ds-depth-ink-deep) 24%, transparent),
-    inset 0 -1px 0 var(--ds-depth-glow);
-}
-
-:root[data-theme='light']:not([data-theme='high-contrast']):not([data-contrast='more'])
-  select option {
-  background-color: var(--ds-surface-elevated);
-  color: var(--ds-text-primary);
-}
-
-@media (forced-colors: active) {
-  .ds-dialog-backdrop {
-    background: Canvas;
-  }
-
-  .neo-surface,
-  .neo-surface-lg,
-  .neo-well-deep,
-  .neo-metal,
-  .neo-tray,
-  .neo-chassis,
-  .tactile-raised,
-  .tactile-well,
-  .neo-well,
-  .tactile-glass,
-  .tactile-btn-primary {
-    background-image: none;
-    box-shadow: none;
-    border: 1px solid CanvasText;
-  }
-
-  .neo-card::before,
-  .ds-neu-card::before,
-  .neo-card--screwed::after,
-  .neo-chip--split::before,
-  .screw-head::after,
-  .neo-engraved,
-  .neo-vent,
-  .neo-groove,
-  .neo-lcd::after {
-    display: none;
-  }
-
-  .neo-led {
-    background-color: CanvasText;
-    box-shadow: none;
-  }
-
-  .neo-meter,
-  .neo-meter__fill {
-    background-image: none;
-    box-shadow: none;
-    border: 1px solid CanvasText;
-  }
-
-  .neo-rail,
-  .neo-rail-item,
-  .neo-keycap,
-  .neo-dock,
-  .neo-card,
-  .neo-chip,
-  .neo-chip--split,
-  .neo-bezel-chassis,
-  .neo-lcd,
-  .neo-switch-well,
-  .neo-btn-primary,
-  .neo-btn-secondary,
-  .neo-3d-bar,
-  .ds-lab-chip,
-  .ds-lab-button,
-  .neo-led-housing,
-  .kk-view-header-chassis,
-  .kk-chassis-double,
-  .kk-chassis-double__inner,
-  .kk-double-card,
-  .kk-double-card__inner,
-  .kk-double-modal,
-  .kk-double-modal__inner,
-  .kk-glass-carbon-deck {
-    background: Canvas;
-    background-image: none;
-    background-clip: border-box;
-    color: CanvasText;
-    box-shadow: none;
-    border: 1px solid CanvasText;
-  }
-
-  .neo-emboss {
-    text-shadow: none;
-  }
-
-  input[type=range]::-webkit-slider-runnable-track,
-  input[type=range]::-moz-range-track {
-    background: Canvas;
-    background-image: none;
-    box-shadow: none;
-    border: 1px solid CanvasText;
-  }
-
-  input[type=range]::-webkit-slider-thumb,
-  input[type=range]::-moz-range-thumb {
-    background: Highlight;
-    background-image: none;
-    box-shadow: none;
-    border: 1px solid CanvasText;
-  }
-
-  .screw-head {
-    background-image: none;
-    box-shadow: none;
-    border: 1px solid CanvasText;
-  }
-
-  .neo-tilt {
-    transform: none;
-    background-image: none;
-  }
-
-  .neo-rail-item[aria-current='page'],
-  :is(.neo-keycap, .neo-chip, .mc-button, .dock-density, .capture-chip, .nt-note)[aria-pressed='true'],
-  :is(.neo-keycap, .neo-chip).is-active,
-  .palette-option[aria-selected='true'],
-  .wr-step-active,
-  .nt-mode-active,
-  .mb-selected {
-    background: Highlight;
-    background-image: none;
-    color: HighlightText;
-    border: 2px solid Highlight;
-    box-shadow: none;
-  }
-
-  :is(.neo-rail-item[aria-current='page'], [aria-pressed='true'], .is-active, .palette-option[aria-selected='true'], .wr-step-active, .nt-mode-active, .mb-selected) * {
-    color: HighlightText;
-  }
-}
-
-:root[data-theme='high-contrast'] :is(
-  .neo-rail, .neo-rail-item, .neo-keycap, .neo-dock, .neo-card, .neo-chip, .neo-chip--split, .neo-bezel-chassis, .neo-lcd,
-  .neo-switch-well, .neo-btn-primary, .neo-btn-secondary, .neo-vent, .neo-surface, .neo-surface-lg, .neo-metal, .neo-well-deep, .neo-well,
-  .tactile-raised, .tactile-well, .tactile-glass, .tactile-btn-primary
-),
-:root[data-contrast='more'] :is(
-  .neo-rail, .neo-rail-item, .neo-keycap, .neo-dock, .neo-card, .neo-chip, .neo-chip--split, .neo-bezel-chassis, .neo-lcd,
-  .neo-switch-well, .neo-btn-primary, .neo-btn-secondary, .neo-vent, .neo-surface, .neo-surface-lg, .neo-metal, .neo-well-deep, .neo-well,
-  .tactile-raised, .tactile-well, .tactile-glass, .tactile-btn-primary
-),
-:root[data-ds-contrast='more'] :is(
-  .neo-rail, .neo-rail-item, .neo-keycap, .neo-dock, .neo-card, .neo-chip, .neo-chip--split, .neo-bezel-chassis, .neo-lcd,
-  .neo-switch-well, .neo-btn-primary, .neo-btn-secondary, .neo-vent, .neo-surface, .neo-surface-lg, .neo-metal, .neo-well-deep, .neo-well,
-  .tactile-raised, .tactile-well, .tactile-glass, .tactile-btn-primary
-) {
-  background-color: var(--ds-surface-carbon);
-  background-image: none;
-  background-clip: border-box;
-  box-shadow: none;
-  border: 1px solid var(--ds-border-strong);
-  color: var(--ds-text-primary);
-}
-
-:root[data-theme='high-contrast'] :is(.kk-view-header-chassis, .kk-chassis-double, .kk-chassis-double__inner, .kk-double-card, .kk-double-card__inner, .kk-double-modal, .kk-double-modal__inner, .kk-glass-carbon-deck),
-:root[data-contrast='more'] :is(.kk-view-header-chassis, .kk-chassis-double, .kk-chassis-double__inner, .kk-double-card, .kk-double-card__inner, .kk-double-modal, .kk-double-modal__inner, .kk-glass-carbon-deck),
-:root[data-ds-contrast='more'] :is(.kk-view-header-chassis, .kk-chassis-double, .kk-chassis-double__inner, .kk-double-card, .kk-double-card__inner, .kk-double-modal, .kk-double-modal__inner, .kk-glass-carbon-deck) {
-  background-color: var(--ds-surface-carbon);
-  background-image: none;
-  background-clip: border-box;
-  box-shadow: none;
-  border: 1px solid var(--ds-border-strong);
-  color: var(--ds-text-primary);
-}
-
-:root[data-theme='high-contrast'] :is(.neo-card::before, .ds-neu-card::before, .neo-card--screwed::after, .screw-head::after, .neo-engraved, .neo-vent, .neo-groove, .neo-lcd::after, .neo-chip--split::before, .hb-cube-sheen, .kk-double-card::before, .kk-chassis-double::before, .kk-double-modal::before),
-:root[data-contrast='more'] :is(.neo-card::before, .ds-neu-card::before, .neo-card--screwed::after, .screw-head::after, .neo-engraved, .neo-vent, .neo-groove, .neo-lcd::after, .neo-chip--split::before, .hb-cube-sheen, .kk-double-card::before, .kk-chassis-double::before, .kk-double-modal::before),
-:root[data-ds-contrast='more'] :is(.neo-card::before, .ds-neu-card::before, .neo-card--screwed::after, .screw-head::after, .neo-engraved, .neo-vent, .neo-groove, .neo-lcd::after, .neo-chip--split::before, .hb-cube-sheen, .kk-double-card::before, .kk-chassis-double::before, .kk-double-modal::before) {
-  display: none;
-}
-
-:root[data-theme='high-contrast'] .neo-chip--split,
-:root[data-contrast='more'] .neo-chip--split,
-:root[data-ds-contrast='more'] .neo-chip--split {
-  padding-left: 0.6rem;
-}
-
-:root[data-theme='high-contrast'] :is(.neo-rail-item[aria-current='page'], .neo-keycap[aria-pressed='true'], .neo-keycap.is-active, .neo-chip[aria-pressed='true'], .neo-chip.is-active, .mc-button[aria-pressed='true'], .dock-density[aria-pressed='true'], .capture-chip[aria-pressed='true'], .nt-note[aria-pressed='true'], .palette-option[aria-selected='true'], .wr-step-active, .nt-mode-active, .mb-selected),
-:root[data-contrast='more'] :is(.neo-rail-item[aria-current='page'], .neo-keycap[aria-pressed='true'], .neo-keycap.is-active, .neo-chip[aria-pressed='true'], .neo-chip.is-active, .mc-button[aria-pressed='true'], .dock-density[aria-pressed='true'], .capture-chip[aria-pressed='true'], .nt-note[aria-pressed='true'], .palette-option[aria-selected='true'], .wr-step-active, .nt-mode-active, .mb-selected),
-:root[data-ds-contrast='more'] :is(.neo-rail-item[aria-current='page'], .neo-keycap[aria-pressed='true'], .neo-keycap.is-active, .neo-chip[aria-pressed='true'], .neo-chip.is-active, .mc-button[aria-pressed='true'], .dock-density[aria-pressed='true'], .capture-chip[aria-pressed='true'], .nt-note[aria-pressed='true'], .palette-option[aria-selected='true'], .wr-step-active, .nt-mode-active, .mb-selected) {
-  background-color: var(--ds-text-primary);
-  background-image: none;
-  color: var(--ds-surface-carbon);
-  border: 2px solid var(--ds-text-primary);
-  box-shadow: none;
-  font-weight: 800;
-}
-
-:root[data-theme='high-contrast'] :is(.neo-rail-item[aria-current='page'], .neo-keycap[aria-pressed='true'], .neo-keycap.is-active, .neo-chip[aria-pressed='true'], .neo-chip.is-active, .mc-button[aria-pressed='true'], .dock-density[aria-pressed='true'], .capture-chip[aria-pressed='true'], .nt-note[aria-pressed='true'], .palette-option[aria-selected='true'], .wr-step-active, .nt-mode-active, .mb-selected) *,
-:root[data-contrast='more'] :is(.neo-rail-item[aria-current='page'], .neo-keycap[aria-pressed='true'], .neo-keycap.is-active, .neo-chip[aria-pressed='true'], .neo-chip.is-active, .mc-button[aria-pressed='true'], .dock-density[aria-pressed='true'], .capture-chip[aria-pressed='true'], .nt-note[aria-pressed='true'], .palette-option[aria-selected='true'], .wr-step-active, .nt-mode-active, .mb-selected) *,
-:root[data-ds-contrast='more'] :is(.neo-rail-item[aria-current='page'], .neo-keycap[aria-pressed='true'], .neo-keycap.is-active, .neo-chip[aria-pressed='true'], .neo-chip.is-active, .mc-button[aria-pressed='true'], .dock-density[aria-pressed='true'], .capture-chip[aria-pressed='true'], .nt-note[aria-pressed='true'], .palette-option[aria-selected='true'], .wr-step-active, .nt-mode-active, .mb-selected) * {
-  color: var(--ds-surface-carbon);
-}
-
-:root[data-theme='high-contrast'] input[type=range]::-webkit-slider-runnable-track,
-:root[data-contrast='more'] input[type=range]::-webkit-slider-runnable-track,
-:root[data-ds-contrast='more'] input[type=range]::-webkit-slider-runnable-track,
-:root[data-theme='high-contrast'] input[type=range]::-moz-range-track,
-:root[data-contrast='more'] input[type=range]::-moz-range-track,
-:root[data-ds-contrast='more'] input[type=range]::-moz-range-track {
-  background: var(--ds-surface-carbon);
-  background-image: none;
-  box-shadow: none;
-  border: 1px solid var(--ds-border-strong);
-}
-
-:root[data-theme='high-contrast'] input[type=range]::-webkit-slider-thumb,
-:root[data-contrast='more'] input[type=range]::-webkit-slider-thumb,
-:root[data-ds-contrast='more'] input[type=range]::-webkit-slider-thumb,
-:root[data-theme='high-contrast'] input[type=range]::-moz-range-thumb,
-:root[data-contrast='more'] input[type=range]::-moz-range-thumb,
-:root[data-ds-contrast='more'] input[type=range]::-moz-range-thumb {
-  background: var(--ds-text-primary);
-  background-image: none;
-  box-shadow: none;
-  border: 2px solid var(--ds-surface-carbon);
-}
-
-@media (prefers-contrast: more) {
-  .neo-meter {
-    border: 1px solid var(--ds-border-strong);
-    background-image: none;
-  }
-
-  .neo-bezel-glass.ds-glass {
-    box-shadow: var(--ds-glass-elevation), inset 0 0 0 2px var(--ds-border-strong);
-  }
-
-  .neo-surface,
-  .neo-surface-lg,
-  .neo-well-deep,
-  .neo-metal,
-  .neo-chassis,
-  .tactile-raised,
-  .tactile-well,
-  .neo-well,
-  .tactile-glass,
-  .neo-rail,
-  .neo-rail-item,
-  .neo-keycap,
-  .neo-dock,
-  .neo-card,
-  .neo-chip,
-  .neo-chip--split,
-  .neo-bezel-chassis,
-  .neo-lcd,
-  .neo-switch-well,
-  .neo-btn-primary,
-  .neo-btn-secondary,
-  .ds-lab-chip,
-  .ds-lab-button,
-  .neo-led-housing,
-  .neo-vent {
-    background-image: none;
-    background-clip: border-box;
-    box-shadow: none;
-    border: 1px solid var(--ds-border-strong);
-  }
-
-  .kk-view-header-chassis,
-  .kk-chassis-double,
-  .kk-chassis-double__inner,
-  .kk-double-card,
-  .kk-double-card__inner,
-  .kk-double-modal,
-  .kk-double-modal__inner,
-  .kk-glass-carbon-deck {
-    background-image: none;
-    background-clip: border-box;
-    box-shadow: none;
-    border: 1px solid var(--ds-border-strong);
-  }
-
-  .neo-card::before,
-  .ds-neu-card::before,
-  .kk-double-card::before,
-  .kk-chassis-double::before,
-  .kk-double-modal::before,
-  .neo-card--screwed::after,
-  .screw-head::after,
-  .neo-engraved,
-  .neo-vent,
-  .neo-groove,
-  .neo-lcd::after,
-  .neo-chip--split::before,
-  .hb-cube-sheen {
-    display: none;
-  }
-
-  .neo-chip--split {
-    padding-left: 0.6rem;
-  }
-
-  .neo-rail-item[aria-current='page'],
-  :is(.neo-keycap, .neo-chip, .mc-button, .dock-density, .capture-chip, .nt-note)[aria-pressed='true'],
-  :is(.neo-keycap, .neo-chip).is-active,
-  .palette-option[aria-selected='true'],
-  .wr-step-active,
-  .nt-mode-active,
-  .mb-selected {
-    background-color: var(--ds-text-primary);
-    background-image: none;
-    color: var(--ds-surface-carbon);
-    border: 2px solid var(--ds-text-primary);
-    box-shadow: none;
-    font-weight: 800;
-  }
-
-  :is(.neo-rail-item[aria-current='page'], .neo-keycap[aria-pressed='true'], .neo-keycap.is-active, .neo-chip[aria-pressed='true'], .neo-chip.is-active, .mc-button[aria-pressed='true'], .dock-density[aria-pressed='true'], .capture-chip[aria-pressed='true'], .nt-note[aria-pressed='true'], .palette-option[aria-selected='true'], .wr-step-active, .nt-mode-active, .mb-selected) * {
-    color: var(--ds-surface-carbon);
-  }
-
-  input[type=range]::-webkit-slider-runnable-track,
-  input[type=range]::-moz-range-track {
-    background: var(--ds-surface-inset);
-    background-image: none;
-    box-shadow: none;
-    border: 1px solid var(--ds-border-strong);
-  }
-
-  input[type=range]::-webkit-slider-thumb,
-  input[type=range]::-moz-range-thumb {
-    background: var(--ds-text-primary);
-    background-image: none;
-    box-shadow: none;
-    border: 1px solid var(--ds-border-strong);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .neo-surface:hover,
-    .neo-surface-lg:hover,
-    .neo-metal:hover,
-    .tactile-raised:hover,
-    .neo-keycap:hover,
-    .neo-btn-primary:hover,
-    .neo-btn-secondary:hover {
-      box-shadow: none;
-      transform: none;
-    }
-  }
-}
-
-.tactile-btn-primary {
-  border-radius: var(--ds-radius-btn);
-  border: 1.5px solid var(--ds-cobalt-glass-border-hover);
-  background-color: var(--ds-accent-primary);
-  background-image: var(--ds-cobalt-glass-face);
-  color: var(--ds-text-on-accent);
-  box-shadow: var(--ds-cobalt-glass-shadow);
-  transition:
-    box-shadow var(--ds-motion-fast) var(--ds-easing-standard),
-    transform var(--ds-motion-fast) var(--ds-easing-standard);
-}
-
-.tactile-btn-primary:active {
-  box-shadow: var(--ds-cobalt-glass-press-shadow);
-}
-
-/* Elevación al pasar el puntero: la pieza sube 1 px y la sombra se alarga. Sólo
-   con puntero fino; en táctil el :hover se queda pegado después del toque. */
-@media (hover: hover) and (pointer: fine) {
-  .neo-surface:hover,
-  .neo-surface-lg:hover,
-  .neo-metal:hover,
-  .tactile-raised:hover {
-    box-shadow: var(--ds-neu-hover);
-  }
-
-  .tactile-raised:hover {
-    transform: translateY(-1px);
-  }
-}
-
-/* Deshabilitado: hundido y apagado, sin tocar la opacidad del texto. */
-.neo-surface[aria-disabled='true'],
-.neo-surface-lg[aria-disabled='true'],
-.neo-metal[aria-disabled='true'],
-.tactile-raised:disabled,
-.tactile-btn-primary:disabled {
-  box-shadow: var(--ds-neu-disabled);
-  background-image: none;
-  transform: none;
-  cursor: not-allowed;
-}
-
-/* El hundimiento es de puntero: al activar con teclado se ve la somBra hundida
-   pero el botón no se desplaza bajo el foco. */
-@media (hover: hover) and (pointer: fine) {
-  .tactile-btn-primary:active {
-    transform: translateY(2px) scale(0.98);
-  }
-}
-
-.neo-chassis {
-  background-color: var(--ds-surface-carbon);
-  background-image: var(--ds-clearcoat-satin), var(--ds-texture-carbon);
-  background-size: 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, var(--ds-carbon-pos);
-  border: 1px solid var(--ds-border-strong);
-  box-shadow: var(--ds-depth-3), var(--ds-bevel-carbon);
-  background-repeat: no-repeat, repeat;
-  background-attachment: scroll, scroll;
-  backface-visibility: hidden;
-}
-
-/* Cabeza de tornillo Torx T10 anodizado reutilizable en biseles e instrumentos. */
-.screw-head {
-  width: 10px;
-  height: 10px;
-  border-radius: 9999px;
-  background-color: var(--ds-torx-head);
-  background-image: radial-gradient(circle at 30% 30%, var(--ds-torx-shine) 0%, transparent 60%);
-  border: 1px solid var(--ds-torx-ring);
-  box-shadow:
-    inset 0 1px 1px var(--ds-torx-shine),
-    0 1px 2px var(--ds-depth-ink);
-  position: relative;
-}
-
-.screw-head::after {
-  content: '';
-  position: absolute;
-  inset: 2px;
-  border-radius: 9999px;
-  background-image: repeating-conic-gradient(from 15deg, var(--ds-torx-cavity) 0deg 28deg, var(--ds-torx-head) 28deg 60deg);
-}
-
-/* Custom precision hardware range slider: obsidian track + white luminous beam + sculpted metallic shuttle */
-input[type=range] {
-  appearance: none;
-  background: transparent;
-  height: 24px;
-}
-
-input[type=range]::-webkit-slider-runnable-track {
-  height: 10px;
-  border-radius: var(--ds-radius-pill);
-  background-color: var(--ds-hw-obsidian-bg);
-  background-image:
-    var(--ds-hw-slider-streak),
-    var(--ds-hw-dimple),
-    var(--ds-hw-dimple),
-    var(--ds-hw-slider-track),
-    var(--ds-hw-metal-collar);
-  background-size: 74% 2.5px, 6px 6px, 6px 6px, 100% 100%, 100% 100%;
-  background-position: 50% 50%, 4px 50%, calc(100% - 4px) 50%, 0 0, 0 0;
-  background-origin: padding-box, padding-box, padding-box, padding-box, border-box;
-  background-clip: padding-box, padding-box, padding-box, padding-box, border-box;
-  background-repeat: no-repeat;
-  border: 1.5px solid transparent;
-  box-shadow: var(--ds-neu-chip-press), var(--ds-hw-chip-collar), var(--ds-hw-slider-glow);
-}
-
-input[type=range]::-moz-range-track {
-  height: 10px;
-  border-radius: var(--ds-radius-pill);
-  background-color: var(--ds-hw-obsidian-bg);
-  background-image:
-    var(--ds-hw-slider-streak),
-    var(--ds-hw-dimple),
-    var(--ds-hw-dimple),
-    var(--ds-hw-slider-track),
-    var(--ds-hw-metal-collar);
-  background-size: 74% 2.5px, 6px 6px, 6px 6px, 100% 100%, 100% 100%;
-  background-position: 50% 50%, 4px 50%, calc(100% - 4px) 50%, 0 0, 0 0;
-  background-origin: padding-box, padding-box, padding-box, padding-box, border-box;
-  background-clip: padding-box, padding-box, padding-box, padding-box, border-box;
-  background-repeat: no-repeat;
-  border: 1.5px solid transparent;
-  box-shadow: var(--ds-neu-chip-press), var(--ds-hw-chip-collar), var(--ds-hw-slider-glow);
-}
-
-input[type=range]::-webkit-slider-thumb {
-  appearance: none;
-  width: 22px;
-  height: 22px;
-  margin-top: -7px;
-  border-radius: 50%;
-  background-color: var(--ds-surface-elevated);
-  background-image: var(--ds-hw-dimple), var(--ds-hw-metal-shuttle);
-  background-size: 7px 7px, 100% 100%;
-  background-position: center, 0 0;
-  background-repeat: no-repeat;
-  box-shadow:
-    var(--ds-depth-1),
-    var(--ds-hw-collar-keycap);
-  border: 1px solid var(--ds-hw-rim-border);
-  cursor: grab;
-}
-
-input[type=range]::-moz-range-thumb {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background-color: var(--ds-surface-elevated);
-  background-image: var(--ds-hw-dimple), var(--ds-hw-metal-shuttle);
-  background-size: 7px 7px, 100% 100%;
-  background-position: center, 0 0;
-  background-repeat: no-repeat;
-  box-shadow:
-    var(--ds-depth-1),
-    var(--ds-hw-collar-keycap);
-  border: 1px solid var(--ds-hw-rim-border);
-  cursor: grab;
-}
-
-/* Material icon sizing adjustments */
-mat-icon {
-  font-size: 20px;
-  width: 20px;
-  height: 20px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  vertical-align: middle;
-}
-
-/* Keep keyboard focus visible even where individual controls suppress outlines. */
-:focus-visible {
-  outline: var(--ds-focus-width) solid var(--ds-focus-ring) !important;
-  outline-offset: var(--ds-focus-offset);
-}
-/* Con movimiento reducido se acorta la duración y se apaga la propiedad.
-   Acortarla sola no bastaba: `transition-property` vale `all` por defecto, así
-   que cualquier estilo que se resuelva un fotograma después de su primera
-   resolución de estilo se pinta con el valor anterior. axe lo midió el
-   11-11-2026 en el conmutador de recordatorios: 2,14:1 durante ese fotograma
-   (color heredado del body sobre el verde de éxito). Sin transición, el estado
-   final se aplica de forma atómica. */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    transition-property: none !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-:root[data-ds-reduced-motion='true'] *,
-:root[data-ds-reduced-motion='true'] *::before,
-:root[data-ds-reduced-motion='true'] *::after {
-  animation-duration: 0.01ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
-  transition-property: none !important;
-  scroll-behavior: auto !important;
-}
-
-/* ============================================================================
-   Unified Motion Choreography (GPU compositor-only, <= 180ms)
-   ============================================================================ */
-@keyframes kk-view-enter {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes kk-dialog-enter {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes kk-backdrop-enter {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-ds-reduced-motion='true']) .kk-view-enter {
-    animation: kk-view-enter var(--ds-motion-entrance) var(--ds-easing-entrance) backwards;
-  }
-
-  :root:not([data-ds-reduced-motion='true']) .kk-dialog-surface-enter {
-    animation: kk-dialog-enter var(--ds-motion-dialog) var(--ds-easing-entrance) both;
-  }
-
-  :root:not([data-ds-reduced-motion='true']) .ds-dialog-backdrop {
-    animation: kk-backdrop-enter var(--ds-motion-backdrop) var(--ds-easing-standard) both;
-  }
-
-  :root:not([data-ds-reduced-motion='true']) .kk-inline-enter {
-    animation: kk-view-enter var(--ds-motion-backdrop) var(--ds-easing-entrance) backwards;
-  }
-
-  :root:not([data-ds-reduced-motion='true']) .pp-popover:not([hidden]),
-  :root:not([data-ds-reduced-motion='true']) .rack-drawer {
-    transition:
-      opacity var(--ds-motion-backdrop) var(--ds-easing-entrance),
-      transform var(--ds-motion-backdrop) var(--ds-easing-entrance);
-  }
-
-  @starting-style {
-    :root:not([data-ds-reduced-motion='true']) .pp-popover:not([hidden]),
-    :root:not([data-ds-reduced-motion='true']) .rack-drawer {
-      opacity: 0;
-      transform: translateY(-4px) scale(0.99);
-    }
-  }
-}
-
-/* ============================================================================
-   Inline Confirmation & Creation Strips (Zero Native Dialogs — Carbon Interior)
-   ============================================================================ */
-.kk-inline-bar {
-  background-color: var(--ds-shell-card-bg);
-  background-image:
-    var(--ds-specular-soft),
-    var(--ds-carbon-cnc-depth),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  border: 1px solid var(--ds-cobalt-glass-border);
-  border-radius: var(--ds-radius-2);
-  box-shadow: var(--ds-depth-1);
-}
-
-.kk-inline-bar--danger {
-  border-color: color-mix(in srgb, var(--ds-state-danger) 55%, var(--ds-border-default));
-  background-color: color-mix(in srgb, var(--ds-state-danger) 10%, var(--ds-shell-card-bg));
-}
-
-.kk-inline-bar--warning {
-  border-color: color-mix(in srgb, var(--ds-state-warning) 55%, var(--ds-border-default));
-  background-color: color-mix(in srgb, var(--ds-state-warning) 10%, var(--ds-shell-card-bg));
-}
-
-.kk-btn-danger {
-  border-radius: var(--ds-radius-btn);
-  background-color: var(--ds-cobalt-glass-bg);
-  background-image: var(--ds-cobalt-glass-face);
-  color: var(--ds-text-on-accent);
-  border: 1.5px solid color-mix(in srgb, var(--ds-state-danger) 72%, var(--ds-cobalt-glass-border));
-  box-shadow: var(--ds-cobalt-glass-shadow);
-}
-
-.kk-btn-danger:hover {
-  background-image: var(--ds-cobalt-glass-hover-face);
-  border-color: var(--ds-state-danger);
-}
-
-/* ============================================================================
-   Magnetic CSS Grid Dragging for Cockpit Cards
-   ============================================================================ */
-.kk-magnetic-grid {
-  position: relative;
-}
-
-.kk-magnetic-card {
-  position: relative;
-  /* `auto`, no `pan-y`: el arrastre magnético ya no se activa con el dedo
-     (MagneticCardDirective ignora `pointerType === 'touch'`), así que la
-     tarjeta no debe restringir nada del gesto nativo — ni el scroll vertical,
-     ni el horizontal, ni el zoom por pellizco. */
-  touch-action: auto;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .kk-magnetic-card {
-    cursor: grab;
-  }
-}
-
-.kk-magnetic-card--dragging {
-  cursor: grabbing !important;
-  z-index: 40;
-  user-select: none;
-  transition: none !important;
-  transform: translate3d(var(--magnetic-x, 0px), var(--magnetic-y, 0px), 0) scale(1.015) !important;
-  box-shadow: var(--ds-depth-3) !important;
-}
-
-.kk-magnetic-card--dragging .ds-neu-card,
-.kk-magnetic-card--dragging.neo-card,
-.kk-magnetic-card--dragging.neo-bezel-chassis {
-  border-color: var(--ds-accent-primary);
-}
-
-.kk-magnetic-card--target {
-  outline: 2px dashed var(--ds-accent-primary);
-  outline-offset: 2px;
-  border-radius: var(--ds-radius-card);
-  background-color: color-mix(in srgb, var(--ds-accent-primary) 7%, transparent);
-}
-
-/* Global 3K Carbon Twill (dark) / Satin Alutex (light) chassis for all .ds-neu-card */
-.ds-neu-card {
-  background-color: var(--ds-surface-carbon);
-  background-image: var(--ds-carbon-cnc-depth), var(--ds-clearcoat-satin), var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, var(--ds-carbon-pos);
-  border: 1px solid var(--ds-border-strong);
-  box-shadow:
-    var(--ds-neu-raised-lg),
-    var(--ds-bevel-carbon),
-    inset 0 0 0 1px var(--ds-depth-glow-soft),
-    inset 0 0 0 4px color-mix(in srgb, var(--ds-surface-carbon) 85%, black),
-    inset 0 0 0 5px var(--ds-border-strong),
-    inset 0 1px 0 5px var(--ds-depth-glow);
-  background-repeat: no-repeat, no-repeat, repeat;
-  background-attachment: scroll, scroll, scroll;
-  background-clip: border-box;
-  isolation: isolate;
-  backface-visibility: hidden;
-}
-
-/* ════════════════════════════════════════════════════════════════════════
-   Carbon Fiber interior for the remaining card surfaces
-   Tokens (byte-identical to the reference twill in temp/kitkraft-ui-main):
-     --ds-carbon-cnc-depth · --ds-clearcoat-satin · --ds-texture-carbon
-     --ds-carbon-tile · --ds-carbon-pos · --ds-bevel-carbon
-   Mirrors the established .ds-neu-card / .neo-rail carbon chassis.
-   ════════════════════════════════════════════════════════════════════════ */
-
-/* Solid landing / escape cards — full 3K carbon twill chassis */
-.esc-card {
-  background-color: var(--ds-surface-carbon);
-  background-image:
-    var(--ds-carbon-cnc-depth),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, var(--ds-carbon-pos);
-  background-repeat: no-repeat, no-repeat, repeat;
-  background-attachment: scroll, scroll, scroll;
-  border: 1px solid var(--ds-border-strong);
-  box-shadow:
-    var(--ds-neu-raised-lg),
-    var(--ds-bevel-carbon),
-    inset 0 0 0 1px var(--ds-depth-glow-soft),
-    inset 0 0 0 4px color-mix(in srgb, var(--ds-surface-carbon) 85%, black),
-    inset 0 0 0 5px var(--ds-border-strong),
-    inset 0 1px 0 5px var(--ds-depth-glow);
-  isolation: isolate;
-  backface-visibility: hidden;
-}
-
-/* Glass panels — carbon-fiber deck behind the liquid glass (carbon-backed
-   glass, consistent with .kk-glass-carbon-deck). The LiquidGlass specular /
-   scrim layers paint on top, so the weave reads through as an instrument deck. */
-.glass-host {
-  background-color: var(--ds-surface-carbon);
-  background-image:
-    var(--ds-carbon-cnc-depth),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, var(--ds-carbon-pos);
-  background-repeat: no-repeat, no-repeat, repeat;
-  background-attachment: scroll, scroll, scroll;
-}
-
-/* ── Accessibility degradation matrix (mirrors .ds-neu-card) ────────────── */
-:root[data-theme='high-contrast'] .esc-card,
-:root[data-contrast='more'] .esc-card,
-:root[data-ds-contrast='more'] .esc-card,
-:root[data-theme='high-contrast'] .glass-host,
-:root[data-contrast='more'] .glass-host,
-:root[data-ds-contrast='more'] .glass-host {
-  background-color: var(--ds-surface-carbon);
-  background-image: none;
-  background-clip: border-box;
-  box-shadow: none;
-  border: 1px solid var(--ds-border-strong);
-}
-
-@media (prefers-contrast: more) {
-  .esc-card,
-  .glass-host {
-    background-color: var(--ds-surface-carbon);
-    background-image: none;
-    background-clip: border-box;
-    box-shadow: none;
-    border: 1px solid var(--ds-border-strong);
-  }
-}
-
-@media (forced-colors: active) {
-  .esc-card,
-  .glass-host {
-    background: Canvas;
-    background-image: none;
-    background-clip: border-box;
-    color: CanvasText;
-    box-shadow: none;
-    border: 1px solid CanvasText;
-  }
-}
-
-.ds-neu-card.neo-card--screwed::after {
-  opacity: 1;
-  mix-blend-mode: normal;
-}
-
-:root[data-theme='high-contrast'] .ds-neu-card,
-:root[data-contrast='more'] .ds-neu-card,
-:root[data-ds-contrast='more'] .ds-neu-card {
-  background-color: var(--ds-surface-carbon);
-  background-image: none;
-  background-clip: border-box;
-  box-shadow: none;
-  border: 1px solid var(--ds-border-strong);
-}
-
-@media (prefers-contrast: more) {
-  .ds-neu-card {
-    background-color: var(--ds-surface-carbon);
-    background-image: none;
-    background-clip: border-box;
-    box-shadow: none;
-    border: 1px solid var(--ds-border-strong);
-  }
-}
-
-@media (forced-colors: active) {
-  .ds-neu-card {
-    background: Canvas;
-    background-image: none;
-    background-clip: border-box;
-    color: CanvasText;
-    box-shadow: none;
-    border: 1px solid CanvasText;
-  }
-}
-
-/* ============================================================================
-   Global Carbon Specular & Brightness Reinforcement (.ds-neu-card & .neo-bezel-chassis)
-   ============================================================================ */
-.ds-neu-card > * {
-  position: relative;
-  z-index: 1;
-}
-
-.ds-neu-card.neo-card--screwed::after {
-  z-index: 2;
-}
-
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) .ds-neu-card,
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) .neo-bezel-chassis {
-    transition:
-      box-shadow var(--ds-motion-fast) var(--ds-easing-standard),
-      border-color var(--ds-motion-fast) var(--ds-easing-standard),
-      filter var(--ds-motion-fast) var(--ds-easing-standard);
-  }
-
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) .ds-neu-card::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    pointer-events: none;
-    z-index: 0;
-    opacity: 0;
-    background-image:
-      radial-gradient(
-        280px circle at var(--neo-spec-x, 18%) var(--neo-spec-y, 16%),
-        color-mix(in srgb, var(--ds-depth-glow) 85%, transparent) 0%,
-        transparent 68%
-      ),
-      var(--ds-specular);
-    transition: opacity var(--ds-motion-fast) var(--ds-easing-standard);
-  }
-
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) .ds-neu-card:hover {
-    filter: brightness(1.07) contrast(1.02);
-    border-color: var(--ds-hw-chrome-rim);
-    box-shadow: var(--ds-neu-hover), var(--ds-bevel-carbon);
-  }
-
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) .ds-neu-card:hover::before {
-    opacity: 0.92;
-  }
-}
-
-/* ============================================================================
-   Neo-Tactile Custom Scrollbar (Obsidian Channel × Machined Metal Thumb)
-   ============================================================================ */
-:root,
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--ds-surface-elevated) var(--ds-surface-inset);
-}
-
-::-webkit-scrollbar {
-  width: 11px;
-  height: 11px;
-}
-
-::-webkit-scrollbar-track {
-  background-color: var(--ds-surface-inset);
-  background-image: var(--ds-hw-well-fill);
-  border-radius: var(--ds-radius-pill);
-  border: 1px solid var(--ds-border-subtle);
-  box-shadow: var(--ds-neu-inset);
-}
-
-::-webkit-scrollbar-thumb {
-  background-color: var(--ds-hw-obsidian-bg);
-  background-image: var(--ds-hw-obsidian-face), var(--ds-hw-metal-collar);
-  background-origin: padding-box, border-box;
-  background-clip: padding-box, border-box;
-  border: 2px solid transparent;
-  border-radius: var(--ds-radius-pill);
-  box-shadow: var(--ds-bevel), var(--ds-hw-socket-well);
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background-image: var(--ds-hw-obsidian-face), var(--ds-hw-metal-collar-active);
-}
-
-::-webkit-scrollbar-thumb:active {
-  background-image: var(--ds-hw-obsidian-press), var(--ds-hw-metal-collar-active);
-}
-
-::-webkit-scrollbar-corner {
-  background-color: var(--ds-surface-inset);
-}
-
-:root[data-theme='high-contrast'] ::-webkit-scrollbar-track,
-:root[data-contrast='more'] ::-webkit-scrollbar-track,
-:root[data-ds-contrast='more'] ::-webkit-scrollbar-track {
-  background: var(--ds-surface-carbon);
-  background-image: none;
-  box-shadow: none;
-  border: 1px solid var(--ds-border-strong);
-}
-
-:root[data-theme='high-contrast'] ::-webkit-scrollbar-thumb,
-:root[data-contrast='more'] ::-webkit-scrollbar-thumb,
-:root[data-ds-contrast='more'] ::-webkit-scrollbar-thumb {
-  background: var(--ds-text-primary);
-  background-image: none;
-  box-shadow: none;
-  border: 1px solid var(--ds-surface-carbon);
-}
-
-@media (prefers-contrast: more) {
-  ::-webkit-scrollbar-track {
-    background: var(--ds-surface-carbon);
-    background-image: none;
-    box-shadow: none;
-    border: 1px solid var(--ds-border-strong);
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background: var(--ds-text-primary);
-    background-image: none;
-    box-shadow: none;
-    border: 1px solid var(--ds-surface-carbon);
-  }
-}
-
-@media (forced-colors: active) {
-  :root,
-  * {
-    scrollbar-color: CanvasText Canvas;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: Canvas;
-    background-image: none;
-    box-shadow: none;
-    border: 1px solid CanvasText;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background: CanvasText;
-    background-image: none;
-    box-shadow: none;
-    border: 1px solid Canvas;
-  }
-}
-
-/* ============================================================================
-   System-Wide High Density Mode (body.kk-high-density · 15–20% tighter scale)
-   ============================================================================ */
-body.kk-high-density {
-  --ds-space-sm: 6px;
-  --ds-space-md: 12px;
-  --ds-space-lg: 19px;
-  --ds-radius-card: 13px;
-  --ds-radius-control: 8px;
-  --ds-radius-double-outer: 18px;
-  --ds-radius-double-inner: 10px;
-  --ds-radius-double-compact: 15px;
-  --ds-radius-double-compact-inner: 10px;
-  --ds-shell-gutter: 1.15rem;
-  --ds-font-size-meta: 0.75rem;
-  font-size: 0.875rem;
-  line-height: 1.45;
-}
-
-@media (min-width: 1024px) {
-  body.kk-high-density {
-    --ds-shell-gutter: 1.45rem;
-  }
-}
-
-body.kk-high-density h1 {
-  font-size: clamp(1.25rem, 2vw, 1.75rem);
-  line-height: 1.1;
-}
-
-body.kk-high-density h2 {
-  font-size: 0.9375rem;
-  line-height: 1.18;
-}
-
-body.kk-high-density h3,
-body.kk-high-density h4 {
-  font-size: 0.84375rem;
-  line-height: 1.22;
-}
-
-body.kk-high-density .metadata-unboxed {
-  font-size: var(--ds-font-size-meta);
-  gap: 0.3rem;
-}
-
-body.kk-high-density .neo-dock {
-  padding-top: 0.45rem;
-  padding-bottom: 0.45rem;
-  gap: 0.55rem;
-}
-
-body.kk-high-density .ph-shell {
-  padding-bottom: 0.7rem;
-  gap: 0.65rem;
-}
-
-body.kk-high-density main .p-6 {
-  padding: 1.15rem;
-}
-
-body.kk-high-density main .p-5 {
-  padding: 0.95rem;
-}
-
-body.kk-high-density main .p-4 {
-  padding: 0.78rem;
-}
-
-body.kk-high-density main .p-3\.5 {
-  padding: 0.68rem;
-}
-
-body.kk-high-density main .p-3 {
-  padding: 0.6rem;
-}
-
-@media (min-width: 1024px) {
-  body.kk-high-density main .lg\:p-8 {
-    padding: 1.45rem;
-  }
-}
-
-body.kk-high-density main .gap-6 {
-  gap: 1.15rem;
-}
-
-body.kk-high-density main .gap-5 {
-  gap: 0.95rem;
-}
-
-body.kk-high-density main .gap-4 {
-  gap: 0.78rem;
-}
-
-body.kk-high-density main .space-y-6 > :not(:first-child) {
-  margin-top: 1.15rem;
-}
-
-body.kk-high-density main .space-y-5 > :not(:first-child) {
-  margin-top: 0.95rem;
-}
-
-body.kk-high-density main .space-y-4 > :not(:first-child) {
-  margin-top: 0.78rem;
-}
-
-body.kk-high-density .dash-kpi-grid .ds-neu-card {
-  padding: 0.375rem !important;
-}
-
-body.kk-high-density .dash-kpi-grid .ds-neu-card__inner {
-  padding: 10px 12px !important;
-}
-
-body.kk-high-density .lcd-shell.lcd--lg {
-  padding: 0.48rem 0.72rem;
-}
-
-body.kk-high-density .lcd--lg .lcd-value {
-  font-size: 1.65rem;
-}
-
-body.kk-high-density .ds-ring-well {
-  transform: scale(0.9);
-  transform-origin: center;
-}
-
-body.kk-high-density .board-console {
-  padding: 0.45rem;
-  gap: var(--ds-space-sm);
-}
-
-body.kk-high-density .widget-shell {
-  padding: 0.375rem;
-}
-
-body.kk-high-density .widget-shell .widget-inner {
-  padding: var(--ds-space-md);
-}
-
-body.kk-high-density .mc-stack {
-  gap: var(--ds-space-sm);
-}
-
-body.kk-high-density .settings-card,
-body.kk-high-density .ds-lab-section,
-body.kk-high-density .lab-hero {
-  padding: var(--ds-space-md);
-  gap: var(--ds-space-sm);
-}
-
-body.kk-high-density .lab-grid {
-  gap: var(--ds-space-md);
-}
-
-body.kk-high-density .mc-row--toggles {
-  gap: var(--ds-space-md);
-}
-
-body.kk-high-density .mc-opacity-deck {
-  padding: 6px 10px;
-  gap: 8px;
-}
-
-body.kk-high-density :is(.capture-dialog, .palette-dialog, .gd-dialog, .zen-modal) .p-6 {
-  padding: 1.1rem;
-}
-
-body.kk-high-density :is(.capture-dialog, .palette-dialog, .gd-dialog, .zen-modal) .p-4 {
-  padding: 0.78rem;
-}
-
-body.kk-high-density .mb-top-bar {
-  padding-top: 0.5rem;
-  padding-bottom: 0.5rem;
-}
-
-body.kk-high-density .mb-bottom-nav {
-  padding-top: 0.3rem;
-  padding-bottom: 0.3rem;
-}
-
-/* Unified Persistent Sticky Top Toolbar + Seamless 3K Carbon Fiber Single-Sheet Chassis */
-html {
-  scroll-padding-top: 6rem;
-}
-
-/* El documento es el scroller vertical de referencia. `clip` (no `hidden`)
-   recorta el desbordamiento horizontal sin crear un contenedor de scroll: con
-   `hidden` el eje Y pasaba a `auto` y el body se comía el gesto táctil, dejando
-   la cabecera `sticky` sin ventana contra la que pegarse. Ver el comentario de
-   `<body>` en index.html y el «Scroll contract» de console-shell.css. */
-html,
-body {
-  overflow-x: clip;
-}
-
-@media (min-width: 1024px) {
-  html {
-    scroll-padding-top: 14.5rem;
-  }
-}
-
-.neo-rail-top {
-  background-color: var(--ds-surface-carbon);
-  background-image:
-    var(--ds-carbon-cnc-depth),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, var(--ds-carbon-pos);
-  background-repeat: no-repeat, no-repeat, repeat;
-  background-attachment: scroll, scroll, scroll;
-  background-clip: border-box;
-  backface-visibility: hidden;
-  box-shadow:
-    inset 0 -1px 0 var(--ds-border-strong),
-    inset 0 1px 0 var(--ds-depth-glow),
-    var(--ds-contact);
-}
-
-.kk-top-shell {
-  background-color: color-mix(in srgb, var(--ds-surface-carbon) 92%, black);
-  background-image:
-    var(--ds-specular),
-    var(--ds-carbon-cnc-depth),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos);
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-  background-attachment: scroll, scroll, scroll, scroll;
-  background-clip: border-box;
-  backface-visibility: hidden;
-  border-bottom: 1px solid var(--ds-border-strong);
-  box-shadow:
-    inset 0 1px 0 var(--ds-depth-glow-soft),
-    inset 0 -1px 0 var(--ds-border-subtle),
-    var(--ds-shadow-layer-2);
-}
-
-.kk-top-shell .dock-surface {
   padding: 0;
-  background: transparent !important;
-  background-color: transparent !important;
-}
-
-.kk-top-shell .dock-surface .ds-glass,
-.kk-top-shell .dock-surface .ds-glass__scrim,
-.kk-top-shell .dock-surface .ds-glass__specular {
-  background: transparent !important;
-  background-color: transparent !important;
-  background-image: none !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-
-.kk-top-shell .neo-dock {
-  background: transparent !important;
-  background-color: transparent !important;
-  background-image: none !important;
-  border: 0 !important;
-  box-shadow: none !important;
-}
-
-.kk-rack-bar {
-  border-top: 1px solid var(--ds-border-strong);
-  background-color: color-mix(in srgb, var(--ds-surface-carbon) 92%, black);
-  background-image:
-    var(--ds-specular),
-    var(--ds-carbon-cnc-depth),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos);
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-  box-shadow:
-    inset 0 2px 5px color-mix(in srgb, var(--ds-depth-ink) 45%, transparent),
-    inset 0 1px 0 var(--ds-depth-glow-soft);
-}
-
-.kk-brand-stack {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  position: relative;
-}
-
-.kk-brand-chip-top {
-  display: flex;
-  align-items: center;
-  padding-left: 0.25rem;
-  margin-bottom: -0.625rem;
-  position: relative;
-  z-index: 2;
-}
-
-.kk-brand-logo-container {
-  display: flex;
-  align-items: center;
-}
-
-.kk-top-row .dock-context-zone {
-  display: flex;
-  align-items: center;
-  padding-left: 0.25rem;
-  margin-top: -0.625rem;
-  position: relative;
-  z-index: 2;
-}
-
-.kk-brand-logo-slot {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  display: flex;
-  align-items: center;
-}
-
-.kk-brand-logo-slot:focus-visible {
-  outline: var(--ds-focus-width) solid var(--ds-focus-ring);
-  outline-offset: -3px;
-}
-
-.kk-brand-logo-img {
-  width: clamp(240px, 24vw, 335px);
-  height: clamp(82px, 8.2vw, 115px);
-  max-width: 100%;
-  object-fit: contain;
-  filter: drop-shadow(0 4px 16px rgba(0, 0, 0, 0.55));
-}
-
-.kk-top-row {
-  min-height: 125px;
-  display: flex;
-  align-items: center;
-}
-
-.dock-surface .glass-host,
-.dock-surface .ds-glass__content {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-body.kk-high-density .kk-page-header {
-  padding: 0.78rem 1rem;
-}
-
-.kk-shell-lane {
-  width: 100%;
-  max-width: var(--ds-shell-max-width, 1600px);
-  margin-inline: auto;
-  padding-inline: var(--ds-shell-gutter, 1rem);
-}
-
-.neo-rail-item--chip {
-  border-radius: var(--ds-radius-1);
-}
-
-.neo-rail-item--chip[aria-current='page'] {
-  box-shadow:
-    var(--ds-neu-chip-press),
-    var(--ds-hw-collar-keycap-press),
-    inset 0 -2px 0 var(--ds-hw-accent-on-obsidian);
-}
-
-.kk-chip-rail {
-  scrollbar-width: thin;
-  scrollbar-color: var(--ds-border-default) transparent;
-}
-
-.kk-chip-rail::-webkit-scrollbar {
-  height: 4px;
-}
-
-.kk-chip-rail::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.kk-chip-rail::-webkit-scrollbar-thumb {
-  background-color: var(--ds-border-default);
-  border-radius: var(--ds-radius-pill);
-}
-
-:root[data-theme='high-contrast'] :is(.neo-rail-top, .kk-top-shell),
-:root[data-contrast='more'] :is(.neo-rail-top, .kk-top-shell),
-:root[data-ds-contrast='more'] :is(.neo-rail-top, .kk-top-shell) {
-  background-color: var(--ds-surface-carbon);
-  background-image: none;
-  box-shadow: none;
-  border-bottom: 1px solid var(--ds-border-strong);
-}
-
-@media (prefers-contrast: more) {
-  .neo-rail-top,
-  .kk-top-shell {
-    background-color: var(--ds-surface-carbon);
-    background-image: none;
-    box-shadow: none;
-    border-bottom: 1px solid var(--ds-border-strong);
-  }
-}
-
-@media (forced-colors: active) {
-  .neo-rail-top,
-  .kk-top-shell {
-    background: Canvas;
-    background-image: none;
-    color: CanvasText;
-    box-shadow: none;
-    border-bottom: 1px solid CanvasText;
-  }
-}
-
-
-
-/* ============================================================================
-   Doble 3D Carbon Fiber Design System & Unified View Header Alignment
-   ============================================================================ */
-.kk-stage-main {
-  padding-top: 2.25rem;
-  padding-bottom: 3.5rem;
-}
-
-body.kk-high-density .kk-stage-main {
-  padding-top: 1.25rem;
-  padding-bottom: 2rem;
-}
-
-.kk-view-stage {
-  width: 100%;
-  max-width: var(--ds-shell-max-width, 1600px);
-  margin-inline: auto;
-  padding-inline: var(--ds-shell-gutter, 1rem);
-  padding-top: 1.5rem;
-  padding-bottom: 4rem;
-}
-
-body.kk-high-density .kk-view-stage {
-  padding-top: 1rem;
-  padding-bottom: 2.5rem;
-}
-
-/* Chasis exterior doble para app-page-header: siempre alineado al 100% con el
-   contenedor de la vista (sin márgenes asimétricos que desalinean pestañas). */
-.kk-view-header-chassis {
-  width: 100%;
-  margin: 0;
-  margin-block-end: 2.25rem;
-  padding: 0.625rem;
-  border-radius: var(--ds-radius-double-outer);
-  background-color: color-mix(in srgb, var(--ds-surface-carbon) 92%, black);
-  background-image:
-    var(--ds-specular),
-    var(--ds-carbon-cnc-depth),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos);
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-  background-attachment: scroll, scroll, scroll, scroll;
-  border: 1px solid var(--ds-border-strong);
-  box-shadow:
-    var(--ds-neu-raised-lg),
-    var(--ds-bevel-carbon),
-    var(--ds-double-trough);
-  isolation: isolate;
-  backface-visibility: hidden;
-  position: relative;
-}
-
-.kk-view-header-chassis > app-page-header {
-  display: block;
-  width: 100%;
-}
-
-.kk-view-header-chassis .kk-page-header {
-  border-radius: var(--ds-radius-double-inner);
-  background-color: color-mix(in srgb, var(--ds-surface-carbon) 94%, black);
-  background-image:
-    var(--ds-specular-soft),
-    var(--ds-carbon-cnc-depth),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos-inner);
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-  box-shadow:
-    var(--ds-double-inner-lift),
-    var(--ds-bevel-carbon-inner),
-    inset 0 0 0 1px var(--ds-depth-glow-soft),
-    inset 0 0 0 3px color-mix(in srgb, var(--ds-surface-carbon) 86%, black),
-    inset 0 0 0 4px var(--ds-border-strong);
-}
-
-body.kk-high-density .kk-view-header-chassis {
-  padding: 0.5rem;
-}
-
-/* Bloques y secciones principales con chasis doble 3D Carbon Fiber */
-.kk-chassis-double {
-  position: relative;
-  isolation: isolate;
-  backface-visibility: hidden;
-  padding: 0.625rem;
-  border-radius: var(--ds-radius-double-outer);
-  background-color: color-mix(in srgb, var(--ds-surface-carbon) 92%, black);
-  background-image:
-    var(--ds-specular),
-    var(--ds-carbon-cnc-depth),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos);
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-  background-attachment: scroll, scroll, scroll, scroll;
-  border: 1px solid var(--ds-border-strong);
-  box-shadow:
-    var(--ds-neu-raised-lg),
-    var(--ds-bevel-carbon),
-    var(--ds-double-trough);
-}
-
-.kk-chassis-double > * {
-  position: relative;
-  z-index: 1;
-}
-
-.kk-chassis-double__inner {
-  position: relative;
-  isolation: isolate;
-  backface-visibility: hidden;
-  border-radius: var(--ds-radius-double-inner);
-  background-color: color-mix(in srgb, var(--ds-surface-carbon) 94%, black);
-  background-image:
-    var(--ds-specular-soft),
-    var(--ds-carbon-cnc-depth),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos-inner);
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-  background-attachment: scroll, scroll, scroll, scroll;
-  border: 1px solid var(--ds-border-strong);
-  box-shadow:
-    var(--ds-double-inner-lift),
-    var(--ds-bevel-carbon-inner),
-    inset 0 0 0 1px var(--ds-depth-glow-soft);
-}
-
-.kk-chassis-double__inner > * {
-  position: relative;
-  z-index: 1;
-}
-
-body.kk-high-density .kk-chassis-double {
-  padding: 0.5rem;
-}
-
-/* Tarjetas, KPIs y widgets con arquitectura Doble 3D Carbon Fiber (chaflán mecanizado sin tornillos en tarjetas densas) */
-.kk-double-card {
-  position: relative;
-  isolation: isolate;
-  backface-visibility: hidden;
-  padding: 0.375rem;
-  border-radius: var(--ds-radius-double-compact);
-  background-color: color-mix(in srgb, var(--ds-surface-carbon) 92%, black);
-  background-image:
-    var(--ds-specular),
-    var(--ds-carbon-cnc-depth),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos);
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-  background-attachment: scroll, scroll, scroll, scroll;
-  border: 1px solid var(--ds-border-strong);
-  box-shadow:
-    var(--ds-neu-raised),
-    var(--ds-double-chamfer),
-    var(--ds-double-trough);
-}
-
-.kk-double-card > * {
-  position: relative;
-  z-index: 1;
-}
-
-.kk-double-card__inner {
-  position: relative;
-  isolation: isolate;
-  backface-visibility: hidden;
-  border-radius: var(--ds-radius-double-compact-inner);
-  background-color: color-mix(in srgb, var(--ds-surface-carbon) 94%, black);
-  background-image:
-    var(--ds-specular-soft),
-    var(--ds-carbon-cnc-depth),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos-inner);
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-  background-attachment: scroll, scroll, scroll, scroll;
-  border: 1px solid var(--ds-border-strong);
-  box-shadow:
-    var(--ds-double-compact-lift),
-    var(--ds-double-chamfer),
-    inset 0 0 0 1px var(--ds-depth-glow-soft);
-}
-
-.kk-double-card__inner > * {
-  position: relative;
-  z-index: 1;
-}
-
-/* Integración limpia de Doble 3D en .widget-shell y .ds-neu-card sin alterar sus selectores base */
-.widget-shell.kk-double-card,
-.widget-shell.kk-double-card.kk-double-card--chamfer {
-  padding: 0.375rem;
-  border-radius: var(--ds-radius-double-compact);
-  box-shadow:
-    var(--ds-neu-raised),
-    var(--ds-double-chamfer),
-    var(--ds-double-trough);
-}
-
-.widget-shell .widget-inner {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-sm, 0.5rem);
-  height: 100%;
-  min-width: 0;
-  padding: var(--widget-pad, 1rem 1.125rem);
-}
-
-.ds-neu-card:has(> .kk-double-card__inner) {
-  padding: 0.375rem;
-  border-radius: var(--ds-radius-double-compact);
-  box-shadow:
-    var(--ds-neu-raised),
-    var(--ds-double-chamfer),
-    var(--ds-double-trough);
-}
-
-body.kk-high-density .kk-double-card,
-body.kk-high-density .widget-shell.kk-double-card,
-body.kk-high-density .ds-neu-card:has(> .kk-double-card__inner) {
-  padding: 0.3125rem;
-}
-
-/* Diálogos y modales opacos con chasis doble 3D */
-.kk-double-modal {
-  position: relative;
-  isolation: isolate;
-  backface-visibility: hidden;
-  padding: 0.625rem;
-  border-radius: var(--ds-radius-double-outer);
-  background-color: color-mix(in srgb, var(--ds-surface-carbon) 92%, black);
-  background-image:
-    var(--ds-specular),
-    var(--ds-carbon-cnc-depth),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos);
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-  background-attachment: scroll, scroll, scroll, scroll;
-  border: 1px solid var(--ds-border-strong);
-  box-shadow:
-    var(--ds-depth-3),
-    var(--ds-bevel-carbon),
-    var(--ds-double-trough);
-}
-
-.kk-double-modal > * {
-  position: relative;
-  z-index: 1;
-}
-
-.kk-double-modal__inner {
-  position: relative;
-  isolation: isolate;
-  backface-visibility: hidden;
-  border-radius: var(--ds-radius-double-inner);
-  background-color: color-mix(in srgb, var(--ds-surface-carbon) 94%, black);
-  background-image:
-    var(--ds-specular),
-    var(--ds-carbon-cnc-depth),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos-inner);
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-  background-attachment: scroll, scroll, scroll, scroll;
-  border: 1px solid var(--ds-border-strong);
-  box-shadow:
-    var(--ds-double-inner-lift),
-    var(--ds-bevel-carbon-inner),
-    inset 0 0 0 1px var(--ds-depth-glow-soft);
-}
-
-.kk-double-modal__inner > * {
-  position: relative;
-  z-index: 1;
-}
-
-/* Bandeja interna de carbono dentro de modales de navegación Liquid Glass */
-.kk-glass-carbon-deck {
-  position: relative;
-  isolation: isolate;
-  backface-visibility: hidden;
-  border-radius: var(--ds-radius-double-inner);
-  background-color: color-mix(in srgb, var(--ds-surface-carbon) 92%, transparent);
-  background-image: var(--ds-specular-soft), var(--ds-carbon-cnc-depth), var(--ds-clearcoat-satin), var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos-inner);
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-  background-attachment: scroll, scroll, scroll, scroll;
-  border: 1px solid var(--ds-border-strong);
-  box-shadow:
-    var(--ds-double-compact-lift),
-    var(--ds-double-chamfer);
-}
-
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) :is(.kk-double-card__inner, .kk-chassis-double__inner, .kk-double-modal__inner) {
-    transition:
-      box-shadow var(--ds-motion-fast) var(--ds-easing-standard),
-      border-color var(--ds-motion-fast) var(--ds-easing-standard);
-  }
-
-  :where(:root:not([data-ds-reduced-motion='true']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more'])) .kk-double-card:hover > .kk-double-card__inner {
-    border-color: var(--ds-hw-chrome-rim);
-    box-shadow:
-      var(--ds-neu-hover),
-      var(--ds-double-chamfer),
-      inset 0 0 0 1px var(--ds-depth-glow-soft);
-  }
-}
-
-:root[data-theme='high-contrast'] .kk-view-header-chassis .kk-page-header,
-:root[data-contrast='more'] .kk-view-header-chassis .kk-page-header,
-:root[data-ds-contrast='more'] .kk-view-header-chassis .kk-page-header {
-  background-color: var(--ds-surface-carbon);
-  background-image: none;
-  box-shadow: none;
-}
-
-@media (prefers-contrast: more) {
-  :root:not([data-theme='light']) .kk-view-header-chassis .kk-page-header {
-    background-color: var(--ds-surface-carbon);
-    background-image: none;
-    box-shadow: none;
-  }
-}
-
-@media (forced-colors: active) {
-  .kk-view-header-chassis .kk-page-header {
-    background: Canvas;
-    background-image: none;
-    color: CanvasText;
-    border: 1px solid CanvasText;
-    box-shadow: none;
-  }
-}
-
-/* ═══════════════════════════════════════════════════════════════════════════
-   V5.0 «Cinematic Instrument Edition» — Motion OS y contratos nuevos
-   Superset estricto de v4: nada de lo anterior se toca. Aditivo, degradable.
-   ═══════════════════════════════════════════════════════════════════════════ */
-
-/* ── §4.3 Clases canónicas de entrada/salida (compositor-only, RN-13) ───── */
-.ds-enter-rise   { animation: ds-rise var(--ds-motion-enter) var(--ds-easing-spring-linear) both; }
-.ds-enter-key    { animation: ds-key-in var(--ds-motion-micro) var(--ds-easing-press) both; }
-.ds-leave-fall   { animation: ds-fall var(--ds-motion-exit) var(--ds-easing-exit) both; }
-.ds-leave-shrink { animation: ds-shrink var(--ds-motion-exit) var(--ds-easing-exit) both; }
-
-@keyframes ds-rise   { from { opacity: 0; translate: 0 10px; scale: 0.985; } }
-@keyframes ds-key-in { from { opacity: 0; scale: 0.97; } }
-@keyframes ds-fall   { to   { opacity: 0; translate: 0 6px; } }
-@keyframes ds-shrink { to   { opacity: 0; scale: 0.97; } }
-
-/* Stagger automático para listas cortas (paleta ⌘K, rack) — tope 6 (RN-16). */
-.ds-stagger > * { animation-delay: calc(min(var(--i, 0), 5) * var(--ds-motion-stagger)); }
-
-/* Elevación por filter + translate (RN-13): never animar box-shadow. */
-.ds-lift { filter: drop-shadow(0 18px 28px rgb(0 0 0 / 0.35)); }
-
-@media (prefers-reduced-motion: reduce) {
-  .ds-enter-rise,
-  .ds-enter-key,
-  .ds-leave-fall,
-  .ds-leave-shrink { animation-duration: 1ms; }
-  .ds-stagger > * { animation-delay: 0ms; }
-  .ds-lift { filter: none; }
-}
-
-/* ── §4.4 View Transitions con tipos (Motion OS) ───────────────────────── */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: var(--ds-motion-enter);
-}
-
-:active-view-transition-type(tool-open, tool-close, surface-hop) {
-  &::view-transition-group(*) {
-    animation-duration: var(--ds-motion-shared);
-    animation-timing-function: var(--ds-easing-spring-linear);
-  }
-}
-
-:active-view-transition-type(nav-back)::view-transition-old(root) {
-  animation-name: ds-slide-right;
-}
-
-@keyframes ds-slide-right {
-  from { transform: translateX(0); }
-  to   { transform: translateX(-12%); opacity: 0.4; }
-}
-
-/* Skip total bajo reduced-motion (M-03, RN-14). */
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
-  }
-}
-
-/* ── §4.7 Scroll-driven reveals — solo sitio público, solo CSS ────────── */
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .esc-card {
-      animation: ds-rise linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 60%;
-    }
-  }
-}
-
-/* ── §6.1 DigitReel (odometer LCD) ─────────────────────────────────────── */
-.reel {
-  display: inline-flex;
-  overflow: hidden;
-  height: 1em;
-  line-height: 1;
-  font: 600 1em/1 var(--ds-font-mono);
-  font-variant-numeric: tabular-nums slashed-zero;
-}
-.reel__col { height: 1em; overflow: hidden; }
-.reel__strip {
-  display: block;
-  white-space: pre;
-  translate: 0 calc(var(--ds-reel-y) * -1em);
-  transition: translate var(--ds-motion-enter) var(--ds-easing-spring-linear);
-}
-.reel__static { display: inline-block; }
-@media (prefers-reduced-motion: reduce) {
-  .reel__strip { transition: none; }
-}
-
-/* ── §6.1 Sparkline neo-meter-bars (compositor: scaleY, nunca paint) ────── */
-.neo-meter-bars {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 1.2em;
-  background: var(--ds-hw-slider-track);
-  border-radius: var(--ds-radius-2);
-  padding: 2px 3px;
-}
-.neo-meter-bars__bar {
-  width: 3px;
-  height: 100%;
-  background: var(--ds-hw-beam-white);
-  transform-origin: bottom;
-  transform: scaleY(var(--ds-bar, 0));
-  transition: transform var(--ds-motion-enter) var(--ds-easing-spring-linear);
-}
-@media (prefers-reduced-motion: reduce) {
-  .neo-meter-bars__bar { transition: none; }
-}
-
-/* ── §5.5 Selector de unidades como hardware (con fallback completo) ──── */
-.ds-unit-select {
-  appearance: none;
-  background-color: var(--ds-hw-obsidian-bg);
-  background-image:
-    var(--ds-hw-obsidian-face),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, var(--ds-carbon-tile);
-  border: 1px solid var(--ds-cobalt-glass-border);
-  box-shadow: var(--ds-hw-chip-collar);
-  border-radius: var(--ds-radius-select, var(--ds-radius-2));
-  color: var(--ds-hw-text-on-obsidian);
-  font: 500 13px var(--ds-font-mono);
-}
-@supports (appearance: base-select) {
-  .ds-unit-select { appearance: base-select; }
-  .ds-unit-select::picker(select) {
-    background-color: var(--ds-shell-card-bg);
-    background-image:
-      var(--ds-specular-soft),
-      var(--ds-carbon-cnc-depth),
-      var(--ds-texture-carbon);
-    background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
-    border: 1px solid var(--ds-cobalt-glass-border);
-    border-radius: var(--ds-radius-2);
-    box-shadow: var(--ds-shadow-skeuo-md);
-  }
-  .ds-unit-select option { padding: 8px 12px; }
-  .ds-unit-select option:checked { background: var(--ds-hw-chip-well-active); }
-}
-
-/* ── §6.8 AdSlot — bandeja de publicidad como hardware (CLS=0) ───────── */
-.ad-slot {
-  min-height: var(--ad-h, var(--ds-ad-footer-h));
-  contain: layout paint;
-}
-.ad-slot__bay { min-height: inherit; }
-.ad-slot__label { display: block; margin-bottom: 6px; }
-
-/* ── §6.4 Hatch de fórmula/FAQ (interpolate-size con fallback grid-rows) ─ */
-.ds-hatch {
-  border-radius: var(--ds-radius-2);
-  background-color: var(--ds-shell-card-bg);
-  background-image:
-    var(--ds-specular-soft),
-    var(--ds-carbon-cnc-depth),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  border: 1px solid var(--ds-border-default);
-  box-shadow: var(--ds-neu-inset);
-}
-.ds-hatch > summary {
-  cursor: pointer;
-  list-style: none;
-  padding: 10px 12px;
-  font: 500 13px var(--ds-font-ui);
-  color: var(--ds-text-secondary);
-}
-.ds-hatch > summary::-webkit-details-marker { display: none; }
-.ds-hatch[open] > summary { color: var(--ds-text-primary); }
-@supports (interpolate-size: allow-keywords) {
-  details.ds-hatch { interpolate-size: allow-keywords; }
-}
-
-/* ── §10 @media print (público): ficha técnica imprimible ─────────────── */
-@media print {
-  .neo-led,
-  .widget__bar,
-  .ad-slot,
-  .neo-card--screwed > .widget__resize,
-  [data-vt-card] .esc-card__cta { display: none !important; }
-  .reel__strip { translate: 0 0; }
-  .neo-card,
-  .neo-surface { box-shadow: none; background: var(--ds-surface-canvas); color: var(--ds-text-primary); }
-}
-
-/* ── v6.1 Cyberindustrial Hardware Precision (UI-screens parity) ────────── */
-.kk-oled-display {
-  position: relative;
-  background-color: var(--ds-oled-bg);
-  background-image:
-    var(--ds-oled-scanlines),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 4px, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, var(--ds-carbon-pos-inner);
-  background-repeat: repeat, no-repeat, repeat;
-  border: 1.5px solid var(--ds-border-default);
-  border-radius: var(--ds-radius-2);
-  box-shadow: var(--ds-neu-well-deep), var(--ds-oled-glow);
-  font-variant-numeric: tabular-nums slashed-zero;
+  align-items: stretch;
+  justify-content: stretch;
   color: var(--ds-text-primary);
 }
 
-.kk-keycap-primary {
-  position: relative;
-  background-color: var(--ds-accent-primary);
-  background-image: var(--ds-cobalt-glass-face);
-  color: var(--ds-text-on-accent);
-  border: 1.5px solid var(--ds-cobalt-glass-border-hover);
-  box-shadow: var(--ds-cobalt-glass-shadow);
-  border-radius: var(--ds-radius-btn, var(--ds-radius-2));
-  font-family: var(--ds-font-mono);
-  font-weight: 700;
-  transition:
-    transform var(--ds-motion-fast) var(--ds-easing-press),
-    filter var(--ds-motion-fast) var(--ds-easing-standard);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .kk-keycap-primary:hover:not(:disabled) {
-    transform: translate3d(0, -1px, 0);
-    filter: brightness(1.07);
-    background-image: var(--ds-cobalt-glass-hover-face);
-    box-shadow: var(--ds-cobalt-glass-hover-shadow);
+@media (min-width: 1024px) and (min-height: 641px) {
+  :root .kk-outer-canvas {
+    width: 100vw;
+    height: 100dvh;
+    padding: clamp(5px, 0.45vw, 8px);
+    overflow: hidden;
   }
 
-  .kk-keycap-primary:active:not(:disabled) {
-    transform: translate3d(0, 1.5px, 0) scale(0.985);
-    filter: brightness(0.97);
-    box-shadow: var(--ds-cobalt-glass-press-shadow);
+  :root .kk-stage--css {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    min-height: 0;
+  }
+
+  :root .kk-stage--css .kk-css-chassis {
+    border-radius: 16px;
+    padding: clamp(7px, 0.55vw, 10px);
+    border: 1px solid var(--ds-border-strong);
+    box-shadow: var(--ds-chassis-titanium-shadow);
+  }
+
+  :root .kk-stage--css .kk-css-chassis-core {
+    border-radius: 11px;
+  }
+
+  :root .kk-css-corner-plate--tl { top: 4px; left: 4px; }
+  :root .kk-css-corner-plate--tr { top: 4px; right: 4px; }
+  :root .kk-css-corner-plate--bl { bottom: 4px; left: 4px; }
+  :root .kk-css-corner-plate--br { bottom: 4px; right: 4px; }
+}
+
+@media (max-width: 1023px), (min-width: 1024px) and (max-height: 640px) {
+  :root .kk-outer-canvas {
+    width: 100%;
+    min-height: 100dvh;
+    padding: 0;
+  }
+
+  :root .kk-stage--css {
+    width: 100%;
+    max-width: none;
+  }
+
+  :root .kk-zone-top-rail {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 0.5rem 0.75rem;
+    height: auto;
+  }
+
+  :root .kk-zone-nav {
+    grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  }
+
+  :root .kk-zone-sidebar {
+    display: flex;
   }
 }
 
-.kk-pill-emerald {
+.kk-visor-container,
+.kk-zone-sidebar {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ds-accent-primary) 45%, transparent) transparent;
+}
+
+.kk-visor-container::-webkit-scrollbar,
+.kk-zone-sidebar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.kk-visor-container::-webkit-scrollbar-track,
+.kk-zone-sidebar::-webkit-scrollbar-track {
+  background: rgba(2, 6, 14, 0.45);
+}
+
+.kk-visor-container::-webkit-scrollbar-thumb,
+.kk-zone-sidebar::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ds-accent-primary) 50%, var(--ds-border-strong));
+  border-radius: 9999px;
+}
+
+.kk-zone-logo {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
-  padding: 0.25rem 0.625rem;
-  border-radius: var(--ds-radius-1);
-  border: 1px solid color-mix(in srgb, var(--ds-state-success) 45%, transparent);
-  background: color-mix(in srgb, var(--ds-state-success) var(--ds-soft-fill-strength), transparent);
-  box-shadow: var(--ds-neu-chip);
-  color: var(--ds-state-success);
-  font-family: var(--ds-font-mono);
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-/* ── v6.2 Unified Hardware Controls, 3D Depth & Fluid Motion ────────────── */
-.kk-icon-host[data-tone='accent'] { color: var(--ds-accent-primary-text); }
-.kk-icon-host[data-tone='success'] { color: var(--ds-state-success); }
-.kk-icon-host[data-tone='warning'] { color: var(--ds-state-warning); }
-.kk-icon-host[data-tone='danger'] { color: var(--ds-state-danger); }
-.kk-icon-host[data-tone='muted'] { color: var(--ds-text-muted); }
-
-/* Sculpted miniature PBT keycap legend badge (⌘K, ⌘P, ESC, ↵) */
-.kk-kbd-cap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.5em;
-  padding: 0.14rem 0.42rem;
-  border-radius: var(--ds-radius-1);
-  border: 1px solid var(--ds-border-default);
-  background-color: var(--ds-hw-obsidian-bg);
-  background-image: var(--ds-hw-piano-sheen), var(--ds-hw-obsidian-cap);
-  box-shadow:
-    inset 0 -1.5px 0 var(--ds-depth-ink),
-    inset 0 1px 0 var(--ds-depth-glow-soft),
-    0 1px 2px var(--ds-depth-ink);
-  color: var(--ds-hw-text-on-obsidian);
-  font-family: var(--ds-font-mono);
-  font-size: 0.6875rem;
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: 0.03em;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Unified inline action button replacing unstyled text links (Cobalt-Glass Rounded Pill) */
-.kk-action-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.28rem 0.65rem;
-  border-radius: var(--ds-radius-btn, var(--ds-radius-2));
-  border: 1px solid var(--ds-cobalt-glass-border);
-  background-color: var(--ds-cobalt-glass-bg);
-  background-image: var(--ds-cobalt-glass-face);
-  box-shadow: var(--ds-cobalt-glass-shadow);
-  color: var(--ds-text-on-accent);
-  font-family: var(--ds-font-mono);
-  font-size: 0.75rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    color var(--ds-motion-fast) var(--ds-easing-standard),
-    filter var(--ds-motion-fast) var(--ds-easing-standard),
-    transform var(--ds-motion-fast) var(--ds-easing-press);
-}
-
-.kk-action-link:hover {
-  color: var(--ds-text-on-accent);
-  border-color: var(--ds-cobalt-glass-border-hover);
-  background-image: var(--ds-cobalt-glass-hover-face);
-  filter: brightness(1.08);
-}
-
-.kk-action-link--danger:hover {
-  color: var(--ds-text-on-accent);
-  border-color: var(--ds-state-danger);
-}
-
-/* Active keycap backlit LED slit indicator */
-.neo-keycap {
-  position: relative;
-}
-
-.neo-keycap:is([aria-pressed='true'], .is-active)::after {
-  content: '';
-  position: absolute;
-  left: 22%;
-  right: 22%;
-  bottom: 2px;
-  height: 2px;
-  border-radius: var(--ds-radius-pill);
-  background: var(--ds-hw-accent-on-obsidian);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--ds-accent-primary) 75%, transparent);
-  pointer-events: none;
-}
-
-/* Interactive 3D card lift + specular tracking (compositor-safe) */
-.kk-card-interactive {
-  position: relative;
-  transition:
-    transform var(--ds-motion-base) var(--ds-easing-spring-linear, var(--ds-easing-spring)),
-    filter var(--ds-motion-fast) var(--ds-easing-standard);
-}
-
-@supports not (transition-timing-function: linear(0, 1)) {
-  .kk-card-interactive {
-    transition:
-      transform var(--ds-motion-base) var(--ds-easing-spring),
-      filter var(--ds-motion-fast) var(--ds-easing-standard);
-  }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .kk-card-interactive:hover {
-    transform: translate3d(0, -3px, 0);
-    filter: drop-shadow(0 12px 22px var(--ds-depth-ink));
-  }
-}
-
-/* Staggered card/metric cascade */
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-ds-reduced-motion='true']) .kk-stagger-item {
-    animation: kk-view-enter var(--ds-motion-enter) var(--ds-easing-spring) both;
-    animation-delay: calc(min(var(--stagger-index, 0), 12) * var(--ds-motion-stagger));
-  }
-
-  :root:not([data-ds-reduced-motion='true']) .kk-dialog-surface-enter {
-    transition:
-      opacity var(--ds-motion-dialog) var(--ds-easing-standard),
-      transform var(--ds-motion-dialog) var(--ds-easing-spring);
-  }
-
-  @starting-style {
-    .kk-dialog-surface-enter {
-      opacity: 0;
-      transform: translate3d(0, 10px, 0) scale(0.975);
-    }
-  }
-}
-
-@media (forced-colors: active) {
-  .neo-keycap:is([aria-pressed='true'], .is-active)::after {
-    display: none;
-  }
-  .kk-kbd-cap {
-    background-image: none;
-    box-shadow: none;
-    border-color: ButtonText;
-  }
-}
-
-/* ==========================================================================
-   PARIDAD 1:1 /herramientas — Tarjetas 4-Bandas + Consola 2-Columnas LCD
-   ========================================================================== */
-.kk-hub-card__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.kk-hub-card__code {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.38rem;
-  font-family: var(--ds-font-mono);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ds-text-link);
-}
-
-.kk-hub-card__code::before {
-  content: '';
-  display: inline-block;
-  width: 0.46rem;
-  height: 0.46rem;
-  border-radius: var(--ds-radius-pill);
-  background-color: var(--ds-state-success);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--ds-state-success) 70%, transparent);
-  flex-shrink: 0;
-}
-
-.kk-hub-card__lcd {
-  padding: 0.55rem 0.75rem;
-  display: grid;
-  gap: 0.15rem;
-}
-
-.kk-hub-card__lcd small {
-  font-family: var(--ds-font-mono);
-  font-size: 0.7rem;
-  font-weight: 500;
-  color: var(--ds-hw-text-on-obsidian);
-  opacity: 0.78;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.kk-hub-card__lcd b {
-  font-family: var(--ds-font-mono);
-  font-size: 0.84rem;
-  font-weight: 800;
-  color: var(--ds-hw-success-on-obsidian);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.kk-hub-card__foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding-top: 0.65rem;
-  border-top: 1px solid color-mix(in srgb, var(--ds-depth-ink-deep) 55%, transparent);
-  box-shadow: inset 0 1px 0 var(--ds-depth-glow-soft);
-}
-
-.kk-stage-main {
-  container-type: inline-size;
-  container-name: kk-stage;
-}
-
-/* Consola de Herramienta 2-Columnas (.calc + output.result) */
-.kk-tool-console {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: clamp(0.85rem, 2vw, 1.25rem);
-  align-items: start;
-}
-
-.kk-tool-console__head {
-  grid-column: 1 / -1;
-}
-
-@container kk-stage (min-width: 760px) {
-  .kk-tool-console {
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  }
-}
-
-@container kk-widget (min-width: 720px) {
-  .kk-tool-console {
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  }
-}
-
-@container kk-widget (max-width: 719px) {
-  .kk-tool-console {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.kk-tool-console__calc {
-  position: relative;
-  display: grid;
-  gap: 0.85rem;
-  padding: clamp(0.85rem, 2.5vw, 1.35rem) clamp(0.85rem, 3vw, 1.5rem);
-  min-width: 0;
-  border-radius: var(--ds-radius-double-inner);
-  background-color: var(--ds-surface-carbon);
-  background-image: var(--ds-specular-soft), var(--ds-carbon-cnc-depth), var(--ds-clearcoat-satin), var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos-inner);
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-  border: 1px solid var(--ds-border-strong);
-  box-shadow:
-    var(--ds-neu-raised-lg),
-    var(--ds-bevel-carbon),
-    inset 0 0 0 1px var(--ds-depth-glow-soft);
-}
-
-.kk-tool-console__label {
-  display: grid;
-  gap: 0.4rem;
-  font-family: var(--ds-font-mono);
-  font-size: 0.76rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ds-text-link);
-}
-
-.kk-tool-console__field {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.55rem 0.85rem;
-  font-family: var(--ds-font-mono);
-  font-size: 0.94rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  border-radius: var(--ds-radius-2);
-  color: var(--ds-hw-text-on-obsidian);
-  background-color: var(--ds-hw-obsidian-bg);
-  background-image: var(--ds-hw-piano-sheen), var(--ds-specular-soft), var(--ds-hw-well-fill), var(--ds-texture-carbon), var(--ds-hw-metal-collar);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile), 100% 100%;
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos-inner), 0 0;
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat, no-repeat;
-  background-origin: padding-box, padding-box, padding-box, padding-box, border-box;
-  background-clip: padding-box, padding-box, padding-box, padding-box, border-box;
-  border: 1.5px solid transparent;
-  box-shadow: var(--ds-neu-well-deep), var(--ds-hw-chip-collar);
-  outline: none;
-}
-
-.kk-tool-console__result {
-  position: relative;
-  display: grid;
   gap: 0.65rem;
-  padding: clamp(0.85rem, 2.5vw, 1.35rem) clamp(0.85rem, 3vw, 1.5rem);
-  min-width: 0;
-  border-radius: var(--ds-radius-double-inner);
-  background-color: var(--ds-surface-carbon);
-  background-image:
-    var(--ds-hw-lcd-glass),
-    var(--ds-lcd-scanline),
-    var(--ds-specular-soft),
-    var(--ds-carbon-cnc-depth),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 4px, 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, 0 0, 0 0, 0 0, var(--ds-carbon-pos-inner);
-  background-repeat: no-repeat, repeat, no-repeat, no-repeat, no-repeat, repeat;
-  border: 1px solid var(--ds-border-strong);
-  box-shadow:
-    var(--ds-neu-raised-lg),
-    var(--ds-bevel-carbon),
-    inset 0 0 0 1px var(--ds-depth-glow-soft),
-    0 0 24px color-mix(in srgb, var(--ds-accent-primary) 15%, transparent);
+  padding: 0.25rem 0.5rem;
+  border: none;
+  background: transparent;
+  color: var(--ds-text-primary);
+  cursor: pointer;
+  flex-shrink: 0;
+  text-align: left;
 }
 
-.kk-tool-console__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.65rem 1rem;
-  align-items: center;
-  padding: 0.75rem 1rem;
-  border-radius: var(--ds-radius-2);
-  background-color: var(--ds-hw-obsidian-bg);
-  background-image: var(--ds-hw-piano-sheen), var(--ds-specular-soft), var(--ds-hw-well-fill), var(--ds-texture-carbon), var(--ds-hw-metal-collar);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile), 100% 100%;
-  background-position: 0 0, 0 0, 0 0, var(--ds-carbon-pos-inner), 0 0;
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat, no-repeat;
-  background-origin: padding-box, padding-box, padding-box, padding-box, border-box;
-  background-clip: padding-box, padding-box, padding-box, padding-box, border-box;
-  border: 1.5px solid transparent;
-  box-shadow: var(--ds-neu-well-deep), var(--ds-hw-chip-collar);
+.kk-zone-logo > span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
 }
 
-.kk-tool-console__k {
-  font-family: var(--ds-font-mono);
-  color: var(--ds-hw-text-on-obsidian);
-  opacity: 0.82;
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.kk-tool-console__v {
-  font-family: var(--ds-font-mono);
-  color: var(--ds-hw-success-on-obsidian);
-  font-size: 1.05rem;
+.brand-title {
+  font-family: var(--ds-font-headline);
   font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  word-break: break-word;
+  font-size: 0.98rem;
+  letter-spacing: 0.08em;
+  color: var(--ds-text-primary);
+  text-shadow: 0 1px 6px rgba(56, 189, 248, 0.35);
 }
 
-.kk-tool-console__raw {
-  padding: 0.85rem 1rem;
-  max-width: 100%;
-  overflow-x: auto;
-  overflow-wrap: anywhere;
-  border-radius: var(--ds-radius-2);
-  background-color: var(--ds-hw-obsidian-bg);
-  background-image: var(--ds-hw-piano-sheen), var(--ds-hw-well-fill), var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  background-position: 0 0, 0 0, var(--ds-carbon-pos-inner);
-  background-repeat: no-repeat, no-repeat, repeat;
-  color: var(--ds-hw-success-on-obsidian);
-  border: 1px solid var(--ds-border-subtle);
-  box-shadow: var(--ds-neu-well-deep);
+.brand-sub {
+  font-family: var(--ds-font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  color: var(--ds-accent-primary-text);
 }
 
-@media (max-width: 480px) {
-  .kk-tool-console__row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .kk-tool-console__v {
-    text-align: left;
-  }
+.kk-zone-nav {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.45rem;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
 }
 
-@container kk-widget (max-width: 380px) {
-  .kk-tool-console__row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .kk-tool-console__v {
-    text-align: left;
-  }
+.kk-zone-nav .kk-liquid-metal-btn--nav {
+  width: 100%;
+  min-height: 40px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.kk-tool-console__meta {
+.kk-zone-nav .kk-liquid-metal-btn--nav .font-headline {
+  white-space: nowrap;
+}
+
+.kk-zone-visor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.75rem;
+  border-radius: var(--ds-radius-3);
+}
+
+.kk-zone-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.8rem !important;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.kk-visor-container {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.kk-card-hardware {
+  position: relative;
+  padding: 0.5rem;
+}
+
+.kk-carbon-bay {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
-  padding-top: 0.35rem;
+  gap: 0.75rem;
+  padding: 0.65rem 0.9rem;
 }
 
-/* Modern Web Guidance — Top-layer scroll containment, post-interaction validation & auto-growing textareas */
-dialog:modal {
-  overscroll-behavior: contain;
-}
-
-dialog::backdrop {
-  overflow: hidden;
-  overscroll-behavior: contain;
-}
-
-:is(input, select, textarea):user-invalid {
-  border-color: var(--ds-status-danger);
-}
-
-@supports (field-sizing: content) {
-  textarea.kk-autogrow,
-  textarea[data-autogrow] {
-    field-sizing: content;
-    min-block-size: 4lh;
-    max-block-size: 16lh;
-  }
-}
-
-/* Unified Rounded Geometry & Carbon Interior for All Native <select> Menus */
-select.neo-well-deep,
-select.neo-well,
-select.kk-tool-console__field {
-  border-radius: var(--ds-radius-select, var(--ds-radius-2));
-}
-
-/* Carbon-Fiber Recessed Utility Surface for Legacy Toolkit Panels */
-.bg-surface-sunken {
-  background-color: var(--ds-shell-card-bg);
-  background-image:
-    var(--ds-specular-soft),
-    var(--ds-carbon-cnc-depth),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  border-color: var(--ds-border-default);
-}
-
-:root[data-theme='high-contrast'] .bg-surface-sunken,
-:root[data-contrast='more'] .bg-surface-sunken,
-:root[data-ds-contrast='more'] .bg-surface-sunken {
-  background: var(--ds-surface-carbon);
-  background-image: none;
-}
-
-@media (prefers-contrast: more) {
-  .bg-surface-sunken {
-    background: var(--ds-surface-carbon);
-    background-image: none;
-  }
-}
-
-/* Container-Query Adaptive Visor Grids (respond to actual visor width, not viewport) */
-.kk-visor-grid-2 {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-@container kk-visor (min-width: 620px) {
-  .kk-visor-grid-2 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.kk-visor-grid-3 {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-@container kk-visor (min-width: 560px) {
-  .kk-visor-grid-3 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@container kk-visor (min-width: 880px) {
-  .kk-visor-grid-3 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-.kk-visor-grid-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
-}
-
-/* Global i18n & RTL Support (15 Locales) */
-:root[lang="zh-Hans"],
-:root[lang="hi"],
-:root[lang="ja"],
-:root[lang="ar"],
-:root[lang="ru"],
-:root[lang="ko"] {
-  font-family: 'Geist', var(--kk-locale-font-fallback, system-ui), -apple-system, sans-serif;
-}
-
-[dir="rtl"] .kk-rtl-flip {
-  transform: scaleX(-1);
-}
-
-[dir="rtl"] code,
-[dir="rtl"] pre,
-[dir="rtl"] .font-mono,
-[dir="rtl"] .neo-lcd {
-  direction: ltr;
-  unicode-bidi: isolate;
-}
-
-
-/* Material propagation layer (ported from extracted) */
-@media (prefers-contrast: no-preference) {
-:root:not([data-theme='light']) body {
-  background-color: var(--kk-mat-canvas-color, var(--ds-surface-carbon));
-}
-
-:root[data-material]:not([data-theme='light']) .kk-outer-canvas {
-  background-color: var(--kk-mat-canvas-color, var(--ds-surface-abyss));
-  background-image:
-    radial-gradient(ellipse at 50% 8%, var(--kk-mat-canvas-glow, rgba(37, 99, 235, 0.24)) 0%, transparent 62%),
-    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
-    linear-gradient(180deg, rgba(2, 7, 16, 0.22) 0%, rgba(2, 6, 14, 0.44) 100%),
-    var(--kk-mat-layers, var(--ds-texture-carbon));
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
-  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
-}
-
-:root[data-material]:not([data-theme='light']) .kk-mobile-chrome {
-  background-color: var(--kk-mat-mother-base, var(--ds-shell-mother-bg));
-  background-image:
-    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
-    linear-gradient(180deg, rgba(4, 14, 28, 0.34) 0%, rgba(2, 9, 20, 0.56) 100%),
-    var(--kk-mat-layers, var(--ds-texture-carbon));
-  background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
-  background-position: 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
-}
-
+/* Material Swatch Preview */
 .kk-mat-preview {
   background-color: var(--kk-mat-base, var(--ds-surface-inset));
   background-image:
@@ -3798,397 +348,185 @@ select.kk-tool-console__field {
   background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
 }
 
-:root[data-material]:not([data-theme='light']) .neo-card--mother {
-  background-color: var(--kk-mat-mother-base, var(--ds-shell-mother-bg));
-  background-image:
-    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
-    var(--kk-mat-text-veil, var(--ds-carbon-cnc-depth)),
-    var(--kk-mat-layers, var(--ds-texture-carbon));
-  background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
-  background-position: 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
-}
-
-:root[data-material]:not([data-theme='light']) .neo-card--mother .neo-card {
-  background-color: var(--kk-mat-base, var(--ds-shell-child-bg));
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
-  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
-}
-
-:root[data-material]:not([data-theme='light']) .neo-card {
-  background-color: var(--kk-mat-base, var(--ds-shell-card-bg));
-  background-image:
-    radial-gradient(
-      circle at var(--neo-spec-x, 38%) var(--neo-spec-y, 34%),
-      rgba(218, 240, 255, calc(0.24 * var(--neo-spec-opacity, 0.45))) 0%,
-      rgba(56, 189, 248, calc(0.06 * var(--neo-spec-opacity, 0.45))) 26%,
-      transparent 58%
-    ),
-    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
-    var(--kk-mat-text-veil, var(--ds-carbon-cnc-depth)),
-    var(--kk-mat-layers, var(--ds-texture-carbon));
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
-  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
-}
-
-:root[data-material]:not([data-theme='light']) .kk-visor-cobalt {
-  background-color: var(--kk-mat-deck-mid, var(--ds-shell-mother-bg));
-  background-image:
-    radial-gradient(
-      ellipse 90% 56% at var(--kk-light-x, 28%) 0%,
-      var(--kk-mat-canvas-glow, rgba(37, 99, 235, 0.24)) 0%,
-      transparent 68%
-    ),
-    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
-    var(--kk-mat-text-veil, var(--ds-carbon-cnc-depth)),
-    var(--kk-mat-layers, var(--ds-texture-carbon));
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
-  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
-}
-
-:root[data-material]:not([data-theme='light']) .kk-visor-cobalt.ds-scanlines {
-  background-image:
-    repeating-linear-gradient(
-      0deg,
-      rgba(165, 210, 255, 0.025) 0px,
-      rgba(165, 210, 255, 0.025) 1px,
-      transparent 1px,
-      transparent 3px
-    ),
-    radial-gradient(
-      ellipse 90% 56% at var(--kk-light-x, 28%) 0%,
-      var(--kk-mat-canvas-glow, rgba(37, 99, 235, 0.24)) 0%,
-      transparent 68%
-    ),
-    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
-    var(--kk-mat-text-veil, var(--ds-carbon-cnc-depth)),
-    var(--kk-mat-layers, var(--ds-texture-carbon));
-  background-size: 100% 4px, 100% 100%, 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
-  background-position: 0 0, 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
-}
-
-:root[data-material]:not([data-theme='light']) .kk-visor-carbon {
-  background-color: var(--kk-mat-mother-base, var(--ds-shell-card-bg));
-  background-image:
-    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
-    radial-gradient(ellipse at 50% 0%, rgba(30, 58, 95, 0.16) 0%, rgba(6, 9, 14, 0.42) 75%),
-    var(--kk-mat-layers, var(--ds-texture-carbon));
-  background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
-  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
-}
-
-:root[data-material]:not([data-theme='light']) .ds-popover-menu {
-  background-color: var(--kk-mat-mother-base, var(--ds-shell-card-bg));
-  background-image:
-    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
-    var(--kk-mat-text-veil, var(--ds-carbon-cnc-depth)),
-    var(--kk-mat-layers, var(--ds-texture-carbon));
-  background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
-  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
-}
-
-:root[data-material]:not([data-theme='light']) .kk-hw-plate-btn__inner {
-  background-color: var(--kk-mat-base, var(--ds-cobalt-glass-bg));
-  background-image:
-    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
-    var(--kk-mat-text-veil, var(--ds-carbon-cnc-depth)),
-    var(--kk-mat-layers, var(--ds-texture-carbon));
-  background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
-  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
-}
-
-@media (min-width: 1024px) {
-  :root[data-material]:not([data-theme='light']) .kk-stage--css .kk-css-chassis {
-    background:
-      linear-gradient(135deg, var(--kk-mat-chassis-tint, transparent) 0%, transparent 65%),
-      repeating-linear-gradient(
-        125deg,
-        rgba(255, 255, 255, 0.035) 0px,
-        rgba(255, 255, 255, 0.035) 1px,
-        rgba(0, 0, 0, 0.045) 1px,
-        rgba(0, 0, 0, 0.045) 2px
-      ),
-      var(--ds-chassis-titanium-grad);
-  }
-
-  :root[data-material]:not([data-theme='light']) .kk-stage--css .kk-css-chassis-core {
-    background-color: var(--kk-mat-deck-mid, var(--ds-shell-mother-bg));
-    background-image:
-      var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
-      var(--kk-mat-text-veil, var(--ds-chassis-core-grad)),
-      var(--kk-mat-layers, var(--ds-texture-carbon));
-    background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
-    background-position: 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
-  }
-
-  :root[data-material]:not([data-theme='light']) .kk-stage--css .kk-css-carbon-rail {
-    background-color: var(--kk-mat-mother-base, var(--ds-shell-card-bg));
-    background-image:
-      var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
-      linear-gradient(
-        180deg,
-        rgba(170, 214, 255, 0.1) 0%,
-        rgba(16, 48, 86, 0.14) 18%,
-        rgba(3, 7, 13, 0.36) 54%,
-        rgba(16, 48, 86, 0.2) 90%,
-        rgba(56, 189, 248, 0.14) 100%
-      ),
-      var(--kk-mat-layers, var(--ds-texture-carbon));
-    background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
-    background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
-  }
-
-  :root[data-material]:not([data-theme='light']) .kk-stage--css .kk-zone-deck {
-    background-color: var(--kk-mat-deck-mid, var(--ds-surface-abyss));
-    background-image:
-      var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
-      linear-gradient(
-        180deg,
-        rgba(6, 14, 24, 0.24) 0%,
-        rgba(4, 10, 18, 0.42) 50%,
-        rgba(6, 14, 24, 0.24) 100%
-      ),
-      var(--kk-mat-layers, var(--ds-texture-carbon));
-    background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
-    background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
-  }
-}
-
-/* ============================================================================
- * NEXUS-ZT Gateway Control Center & ACP Hub — KitKraft Cinematic Instrument UI
- * ============================================================================ */
-*, *::before, *::after {
-  box-sizing: border-box;
-}
-
-html, body {
-  margin: 0;
-  padding: 0;
-  min-height: 100vh;
-}
-
-.app-shell {
-  display: grid;
-  grid-template-columns: 268px minmax(0, 1fr);
-  min-height: 100vh;
-  background: transparent;
-}
-
-/* Sidebar Chassis (Machined Carbon Rail) */
-.sidebar {
+/* Hero Strip */
+.nx-hero-bay {
   display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  padding: 1.25rem 1rem;
-  background-color: var(--ds-shell-mother-bg);
-  background-image:
-    var(--ds-specular-soft),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  border-right: 1px solid var(--ds-border-default);
-  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.04), 8px 0 24px rgba(0, 0, 0, 0.35);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.65rem 0.75rem;
-  border-radius: var(--ds-radius-3);
-  background: var(--ds-hw-obsidian-face);
-  border: 1px solid var(--ds-border-default);
-  box-shadow: var(--ds-neu-raised), var(--ds-bevel-carbon);
-}
-
-.brand-mark {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--ds-radius-2);
-  display: grid;
-  place-items: center;
-  font-family: var(--ds-font-headline);
-  font-weight: 900;
-  font-size: 0.95rem;
-  letter-spacing: 0.06em;
-  color: var(--ds-text-on-accent);
-  background: var(--ds-cobalt-glass-face);
-  border: 1px solid var(--ds-cobalt-glass-border);
-  box-shadow: var(--ds-cobalt-glass-shadow);
-}
-
-.brand-title {
-  font-family: var(--ds-font-headline);
-  font-weight: 800;
-  font-size: 0.95rem;
-  letter-spacing: 0.06em;
-  color: var(--ds-text-primary);
-}
-
-.brand-sub {
-  font-family: var(--ds-font-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.05em;
-  color: var(--ds-text-muted);
-}
-
-.nav-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  flex: 1;
-}
-
-.nav-btn {
-  appearance: none;
-  width: 100%;
-  text-align: left;
-  padding: 0.68rem 0.85rem;
-  border-radius: var(--ds-radius-control);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--ds-text-secondary);
-  font-weight: 500;
-  font-size: 0.88rem;
-  cursor: pointer;
-  position: relative;
-  transition:
-    background var(--ds-motion-fast) var(--ds-easing-standard),
-    color var(--ds-motion-fast) var(--ds-easing-standard),
-    box-shadow var(--ds-motion-fast) var(--ds-easing-standard),
-    border-color var(--ds-motion-fast) var(--ds-easing-standard);
-}
-
-.nav-btn:hover {
-  color: var(--ds-text-primary);
-  background: color-mix(in srgb, var(--ds-surface-elevated) 75%, transparent);
-  border-color: var(--ds-border-subtle);
-}
-
-.nav-btn.active {
-  color: var(--ds-text-primary);
-  font-weight: 600;
-  background: var(--ds-hw-obsidian-cap);
-  border-color: var(--ds-border-strong);
-  box-shadow: var(--ds-hw-collar-keycap), inset 3px 0 0 var(--ds-led-cobalt);
-}
-
-.sidebar-footer {
-  display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
-  padding-top: 0.85rem;
-  border-top: 1px solid var(--ds-border-subtle);
-}
-
-/* Main Column & Topbar */
-.main-column {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.topbar {
-  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 0.95rem 1.5rem;
-  background-color: color-mix(in srgb, var(--ds-shell-mother-bg) 88%, transparent);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--ds-border-default);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
-  position: sticky;
-  top: 0;
-  z-index: 20;
+  gap: 0.85rem;
+  padding: 0.85rem 1.15rem;
 }
 
-.topbar-title {
+.nx-hero-left {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.85rem;
 }
 
-.topbar-title h1 {
-  margin: 0;
-  font-size: 1.2rem;
+.nx-hero-keycap {
+  width: 88px;
+  height: 50px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.88));
 }
 
-.topbar-status {
+.nx-hero-right {
   display: flex;
   align-items: center;
   gap: 0.6rem;
   flex-wrap: wrap;
 }
 
-.content-area {
-  padding: 1.5rem;
+.nx-hero-right input[type="search"] {
+  width: 230px;
+}
+
+/* Right Rack Helpers */
+.nx-quick-rack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.nx-led-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ds-led-emerald);
+  box-shadow: 0 0 8px var(--ds-led-emerald-glow);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.nx-rack-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.65rem;
+  border-radius: var(--ds-radius-2);
+  background: var(--ds-hw-well-fill);
+  border: 1px solid var(--ds-border-subtle);
+  box-shadow: var(--ds-neu-inset);
+}
+
+.nx-rack-title {
+  font-family: var(--ds-font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ds-text-muted);
+}
+
+.nx-kill-rack {
+  align-items: center;
+  padding: 0.5rem;
+}
+
+.kk-ctrl-stop-cap {
+  appearance: none;
+  min-width: 112px;
+  padding: 0.6rem 1.1rem;
+  border-radius: 10px;
+  font-family: var(--ds-font-headline);
+  font-weight: 800;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff5f5;
+  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+  border: 1px solid rgba(252, 165, 165, 0.55);
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  transition: transform 90ms ease, box-shadow 150ms ease;
+}
+
+.kk-ctrl-stop-cap:hover {
+  box-shadow: 0 6px 20px rgba(239, 68, 68, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.kk-ctrl-stop-cap:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 6px rgba(69, 10, 10, 0.85);
+}
+
+.nx-mat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.nx-mat-btn {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.3rem 0.2rem;
+  border-radius: 7px;
+  border: 1px solid var(--ds-border-subtle);
+  background: var(--ds-hw-obsidian-bg);
+  color: var(--ds-text-secondary);
+  font-family: var(--ds-font-mono);
+  font-size: 0.6rem;
+  cursor: pointer;
+}
+
+.nx-mat-btn.active {
+  border-color: var(--ds-accent-primary);
+  color: var(--ds-text-primary);
+  box-shadow: 0 0 0 1px var(--ds-accent-primary);
+}
+
+.nx-mat-swatch {
   width: 100%;
-  max-width: var(--ds-shell-max-width);
-  margin: 0 auto;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid var(--ds-border-default);
+}
+
+/* ============================================================================
+ * Views, Grids, OLED Wells, Pills & ACP Hub
+ * ============================================================================ */
+.topbar-title {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.topbar-title h1 {
+  margin: 0;
+  font-size: 1.08rem;
+}
+
+.topbar-status {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
 }
 
 .view {
   display: none;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1rem;
 }
 
 .view.active {
   display: flex;
 }
 
-/* Grids & Machined Carbon Cards */
 .grid-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 0.85rem;
 }
 
 .split-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-  gap: 1.15rem;
-}
-
-.card {
-  position: relative;
-  isolation: isolate;
-  padding: 1.15rem 1.25rem;
-  border-radius: var(--ds-radius-card);
-  border: 1px solid var(--ds-border-default);
-  background-color: var(--ds-shell-card-bg);
-  background-image:
-    var(--ds-specular-soft),
-    var(--ds-carbon-cnc-depth),
-    var(--ds-clearcoat-satin),
-    var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  box-shadow: var(--ds-neu-raised), var(--ds-bevel-carbon);
-  transition:
-    transform var(--ds-motion-fast) var(--ds-easing-standard),
-    box-shadow var(--ds-motion-fast) var(--ds-easing-standard),
-    border-color var(--ds-motion-fast) var(--ds-easing-standard);
-}
-
-.card:hover {
-  border-color: var(--ds-border-strong);
-  box-shadow: var(--ds-neu-hover), var(--ds-bevel-carbon);
-}
-
-.card h2, .card h3 {
-  margin: 0 0 0.65rem 0;
-  color: var(--ds-text-primary);
-}
-
-.card h2 {
-  font-size: 1rem;
-}
-
-.card h3 {
-  font-size: 0.78rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ds-text-muted);
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1rem;
 }
 
 .card-header {
@@ -4196,33 +534,48 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 0.85rem;
+  margin-bottom: 0.65rem;
   flex-wrap: wrap;
+  width: 100%;
 }
 
-.card-header h2 {
+.card-header h2,
+.kk-carbon-bay h2,
+.kk-carbon-bay h3 {
   margin: 0;
+  color: var(--ds-text-primary);
+}
+
+.kk-carbon-bay h2 {
+  font-size: 0.98rem;
+}
+
+.kk-carbon-bay h3 {
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ds-text-muted);
 }
 
 .metric-val {
-  margin: 0;
+  margin: 0.35rem 0 0 0;
   font-family: var(--ds-font-mono);
-  font-size: 1.35rem;
+  font-size: 1.25rem;
   font-weight: 700;
   color: var(--ds-lcd-phosphor-cobalt);
   text-shadow: 0 0 12px var(--ds-lcd-glow);
 }
 
-/* Key-Value List & Inset OLED Code Wells */
 .kv-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 0.65rem;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.55rem;
   margin: 0;
+  width: 100%;
 }
 
 .kv-list > div {
-  padding: 0.6rem 0.75rem;
+  padding: 0.52rem 0.7rem;
   border-radius: var(--ds-radius-2);
   background: var(--ds-hw-well-fill);
   border: 1px solid var(--ds-border-subtle);
@@ -4231,24 +584,24 @@ html, body {
 
 .kv-list dt {
   font-family: var(--ds-font-mono);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--ds-text-muted);
-  margin-bottom: 0.2rem;
+  margin-bottom: 0.18rem;
 }
 
 .kv-list dd {
   margin: 0;
   font-family: var(--ds-font-mono);
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   font-weight: 600;
   color: var(--ds-text-primary);
 }
 
 .code-box {
-  margin: 0.5rem 0 0 0;
-  padding: 0.85rem 1rem;
+  margin: 0.45rem 0 0 0;
+  padding: 0.75rem 0.9rem;
   border-radius: var(--ds-radius-2);
   background-color: var(--ds-oled-bg);
   background-image: var(--ds-oled-scanlines), var(--ds-hw-lcd-glass);
@@ -4256,106 +609,29 @@ html, body {
   box-shadow: var(--ds-neu-well-deep), 0 0 16px var(--ds-oled-glow);
   color: var(--ds-lcd-phosphor-cobalt);
   font-family: var(--ds-font-mono);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   line-height: 1.5;
   overflow: auto;
-  max-height: 280px;
+  max-height: 260px;
   white-space: pre-wrap;
   word-break: break-word;
+  width: 100%;
 }
 
 .code-box.tall {
-  min-height: 230px;
-  max-height: 420px;
-}
-
-/* Machined Buttons (Cobalt Glass + Obsidian Keycaps) */
-.btn-primary,
-.btn-secondary,
-.btn-ghost {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  padding: 0.55rem 0.95rem;
-  border-radius: var(--ds-radius-btn);
-  font-size: 0.84rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    transform var(--ds-motion-micro) var(--ds-easing-press),
-    box-shadow var(--ds-motion-fast) var(--ds-easing-standard),
-    background var(--ds-motion-fast) var(--ds-easing-standard),
-    border-color var(--ds-motion-fast) var(--ds-easing-standard);
-}
-
-.btn-primary {
-  color: var(--ds-text-on-accent);
-  background: var(--ds-cobalt-glass-face);
-  border: 1px solid var(--ds-cobalt-glass-border);
-  box-shadow: var(--ds-cobalt-glass-shadow);
-}
-
-.btn-primary:hover {
-  background: var(--ds-cobalt-glass-hover-face);
-  border-color: var(--ds-cobalt-glass-border-hover);
-  box-shadow: var(--ds-cobalt-glass-hover-shadow);
-}
-
-.btn-primary:active {
-  background: var(--ds-cobalt-glass-active-face);
-  box-shadow: var(--ds-cobalt-glass-press-shadow);
-  transform: translateY(1px);
-}
-
-.btn-secondary {
-  color: var(--ds-hw-text-on-obsidian);
-  background: var(--ds-hw-obsidian-cap);
-  border: 1px solid var(--ds-border-default);
-  box-shadow: var(--ds-hw-collar-keycap);
-}
-
-.btn-secondary:hover {
-  border-color: var(--ds-border-strong);
-  box-shadow: var(--ds-neu-hover);
-}
-
-.btn-secondary:active {
-  background: var(--ds-hw-obsidian-press);
-  box-shadow: var(--ds-hw-collar-keycap-press);
-  transform: translateY(1px);
-}
-
-.btn-ghost {
-  color: var(--ds-text-secondary);
-  background: transparent;
-  border: 1px solid var(--ds-border-subtle);
-}
-
-.btn-ghost:hover {
-  color: var(--ds-text-primary);
-  background: color-mix(in srgb, var(--ds-surface-elevated) 65%, transparent);
-  border-color: var(--ds-border-default);
-}
-
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
-  outline: none;
-  box-shadow: var(--ds-focus-ring);
+  min-height: 210px;
+  max-height: 380px;
 }
 
 /* Status LED Pills */
 .pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.28rem 0.7rem;
+  gap: 0.38rem;
+  padding: 0.24rem 0.62rem;
   border-radius: var(--ds-radius-pill);
   font-family: var(--ds-font-mono);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.03em;
   border: 1px solid var(--ds-border-default);
@@ -4371,55 +647,49 @@ textarea:focus-visible {
   background: var(--ds-text-muted);
 }
 
-.pill-muted {
-  color: var(--ds-text-secondary);
-}
-
+.pill-muted { color: var(--ds-text-secondary); }
 .pill-ok {
   color: var(--ds-hw-success-on-obsidian);
   border-color: color-mix(in srgb, var(--ds-led-emerald) 45%, transparent);
 }
-
 .pill-ok::before {
   background: var(--ds-led-emerald);
   box-shadow: 0 0 8px var(--ds-led-emerald-glow);
 }
-
 .pill-warn {
   color: var(--ds-hw-warning-on-obsidian);
   border-color: color-mix(in srgb, var(--ds-led-amber) 45%, transparent);
 }
-
 .pill-warn::before {
   background: var(--ds-led-amber);
   box-shadow: 0 0 8px var(--ds-led-amber-glow);
 }
-
 .pill-err {
   color: var(--ds-hw-danger-on-obsidian);
   border-color: color-mix(in srgb, var(--ds-led-coral) 45%, transparent);
 }
-
 .pill-err::before {
   background: var(--ds-led-coral);
   box-shadow: 0 0 8px var(--ds-led-coral-glow);
 }
 
-/* Forms, Wells & Actions */
+/* Forms & Inputs */
 .form-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 0.85rem;
-  margin-bottom: 0.85rem;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  width: 100%;
 }
 
 label {
   display: flex;
   flex-direction: column;
-  gap: 0.38rem;
-  font-size: 0.8rem;
+  gap: 0.32rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--ds-text-secondary);
+  width: 100%;
 }
 
 input[type="text"],
@@ -4429,13 +699,13 @@ input[type="search"],
 select,
 textarea {
   width: 100%;
-  padding: 0.58rem 0.78rem;
+  padding: 0.52rem 0.72rem;
   border-radius: var(--ds-radius-control);
   border: 1px solid var(--ds-border-default);
   background: var(--ds-hw-well-fill);
   box-shadow: var(--ds-neu-inset);
   color: var(--ds-text-primary);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
 }
 
 textarea {
@@ -4448,69 +718,105 @@ textarea {
   align-items: center;
   gap: 0.5rem;
   align-self: end;
-  padding-bottom: 0.45rem;
+  padding-bottom: 0.4rem;
   cursor: pointer;
 }
 
 .actions-row {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.6rem;
   flex-wrap: wrap;
-  margin: 0.75rem 0;
+  margin: 0.65rem 0;
 }
 
 .muted {
   color: var(--ds-text-muted);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
 }
 
 .factors-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
-  margin-top: 0.75rem;
+  gap: 0.42rem;
+  margin-top: 0.65rem;
 }
 
 .factor-chip {
-  padding: 0.25rem 0.6rem;
+  padding: 0.22rem 0.58rem;
   border-radius: var(--ds-radius-pill);
   font-family: var(--ds-font-mono);
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   color: var(--ds-accent-primary-text);
   background: var(--ds-hw-chip-well);
   border: 1px solid var(--ds-border-default);
   box-shadow: var(--ds-neu-chip);
 }
 
-/* Native ACP Hub (JetBrains-inspired Machined Grid) */
+/* Button Aliases (for dynamic JS views) */
+.btn-primary, .btn-secondary, .btn-ghost {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
+  padding: 0.48rem 0.9rem;
+  border-radius: var(--ds-radius-btn, 12px);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-primary {
+  color: var(--ds-text-on-accent);
+  background-color: var(--ds-accent-primary);
+  background-image: var(--ds-cobalt-glass-face);
+  border: 1px solid var(--ds-cobalt-glass-border);
+  box-shadow: var(--ds-cobalt-glass-shadow);
+}
+
+.btn-secondary {
+  color: var(--ds-hw-text-on-obsidian);
+  background-color: var(--ds-cobalt-glass-bg);
+  background-image: var(--ds-cobalt-glass-face);
+  border: 1px solid var(--ds-cobalt-glass-border);
+  box-shadow: var(--ds-cobalt-glass-shadow);
+}
+
+.btn-ghost {
+  color: var(--ds-text-secondary);
+  background: transparent;
+  border: 1px solid var(--ds-border-subtle);
+}
+
+/* Native ACP Hub */
 .acp-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.85rem;
+  gap: 0.75rem;
   flex-wrap: wrap;
 }
 
 .acp-search-input {
-  max-width: 380px;
+  max-width: 360px;
 }
 
 .acp-toolbar-actions {
   display: flex;
-  gap: 0.6rem;
+  gap: 0.55rem;
   flex-wrap: wrap;
 }
 
 .acp-section {
   display: flex;
   flex-direction: column;
-  gap: 0.7rem;
+  gap: 0.65rem;
 }
 
 .acp-section-title {
   margin: 0;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--ds-text-muted);
@@ -4518,12 +824,12 @@ textarea {
 
 .acp-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-  gap: 0.9rem;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 0.85rem;
 }
 
 .acp-card {
-  padding: 0.95rem 1.05rem;
+  padding: 0.9rem 1rem;
   border-radius: var(--ds-radius-card);
   border: 1px solid var(--ds-border-default);
   background-color: var(--ds-shell-card-bg);
@@ -4532,7 +838,7 @@ textarea {
   box-shadow: var(--ds-neu-raised), var(--ds-bevel-carbon);
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0.55rem;
 }
 
 .acp-card:hover {
@@ -4549,12 +855,12 @@ textarea {
 
 .acp-card-title {
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   color: var(--ds-text-primary);
 }
 
 .acp-badge {
-  padding: 0.16rem 0.5rem;
+  padding: 0.14rem 0.48rem;
   border-radius: var(--ds-radius-pill);
   font-family: var(--ds-font-mono);
   font-size: 0.68rem;
@@ -4564,12 +870,12 @@ textarea {
 }
 
 .acp-install-btn {
-  padding: 0.32rem 0.72rem;
+  padding: 0.3rem 0.7rem;
   border-radius: var(--ds-radius-btn);
   border: 1px solid var(--ds-cobalt-glass-border);
   background: var(--ds-cobalt-glass-face);
   color: var(--ds-text-on-accent);
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -4581,11 +887,7 @@ textarea {
   height: 22px;
 }
 
-.acp-switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
+.acp-switch input { opacity: 0; width: 0; height: 0; }
 
 .acp-slider {
   position: absolute;
@@ -4595,7 +897,6 @@ textarea {
   border: 1px solid var(--ds-border-default);
   box-shadow: var(--ds-neu-inset);
   cursor: pointer;
-  transition: background var(--ds-motion-fast) var(--ds-easing-standard);
 }
 
 .acp-slider::before {
@@ -4621,44 +922,12 @@ textarea {
   transform: translateX(18px);
 }
 
-.acp-modes {
-  display: flex;
-  gap: 0.85rem;
-}
-
-.acp-mode-opt {
-  flex-direction: row;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.78rem;
-  cursor: pointer;
-}
-
-.acp-desc {
-  margin: 0;
-  font-size: 0.8rem;
-  color: var(--ds-text-secondary);
-  line-height: 1.45;
-}
-
-.acp-meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-top: auto;
-}
-
-.acp-link {
-  color: var(--ds-text-link);
-  font-size: 0.78rem;
-  text-decoration: none;
-}
-
-.acp-link:hover {
-  text-decoration: underline;
-}
-
+.acp-modes { display: flex; gap: 0.85rem; }
+.acp-mode-opt { flex-direction: row; align-items: center; gap: 0.35rem; font-size: 0.78rem; cursor: pointer; }
+.acp-desc { margin: 0; font-size: 0.78rem; color: var(--ds-text-secondary); line-height: 1.45; }
+.acp-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: auto; }
+.acp-link { color: var(--ds-text-link); font-size: 0.78rem; text-decoration: none; }
+.acp-link:hover { text-decoration: underline; }
 .acp-footer {
   display: flex;
   align-items: center;
@@ -4670,22 +939,12 @@ textarea {
 /* Modals */
 .modal {
   padding: 0;
-  border: 1px solid var(--ds-border-strong);
-  border-radius: var(--ds-radius-4);
-  background: var(--ds-surface-carbon);
-  color: var(--ds-text-primary);
-  box-shadow: var(--ds-depth-3), var(--ds-bevel-carbon);
-  max-width: 720px;
+  max-width: 700px;
   width: calc(100% - 2rem);
 }
 
-.modal::backdrop {
-  background: rgba(5, 8, 13, 0.74);
-  backdrop-filter: blur(6px);
-}
-
 .modal-form {
-  padding: 1.35rem;
+  padding: 1.25rem;
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
@@ -4702,237 +961,504 @@ textarea {
   gap: 0.6rem;
 }
 
-@media (max-width: 960px) {
-  .app-shell {
-    grid-template-columns: 1fr;
-  }
-  .sidebar {
-    border-right: none;
-    border-bottom: 1px solid var(--ds-border-default);
-  }
-}
-
 /* ============================================================================
- * ConsoleShell Pure-CSS Hardware Chassis & Deck Layout (Port of console-shell.ts)
+ * Liquid Metal Surfaces & Telemetry HUD (chrome · gold · rose · gunmetal)
  * ============================================================================ */
-.kk-outer-canvas {
-  min-height: 100dvh;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  padding: 0.75rem;
-  color: var(--ds-text-primary);
-}
-
-.kk-stage--css {
-  width: 100%;
-  max-width: var(--ds-shell-max-width, 1480px);
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-
-.kk-css-chassis {
+.nx-lm-medallion {
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  display: grid;
+  place-items: center;
+  font-family: var(--ds-font-headline);
+  font-weight: 900;
+  font-size: 0.84rem;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  background:
+    radial-gradient(circle at 30% 24%, #818cf8 0%, #4f46e5 48%, #312e81 100%);
+  border: 2.5px solid transparent;
+  background-clip: padding-box;
   position: relative;
-  width: 100%;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-
-.kk-css-chassis-core {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-}
-
-.kk-zone-top-rail {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  padding: 0.65rem 1rem;
-  flex-wrap: wrap;
-}
-
-.kk-zone-logo {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 0.42rem 0.78rem;
-  border-radius: var(--ds-radius-2);
-  border: 1px solid var(--ds-border-default);
-  background: var(--ds-hw-obsidian-face);
-  box-shadow: var(--ds-hw-collar-keycap);
-  color: var(--ds-text-primary);
-  cursor: pointer;
+  box-shadow:
+    0 0 0 2px #f59e0b,
+    0 0 14px rgba(245, 158, 11, 0.42),
+    inset 0 2px 4px rgba(255, 255, 255, 0.45);
   flex-shrink: 0;
 }
 
-.kk-zone-nav {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(126px, 1fr));
+.nx-lm-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 0.45rem;
-  flex: 1;
-  min-width: 0;
+  padding: 0.42rem 0.95rem;
+  border-radius: 9999px;
+  font-family: var(--ds-font-headline);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform 120ms ease, filter 150ms ease, box-shadow 150ms ease;
 }
 
-.kk-zone-deck {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 292px;
-  gap: 0.9rem;
-  padding: 0.9rem;
-  flex: 1;
-  min-height: 0;
-  align-items: start;
+.nx-lm-pill:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
 }
 
-.kk-zone-visor {
+.nx-lm-chrome {
+  color: #090d16;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background:
+    radial-gradient(ellipse 130% 70% at var(--kk-light-x, 28%) var(--kk-light-y, 22%), rgba(255, 255, 255, 0.95) 0%, rgba(203, 213, 225, 0.75) 38%, rgba(51, 65, 85, 0.9) 62%, rgba(226, 232, 240, 0.92) 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.92),
+    inset 0 -3px 6px rgba(15, 23, 42, 0.68),
+    0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+.nx-lm-gold {
+  color: #1a1102;
+  border: 1px solid rgba(254, 240, 138, 0.85);
+  background:
+    radial-gradient(ellipse 130% 70% at var(--kk-light-x, 28%) var(--kk-light-y, 22%), #fef9c3 0%, #facc15 35%, #854d0e 66%, #eab308 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 6px rgba(66, 32, 6, 0.7),
+    0 6px 18px rgba(234, 179, 8, 0.3);
+}
+
+.nx-lm-rose {
+  color: #1f0d0a;
+  border: 1px solid rgba(254, 215, 170, 0.82);
+  background:
+    radial-gradient(ellipse 130% 70% at var(--kk-light-x, 28%) var(--kk-light-y, 22%), #ffedd5 0%, #e7a48a 38%, #6d3428 66%, #d48972 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.78),
+    inset 0 -3px 6px rgba(67, 20, 7, 0.65),
+    0 6px 18px rgba(212, 137, 114, 0.28);
+}
+
+.nx-lm-gunmetal {
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.55);
+  background:
+    radial-gradient(ellipse 130% 70% at var(--kk-light-x, 28%) var(--kk-light-y, 22%), rgba(148, 163, 184, 0.55) 0%, #334155 40%, #090d16 68%, #475569 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(226, 232, 240, 0.45),
+    inset 0 -3px 6px rgba(2, 6, 23, 0.88),
+    0 6px 18px rgba(0, 0, 0, 0.62);
+}
+
+.nx-lm-border-chrome {
+  color: #f8fafc;
+  background: linear-gradient(180deg, #0b1120 0%, #050811 100%);
+  border: 2.5px solid #cbd5e1;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35),
+    0 0 12px rgba(203, 213, 225, 0.25),
+    0 6px 16px rgba(0, 0, 0, 0.65);
+}
+
+.nx-lm-border-rose {
+  color: #fef2f2;
+  background: linear-gradient(180deg, #130b0c 0%, #080506 100%);
+  border: 2.5px solid #d48972;
+  box-shadow:
+    inset 0 0 0 1px rgba(254, 215, 170, 0.32),
+    0 0 12px rgba(212, 137, 114, 0.24),
+    0 6px 16px rgba(0, 0, 0, 0.65);
+}
+
+/* Telemetry HUD */
+.nx-rune-hud {
   display: flex;
   flex-direction: column;
-  gap: 0.95rem;
-  min-width: 0;
-  padding: 0.9rem;
-  border-radius: var(--ds-radius-3);
+  gap: 0.75rem;
+  width: 100%;
 }
 
-.kk-card-hardware {
-  position: relative;
-  padding: 0.55rem 0.75rem;
-  border-radius: var(--ds-radius-2);
+.nx-rune-bento {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+  width: 100%;
 }
 
-.kk-carbon-bay {
+@media (max-width: 820px) {
+  .nx-rune-bento {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.nx-rune-tile {
+  padding: 0.65rem 0.85rem;
+  border-radius: 12px;
+  background: linear-gradient(165deg, rgba(15, 23, 42, 0.92) 0%, rgba(5, 8, 16, 0.96) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 16px rgba(0, 0, 0, 0.45);
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.nx-rune-tile__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--ds-font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ds-text-muted);
+}
+
+.nx-rune-tile__val {
+  font-family: var(--ds-font-mono);
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--ds-lcd-phosphor-cobalt);
+  text-shadow: 0 0 14px var(--ds-lcd-glow);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nx-chat-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 0.75rem;
+  border-radius: var(--ds-radius-2);
+  background: var(--ds-oled-bg);
+  border: 1px solid var(--ds-lcd-bezel);
+  box-shadow: var(--ds-neu-well-deep);
+}
+
+.nx-chat-msg {
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.nx-chat-msg--user {
+  background: rgba(30, 58, 138, 0.28);
+  border-color: rgba(96, 165, 250, 0.4);
+  align-self: flex-end;
+  max-width: 88%;
+}
+
+.nx-chat-msg--assistant {
+  background: rgba(15, 23, 42, 0.85);
+  border-color: rgba(52, 211, 153, 0.35);
+  align-self: flex-start;
+  max-width: 94%;
+}
+
+.nx-auth-banner {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.55rem 0.85rem;
-  border-radius: var(--ds-radius-2);
+  padding: 0.65rem 0.9rem;
+  border-radius: 10px;
+  background: rgba(180, 83, 9, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+  font-size: 0.82rem;
 }
 
-.kk-visor-scroll {
-  display: flex;
-  flex-direction: column;
-  gap: 1.1rem;
-  min-width: 0;
+.nx-sub-desc {
+  margin: 0.2rem 0 0 0;
+  font-family: var(--ds-font-mono);
+  font-size: 0.68rem;
+  color: var(--ds-text-muted);
 }
 
-.kk-sidebar-rack {
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-  padding: 0.95rem;
-  border-radius: var(--ds-radius-3);
-  border: 1px solid var(--ds-border-default);
-  background-color: var(--ds-shell-card-bg);
-  background-image: var(--ds-specular-soft), var(--ds-clearcoat-satin), var(--ds-texture-carbon);
-  background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
-  box-shadow: var(--ds-neu-raised), var(--ds-bevel-carbon);
-  position: sticky;
-  top: 0.9rem;
+/* ============================================================================
+ * Enterprise readiness: legible state, WCAG AA contrast, explicit empty states
+ * ============================================================================ */
+
+/* T2 — subsystem state values: colour + glyph + text, never colour alone. */
+.metric-val.nx-state--ok {
+  color: var(--ds-hw-success-on-obsidian);
+}
+.metric-val.nx-state--warn {
+  color: var(--ds-hw-warning-on-obsidian);
+}
+.metric-val.nx-state--error {
+  color: var(--ds-hw-danger-on-obsidian);
+}
+.metric-val.nx-state--unknown {
+  color: var(--ds-text-secondary);
 }
 
-.nx-rack-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
-  padding: 0.7rem;
-  border-radius: var(--ds-radius-2);
-  background: var(--ds-hw-well-fill);
-  border: 1px solid var(--ds-border-subtle);
-  box-shadow: var(--ds-neu-inset);
+/* Same AA requirement when the light theme is selected. */
+:root[data-theme='light'] .metric-val,
+:root[data-theme='light'] .nx-rune-tile__val {
+  color: #0b3f8f;
+}
+:root[data-theme='light'] .metric-val.nx-state--ok { color: #14712f; }
+:root[data-theme='light'] .metric-val.nx-state--warn { color: #8a5300; }
+:root[data-theme='light'] .metric-val.nx-state--error { color: #a4161a; }
+
+/* T14 — visible keyboard focus for every interactive element. */
+:focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: 2px;
 }
 
+/* T15 — springs, sweeps and breathing LEDs stop under reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .neo-led--pulse {
+    animation: none !important;
+  }
+}
+
+/* T16 — micro-labels: bigger size, lighter tracking so uppercase stays legible. */
+.nx-rack-title,
+.nx-rune-tile__label,
+.acp-section-title,
+.kv-list dt,
+.nx-kill-hash__label,
+.ds-metadata {
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+}
+
+/* T17 — sub-1280 and tablet: stack the deck so the rail and sidebar stay usable. */
+@media (max-width: 1279px) {
+  .kk-stage--css .kk-zone-deck {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 1023px) {
+  .kk-zone-deck {
+    display: flex;
+    flex-direction: column;
+  }
+  .kk-zone-top-rail,
+  .kk-zone-sidebar {
+    display: flex;
+  }
+  .kk-zone-nav {
+    grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  }
+  .grid-cards {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+}
+
+/* T18 — subsystem subtitles clamp by default; click, Enter or Space expands,
+ * and the title attribute keeps the full technical string on hover. */
+.nx-sub-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.kk-card-hardware[role="button"] {
+  cursor: pointer;
+}
+.kk-card-hardware.is-expanded .nx-sub-desc {
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  overflow: visible;
+}
+
+/* T4 — state values and subtitles must clear 4.5:1 on the dark console
+ * surfaces. The raw LCD phosphor token is an 18% alpha wash and fails AA, so
+ * these readouts use solid, high-luminance colours instead. */
+.metric-val,
+.nx-rune-tile__val {
+  color: #c9ddff;
+}
+.nx-sub-desc,
+.nx-rune-tile__label,
+.muted,
 .nx-rack-title {
+  color: var(--ds-text-secondary);
+}
+
+/* T11 — "no data yet" is visually distinct from a measured zero. */
+.nx-rune-tile__val.is-empty,
+.kv-list dd.is-empty {
+  color: var(--ds-text-secondary);
+  font-size: 0.9rem;
+  font-style: italic;
+  font-weight: 600;
+  text-shadow: none;
+  opacity: 0.85;
+}
+.nx-rune-tile__note {
+  font-family: var(--ds-font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.04em;
+  color: var(--ds-hw-warning-on-obsidian);
+}
+.nx-rune-tile__note[hidden] {
+  display: none;
+}
+
+/* T3 — two-step enforcement control: arm, confirm, then show the policyHash. */
+#kill-switch-rack-btn {
+  width: 100%;
+  white-space: normal;
+  line-height: 1.3;
+}
+#kill-switch-rack-btn.is-armed {
+  background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+  border-color: rgba(253, 230, 138, 0.7);
+  box-shadow: 0 6px 20px rgba(245, 158, 11, 0.5);
+}
+.nx-kill-status,
+.nx-kill-hash {
+  margin: 0;
+  width: 100%;
+  text-align: center;
+  font-family: var(--ds-font-mono);
+  font-size: 0.66rem;
+  color: var(--ds-text-secondary);
+}
+.nx-kill-hash {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.nx-kill-hash[hidden] {
+  display: none;
+}
+.nx-kill-hash__label {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.nx-kill-hash code {
+  color: var(--ds-text-primary);
+  word-break: break-all;
+}
+
+/* T5 — every LED is paired with visible text; offline is red, not emerald. */
+.nx-link-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.neo-led--offline {
+  background: var(--ds-led-coral);
+  box-shadow: 0 0 6px var(--ds-led-coral), 0 0 12px var(--ds-led-coral-glow);
+}
+
+/* T6 — theming (accent finishes + chassis materials) lives in Settings. */
+.nx-settings-group {
+  border: 1px solid var(--ds-border-subtle);
+  border-radius: var(--ds-radius-2);
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.nx-settings-group legend {
   font-family: var(--ds-font-mono);
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--ds-text-muted);
-}
-
-.nx-kill-rack {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.4rem 0;
-}
-
-.kk-ctrl-stop-cap {
-  appearance: none;
-  min-width: 112px;
-  padding: 0.62rem 1.15rem;
-  border-radius: 10px;
-  font-family: var(--ds-font-headline);
-  font-weight: 800;
-  font-size: 0.82rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #fff5f5;
-  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
-  border: 1px solid rgba(252, 165, 165, 0.55);
-  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  cursor: pointer;
-  transition: transform 90ms ease, box-shadow 150ms ease;
-}
-
-.kk-ctrl-stop-cap:hover {
-  box-shadow: 0 6px 20px rgba(239, 68, 68, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.45);
-}
-
-.kk-ctrl-stop-cap:active {
-  transform: translateY(1px);
-  box-shadow: inset 0 2px 6px rgba(69, 10, 10, 0.85);
-}
-
-.nx-mat-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.4rem;
-}
-
-.nx-mat-btn {
-  appearance: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.35rem 0.25rem;
-  border-radius: 7px;
-  border: 1px solid var(--ds-border-subtle);
-  background: var(--ds-hw-obsidian-bg);
   color: var(--ds-text-secondary);
-  font-family: var(--ds-font-mono);
-  font-size: 0.62rem;
-  cursor: pointer;
+  padding: 0 0.35rem;
 }
-
-.nx-mat-btn.active {
-  border-color: var(--ds-accent-primary);
-  color: var(--ds-text-primary);
-  box-shadow: 0 0 0 1px var(--ds-accent-primary);
-}
-
-.nx-mat-swatch {
-  width: 100%;
+.nx-acc-swatch {
   height: 16px;
-  border-radius: 3px;
-  border: 1px solid var(--ds-border-default);
 }
 
-@media (max-width: 1024px) {
-  .kk-zone-deck {
-    grid-template-columns: 1fr;
-  }
-  .kk-sidebar-rack {
-    position: static;
-  }
+/* Accent finishes reuse the existing .nx-lm-* surfaces as token overrides. */
+:root[data-lm-finish='gold'] {
+  --ds-accent-primary: #eab308;
+  --ds-accent-primary-text: #fef9c3;
+}
+:root[data-lm-finish='rose'] {
+  --ds-accent-primary: #e7a48a;
+  --ds-accent-primary-text: #ffedd5;
+}
+:root[data-lm-finish='gunmetal'] {
+  --ds-accent-primary: #94a3b8;
+  --ds-accent-primary-text: #e2e8f0;
+}
+:root[data-lm-finish='border-chrome'] {
+  --ds-accent-primary: #cbd5e1;
+  --ds-accent-primary-text: #f8fafc;
+}
+:root[data-lm-finish='border-rose'] {
+  --ds-accent-primary: #d48972;
+  --ds-accent-primary-text: #ffe4d6;
 }
 
-
+/* T12 — Enterprise Neutral (default): flat surfaces, high contrast, minimal
+ * chrome. Operator / Liquid Metal keeps the full hardware treatment and needs
+ * no overrides here. */
+:root[data-skin='enterprise'] {
+  --ds-text-secondary: #c6d2e0;
+  --ds-text-muted: #a9b8ca;
+}
+:root[data-skin='enterprise'] body {
+  background-image: none;
+  background-color: #0b0e13;
+}
+:root[data-skin='enterprise'] .kk-css-corner-plate,
+:root[data-skin='enterprise'] .kk-css-screw-socket,
+:root[data-skin='enterprise'] .kk-torx-sprite,
+:root[data-skin='enterprise'] .neo-torx {
+  display: none;
+}
+:root[data-skin='enterprise'] .kk-visor-cobalt,
+:root[data-skin='enterprise'] .kk-visor-cobalt.ds-scanlines,
+:root[data-skin='enterprise'] .ds-scanlines {
+  background-image: none;
+}
+:root[data-skin='enterprise'] .kk-visor-cobalt {
+  background-color: #0f1319;
+  box-shadow: none;
+}
+:root[data-skin='enterprise'] .acp-card {
+  background-image: none;
+  box-shadow: none;
+}
+:root[data-skin='enterprise'] .kk-liquid-metal-btn {
+  background-image: none;
+  background-color: #161b22;
+  border: 1px solid #3d4654;
+  text-shadow: none;
+  color: #f5f7fa;
+}
+:root[data-skin='enterprise'] .kk-liquid-metal-btn::after {
+  display: none;
+}
+:root[data-skin='enterprise'] .kk-liquid-metal-btn:hover {
+  background-image: none;
+  background-color: #1f2630;
+  border-color: #93b4d8;
+}
+:root[data-skin='enterprise'] .nav-btn.active {
+  background-color: #2b3442;
+  border-color: #93b4d8;
+  color: #ffffff;
+}
+:root[data-skin='enterprise'] .nx-lm-medallion {
+  background: #2b3444;
+  border: 1px solid #4b5563;
+  box-shadow: none;
+  color: #ffffff;
+}

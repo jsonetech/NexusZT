@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-material="carbon-3k">
+<html lang="en" data-skin="enterprise">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -39,13 +39,10 @@
           <!-- Top Carbon-Fiber Rail: Logo + 7 Hardware Nav Buttons -->
           <div class="kk-css-carbon-rail kk-zone-top-rail">
             <button type="button" class="kk-zone-logo" id="logo-home-btn" aria-label="NEXUS-ZT Command Center">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M12 2L20 5.5V11.5C20 16.5 16.6 20.8 12 22C7.4 20.8 4 16.5 4 11.5V5.5L12 2Z" stroke="#60a5fa" stroke-width="1.8" stroke-linejoin="round"/>
-                <path d="M8.5 12.2L10.8 14.5L15.8 9.5" stroke="#93c5fd" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
+              <span class="nx-lm-medallion" aria-hidden="true">NX</span>
               <span>
                 <span class="brand-title">NEXUS-ZT</span>
-                <span class="brand-sub">v5.0 INSTRUMENT</span>
+                <span class="brand-sub">Zero-Trust Gateway</span>
               </span>
             </button>
 
@@ -81,12 +78,6 @@
                 </button>
               </span>
               <span class="kk-nav-collar">
-                <button type="button" class="kk-liquid-metal-btn kk-liquid-metal-btn--nav nav-btn" data-view="hermes">
-                  <span class="kk-nav-glyph-socket" aria-hidden="true"><span class="kk-glyph-icon">⚡</span></span>
-                  <span class="font-headline">Hermes</span>
-                </button>
-              </span>
-              <span class="kk-nav-collar">
                 <button type="button" class="kk-liquid-metal-btn kk-liquid-metal-btn--nav nav-btn" data-view="desktop" id="nav-desktop">
                   <span class="kk-nav-glyph-socket" aria-hidden="true"><span class="kk-glyph-icon">▣</span></span>
                   <span class="font-headline">Desktop</span>
@@ -97,7 +88,7 @@
 
           <div class="kk-css-crossbeam-top" aria-hidden="true"></div>
 
-          <!-- Main Deck: Central Cobalt Visor + Right Hardware Rack -->
+          <!-- Main Deck: Central Cobalt Visor + Right Hardware Sidebar -->
           <div class="kk-zone-deck">
             <section class="kk-zone-visor kk-visor-cobalt ds-scanlines" aria-label="Central console viewport">
               <!-- Titanium Bezel Status Strip -->
@@ -115,76 +106,198 @@
                   <div class="topbar-status" aria-live="polite">
                     <span id="health-pill" class="pill pill-muted">Health: --</span>
                     <span id="ready-pill" class="pill pill-muted">Ready: --</span>
-                    <span id="violations-pill" class="pill pill-muted">O3 Violations: 0</span>
-                    <span id="rack-led" class="neo-led neo-led--pulse" aria-hidden="true"></span>
-                    <button type="button" id="refresh-all-btn" class="btn-primary">Refresh</button>
+                    <span id="violations-pill" class="pill pill-muted">O3 Violations: --</span>
+                    <span class="nx-link-status">
+                      <span id="rack-led" class="neo-led neo-led--pulse" role="img" aria-label="Gateway link: unknown" title="Gateway link: unknown"></span>
+                      <span id="rack-led-label" class="ds-metadata">Gateway link: unknown</span>
+                    </span>
+                    <button type="button" id="refresh-all-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Refresh</button>
                   </div>
                 </div>
               </div>
 
-              <main class="kk-visor-scroll">
+              <main class="neo-card neo-card--screwed neo-card--mother" style="flex:1;min-height:0;display:flex;flex-direction:column;">
+                <span class="neo-torx neo-torx--tl" aria-hidden="true"></span>
+                <span class="neo-torx neo-torx--tr" aria-hidden="true"></span>
+                <span class="neo-torx neo-torx--bl" aria-hidden="true"></span>
+                <span class="neo-torx neo-torx--br" aria-hidden="true"></span>
+
+                <div class="ds-visor-scroll kk-visor-viewport kk-visor-container">
                 <!-- View 1: Overview & Telemetry -->
                 <section id="view-overview" class="view active">
-                  <div class="grid-cards" id="subsystem-grid">
-                    <article class="card neo-card neo-tilt"><h3>Crypto</h3><p class="metric-val" id="sub-crypto">--</p></article>
-                    <article class="card neo-card neo-tilt"><h3>Durable</h3><p class="metric-val" id="sub-durable">--</p></article>
-                    <article class="card neo-card neo-tilt"><h3>Secrets</h3><p class="metric-val" id="sub-secrets">--</p></article>
-                    <article class="card neo-card neo-tilt"><h3>Agent</h3><p class="metric-val" id="sub-agent">--</p></article>
-                    <article class="card neo-card neo-tilt"><h3>Network</h3><p class="metric-val" id="sub-network">--</p></article>
-                    <article class="card neo-card neo-tilt"><h3>Auth Store</h3><p class="metric-val" id="sub-auth">--</p></article>
-                    <article class="card neo-card neo-tilt"><h3>ACP Hub</h3><p class="metric-val" id="sub-acp-hub">--</p></article>
-                    <article class="card neo-card neo-tilt"><h3>TOON Arbiter</h3><p class="metric-val" id="sub-arbiter">--</p></article>
+                  <div id="auth-banner" class="nx-auth-banner" hidden>
+                    <span>Admin telemetry requires your <strong>NEXUS_ZT_TOKEN</strong> bearer credential.</span>
+                    <button type="button" id="banner-auth-btn" class="nx-lm-pill nx-lm-gold">Authenticate Token</button>
                   </div>
+
+                  <!-- Audit & Receipts Strip (T19: binding violations + decisions + receipt chain first) -->
+                  <section class="kk-bezel-titanium kk-bezel-titanium--blue-edge kk-card-hardware" id="overview-audit-strip" aria-label="Binding violations and audit receipts">
+                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span>
+                    <span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span>
+                    <span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span>
+                    <span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
+                    <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
+                      <div class="card-header">
+                        <h2>Binding Violations &amp; Receipt Chain</h2>
+                        <div class="actions-row" style="margin:0;">
+                          <button type="button" id="ov-violations-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">O3 Violations</button>
+                          <button type="button" id="ov-receipts-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Ed25519 Receipts</button>
+                        </div>
+                      </div>
+                      <div class="nx-audit-strip">
+                        <div class="nx-audit-stat">
+                          <span class="nx-audit-stat__label">O3 Binding Violations</span>
+                          <span class="nx-audit-stat__val" id="ov-o3-count" title="Governance events with an O3.binding_violation rule">--</span>
+                        </div>
+                        <div class="nx-audit-stat">
+                          <span class="nx-audit-stat__label">Recent Decision</span>
+                          <span class="nx-audit-stat__val" id="ov-latest-decision" title="Rule recorded by the newest signed receipt">--</span>
+                        </div>
+                        <div class="nx-audit-stat">
+                          <span class="nx-audit-stat__label">Receipt Chain</span>
+                          <span class="nx-audit-stat__val" id="ov-receipt-chain" title="Ed25519-signed audit receipts on disk">--</span>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <div class="grid-cards" id="subsystem-grid">
+                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Crypto</h3><p class="metric-val" id="sub-crypto">FIPS Ready</p><p class="nx-sub-desc" title="ML-KEM · ChaCha20 · Ed25519">ML-KEM · ChaCha20 · Ed25519</p></div></article>
+                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Durable</h3><p class="metric-val" id="sub-durable">WAL Active</p><p class="nx-sub-desc" title="SQLite Journal · Crash-Safe">SQLite Journal · Crash-Safe</p></div></article>
+                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Secrets</h3><p class="metric-val" id="sub-secrets">Sealed</p><p class="nx-sub-desc" title="OS Keyring · Zeroize Memory">OS Keyring · Zeroize Memory</p></div></article>
+                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Agent</h3><p class="metric-val" id="sub-agent">Standby</p><p class="nx-sub-desc" title="Smart Router · Fallback Chains">Smart Router · Fallback Chains</p></div></article>
+                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Network</h3><p class="metric-val" id="sub-network">healthy</p><p class="nx-sub-desc" title="WireGuard · Shadowsocks 2022">WireGuard · Shadowsocks 2022</p></div></article>
+                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Auth Store</h3><p class="metric-val" id="sub-auth">Local Vault</p><p class="nx-sub-desc" title="Token Hash · Scope Guard">Token Hash · Scope Guard</p></div></article>
+                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>ACP Hub</h3><p class="metric-val" id="sub-acp-hub">0 enabled</p><p class="nx-sub-desc" title="Native ACP v1.2 · Policy Gate">Native ACP v1.2 · Policy Gate</p></div></article>
+                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>TOON Arbiter</h3><p class="metric-val" id="sub-arbiter">active</p><p class="nx-sub-desc" title="FormatArbiter · Response Cache">FormatArbiter · Response Cache</p></div></article>
+                  </div>
+
+                  <!-- Telemetry HUD (KPIs; decorative accent controls moved to Settings) -->
+                  <section id="telemetry-hud" class="kk-bezel-titanium kk-bezel-titanium--blue-edge kk-card-hardware">
+                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span>
+                    <span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span>
+                    <span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span>
+                    <span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
+                    <div class="kk-carbon-bay nx-rune-hud">
+                      <div class="card-header" style="margin-bottom:0;">
+                        <div style="display:flex;align-items:center;gap:0.65rem;flex-wrap:wrap;">
+                          <h2>Telemetry HUD</h2>
+                          <span class="ds-metadata" id="hud-updated">Not refreshed yet</span>
+                        </div>
+                      </div>
+                      <div class="nx-rune-bento">
+                        <div class="nx-rune-tile">
+                          <span class="nx-rune-tile__label"><span>TOKENS SAVED</span><span class="nx-led-dot" id="hud-tokens-dot" aria-hidden="true"></span></span>
+                          <span class="nx-rune-tile__val" id="hud-tokens">--</span>
+                          <span class="nx-rune-tile__note" id="hud-tokens-note" hidden>No data yet</span>
+                        </div>
+                        <div class="nx-rune-tile">
+                          <span class="nx-rune-tile__label"><span>CACHE HITS</span><span class="nx-led-dot" id="hud-hits-dot" aria-hidden="true"></span></span>
+                          <span class="nx-rune-tile__val" id="hud-hits">--</span>
+                          <span class="nx-rune-tile__note" id="hud-hits-note" hidden>No data yet</span>
+                        </div>
+                        <div class="nx-rune-tile">
+                          <span class="nx-rune-tile__label"><span>HIT RATIO</span><span class="nx-led-dot" id="hud-ratio-dot" aria-hidden="true"></span></span>
+                          <span class="nx-rune-tile__val" id="hud-ratio">--</span>
+                          <span class="nx-rune-tile__note" id="hud-ratio-note" hidden>No data yet</span>
+                        </div>
+                        <div class="nx-rune-tile">
+                          <span class="nx-rune-tile__label"><span>O3 VIOLATIONS</span><span class="nx-led-dot" id="hud-o3-dot" aria-hidden="true"></span></span>
+                          <span class="nx-rune-tile__val" id="hud-o3">--</span>
+                          <span class="nx-rune-tile__note" id="hud-o3-note" hidden>No data yet</span>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
 
                   <div class="split-grid">
-                    <article class="card neo-card">
-                      <div class="card-header">
-                        <h2>Arbiter &amp; Prometheus Metrics</h2>
-                        <button type="button" id="toggle-toon-btn" class="btn-secondary">Toggle Kill-Switch</button>
+                    <article class="kk-bezel-titanium kk-card-hardware">
+                      <span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span>
+                      <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
+                        <div class="card-header">
+                          <h2>Arbiter &amp; Prometheus Metrics</h2>
+                        </div>
+                        <dl class="kv-list" id="metrics-kv">
+                          <div><dt>Cache Size</dt><dd id="m-cache-size">--</dd></div>
+                          <div><dt>Cache Hit Ratio</dt><dd id="m-hit-ratio">--</dd></div>
+                          <div><dt>Cache Hits</dt><dd id="m-hits">--</dd></div>
+                          <div><dt>Cache Misses</dt><dd id="m-misses">--</dd></div>
+                          <div><dt>Tokens Saved</dt><dd id="m-saved">--</dd></div>
+                          <div><dt>FIPS / PQC</dt><dd id="m-crypto-flags">--</dd></div>
+                          <div><dt>Response Cache</dt><dd id="m-resp-cache">--</dd></div>
+                          <div><dt>Native MCP</dt><dd id="m-mcp-url">/v1/mcp</dd></div>
+                        </dl>
                       </div>
-                      <dl class="kv-list" id="metrics-kv">
-                        <div><dt>Cache Size</dt><dd id="m-cache-size">--</dd></div>
-                        <div><dt>Cache Hit Ratio</dt><dd id="m-hit-ratio">--</dd></div>
-                        <div><dt>Cache Hits</dt><dd id="m-hits">--</dd></div>
-                        <div><dt>Cache Misses</dt><dd id="m-misses">--</dd></div>
-                        <div><dt>Tokens Saved</dt><dd id="m-saved">--</dd></div>
-                        <div><dt>FIPS / PQC</dt><dd id="m-crypto-flags">--</dd></div>
-                        <div><dt>Response Cache</dt><dd id="m-resp-cache">--</dd></div>
-                        <div><dt>Native MCP</dt><dd id="m-mcp-url">/v1/mcp</dd></div>
-                      </dl>
                     </article>
 
-                    <article class="card neo-card">
-                      <div class="card-header">
-                        <h2>Recent Errors</h2>
-                        <span id="err-rate-badge" class="pill pill-muted">0 errors</span>
+                    <article class="kk-bezel-titanium kk-card-hardware">
+                      <span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span>
+                      <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
+                        <div class="card-header">
+                          <h2>Recent Errors</h2>
+                          <span id="err-rate-badge" class="pill pill-muted">0 errors</span>
+                        </div>
+                        <pre id="recent-errors-pre" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen">No errors recorded.</pre>
                       </div>
-                      <pre id="recent-errors-pre" class="code-box neo-well-deep">No errors recorded.</pre>
                     </article>
                   </div>
+
+                  <!-- Hero Strip (decorative; moved below operator-facing health per T19) -->
+                  <section class="kk-bezel-titanium kk-bezel-titanium--blue-edge kk-card-hardware">
+                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span>
+                    <span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span>
+                    <span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span>
+                    <span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
+                    <div class="kk-carbon-bay nx-hero-bay">
+                      <div class="nx-hero-left">
+                        <img src="/assets/aistudio/edited-photo__71__66b94315.png" class="nx-hero-keycap" alt="NEXUS-ZT Command Center" />
+                        <div>
+                          <h2 style="margin:0 0 0.25rem 0;font-size:1.15rem;">Command Center</h2>
+                          <p class="ds-metadata" style="margin:0;">HARDWARE STATION · 8 SUBSYSTEMS · ACP v1.2 · LOCAL-FIRST</p>
+                        </div>
+                      </div>
+                      <div class="nx-hero-right">
+                        <input type="search" id="quick-filter-input" class="neo-well-input kk-scanline-screen" placeholder="Filter module or agent... ⌘K" />
+                        <button type="button" id="hero-open-acp-btn" class="nx-lm-pill nx-lm-chrome" onclick="document.querySelector('[data-view=acp-hub]')?.click()">ACP HUB →</button>
+                      </div>
+                    </div>
+                  </section>
                 </section>
 
                 <!-- View 2: Chat Playground -->
                 <section id="view-chat" class="view">
-                  <article class="card neo-card">
+                  <article class="kk-bezel-titanium kk-card-hardware">
+                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
+                    <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
                     <div class="card-header">
                       <h2>Gateway Chat Completions (/v1/chat/completions)</h2>
                       <span id="builtin-ai-pill" class="pill pill-muted">Built-in AI: checking...</span>
                     </div>
                     <div class="form-row">
                       <label>Engine
-                        <select id="chat-engine">
+                        <select id="chat-engine" class="neo-well-input">
                           <option value="gateway">NEXUS-ZT Gateway (/v1/chat/completions)</option>
                           <option value="chrome-ai">Chrome Built-in AI (LanguageModel)</option>
                         </select>
                       </label>
                       <label>Model / Active Agent
-                        <select id="chat-model">
-                          <option value="">Auto (Active Session / Provider)</option>
+                        <select id="chat-model" class="neo-well-input">
+                          <option value="auto">auto (Smart Complexity Router)</option>
                         </select>
                       </label>
                       <label>User ID
-                        <input type="text" id="chat-user-id" value="desktop-operator" />
+                        <input type="text" id="chat-user-id" class="neo-well-input" value="desktop-operator" />
+                      </label>
+                      <label>Temperature
+                        <input type="text" id="chat-temp" class="neo-well-input" value="0.2" />
+                      </label>
+                      <label>Max Tokens
+                        <input type="text" id="chat-max-tokens" class="neo-well-input" value="1024" />
+                      </label>
+                    </div>
+                    <div class="form-row">
+                      <label>System Prompt
+                        <input type="text" id="chat-system" class="neo-well-input" value="You are a concise Zero-Trust systems architect." />
                       </label>
                       <label class="checkbox-label">
                         <input type="checkbox" id="chat-arbiter-opt" checked />
@@ -195,57 +308,79 @@
                         <span>x-preprocess-structured: true</span>
                       </label>
                     </div>
+                    <div class="actions-row">
+                      <button type="button" class="kk-bevel-btn kk-bevel-btn--obsidian" data-chat-preset="toon">Preset: TOON Array</button>
+                      <button type="button" class="kk-bevel-btn kk-bevel-btn--obsidian" data-chat-preset="audit">Preset: ACP Audit</button>
+                      <button type="button" class="kk-bevel-btn kk-bevel-btn--obsidian" data-chat-preset="rust">Preset: Rust Review</button>
+                      <button type="button" id="chat-clear-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Clear Thread</button>
+                    </div>
+                    <div id="chat-thread" class="nx-chat-thread" aria-live="polite">
+                      <div class="nx-chat-msg nx-chat-msg--assistant">Multi-turn session ready. Select a model or preset and send a completion.</div>
+                    </div>
                     <label>Prompt
-                      <textarea id="chat-prompt" rows="5" placeholder="Enter your prompt or paste structured JSON/YAML..."></textarea>
+                      <textarea id="chat-prompt" class="neo-well-input" rows="4" placeholder="Enter your prompt or paste structured JSON/YAML..."></textarea>
                     </label>
                     <div class="actions-row">
-                      <button type="button" id="chat-send-btn" class="btn-primary">Send Completion</button>
-                      <button type="button" id="chat-stop-btn" class="btn-ghost" hidden>Stop</button>
+                      <button type="button" id="chat-send-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Send Completion</button>
+                      <button type="button" id="chat-stop-btn" class="kk-bevel-btn kk-bevel-btn--obsidian" hidden>Stop</button>
                       <progress id="ai-download-progress" max="1" value="0" aria-label="Local model download progress" hidden></progress>
                       <span id="chat-meta" class="muted" aria-live="polite"></span>
                     </div>
-                    <pre id="chat-output" class="code-box neo-well-deep" aria-live="polite">Response will appear here...</pre>
+                    <pre id="chat-output" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen" aria-live="polite">Raw response payload will appear here...</pre>
+                    </div>
                   </article>
                 </section>
 
                 <!-- View 3: TOON Arbiter Studio -->
                 <section id="view-toon" class="view">
-                  <article class="card neo-card">
+                  <article class="kk-bezel-titanium kk-card-hardware">
+                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
+                    <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
                     <div class="card-header">
                       <h2>TOON FormatArbiter Studio</h2>
-                      <div class="actions-row">
-                        <select id="toon-engine">
+                      <div class="actions-row" style="margin:0;">
+                        <select id="toon-engine" class="neo-well-input" style="width:auto;">
                           <option value="gateway">Gateway (/admin/arbiter/preview)</option>
                           <option value="wasm">Offline WASM (nexus_context_wasm)</option>
                         </select>
-                        <button type="button" id="toon-sample-btn" class="btn-ghost">Load 60-row Sample</button>
-                        <button type="button" id="toon-run-btn" class="btn-primary">Arbitrate &amp; Convert</button>
+                        <button type="button" id="toon-sample-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">60-Row JSON</button>
+                        <button type="button" class="kk-bevel-btn kk-bevel-btn--obsidian" data-toon-preset="yaml">K8s YAML</button>
+                        <button type="button" class="kk-bevel-btn kk-bevel-btn--obsidian" data-toon-preset="logs">Audit Logs</button>
+                        <button type="button" id="toon-copy-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Copy Output</button>
+                        <button type="button" id="toon-run-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Arbitrate &amp; Convert</button>
                       </div>
+                    </div>
+                    <div class="nx-rune-bento">
+                      <div class="nx-rune-tile"><span class="nx-rune-tile__label"><span>INPUT TOKENS</span><span class="nx-led-dot" aria-hidden="true"></span></span><span class="nx-rune-tile__val" id="toon-kpi-in">--</span></div>
+                      <div class="nx-rune-tile"><span class="nx-rune-tile__label"><span>OUTPUT TOKENS</span><span class="nx-led-dot" aria-hidden="true"></span></span><span class="nx-rune-tile__val" id="toon-kpi-out">--</span></div>
+                      <div class="nx-rune-tile"><span class="nx-rune-tile__label"><span>SAVINGS</span><span class="nx-led-dot" aria-hidden="true"></span></span><span class="nx-rune-tile__val" id="toon-kpi-save">--</span></div>
+                      <div class="nx-rune-tile"><span class="nx-rune-tile__label"><span>SELECTED FORMAT</span><span class="nx-led-dot" aria-hidden="true"></span></span><span class="nx-rune-tile__val" id="toon-kpi-fmt">--</span></div>
                     </div>
                     <div class="split-grid">
                       <div>
                         <label>Input (JSON / YAML / Text)
-                          <textarea id="toon-input" rows="12" placeholder='[{"id":1,"name":"alice"}]'></textarea>
+                          <textarea id="toon-input" class="neo-well-input" rows="12" placeholder='[{"id":1,"name":"alice"}]'></textarea>
                         </label>
                       </div>
                       <div>
                         <label>Arbitrated Output (<span id="toon-stats">ready</span>)
-                          <pre id="toon-output" class="code-box tall neo-well-deep"></pre>
+                          <pre id="toon-output" class="code-box tall neo-well-input kk-lcd-glass kk-scanline-screen"></pre>
                         </label>
                       </div>
                     </div>
                     <div id="toon-factors" class="factors-bar"></div>
+                    </div>
                   </article>
                 </section>
 
                 <!-- View 4: Native ACP Hub (JetBrains-style) -->
                 <section id="view-acp-hub" class="view">
                   <div class="acp-toolbar">
-                    <input type="search" id="acp-search" class="acp-search-input" placeholder="Search agents..." aria-label="Search ACP agents" />
+                    <input type="search" id="acp-search" class="acp-search-input neo-well-input kk-scanline-screen" placeholder="Search agents..." aria-label="Search ACP agents" />
                     <div class="acp-toolbar-actions">
-                      <button type="button" id="acp-violations-btn" class="btn-secondary">O3 Violations</button>
-                      <button type="button" id="acp-receipts-btn" class="btn-secondary">Ed25519 Receipts</button>
-                      <button type="button" id="acp-presets-btn" class="btn-secondary">Manage Presets...</button>
+                      <button type="button" id="acp-violations-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">O3 Violations</button>
+                      <button type="button" id="acp-receipts-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Ed25519 Receipts</button>
+                      <button type="button" id="acp-presets-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Manage Presets...</button>
                     </div>
                   </div>
 
@@ -264,206 +399,232 @@
                     <div id="acp-available-grid" class="acp-grid"></div>
                   </div>
 
+                  <div class="acp-section">
+                    <h2 class="acp-section-title">Correlation Trace Explorer (/admin/acp/correlation)</h2>
+                    <article class="kk-bezel-titanium kk-card-hardware">
+                      <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
+                      <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
+                        <div class="actions-row" style="margin:0;">
+                          <input type="text" id="acp-trace-id" class="neo-well-input" style="max-width:340px;" placeholder="Enter trace_id (or leave blank for latest)..." />
+                          <button type="button" id="acp-trace-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Inspect Trace</button>
+                        </div>
+                        <pre id="acp-trace-pre" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen">Query SQLite correlation spans, receipts, and tool-call lineage.</pre>
+                      </div>
+                    </article>
+                  </div>
+
                   <footer class="acp-footer">
                     <a href="https://agentclientprotocol.com" target="_blank" rel="noreferrer" class="acp-link">Powered by ACP &#8599;</a>
                     <button type="button" id="acp-edit-json-btn" class="btn-ghost">Edit acp.json</button>
                   </footer>
 
-                  <dialog id="acp-presets-dialog" class="modal">
+                  <dialog id="acp-presets-dialog" class="modal ds-glass-dialog">
                     <form method="dialog" class="modal-form">
                       <h2>Manage ACP Policy Presets</h2>
                       <div id="acp-presets-list" class="acp-presets-list"></div>
                       <div class="modal-actions">
-                        <button type="button" id="acp-presets-close" class="btn-secondary">Close</button>
+                        <button type="button" id="acp-presets-close" class="kk-bevel-btn kk-bevel-btn--obsidian">Close</button>
                       </div>
                     </form>
                   </dialog>
 
-                  <dialog id="acp-json-dialog" class="modal">
+                  <dialog id="acp-json-dialog" class="modal ds-glass-dialog">
                     <form method="dialog" class="modal-form">
                       <h2>Edit acp.json</h2>
                       <p class="muted" id="acp-json-path"></p>
-                      <textarea id="acp-json-editor" rows="14" class="code-box"></textarea>
+                      <textarea id="acp-json-editor" rows="14" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen"></textarea>
                       <div class="modal-actions">
-                        <button type="button" id="acp-json-cancel" class="btn-secondary">Cancel</button>
-                        <button type="button" id="acp-json-save" class="btn-primary">Save acp.json</button>
+                        <button type="button" id="acp-json-cancel" class="kk-bevel-btn kk-bevel-btn--obsidian">Cancel</button>
+                        <button type="button" id="acp-json-save" class="kk-bevel-btn kk-bevel-btn--cobalt">Save acp.json</button>
                       </div>
                     </form>
                   </dialog>
 
-                  <dialog id="acp-receipts-dialog" class="modal">
+                  <dialog id="acp-receipts-dialog" class="modal ds-glass-dialog">
                     <form method="dialog" class="modal-form">
                       <h2 id="acp-receipts-title">ACP Ed25519 Audit Receipts</h2>
-                      <pre id="acp-receipts-pre" class="code-box neo-well-deep">Loading receipts...</pre>
+                      <pre id="acp-receipts-pre" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen">Loading receipts...</pre>
                       <div class="modal-actions">
-                        <button type="button" id="acp-receipts-close" class="btn-secondary">Close</button>
+                        <button type="button" id="acp-receipts-close" class="kk-bevel-btn kk-bevel-btn--obsidian">Close</button>
                       </div>
                     </form>
                   </dialog>
                 </section>
 
-                <!-- View 5: Network & Browsers -->
+                <!-- View 5: Network & Native MCP -->
                 <section id="view-network" class="view">
                   <div class="split-grid">
-                    <article class="card neo-card">
-                      <h2>Outbound Network &amp; Tunnels (/admin/network)</h2>
-                      <pre id="network-json" class="code-box neo-well-deep">Loading...</pre>
+                    <article class="kk-bezel-titanium kk-card-hardware">
+                      <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
+                      <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
+                        <h2>Outbound Network &amp; Tunnels (/admin/network)</h2>
+                        <pre id="network-json" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen">Loading...</pre>
+                      </div>
                     </article>
-                    <article class="card neo-card">
-                      <h2>Browser Pool &amp; Sidecar (/admin/browsers)</h2>
-                      <pre id="browsers-json" class="code-box neo-well-deep">Loading...</pre>
+                    <article class="kk-bezel-titanium kk-card-hardware">
+                      <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
+                      <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
+                        <h2>Browser Pool &amp; Sidecar (/admin/browsers)</h2>
+                        <pre id="browsers-json" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen">Loading...</pre>
+                      </div>
                     </article>
                   </div>
-                </section>
 
-                <!-- View 6: Hermes Agent Control -->
-                <section id="view-hermes" class="view">
-                  <div class="split-grid">
-                    <article class="card neo-card">
+                  <article class="kk-bezel-titanium kk-card-hardware">
+                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
+                    <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
                       <div class="card-header">
-                        <h2>Hermes TUI Gateway (hermes-gateway-v1)</h2>
-                        <span id="hermes-ws-pill" class="pill pill-muted">Disconnected</span>
-                      </div>
-                      <div class="actions-row">
-                        <button type="button" id="hermes-attach-btn" class="btn-primary">Attach (--start)</button>
-                        <button type="button" id="hermes-disconnect-btn" class="btn-ghost">Disconnect</button>
-                      </div>
-                      <label>Prompt (prompt.submit)
-                        <textarea id="hermes-ws-prompt" rows="4" placeholder="Send a task to Hermes session..."></textarea>
-                      </label>
-                      <div class="actions-row">
-                        <button type="button" id="hermes-ws-send-btn" class="btn-primary">Submit Turn</button>
-                        <button type="button" id="hermes-ws-stop-btn" class="btn-secondary">Interrupt (Stop)</button>
-                      </div>
-                      <div id="hermes-approval-box" class="card neo-card" hidden>
-                        <strong id="hermes-approval-title">Pending Hermes Request</strong>
-                        <pre id="hermes-approval-body" class="code-box neo-well-deep"></pre>
-                        <div class="actions-row">
-                          <button type="button" id="hermes-approve-once" class="btn-primary">Approve Once</button>
-                          <button type="button" id="hermes-approve-deny" class="btn-secondary">Deny</button>
+                        <h2>Native MCP JSON-RPC 2.0 Console (POST /v1/mcp)</h2>
+                        <div class="actions-row" style="margin:0;">
+                          <button type="button" id="mcp-init-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Initialize</button>
+                          <button type="button" id="mcp-list-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">tools/list</button>
+                          <button type="button" id="mcp-call-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Execute Tool</button>
                         </div>
                       </div>
-                      <pre id="hermes-ws-log" class="code-box tall neo-well-deep" aria-live="polite">Click "Attach (--start)" to connect to Hermes /api/ws...</pre>
-                    </article>
-
-                    <article class="card neo-card">
-                      <div class="card-header">
-                        <h2>Hermes API Server (/v1/runs)</h2>
-                        <span id="hermes-run-pill" class="pill pill-muted">No active run</span>
-                      </div>
                       <div class="form-row">
-                        <label>Hermes API URL
-                          <input type="url" id="hermes-api-url" value="http://127.0.0.1:8642" />
+                        <label>Tool Name
+                          <select id="mcp-tool-name" class="neo-well-input">
+                            <option value="nexus_gateway_overview">nexus_gateway_overview</option>
+                            <option value="nexus_arbitrate_toon">nexus_arbitrate_toon</option>
+                            <option value="nexus_list_acp_agents">nexus_list_acp_agents</option>
+                          </select>
                         </label>
-                        <label>Hermes API Key (optional)
-                          <input type="password" id="hermes-api-key" placeholder="Bearer key" />
+                        <label>Arguments (JSON)
+                          <input type="text" id="mcp-tool-args" class="neo-well-input" value="{}" />
                         </label>
                       </div>
-                      <label>Run Input / Steer Text
-                        <textarea id="hermes-run-input" rows="4" placeholder="Task prompt or mid-run /steer guidance..."></textarea>
-                      </label>
-                      <div class="actions-row">
-                        <button type="button" id="hermes-run-start-btn" class="btn-primary">Start Run</button>
-                        <button type="button" id="hermes-run-poll-btn" class="btn-secondary">Poll Status</button>
-                        <button type="button" id="hermes-run-steer-btn" class="btn-secondary">Steer</button>
-                        <button type="button" id="hermes-run-stop-btn" class="btn-ghost">Stop Run</button>
-                      </div>
-                      <pre id="hermes-run-out" class="code-box tall neo-well-deep">Hermes /v1/runs output will appear here...</pre>
-                    </article>
-                  </div>
-                  <article class="card neo-card">
-                    <h2>Hermes ~/.hermes/.env (Use NEXUS-ZT as Zero-API-Key Provider)</h2>
-                    <pre id="hermes-env-snippet" class="code-box neo-well-deep">OPENAI_BASE_URL=http://127.0.0.1:3002/v1
-OPENAI_API_KEY=&lt;your NEXUS_ZT_TOKEN&gt;
-HERMES_MODEL=auto
-API_SERVER_ENABLED=true
-API_SERVER_HOST=127.0.0.1
-API_SERVER_PORT=8642
-API_SERVER_KEY=&lt;your hermes api key&gt;
-API_SERVER_CORS_ORIGINS=http://127.0.0.1:3002</pre>
+                      <pre id="mcp-output" class="code-box tall neo-well-input kk-lcd-glass kk-scanline-screen">Click Initialize or tools/list to inspect live MCP capabilities.</pre>
+                    </div>
                   </article>
                 </section>
 
-                <!-- View 7: Desktop & Logs -->
+                <!-- View 6: Desktop & Runtime -->
                 <section id="view-desktop" class="view">
-                  <article class="card neo-card">
+                  <article class="kk-bezel-titanium kk-card-hardware">
+                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
+                    <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
                     <div class="card-header">
-                      <h2>Desktop Gateway Process Controller</h2>
+                      <h2>Desktop Gateway &amp; Runtime Controller</h2>
                       <span id="proc-pill" class="pill pill-muted">Browser Mode</span>
                     </div>
-                    <p class="muted" id="desktop-hint">Run inside the Tauri Desktop app to start, stop, and tail logs of nexus-gateway.exe directly.</p>
+                    <p class="muted" id="desktop-hint">Control nexus-gateway.exe directly inside Tauri Desktop or run live /health &amp; /ready diagnostics from the Web UI.</p>
                     <div class="form-row">
                       <label>Config Path
-                        <input type="text" id="proc-config" value="config/nexus-zt-v5.toml" />
+                        <input type="text" id="proc-config" class="neo-well-input" value="config/nexus-zt-v5.toml" />
                       </label>
                       <label>Gateway Token Env (NEXUS_ZT_TOKEN)
-                        <input type="password" id="proc-token" placeholder="Optional override" />
+                        <input type="password" id="proc-token" class="neo-well-input" placeholder="Optional override" />
                       </label>
                     </div>
                     <div class="actions-row">
-                      <button type="button" id="proc-start-btn" class="btn-primary">Start Gateway</button>
-                      <button type="button" id="proc-stop-btn" class="btn-secondary">Stop Gateway</button>
+                      <button type="button" id="proc-start-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Start Gateway</button>
+                      <button type="button" id="proc-stop-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Stop Gateway</button>
+                      <button type="button" id="proc-probe-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Run Health &amp; Ready Probe</button>
                     </div>
-                    <pre id="proc-logs" class="code-box tall neo-well-deep">Gateway process logs will stream here...</pre>
+                    <pre id="proc-logs" class="code-box tall neo-well-input kk-lcd-glass kk-scanline-screen">Gateway process logs &amp; runtime probes will stream here...</pre>
+                    </div>
                   </article>
                 </section>
+                </div>
               </main>
             </section>
 
-            <!-- Right Contextual Hardware Rack -->
-            <aside class="kk-sidebar-rack" aria-label="Hardware controls">
+            <!-- Right Contextual Hardware Sidebar (8K Carbon Mother Card + Quick Rack) -->
+            <aside class="kk-zone-sidebar neo-card neo-card--screwed neo-card--mother" aria-label="Hardware controls">
+              <span class="neo-torx neo-torx--tl" aria-hidden="true"></span>
+              <span class="neo-torx neo-torx--tr" aria-hidden="true"></span>
+              <span class="neo-torx neo-torx--bl" aria-hidden="true"></span>
+              <span class="neo-torx neo-torx--br" aria-hidden="true"></span>
+
+              <span class="nx-rack-title">HIGHLIGHTS · QUICK RACK</span>
+              <div class="nx-quick-rack">
+                <button type="button" class="kk-liquid-metal-btn kk-liquid-metal-btn--nav" onclick="document.querySelector('[data-view=acp-hub]')?.click()"><span>ACP Hub</span><span class="nx-led-dot" aria-hidden="true"></span></button>
+                <button type="button" class="kk-liquid-metal-btn kk-liquid-metal-btn--nav" onclick="document.querySelector('[data-view=toon]')?.click()"><span>TOON</span><span class="nx-led-dot" aria-hidden="true"></span></button>
+                <button type="button" class="kk-liquid-metal-btn kk-liquid-metal-btn--nav" onclick="document.querySelector('[data-view=chat]')?.click()"><span>Chat</span><span class="nx-led-dot" aria-hidden="true"></span></button>
+                <button type="button" class="kk-liquid-metal-btn kk-liquid-metal-btn--nav" onclick="document.querySelector('[data-view=network]')?.click()"><span>Network</span><span class="nx-led-dot" aria-hidden="true"></span></button>
+              </div>
+
               <div class="nx-rack-section nx-kill-rack">
-                <span class="nx-rack-title">Emergency Kill-Switch</span>
-                <div class="kk-bezel-titanium kk-bezel-titanium--blue-edge" style="padding: 0.6rem; border-radius: 14px; position: relative;">
+                <span class="nx-rack-title">Enforcement Control</span>
+                <div class="kk-bezel-titanium kk-bezel-titanium--blue-edge" style="padding: 0.5rem; border-radius: 14px; position: relative;">
                   <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span>
                   <span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span>
                   <span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span>
                   <span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
-                  <button type="button" id="kill-switch-rack-btn" class="kk-ctrl-stop-cap">KILL SWITCH</button>
-                </div>
-                <span class="muted">Arbiter / Proxy Pass-Through</span>
-              </div>
-
-              <div class="nx-rack-section">
-                <span class="nx-rack-title">Chassis Material</span>
-                <div class="nx-mat-grid" id="material-picker-grid">
-                  <button type="button" class="nx-mat-btn active" data-material-opt="carbon-3k"><span class="nx-mat-swatch kk-mat-preview" data-material="carbon-3k"></span>Carbon 3K</button>
-                  <button type="button" class="nx-mat-btn" data-material-opt="forged-carbon"><span class="nx-mat-swatch kk-mat-preview" data-material="forged-carbon"></span>Forged</button>
-                  <button type="button" class="nx-mat-btn" data-material-opt="brushed-titanium"><span class="nx-mat-swatch kk-mat-preview" data-material="brushed-titanium"></span>Titanium</button>
-                  <button type="button" class="nx-mat-btn" data-material-opt="anodized-matte"><span class="nx-mat-swatch kk-mat-preview" data-material="anodized-matte"></span>Anodized</button>
-                  <button type="button" class="nx-mat-btn" data-material-opt="kevlar-hex"><span class="nx-mat-swatch kk-mat-preview" data-material="kevlar-hex"></span>Kevlar</button>
-                  <button type="button" class="nx-mat-btn" data-material-opt="obsidian-graphene"><span class="nx-mat-swatch kk-mat-preview" data-material="obsidian-graphene"></span>Obsidian</button>
-                  <button type="button" class="nx-mat-btn" data-material-opt="nero-marquina"><span class="nx-mat-swatch kk-mat-preview" data-material="nero-marquina"></span>Marquina</button>
-                  <button type="button" class="nx-mat-btn" data-material-opt="verde-alpi"><span class="nx-mat-swatch kk-mat-preview" data-material="verde-alpi"></span>Verde Alpi</button>
-                  <button type="button" class="nx-mat-btn" data-material-opt="smoked-amber"><span class="nx-mat-swatch kk-mat-preview" data-material="smoked-amber"></span>Amber</button>
+                  <button type="button" id="kill-switch-rack-btn" class="kk-ctrl-stop-cap" aria-describedby="kill-switch-status">Disable enforcement (pass-through)</button>
+                  <p class="nx-kill-status" id="kill-switch-status" aria-live="polite">Enforcement: active</p>
+                  <p class="nx-kill-hash" id="kill-switch-policy-hash" hidden>
+                    <span class="nx-kill-hash__label">Effective policyHash</span>
+                    <code id="kill-switch-policy-hash-val">—</code>
+                  </p>
                 </div>
               </div>
 
-              <div class="nx-rack-section">
-                <span class="nx-rack-title">Gateway &amp; Theme</span>
-                <button type="button" id="open-settings-btn" class="btn-secondary">Connection Settings</button>
-                <button type="button" id="theme-toggle-btn" class="btn-ghost" aria-label="Toggle color theme">Theme: Auto</button>
+              <div class="nx-rack-section" style="margin-top:auto;">
+                <button type="button" id="open-settings-btn" class="kk-bevel-btn kk-bevel-btn--cobalt" style="width:100%;">Settings</button>
+                <button type="button" id="theme-toggle-btn" class="neo-keycap" style="width:100%;" aria-label="Toggle color theme">Theme: Auto</button>
               </div>
             </aside>
           </div>
+
+          <div class="kk-css-crossbeam-bottom" aria-hidden="true"></div>
+
+          <!-- Bottom rail removed: the single navigation lives in the top bar (T7) -->
         </div>
       </div>
     </div>
   </div>
 
   <!-- Settings Modal Dialog -->
-  <dialog id="settings-dialog" class="modal" closedby="any">
+  <dialog id="settings-dialog" class="modal ds-glass-dialog" closedby="any">
     <form method="dialog" class="modal-form">
-      <h2>Gateway Connection Settings</h2>
-      <label>Gateway Base URL
-        <input type="url" id="cfg-url" value="http://127.0.0.1:3002" required />
-      </label>
-      <label>Bearer Token (NEXUS_ZT_TOKEN)
-        <input type="password" id="cfg-token" placeholder="Enter Bearer token" />
-      </label>
+      <h2>Settings</h2>
+      <fieldset class="nx-settings-group">
+        <legend>Appearance</legend>
+        <label>Theme skin
+          <select id="cfg-skin" class="neo-well-input">
+            <option value="enterprise">Enterprise Neutral (default)</option>
+            <option value="operator">Operator / Liquid Metal</option>
+          </select>
+        </label>
+        <div class="nx-rack-section">
+          <span class="nx-rack-title">Accent finish</span>
+          <div class="nx-mat-grid nx-accent-grid" id="accent-picker-grid">
+            <button type="button" class="nx-mat-btn active" data-lm-finish="chrome"><span class="nx-mat-swatch nx-acc-swatch nx-lm-chrome"></span>CHROME</button>
+            <button type="button" class="nx-mat-btn" data-lm-finish="gold"><span class="nx-mat-swatch nx-acc-swatch nx-lm-gold"></span>GOLD</button>
+            <button type="button" class="nx-mat-btn" data-lm-finish="rose"><span class="nx-mat-swatch nx-acc-swatch nx-lm-rose"></span>ROSE GOLD</button>
+            <button type="button" class="nx-mat-btn" data-lm-finish="gunmetal"><span class="nx-mat-swatch nx-acc-swatch nx-lm-gunmetal"></span>GUNMETAL</button>
+            <button type="button" class="nx-mat-btn" data-lm-finish="border-chrome"><span class="nx-mat-swatch nx-acc-swatch nx-lm-border-chrome"></span>CHROME BORDER</button>
+            <button type="button" class="nx-mat-btn" data-lm-finish="border-rose"><span class="nx-mat-swatch nx-acc-swatch nx-lm-border-rose"></span>ROSE BORDER</button>
+          </div>
+        </div>
+        <div class="nx-rack-section">
+          <span class="nx-rack-title">Chassis material</span>
+          <div class="nx-mat-grid" id="material-picker-grid">
+            <button type="button" class="nx-mat-btn active" data-material-opt="carbon-3k"><span class="nx-mat-swatch kk-mat-preview" data-material="carbon-3k"></span>Carbon 3K</button>
+            <button type="button" class="nx-mat-btn" data-material-opt="forged-carbon"><span class="nx-mat-swatch kk-mat-preview" data-material="forged-carbon"></span>Forged</button>
+            <button type="button" class="nx-mat-btn" data-material-opt="brushed-titanium"><span class="nx-mat-swatch kk-mat-preview" data-material="brushed-titanium"></span>Titanium</button>
+            <button type="button" class="nx-mat-btn" data-material-opt="anodized-matte"><span class="nx-mat-swatch kk-mat-preview" data-material="anodized-matte"></span>Anodized</button>
+            <button type="button" class="nx-mat-btn" data-material-opt="kevlar-hex"><span class="nx-mat-swatch kk-mat-preview" data-material="kevlar-hex"></span>Kevlar</button>
+            <button type="button" class="nx-mat-btn" data-material-opt="obsidian-graphene"><span class="nx-mat-swatch kk-mat-preview" data-material="obsidian-graphene"></span>Obsidian</button>
+            <button type="button" class="nx-mat-btn" data-material-opt="nero-marquina"><span class="nx-mat-swatch kk-mat-preview" data-material="nero-marquina"></span>Marquina</button>
+            <button type="button" class="nx-mat-btn" data-material-opt="verde-alpi"><span class="nx-mat-swatch kk-mat-preview" data-material="verde-alpi"></span>Verde Alpi</button>
+            <button type="button" class="nx-mat-btn" data-material-opt="smoked-amber"><span class="nx-mat-swatch kk-mat-preview" data-material="smoked-amber"></span>Amber</button>
+          </div>
+        </div>
+      </fieldset>
+      <fieldset class="nx-settings-group">
+        <legend>Gateway connection</legend>
+        <label>Gateway Base URL
+          <input type="url" id="cfg-url" class="neo-well-input" value="http://127.0.0.1:3002" required />
+        </label>
+        <label>Bearer Token (NEXUS_ZT_TOKEN)
+          <input type="password" id="cfg-token" class="neo-well-input" placeholder="Enter Bearer token" />
+        </label>
+      </fieldset>
       <div class="modal-actions">
-        <button type="button" id="cfg-cancel-btn" class="btn-ghost">Cancel</button>
-        <button type="submit" id="cfg-save-btn" class="btn-primary">Save &amp; Reconnect</button>
+        <button type="button" id="cfg-cancel-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Cancel</button>
+        <button type="submit" id="cfg-save-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Save &amp; Reconnect</button>
       </div>
     </form>
   </dialog>

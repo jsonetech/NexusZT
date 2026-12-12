@@ -53,27 +53,6 @@ pub fn build_router(state: AppState) -> Router {
             "/admin/arbiter/toggle",
             post(routes::admin::toggle_arbiter_handler),
         )
-        .route("/admin/hermes/attach", post(routes::hermes::attach_handler))
-        .route(
-            "/admin/hermes/runs",
-            post(routes::hermes::start_run_handler),
-        )
-        .route(
-            "/admin/hermes/runs/{id}",
-            get(routes::hermes::get_run_handler),
-        )
-        .route(
-            "/admin/hermes/runs/{id}/steer",
-            post(routes::hermes::steer_run_handler),
-        )
-        .route(
-            "/admin/hermes/runs/{id}/stop",
-            post(routes::hermes::stop_run_handler),
-        )
-        .route(
-            "/admin/hermes/runs/{id}/approval",
-            post(routes::hermes::approval_run_handler),
-        )
         .route("/admin/overview", get(routes::admin::overview_handler))
         .route("/admin/network", get(routes::admin::network_handler))
         .route("/admin/browsers", get(routes::admin::browsers_handler))
