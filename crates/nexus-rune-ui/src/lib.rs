@@ -1,10 +1,20 @@
 #![forbid(unsafe_code)]
 
+pub mod datapreview;
 pub mod gfx;
 pub mod globe;
+pub mod heatmap;
 pub mod land_data;
+pub mod ops_matrix;
+pub mod reader;
+pub mod verdict;
 
+pub use datapreview::datapreview_spec;
 pub use globe::{globe_spec, GlobeState};
+pub use heatmap::heatmap_spec;
+pub use ops_matrix::ops_matrix_spec;
+pub use reader::reader_spec;
+pub use verdict::verdict_spec;
 
 use std::fmt::Write as _;
 
