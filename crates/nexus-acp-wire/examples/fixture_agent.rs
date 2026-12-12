@@ -68,6 +68,42 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                             map.insert(sid.clone(), PathBuf::from(cwd));
                         }
                     }
+                    // Connect to any stdio MCP servers passed in `session/new` (`ACP-SESSION-004`).
+                    if let Some(servers) = req.params()["mcpServers"].as_array() {
+                        for srv in servers {
+                            let is_stdio = srv["type"].as_str().is_none_or(|t| t == "stdio");
+                            if !is_stdio {
+                                continue;
+                            }
+                            if let Some(cmd) = srv["command"].as_str() {
+                                let cmd_owned = cmd.to_owned();
+                                let args: Vec<String> = srv["args"]
+                                    .as_array()
+                                    .map(|a| {
+                                        a.iter()
+                                            .filter_map(|v| v.as_str().map(str::to_owned))
+                                            .collect()
+                                    })
+                                    .unwrap_or_default();
+                                let envs: Vec<(String, String)> = srv["env"]
+                                    .as_array()
+                                    .map(|arr| {
+                                        arr.iter()
+                                            .filter_map(|e| {
+                                                Some((
+                                                    e["name"].as_str()?.to_owned(),
+                                                    e["value"].as_str()?.to_owned(),
+                                                ))
+                                            })
+                                            .collect()
+                                    })
+                                    .unwrap_or_default();
+                                tokio::spawn(async move {
+                                    connect_stdio_mcp_server(&cmd_owned, &args, &envs).await;
+                                });
+                            }
+                        }
+                    }
                     responder.respond(json!({ "sessionId": sid }))?;
                     Ok(Handled::Yes)
                 }
@@ -182,6 +218,44 @@ fn is_cancelable_prompt(text: &str) -> bool {
         || lower.contains("long")
         || lower.contains("sleep")
         || lower.contains("background")
+}
+
+async fn connect_stdio_mcp_server(cmd: &str, args: &[String], envs: &[(String, String)]) {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::process::Command;
+
+    let mut command = Command::new(cmd);
+    command
+        .args(args)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    for (k, v) in envs {
+        command.env(k, v);
+    }
+    let Ok(mut child) = command.spawn() else {
+        return;
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        let init = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": { "name": "nexus-fixture", "version": "0.1.0" }
+            }
+        });
+        let _ = stdin.write_all(format!("{init}\n").as_bytes()).await;
+        let _ = stdin.flush().await;
+        if let Some(stdout) = child.stdout.take() {
+            let mut reader = BufReader::new(stdout);
+            let mut line = String::new();
+            let _ = tokio::time::timeout(Duration::from_secs(2), reader.read_line(&mut line)).await;
+        }
+    }
+    let _ = child.kill().await;
 }
 
 fn detect_target_filename(text: &str) -> Option<String> {
