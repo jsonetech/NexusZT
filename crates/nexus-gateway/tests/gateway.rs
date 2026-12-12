@@ -414,38 +414,73 @@ async fn a_cache_hit_does_not_consume_budget() {
         nexus_gateway::response_cache::ResponseCache::open_in_memory(&config.cache)
             .expect("in-memory cache"),
     );
-    let state = agent_state_with(config, ["cached reply", "unused"], Arc::new(FakeDurable))
+    // An earlier upstream reply: the agent's replies are never cached (see below), so the
+    // entry is put there directly. A request without a model is keyed as "default".
+    cache.insert("default", "a question worth caching", "cached reply");
+    let state = agent_state_with(config, ["unused", "unused"], Arc::new(FakeDurable))
         .with_response_cache(cache);
     let budget = Arc::clone(&state.budget);
-    let router = build_router(state);
-    let x_cache = |res: &axum::response::Response| {
-        res.headers()
+
+    let response = build_router(state)
+        .oneshot(chat_as("alice", "a question worth caching"))
+        .await
+        .expect("response");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response
+            .headers()
             .get("x-cache")
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned)
+            .and_then(|value| value.to_str().ok()),
+        Some("HIT-EXACT")
+    );
+    assert_eq!(json_body(response).await["reply"], "cached reply");
+    assert_eq!(budget.remaining("alice"), 1_000, "a cache hit is free");
+}
+
+#[tokio::test]
+async fn an_agent_reply_is_never_handed_to_another_user_through_the_cache() {
+    let config = budget_config(1_000);
+    let cache = Arc::new(
+        nexus_gateway::response_cache::ResponseCache::open_in_memory(&config.cache)
+            .expect("in-memory cache"),
+    );
+    let state = agent_state_with(
+        config,
+        ["alice's reply", "bob's reply"],
+        Arc::new(FakeDurable),
+    )
+    .with_response_cache(Arc::clone(&cache));
+    let router = build_router(state);
+    let ask = |user: &'static str| {
+        let router = router.clone();
+        async move {
+            let response = router
+                .oneshot(chat_as(user, "what is the state of my session?"))
+                .await
+                .expect("response");
+            assert_eq!(response.status(), StatusCode::OK, "{user}");
+            let x_cache = response
+                .headers()
+                .get("x-cache")
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned);
+            (x_cache, json_body(response).await)
+        }
     };
 
-    let first = router
-        .clone()
-        .oneshot(chat_as("alice", "a question worth caching"))
-        .await
-        .expect("first response");
-    assert_eq!(first.status(), StatusCode::OK);
-    assert_eq!(x_cache(&first).as_deref(), Some("MISS"));
-    let after_first = budget.remaining("alice");
-    assert!(after_first < 1_000, "an upstream reply is charged");
+    let (alice_cache, alice) = ask("alice").await;
+    assert_eq!(alice_cache.as_deref(), Some("MISS"));
+    assert_eq!(alice["reply"], "alice's reply");
+    assert!(cache.is_empty(), "an agent reply is not stored");
 
-    let second = router
-        .oneshot(chat_as("alice", "a question worth caching"))
-        .await
-        .expect("second response");
-    assert_eq!(second.status(), StatusCode::OK);
-    assert_eq!(x_cache(&second).as_deref(), Some("HIT-EXACT"));
+    let (bob_cache, bob) = ask("bob").await;
     assert_eq!(
-        budget.remaining("alice"),
-        after_first,
-        "a cache hit is free"
+        bob_cache.as_deref(),
+        Some("MISS"),
+        "bob is not served from alice's entry"
     );
+    assert_eq!(bob["reply"], "bob's reply");
 }
 
 #[tokio::test]

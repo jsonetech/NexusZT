@@ -12,6 +12,7 @@ use axum::{extract::State, Json};
 use nexus_providers::DEFAULT_KIMI_MODEL;
 use serde_json::{json, Value};
 
+use crate::routes::chat::AGENT_MODEL;
 use crate::state::AppState;
 
 /// `GET /v1/models` — OpenAI model list.
@@ -22,7 +23,7 @@ pub async fn handler(State(state): State<AppState>) -> Json<Value> {
         ids.insert(DEFAULT_KIMI_MODEL.to_owned());
     }
     if state.agent.is_some() {
-        ids.insert("nexus-agent".to_owned());
+        ids.insert(AGENT_MODEL.to_owned());
     }
 
     let data: Vec<Value> = ids

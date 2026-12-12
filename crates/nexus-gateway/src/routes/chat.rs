@@ -502,8 +502,10 @@ pub async fn handler(
                 }
             })?;
 
-        if let Some(cache) = &state.response_cache {
-            cache.insert(&cache_scope, &effective_prompt, &text);
+        if cacheable(&model_used) {
+            if let Some(cache) = &state.response_cache {
+                cache.insert(&cache_scope, &effective_prompt, &text);
+            }
         }
         (text, model_used)
     };
@@ -604,6 +606,20 @@ pub async fn handler(
     Ok(resp)
 }
 
+/// Model id of the in-process agent: what `/v1/models` lists, what a request may name, and what
+/// a reply it produced reports.
+pub(crate) const AGENT_MODEL: &str = "nexus-agent";
+
+/// Whether a reply produced by `model_used` may enter the response cache.
+///
+/// The cache is shared by every caller (its key is model, conversation and prompt; it holds no
+/// user), but the agent resolves tools and secrets for the user who asked, so an agent reply can
+/// carry that user's state. Only replies of the upstream provider, which sees nothing but the
+/// conversation, are shared.
+fn cacheable(model_used: &str) -> bool {
+    model_used != AGENT_MODEL
+}
+
 async fn execute_with_fallback(
     state: &AppState,
     candidates: &[String],
@@ -648,7 +664,7 @@ async fn try_execute_candidate(
         let text = invoke_provider_with_retry(client, messages, prompt, resilience).await?;
         return Ok((text, "kimi-k3.1-pro".to_owned()));
     }
-    if candidate == "nexus-agent" {
+    if candidate == AGENT_MODEL {
         let agent = state.agent.clone().ok_or(GatewayError::AgentUnavailable)?;
         let text = invoke_agent_with_retry(
             agent,
@@ -657,7 +673,7 @@ async fn try_execute_candidate(
             resilience,
         )
         .await?;
-        return Ok((text, "nexus-agent".to_owned()));
+        return Ok((text, AGENT_MODEL.to_owned()));
     }
 
     try_execute_default(state, messages, prompt, user_id, resilience).await
@@ -682,7 +698,7 @@ async fn try_execute_default(
             resilience,
         )
         .await?;
-        return Ok((text, "nexus-agent".to_owned()));
+        return Ok((text, AGENT_MODEL.to_owned()));
     }
     Err(GatewayError::AgentUnavailable)
 }
@@ -764,6 +780,14 @@ mod tests {
         assert!(outcome.text.starts_with("values:\n"));
         assert!(outcome.text.ends_with("}]\n"));
         assert_eq!(outcome.blocks_converted, 0);
+    }
+
+    #[test]
+    fn only_replies_that_do_not_depend_on_the_user_are_cacheable() {
+        assert_eq!(AGENT_MODEL, "nexus-agent", "the id clients see and name");
+        assert!(!cacheable(AGENT_MODEL), "the agent works for one user");
+        assert!(cacheable("kimi-k3.1-pro"));
+        assert!(cacheable("default"));
     }
 
     fn convo(parts: &[(&str, &str)]) -> Vec<ChatMessage> {
