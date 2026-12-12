@@ -190,7 +190,7 @@ impl Default for ResponseCacheConfig {
     fn default() -> Self {
         Self {
             enabled: true,
-            db_path: PathBuf::from("~/.nexus-zt/v5/response_cache.db"),
+            db_path: expand_tilde(Path::new("~/.nexus-zt/v5/response_cache.db")),
             ttl_secs: 3600,
             semantic_threshold_pct: 88,
             max_entries: 2000,
@@ -455,7 +455,7 @@ impl Default for ShadowsocksConfig {
 impl Default for AuthConfig {
     fn default() -> Self {
         Self {
-            db_path: PathBuf::from("~/.nexus-zt/sessions.db"),
+            db_path: expand_tilde(Path::new("~/.nexus-zt/sessions.db")),
             master_key_source: MasterKeySource::Keyring,
         }
     }
@@ -473,7 +473,7 @@ impl Default for ProvidersConfig {
 impl Default for SecretsConfig {
     fn default() -> Self {
         Self {
-            broker_socket: PathBuf::from("~/.nexus-zt/basil/broker.sock"),
+            broker_socket: expand_tilde(Path::new("~/.nexus-zt/basil/broker.sock")),
             credential_names: CredentialNames::default(),
         }
     }
@@ -501,7 +501,7 @@ impl Default for AgentConfig {
 impl Default for DurableBackendConfig {
     fn default() -> Self {
         Self::SelfHosted {
-            db_path: PathBuf::from("~/.nexus-zt/v5/durable.db"),
+            db_path: expand_tilde(Path::new("~/.nexus-zt/v5/durable.db")),
         }
     }
 }
@@ -951,7 +951,7 @@ kimi_api_key = "${{{kimi}}}"
         let secrets = SecretsConfig::default();
         assert_eq!(
             secrets.broker_socket,
-            PathBuf::from("~/.nexus-zt/basil/broker.sock")
+            expand_tilde(Path::new("~/.nexus-zt/basil/broker.sock"))
         );
         assert_eq!(
             secrets.credential_names.session_cookies,
@@ -977,9 +977,40 @@ kimi_api_key = "${{{kimi}}}"
         assert_eq!(
             DurableConfig::default().backend,
             DurableBackendConfig::SelfHosted {
-                db_path: PathBuf::from("~/.nexus-zt/v5/durable.db")
+                db_path: expand_tilde(Path::new("~/.nexus-zt/v5/durable.db"))
             }
         );
+    }
+
+    #[test]
+    fn default_paths_expand_tilde_instead_of_staying_literal() {
+        // Regression: defaults built via `unwrap_or_default()` (no TOML
+        // section) bypass `expand_tilde_paths`, so each Default must expand
+        // `~` itself. A literal `~` path makes sqlite open
+        // `<cwd>/~/.nexus-zt/...` instead of the home directory.
+        let home_set = std::env::var_os("USERPROFILE").is_some()
+            || std::env::var_os("HOME").is_some();
+        if !home_set {
+            return;
+        }
+        let paths = [
+            AuthConfig::default().db_path,
+            ResponseCacheConfig::default().db_path,
+            SecretsConfig::default().broker_socket,
+            match DurableBackendConfig::default() {
+                DurableBackendConfig::SelfHosted { db_path } => db_path,
+            },
+        ];
+        for path in &paths {
+            assert!(
+                !path.starts_with("~"),
+                "default path must not stay literal: {path:?}"
+            );
+            assert!(
+                path.is_absolute(),
+                "default path must be absolute after expansion: {path:?}"
+            );
+        }
     }
 
     #[test]
