@@ -60,7 +60,7 @@ circles, controls (Run flow / Step → / Stack depth N), and a right rail:
 - [x] A3 Additive lib.rs wiring (`pub mod agentarch;` + re-export)
 - [x] V Verify: `cargo check -p nexus-rune-ui`, `cargo test -p nexus-rune-ui`
   (existing 30 + new), `git status --porcelain` clean of target/research
-- [ ] Ship: branch `feat/agent-architecture-diagram`, docs + feat commits
+- [x] Ship: branch `feat/agent-architecture-diagram`, docs + feat commits
   (explicit pathspecs), PR; merge only after asking the user
 
 ## Checks
@@ -88,3 +88,18 @@ fallback, same as PR #12/#13).
   agentarch tests). Server on :3002 untouched (crate-scoped checks only).
 - Backlog (honest, not faked): Run-flow auto-play, stack-depth control,
   click-to-jump on blocks (no verified press handler).
+
+## Shipped
+- PR #14 merged 2026-12-12 (squash `d5c9411`): panel commits `178958d`
+  (docs), `debaa6a` (feat agentarch), plus `372eed6`
+  `fix(core): expand tilde in default config paths` — the root-cause fix
+  for the literal-`~/...` defaults (Auth/ResponseCache/Secrets/Durable)
+  that bypassed `expand_tilde_paths` via `unwrap_or_default()` consumers
+  and made sqlite open `<cwd>/~/.nexus-zt/v5/durable.db`.
+- Verify at ship: `cargo test -p nexus-rune-ui` 34/34, `cargo test -p
+  nexus-core` 14/14 (incl. new tilde regression test), `cargo check -p
+  nexus-gateway` ok.
+- Server note: the dev server on :3002 still runs the pre-fix binary and
+  the literal `./~` workaround dir in the repo root. Restarting it with a
+  build containing PR #14 makes the workaround obsolete (delete `./~`
+  after restart; durable.db then lives under the real home dir).
