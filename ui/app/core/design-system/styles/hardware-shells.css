@@ -1,0 +1,1145 @@
+/* ==========================================================================
+   KITKRAFT.TOOLS — 8K Pure-CSS Tool Shells, Modular Controls & Card Surfaces
+   100% resolution-independent CSS matching the 135deg CNC Titanium & 3K Carbon
+   finish of the primary ConsoleShell.
+   ========================================================================== */
+
+/* Shared Chamfered Titanium & Cobalt Bezel Surfaces (8K Dynamic Key-Light) */
+.kk-bezel-titanium {
+  position: relative;
+  border-radius: 14px;
+  background: var(--ds-titanium-bezel-grad);
+  border: 1px solid var(--ds-border-strong);
+  box-shadow: var(--ds-titanium-bezel-shadow);
+}
+
+.kk-bezel-titanium--blue-edge {
+  border-color: var(--ds-accent-primary-text);
+  box-shadow:
+    inset 1px 1px 0 var(--ds-depth-glow),
+    inset -1px -1px 0 var(--ds-depth-ink-deep),
+    inset 0 0 0 2px var(--ds-accent-primary),
+    inset 0 0 0 3px var(--ds-accent-glow),
+    0 0 0 1px var(--ds-accent-glow),
+    0 14px 34px rgba(0, 0, 0, 0.72);
+}
+
+.kk-carbon-bay {
+  position: relative;
+  border-radius: 10px;
+  background-color: var(--ds-shell-card-bg);
+  background-image:
+    radial-gradient(
+      circle at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+      rgba(186, 230, 253, 0.12) 0%,
+      transparent 46%
+    ),
+    linear-gradient(
+      var(--kk-light-angle, 135deg),
+      rgba(225, 240, 255, 0.1) 0%,
+      rgba(255, 255, 255, 0.02) 28%,
+      transparent 30%,
+      rgba(0, 0, 0, 0.45) 75%,
+      rgba(56, 189, 248, 0.08) 100%
+    ),
+    var(--ds-texture-carbon);
+  background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
+  box-shadow: var(--ds-shell-tray-shadow);
+}
+
+/* OLED / Instrument Glass with Multi-Layer Fresnel Reflection, Carbon Interior & Gasket */
+.kk-scanline-screen {
+  position: relative;
+  border-radius: 10px;
+  background-color: var(--ds-bay-screen-bg);
+  background-image:
+    var(--ds-bay-screen-grad),
+    var(--ds-texture-carbon);
+  background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
+  background-position: 0 0, 0 0, var(--ds-carbon-pos-inner);
+  background-repeat: no-repeat, no-repeat, repeat;
+  border: 1px solid var(--ds-border-default);
+  box-shadow: var(--ds-lcd-bezel);
+}
+
+/* ==========================================================================
+   Beveled Action Plates (Unified Rounded Cobalt-Blue Glass)
+   ========================================================================== */
+.kk-bevel-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 38px;
+  padding: 0.45rem 1rem;
+  border-radius: var(--ds-radius-btn, 12px);
+  background-color: var(--ds-cobalt-glass-bg);
+  background-image: var(--ds-cobalt-glass-face);
+  border: 1px solid var(--ds-cobalt-glass-border);
+  box-shadow: var(--ds-cobalt-glass-shadow);
+  color: var(--ds-text-on-accent);
+  font-family: var(--ds-font-headline);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px rgba(2, 10, 28, 0.85);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    translate var(--ds-motion-fast) var(--ds-easing-standard),
+    filter var(--ds-motion-fast) var(--ds-easing-standard),
+    box-shadow var(--ds-motion-fast) var(--ds-easing-standard),
+    border-color var(--ds-motion-fast) var(--ds-easing-standard);
+}
+
+.kk-bevel-btn:hover:not(:disabled) {
+  border-color: var(--ds-cobalt-glass-border-hover);
+  background-image: var(--ds-cobalt-glass-hover-face);
+  box-shadow: var(--ds-cobalt-glass-hover-shadow);
+  filter: brightness(1.08);
+  translate: 0 -1px;
+}
+
+.kk-bevel-btn--cobalt {
+  color: var(--ds-text-on-accent);
+  text-shadow: 0 1px 2px rgba(2, 10, 28, 0.85);
+  background-color: var(--ds-accent-primary);
+  background-image: var(--ds-cobalt-glass-face);
+  border: 1px solid var(--ds-cobalt-glass-border-hover);
+  box-shadow: var(--ds-cobalt-glass-shadow);
+}
+
+.kk-bevel-btn--cobalt:hover:not(:disabled) {
+  border-color: var(--ds-cobalt-glass-border-hover);
+  background-image: var(--ds-cobalt-glass-hover-face);
+  box-shadow: var(--ds-cobalt-glass-hover-shadow);
+  filter: brightness(1.1);
+  translate: 0 -1px;
+}
+
+.kk-bevel-btn--obsidian {
+  color: var(--ds-text-on-accent);
+  background-color: var(--ds-cobalt-glass-bg);
+  background-image: var(--ds-cobalt-glass-face);
+  border: 1px solid var(--ds-cobalt-glass-border);
+  box-shadow: var(--ds-cobalt-glass-shadow);
+}
+
+.kk-bevel-btn--obsidian:hover:not(:disabled) {
+  border-color: var(--ds-cobalt-glass-border-hover);
+  background-image: var(--ds-cobalt-glass-hover-face);
+  box-shadow: var(--ds-cobalt-glass-hover-shadow);
+  filter: brightness(1.1);
+  translate: 0 -1px;
+}
+
+.kk-bevel-btn:active:not(:disabled) {
+  translate: 0 1px;
+}
+
+.kk-bevel-btn:focus-visible {
+  outline: 2px solid var(--ds-focus-ring);
+  outline-offset: 3px;
+}
+
+.kk-bevel-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+   1. SHELL-MONITOR-FRAME (Chamfered Titanium + Carbon Ring + Nameplate Slot)
+   ========================================================================== */
+.kk-shell-monitor {
+  padding: clamp(6px, 0.8vw, 11px);
+}
+
+.kk-shell-monitor__carbon {
+  position: relative;
+  padding: clamp(6px, 0.8vw, 10px);
+  border-radius: 10px;
+  background-color: var(--ds-shell-card-bg);
+  background-image: var(--ds-texture-carbon);
+  background-size: var(--ds-carbon-tile);
+  box-shadow: var(--ds-shell-tray-shadow);
+}
+
+.kk-shell-monitor__inner-metal {
+  position: relative;
+  padding: clamp(8px, 1vw, 16px) clamp(8px, 1vw, 16px) 24px;
+  border-radius: 10px;
+  background: var(--ds-titanium-inner-grad);
+  border: 1px solid var(--ds-border-strong);
+  box-shadow: var(--ds-titanium-bezel-shadow);
+}
+
+.kk-shell-monitor__screen {
+  padding: clamp(10px, 1.2vw, 16px);
+  border-radius: 8px;
+}
+
+.kk-shell-monitor__plate {
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  transform: translateX(-50%);
+  min-width: 150px;
+  max-width: 60%;
+  height: 16px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: var(--ds-titanium-plate-grad);
+  border: 1px solid var(--ds-border-strong);
+  box-shadow:
+    inset 0 1px 0 var(--ds-depth-glow),
+    0 1px 2px rgba(255, 255, 255, 0.45);
+  font-family: var(--ds-font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--ds-titanium-plate-ink);
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   2. SHELL-PANEL-FRAME-CARBON (Aluminum Bezel -> Carbon Ring -> Dark Viewport)
+   ========================================================================== */
+.kk-shell-panel-carbon {
+  position: relative;
+  padding: clamp(7px, 0.9vw, 14px);
+  border-radius: 14px;
+}
+
+.kk-shell-panel-carbon__ring {
+  position: relative;
+  padding: clamp(6px, 0.8vw, 10px);
+  border-radius: 9px;
+  background-color: var(--ds-shell-card-bg);
+  background-image: var(--ds-texture-carbon);
+  background-size: var(--ds-carbon-tile);
+  border: 1px solid var(--ds-border-default);
+  box-shadow: var(--ds-shell-tray-shadow);
+}
+
+.kk-shell-panel-carbon__bay {
+  padding: clamp(10px, 1.2vw, 16px);
+  border-radius: 10px;
+  background-color: var(--ds-shell-card-bg);
+  background-image:
+    var(--ds-bay-panel-grad),
+    var(--ds-texture-carbon);
+  background-size: 100% 100%, var(--ds-carbon-tile);
+  border: 1px solid var(--ds-border-default);
+  box-shadow: var(--ds-neu-inset);
+}
+
+/* ==========================================================================
+   3. PLATE-SOLID-CARBON (Solid Screwed 3K Carbon Deck Plate)
+   ========================================================================== */
+.kk-plate-solid-carbon {
+  position: relative;
+  padding: 7px;
+  border-radius: 14px;
+}
+
+.kk-plate-solid-carbon__deck {
+  position: relative;
+  padding: 18px 20px;
+  border-radius: 9px;
+  background-color: var(--ds-shell-card-bg);
+  background-image:
+    var(--ds-specular-soft),
+    var(--ds-texture-carbon);
+  background-size: 100% 100%, var(--ds-carbon-tile);
+  border: 1px solid var(--ds-border-default);
+  box-shadow: var(--ds-shell-tray-shadow);
+}
+
+/* ==========================================================================
+   4. SHELL-QUICK-COMPACT (Quick Capture Compact Shell)
+   ========================================================================== */
+.kk-shell-quick {
+  position: relative;
+  padding: clamp(6px, 0.8vw, 10px);
+  border-radius: 14px;
+}
+
+.kk-shell-quick__body {
+  position: relative;
+  padding: clamp(12px, 1.4vw, 18px) clamp(12px, 1.5vw, 20px) 16px;
+  border-radius: 9px;
+}
+
+/* ==========================================================================
+   5. SHELL-TELEMETRY-CALC (4 Input Wells + Rotary Dial + Full-Width LCD)
+   ========================================================================== */
+.kk-shell-telemetry {
+  position: relative;
+  padding: clamp(6px, 0.8vw, 10px);
+  border-radius: 14px;
+}
+
+.kk-shell-telemetry__deck {
+  position: relative;
+  padding: clamp(10px, 1.1vw, 14px) clamp(12px, 1.2vw, 16px);
+  border-radius: 9px;
+}
+
+.kk-telemetry-well {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--ds-radius-2);
+  background-color: var(--ds-hw-obsidian-bg);
+  background-image:
+    var(--ds-telemetry-well-grad),
+    var(--ds-texture-carbon);
+  background-size: 100% 100%, var(--ds-carbon-tile);
+  border: 1px solid var(--ds-border-default);
+  box-shadow: var(--ds-shell-well-shadow);
+}
+
+.kk-telemetry-well:focus-within {
+  border-color: var(--ds-accent-primary-text);
+  box-shadow:
+    var(--ds-shell-well-shadow),
+    0 0 0 2px var(--ds-accent-glow);
+}
+
+/* ==========================================================================
+   6. SHELL-DUAL-PANE (Toolbar Rail + Twin Panes + Center Action Spine)
+   ========================================================================== */
+.kk-shell-dual {
+  position: relative;
+  padding: clamp(6px, 0.8vw, 10px);
+  border-radius: 14px;
+}
+
+.kk-shell-dual__body {
+  position: relative;
+  padding: clamp(10px, 1vw, 12px) clamp(10px, 1.1vw, 14px);
+  border-radius: 9px;
+}
+
+.kk-dual-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--ds-radius-2);
+  background-color: var(--ds-shell-card-bg);
+  background-image:
+    var(--ds-specular-soft),
+    var(--ds-carbon-cnc-depth),
+    var(--ds-texture-carbon);
+  background-size: 100% 100%, 100% 100%, var(--ds-carbon-tile);
+  border: 1px solid var(--ds-border-strong);
+  box-shadow:
+    inset 0 1px 0 var(--ds-depth-glow),
+    inset 0 -1px 0 var(--ds-depth-ink),
+    0 4px 12px rgba(0, 0, 0, 0.42);
+}
+
+.kk-dual-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: stretch;
+}
+
+@media (min-width: 1024px) {
+  .kk-dual-grid {
+    grid-template-columns: minmax(0, 1fr) 128px minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+}
+
+.kk-dual-spine {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  padding: 0.5rem 0.35rem;
+}
+
+@media (min-width: 1024px) {
+  .kk-dual-spine {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 0.6rem 0.25rem;
+  }
+
+  .kk-dual-spine::before {
+    content: '';
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 50%;
+    width: 10px;
+    transform: translateX(-50%);
+    border-radius: 9999px;
+    background: var(--ds-titanium-spine-grad);
+    box-shadow:
+      inset 0 0 3px var(--ds-depth-ink-deep),
+      0 2px 8px var(--ds-depth-ink);
+    pointer-events: none;
+  }
+}
+
+/* ==========================================================================
+   7. SHELL-INVOICE-SPLIT (Screwed Carbon Table + White Non-Fiscal Sheet)
+   ========================================================================== */
+.kk-notice-amber {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 7px;
+  background: var(--ds-warning-bay-bg);
+  border: 1px solid var(--ds-warning-bay-border);
+  color: var(--ds-warning-bay-text);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+.kk-ledger-row {
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-easing-standard),
+    border-color var(--ds-motion-fast) var(--ds-easing-standard),
+    box-shadow var(--ds-motion-fast) var(--ds-easing-standard);
+  border: 1px solid transparent;
+  border-bottom-color: var(--ds-border-subtle);
+}
+
+.kk-ledger-row:hover {
+  background: var(--ds-hw-chip-well-active);
+}
+
+.kk-ledger-row--active {
+  background: var(--ds-hw-chip-well-active);
+  border-color: var(--ds-accent-primary-text);
+  border-radius: 6px;
+  box-shadow:
+    inset 0 0 12px var(--ds-accent-glow),
+    0 0 14px var(--ds-accent-glow);
+}
+
+.kk-doc-sheet {
+  position: relative;
+  border-radius: 4px;
+  background: var(--ds-doc-sheet-bg);
+  color: var(--ds-doc-sheet-ink);
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--ds-border-default);
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  overflow: hidden;
+}
+
+.kk-doc-sheet__stamp {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-28deg);
+  font-family: var(--ds-font-headline);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: rgba(15, 23, 42, 0.08);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   8. SHELL-VOICE-MEDIA / RESERVE PANEL
+   ========================================================================== */
+.kk-shell-reserve {
+  position: relative;
+  padding: 10px;
+  border-radius: 14px;
+}
+
+.kk-shell-reserve__deck {
+  position: relative;
+  padding: 16px 18px;
+  border-radius: 9px;
+}
+
+.kk-reserve-bay {
+  position: relative;
+  padding: 12px 14px;
+  border-radius: var(--ds-radius-2);
+  background-color: var(--ds-shell-card-bg);
+  background-image:
+    var(--ds-reserve-bay-grad),
+    var(--ds-texture-carbon);
+  background-size: 100% 100%, var(--ds-carbon-tile);
+  border: 1px solid var(--ds-border-default);
+  box-shadow: var(--ds-shell-tray-shadow);
+}
+
+/* ==========================================================================
+   9. SHELL-ZEN-DIAL (Screwed Carbon Nameplate + Giant Circular Gauge)
+   ========================================================================== */
+.kk-zen-nameplate {
+  position: relative;
+  padding: 8px 28px;
+  border-radius: var(--ds-radius-2);
+  background-color: var(--ds-shell-card-bg);
+  background-image:
+    var(--ds-zen-nameplate-grad),
+    var(--ds-texture-carbon);
+  background-size: 100% 100%, var(--ds-carbon-tile);
+  border: 1px solid var(--ds-border-strong);
+  box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.72),
+    0 6px 16px rgba(0, 0, 0, 0.55);
+}
+
+.kk-zen-dial-shell {
+  position: relative;
+  width: clamp(220px, 28vw, 278px);
+  aspect-ratio: 1 / 1;
+  border-radius: 9999px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ds-zen-dial-grad);
+  border: 1px solid var(--ds-border-strong);
+  box-shadow:
+    inset 0 2px 4px var(--ds-depth-glow),
+    inset 0 -3px 8px var(--ds-depth-ink-deep),
+    0 16px 38px rgba(0, 0, 0, 0.65),
+    0 0 32px var(--ds-accent-glow);
+}
+
+.kk-zen-dial-face {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--ds-hw-obsidian-bg);
+  background-image:
+    radial-gradient(circle at 38% 30%, rgba(56, 189, 248, 0.12) 0%, transparent 56%),
+    var(--ds-texture-carbon);
+  background-size: 100% 100%, var(--ds-carbon-tile);
+  box-shadow: var(--ds-shell-tray-shadow);
+}
+
+/* ==========================================================================
+   10. MODULAR HARDWARE CONTROLS (Knob, ON Rocker, Cobalt Fader, 3-LED, STOP)
+   ========================================================================== */
+.kk-ctrl-knob-housing {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--ds-ctrl-knob-ring-grad);
+  border: 1px solid var(--ds-border-strong);
+  box-shadow:
+    inset 0 1px 2px var(--ds-depth-glow),
+    inset 0 -2px 4px var(--ds-depth-ink-deep),
+    0 0 0 2px var(--ds-surface-abyss),
+    0 0 0 3px var(--ds-accent-glow),
+    0 6px 16px rgba(0, 0, 0, 0.65);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.kk-ctrl-knob-housing:active {
+  cursor: grabbing;
+}
+
+.kk-ctrl-knob-housing:focus-visible {
+  outline: 2px solid var(--ds-focus-ring);
+  outline-offset: 3px;
+}
+
+.kk-ctrl-knob-cap {
+  position: relative;
+  width: 68%;
+  height: 68%;
+  border-radius: 9999px;
+  background: var(--ds-ctrl-knob-cap-grad);
+  border: 1px solid var(--ds-border-strong);
+  box-shadow:
+    inset 0 1px 1.5px var(--ds-depth-glow),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.94),
+    0 5px 12px rgba(0, 0, 0, 0.94);
+  overflow: hidden;
+}
+
+.kk-ctrl-knob-rotor {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 255, 255, 0.055) 0deg 3deg,
+    rgba(0, 0, 0, 0.09) 3deg 6deg
+  );
+}
+
+.kk-ctrl-knob-needle {
+  position: absolute;
+  left: 50%;
+  top: 7%;
+  width: 4px;
+  height: 40%;
+  margin-left: -2px;
+  border-radius: 9999px;
+  background: var(--ds-ctrl-knob-needle-grad);
+  box-shadow:
+    0 0 8px var(--ds-accent-primary-text),
+    0 0 16px var(--ds-accent-glow);
+}
+
+/* Rocker ON Switch Housing */
+.kk-ctrl-rocker-frame {
+  position: relative;
+  padding: 6px;
+  border-radius: 12px;
+}
+
+.kk-ctrl-rocker-carbon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background-color: var(--ds-hw-obsidian-bg);
+  background-image: var(--ds-texture-carbon);
+  background-size: var(--ds-carbon-tile);
+  border: 1px solid var(--ds-border-default);
+  box-shadow: var(--ds-shell-tray-shadow);
+}
+
+.kk-ctrl-rocker-well {
+  position: relative;
+  width: 30px;
+  height: 56px;
+  padding: 3px;
+  border-radius: 9999px;
+  background: var(--ds-surface-inset);
+  border: 1px solid var(--ds-accent-primary-text);
+  box-shadow:
+    inset 0 4px 10px rgba(0, 0, 0, 0.96),
+    0 0 10px var(--ds-accent-glow);
+}
+
+.kk-ctrl-rocker-paddle {
+  width: 100%;
+  height: 28px;
+  border-radius: 9999px;
+  background: var(--ds-rocker-paddle-grad);
+  border: 1px solid var(--ds-border-strong);
+  box-shadow:
+    inset 0 1px 0 var(--ds-depth-glow),
+    0 3px 6px rgba(0, 0, 0, 0.9);
+  transition: transform var(--ds-motion-fast) var(--ds-easing-standard);
+}
+
+/* Vertical Cobalt Fader */
+.kk-ctrl-fader-frame {
+  position: relative;
+  padding: 6px;
+  border-radius: 14px;
+}
+
+.kk-ctrl-fader-carbon {
+  position: relative;
+  width: 58px;
+  height: 142px;
+  padding: 12px 10px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--ds-hw-obsidian-bg);
+  background-image: var(--ds-texture-carbon);
+  background-size: var(--ds-carbon-tile);
+  border: 1px solid var(--ds-border-default);
+  box-shadow: var(--ds-shell-tray-shadow);
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+
+.kk-ctrl-fader-track {
+  position: relative;
+  width: 14px;
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--ds-surface-inset);
+  border: 1px solid var(--ds-border-default);
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.98);
+}
+
+.kk-ctrl-fader-thumb {
+  position: absolute;
+  left: 50%;
+  width: 28px;
+  height: 54px;
+  transform: translate(-50%, 50%);
+  border-radius: 7px;
+  padding: 5px 2px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--ds-fader-cobalt-thumb-grad);
+  border: 1px solid var(--ds-border-strong);
+  box-shadow:
+    inset 0 0 10px var(--ds-accent-glow),
+    0 0 18px var(--ds-accent-glow),
+    0 4px 10px rgba(0, 0, 0, 0.9);
+}
+
+/* 3-Socket LED Cluster */
+.kk-ctrl-leds-carbon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 12px 18px;
+  border-radius: 9px;
+  background-color: var(--ds-hw-obsidian-bg);
+  background-image: var(--ds-texture-carbon);
+  background-size: var(--ds-carbon-tile);
+  border: 1px solid var(--ds-border-default);
+  box-shadow: var(--ds-shell-tray-shadow);
+}
+
+.kk-led-socket {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ds-led-socket-grad);
+  border: 1px solid var(--ds-border-strong);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.95),
+    0 2px 5px rgba(0, 0, 0, 0.88);
+}
+
+.kk-led-dome {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: var(--ds-led-dome-off-grad);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.92);
+  transition: filter var(--ds-motion-fast) var(--ds-easing-standard), box-shadow var(--ds-motion-fast) var(--ds-easing-standard);
+}
+
+.kk-led-dome--green {
+  background: var(--ds-led-dome-green-grad);
+  box-shadow:
+    0 0 12px var(--ds-led-core),
+    0 0 24px var(--ds-led-halo);
+}
+
+.kk-led-dome--amber {
+  background: var(--ds-led-dome-amber-grad);
+  box-shadow:
+    0 0 12px var(--ds-led-amber),
+    var(--ds-led-amber-glow);
+}
+
+.kk-led-dome--blue {
+  background: var(--ds-led-dome-blue-grad);
+  box-shadow:
+    0 0 12px var(--ds-led-cobalt),
+    var(--ds-led-cobalt-glow);
+}
+
+/* Cobalt-Glass STOP Pushbutton with Danger Ring */
+.kk-ctrl-stop-cap {
+  position: relative;
+  width: 68px;
+  height: 60px;
+  border-radius: var(--ds-radius-btn, 12px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--ds-font-headline);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--ds-text-on-accent);
+  background-color: var(--ds-cobalt-glass-bg);
+  background-image: var(--ds-cobalt-glass-face);
+  border: 2px solid color-mix(in srgb, var(--ds-state-danger) 72%, var(--ds-cobalt-glass-border));
+  box-shadow:
+    var(--ds-cobalt-glass-shadow),
+    0 0 12px var(--ds-danger-bg-soft);
+  cursor: pointer;
+  transition: translate var(--ds-motion-fast) var(--ds-easing-standard), filter var(--ds-motion-fast) var(--ds-easing-standard);
+}
+
+.kk-ctrl-stop-cap:hover:not(:disabled) {
+  filter: brightness(1.14);
+}
+
+.kk-ctrl-stop-cap:active:not(:disabled) {
+  translate: 0 1px;
+}
+
+/* ==========================================================================
+   11. FIVE CARD / BADGE / MODULE SPRITESHEET FAMILIES IN PURE CSS
+   ========================================================================== */
+
+/* Card Family A & B: Wide Carbon Cards with Framed Screen or LCD Window */
+.kk-card-hardware {
+  position: relative;
+  padding: 6px;
+  border-radius: 12px;
+  container-type: inline-size;
+  container-name: kk-hw-card;
+}
+
+.kk-card-hardware__inner {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85rem;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background-color: var(--ds-shell-card-bg);
+  background-image:
+    var(--ds-specular-soft),
+    var(--ds-texture-carbon);
+  background-size: 100% 100%, var(--ds-carbon-tile);
+  border: 1px solid var(--ds-border-default);
+  box-shadow: var(--ds-shell-tray-shadow);
+}
+
+@container kk-hw-card (min-width: 470px) {
+  .kk-card-hardware__inner {
+    grid-template-columns: minmax(0, 1fr) minmax(180px, 46%);
+    align-items: stretch;
+  }
+}
+
+/* Card Family C: Compact Screwed Carbon Tile Plate (Escaparate 5x4) */
+.kk-plate-tile {
+  position: relative;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--ds-plate-tile-grad);
+  border: 1px solid var(--ds-border-strong);
+  box-shadow:
+    inset 0 1px 0 var(--ds-depth-glow),
+    0 6px 16px rgba(0, 0, 0, 0.45);
+  transition:
+    translate var(--ds-motion-fast) var(--ds-easing-standard),
+    border-color var(--ds-motion-fast) var(--ds-easing-standard),
+    box-shadow var(--ds-motion-fast) var(--ds-easing-standard);
+}
+
+.kk-plate-tile:hover {
+  translate: 0 -2px;
+  border-color: var(--ds-accent-primary-text);
+  box-shadow:
+    inset 0 1px 0 var(--ds-depth-glow),
+    0 0 16px var(--ds-accent-glow),
+    0 10px 22px rgba(0, 0, 0, 0.55);
+}
+
+.kk-plate-tile__face {
+  position: relative;
+  height: 100%;
+  padding: 10px 14px;
+  border-radius: 7px;
+  background-color: var(--ds-shell-card-bg);
+  background-image: var(--ds-texture-carbon);
+  background-size: var(--ds-carbon-tile);
+  box-shadow: var(--ds-shell-tray-shadow);
+}
+
+/* Card Family D: Horizontal Carbon Badge Strip (6x1) */
+.kk-badge-strip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--ds-badge-strip-grad);
+  border: 1px solid var(--ds-border-strong);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.kk-badge-strip__face {
+  position: relative;
+  padding: 6px 24px;
+  border-radius: 5px;
+  background-color: var(--ds-shell-card-bg);
+  background-image:
+    repeating-linear-gradient(
+      135deg,
+      rgba(56, 189, 248, 0.08) 0px,
+      rgba(56, 189, 248, 0.08) 2px,
+      transparent 2px,
+      transparent 6px
+    ),
+    var(--ds-texture-carbon);
+  background-size: 100% 100%, var(--ds-carbon-tile);
+  box-shadow: var(--ds-shell-tray-shadow);
+}
+
+/* Card Family E: Square Tier / Module Card (3x1) */
+.kk-module-tier {
+  position: relative;
+  padding: 6px;
+  border-radius: 13px;
+}
+
+.kk-module-tier__body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.75rem;
+  height: 100%;
+  padding: 12px 14px 14px;
+  border-radius: 8px;
+  background-color: var(--ds-shell-card-bg);
+  background-image: var(--ds-texture-carbon);
+  background-size: var(--ds-carbon-tile);
+  box-shadow: var(--ds-shell-tray-shadow);
+}
+
+.kk-module-tier__header {
+  margin: -12px -14px 0;
+  padding: 9px 28px;
+  border-radius: 7px 7px 0 0;
+  text-align: center;
+  border-bottom: 1px solid var(--ds-border-default);
+  background: var(--ds-module-header-grad);
+}
+
+.kk-module-tier--featured .kk-module-tier__header {
+  background: var(--ds-module-featured-grad);
+  border-bottom-color: var(--ds-accent-primary-text);
+  box-shadow:
+    inset 0 1px 0 var(--ds-depth-glow),
+    0 4px 14px var(--ds-accent-glow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kk-bevel-btn,
+  .kk-ctrl-rocker-paddle,
+  .kk-ctrl-stop-cap,
+  .kk-plate-tile {
+    transition: none;
+  }
+}
+
+/* Material propagation layer for shell surfaces (ported from extracted shells-pack.css) */
+:root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) .kk-carbon-bay {
+  background-color: var(--kk-mat-base, var(--ds-shell-card-bg));
+  background-image:
+    radial-gradient(
+      circle at var(--kk-light-x, 28%) var(--kk-light-y, 22%),
+      rgba(186, 230, 253, 0.14) 0%,
+      transparent 48%
+    ),
+    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
+    var(--kk-mat-scrim, var(--ds-specular-soft)),
+    var(--kk-mat-layers, var(--ds-texture-carbon));
+  background-size: 100% 100%, 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
+  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
+}
+
+:root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) .kk-shell-monitor__carbon {
+  background-color: var(--kk-mat-base, var(--ds-shell-card-bg));
+  background-image:
+    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
+    var(--kk-mat-layers, var(--ds-texture-carbon));
+  background-size: 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
+  background-position: 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
+}
+
+:root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) .kk-shell-panel-carbon__ring {
+  background-color: var(--kk-mat-base, var(--ds-shell-card-bg));
+  background-image:
+    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
+    var(--kk-mat-layers, var(--ds-texture-carbon));
+  background-size: 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
+  background-position: 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
+}
+
+:root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) .kk-plate-solid-carbon__deck {
+  background-color: var(--kk-mat-mother-base, var(--ds-shell-card-bg));
+  background-image:
+    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
+    var(--kk-mat-text-veil, var(--ds-carbon-cnc-depth)),
+    var(--kk-mat-layers, var(--ds-texture-carbon));
+  background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
+  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
+}
+
+:root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) .kk-zen-dial-face {
+  background-color: var(--kk-mat-mother-base, var(--ds-hw-obsidian-bg));
+  background-image:
+    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
+    radial-gradient(circle at 38% 30%, rgba(56, 189, 248, 0.12) 0%, transparent 56%),
+    var(--kk-mat-layers, var(--ds-texture-carbon));
+  background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
+  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
+}
+
+:root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) .kk-ctrl-rocker-carbon {
+  background-color: var(--kk-mat-base, var(--ds-hw-obsidian-bg));
+  background-image:
+    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
+    var(--kk-mat-layers, var(--ds-texture-carbon));
+  background-size: 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
+  background-position: 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
+}
+
+:root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) .kk-ctrl-fader-carbon {
+  background-color: var(--kk-mat-base, var(--ds-hw-obsidian-bg));
+  background-image:
+    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
+    var(--kk-mat-layers, var(--ds-texture-carbon));
+  background-size: 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
+  background-position: 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
+}
+
+:root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) .kk-ctrl-leds-carbon {
+  background-color: var(--kk-mat-base, var(--ds-hw-obsidian-bg));
+  background-image:
+    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
+    var(--kk-mat-layers, var(--ds-texture-carbon));
+  background-size: 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
+  background-position: 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
+}
+
+:root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) .kk-plate-tile__face {
+  background-color: var(--kk-mat-base, var(--ds-shell-card-bg));
+  background-image:
+    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
+    var(--kk-mat-text-veil, var(--ds-carbon-cnc-depth)),
+    var(--kk-mat-layers, var(--ds-texture-carbon));
+  background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
+  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
+}
+
+:root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) .kk-badge-strip__face {
+  background-color: var(--kk-mat-mother-base, var(--ds-shell-card-bg));
+  background-image:
+    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
+    repeating-linear-gradient(
+      135deg,
+      rgba(56, 189, 248, 0.08) 0px,
+      rgba(56, 189, 248, 0.08) 2px,
+      transparent 2px,
+      transparent 6px
+    ),
+    var(--kk-mat-layers, var(--ds-texture-carbon));
+  background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
+  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
+}
+
+:root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) .kk-module-tier__body {
+  background-color: var(--kk-mat-base, var(--ds-shell-card-bg));
+  background-image:
+    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
+    var(--kk-mat-text-veil, var(--ds-carbon-cnc-depth)),
+    var(--kk-mat-layers, var(--ds-texture-carbon));
+  background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
+  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
+}
+
+/* Material-aware propagation: right interior panel screen well + recessed sub-bay */
+:root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) .kk-scanline-screen {
+  background-color: var(--kk-mat-mother-base, var(--ds-bay-screen-bg));
+  background-image:
+    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
+    var(--kk-mat-text-veil, var(--ds-bay-screen-grad)),
+    var(--kk-mat-layers, var(--ds-texture-carbon));
+  background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
+  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
+}
+
+:root[data-material]:not([data-theme='light']):not([data-theme='high-contrast']):not([data-contrast='more']):not([data-ds-contrast='more']) .neo-well-input {
+  background-color: var(--kk-mat-mother-base, var(--ds-hw-obsidian-bg));
+  background-image:
+    var(--kk-mat-clearcoat, var(--ds-clearcoat-satin)),
+    var(--kk-mat-text-veil, var(--ds-hw-obsidian-face)),
+    var(--kk-mat-layers, var(--ds-texture-carbon));
+  background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes, var(--ds-carbon-tile));
+  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos, var(--ds-carbon-pos));
+}
+
+@media (forced-colors: active) {
+  .kk-bezel-titanium,
+  .kk-scanline-screen,
+  .kk-bevel-btn,
+  .kk-plate-tile,
+  .kk-badge-strip,
+  .kk-doc-sheet {
+    border: 1px solid ButtonText;
+    box-shadow: none;
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+:root[data-theme='high-contrast'] :is(.kk-bezel-titanium, .kk-carbon-bay, .kk-scanline-screen, .kk-bevel-btn, .kk-plate-tile, .kk-plate-tile__face, .kk-badge-strip, .kk-badge-strip__face, .kk-module-tier, .kk-module-tier__body, .kk-shell-monitor__carbon, .kk-shell-monitor__inner-metal, .kk-shell-panel-carbon__ring, .kk-shell-panel-carbon__bay, .kk-plate-solid-carbon__deck, .kk-telemetry-well, .kk-dual-toolbar, .kk-reserve-bay, .kk-zen-nameplate, .kk-zen-dial-shell, .kk-zen-dial-face, .kk-card-hardware__inner, .kk-doc-sheet),
+:root[data-contrast='more'] :is(.kk-bezel-titanium, .kk-carbon-bay, .kk-scanline-screen, .kk-bevel-btn, .kk-plate-tile, .kk-plate-tile__face, .kk-badge-strip, .kk-badge-strip__face, .kk-module-tier, .kk-module-tier__body, .kk-shell-monitor__carbon, .kk-shell-monitor__inner-metal, .kk-shell-panel-carbon__ring, .kk-shell-panel-carbon__bay, .kk-plate-solid-carbon__deck, .kk-telemetry-well, .kk-dual-toolbar, .kk-reserve-bay, .kk-zen-nameplate, .kk-zen-dial-shell, .kk-zen-dial-face, .kk-card-hardware__inner, .kk-doc-sheet),
+:root[data-ds-contrast='more'] :is(.kk-bezel-titanium, .kk-carbon-bay, .kk-scanline-screen, .kk-bevel-btn, .kk-plate-tile, .kk-plate-tile__face, .kk-badge-strip, .kk-badge-strip__face, .kk-module-tier, .kk-module-tier__body, .kk-shell-monitor__carbon, .kk-shell-monitor__inner-metal, .kk-shell-panel-carbon__ring, .kk-shell-panel-carbon__bay, .kk-plate-solid-carbon__deck, .kk-telemetry-well, .kk-dual-toolbar, .kk-reserve-bay, .kk-zen-nameplate, .kk-zen-dial-shell, .kk-zen-dial-face, .kk-card-hardware__inner, .kk-doc-sheet) {
+  background: var(--ds-surface-carbon);
+  background-image: none;
+  box-shadow: none;
+  border: 1px solid var(--ds-border-strong);
+  color: var(--ds-text-primary);
+}
+
+:root[data-theme='high-contrast'] .kk-bevel-btn--cobalt,
+:root[data-contrast='more'] .kk-bevel-btn--cobalt,
+:root[data-ds-contrast='more'] .kk-bevel-btn--cobalt {
+  background: var(--ds-text-primary);
+  color: var(--ds-surface-carbon);
+  text-shadow: none;
+}
+
+@media (prefers-contrast: more) {
+  :is(.kk-bezel-titanium, .kk-carbon-bay, .kk-scanline-screen, .kk-bevel-btn, .kk-plate-tile, .kk-plate-tile__face, .kk-badge-strip, .kk-badge-strip__face, .kk-module-tier, .kk-module-tier__body, .kk-shell-monitor__carbon, .kk-shell-monitor__inner-metal, .kk-shell-panel-carbon__ring, .kk-shell-panel-carbon__bay, .kk-plate-solid-carbon__deck, .kk-telemetry-well, .kk-dual-toolbar, .kk-reserve-bay, .kk-zen-nameplate, .kk-zen-dial-shell, .kk-zen-dial-face, .kk-card-hardware__inner, .kk-doc-sheet) {
+    background: var(--ds-surface-carbon);
+    background-image: none;
+    box-shadow: none;
+    border: 1px solid var(--ds-border-strong);
+    color: var(--ds-text-primary);
+  }
+}

@@ -1,0 +1,129 @@
+/* KitKraft.tools v5.0 / v6.0 — Additive Cinematic Instrument Tokens */
+
+/* 3.1 @property registrations for compositor & CSS-interpolated specular lighting */
+@property --neo-spec-x {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 38%;
+}
+@property --neo-spec-y {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 34%;
+}
+@property --neo-spec-opacity {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@property --tilt-x {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --tilt-y {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --ds-metal-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 135deg;
+}
+@property --ds-pin-glow {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+@property --ds-reel-y {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+@property --ds-lift {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+:root {
+  /* 3.2 Dimensioned CNC Hardware (from K Keycap anatomy) */
+  --ds-torx-size: 10px;
+  --ds-torx-inset: 12px;
+  --ds-torx-count: 4;
+  --ds-collar-active: var(--ds-hw-metal-collar-active);
+  --ds-collar-rest: var(--ds-hw-metal-collar);
+
+  /* 3.3 Motion OS — Real Physics Springs via linear() */
+  --ds-easing-spring-linear: linear(
+    0,
+    0.006,
+    0.025 2.8%,
+    0.101 6.1%,
+    0.539 18.9%,
+    0.721 25.3%,
+    0.849 31.5%,
+    0.937 38.1%,
+    0.968 41.8%,
+    0.991 45.7%,
+    1.006 50.1%,
+    1.015 55%,
+    1.017 63.9%,
+    1.001 79.9%,
+    1
+  );
+  --ds-easing-press: cubic-bezier(0.3, 0.7, 0.4, 1);
+  --ds-easing-exit: cubic-bezier(0.4, 0, 0.7, 1);
+
+  --ds-motion-micro: 90ms;
+  --ds-motion-enter: 240ms;
+  --ds-motion-exit: 190ms;
+  --ds-motion-shared: 360ms;
+  --ds-motion-stagger: 24ms;
+  --ds-spec-lerp: 0.12;
+
+  /* 3.4 Scale z & Fixed Ad Bay Dimensions (CLS = 0.00) */
+  --ds-z-content: 0;
+  --ds-z-widget-base: 100;
+  --ds-z-widget-drag: 900;
+  --ds-z-dock: 950;
+  --ds-z-nav: 1000;
+
+  --ds-widget-cq-compact: 320px;
+  --ds-widget-cq-roomy: 420px;
+
+  --ds-reel-cell: 1em;
+  --ds-reel-max-cols: 12;
+
+  --ds-ad-panel-h: 100%;
+  --ds-ad-leader-h: 90px;
+  --ds-ad-inarticle-h: 280px;
+  --ds-ad-footer-h: 90px;
+
+  /* 3.5 Perceptual Color Derivations */
+  --ds-well-hover: color-mix(in oklab, var(--ds-surface-inset) 88%, var(--ds-accent-primary) 12%);
+  --ds-led-halo: rgb(from var(--ds-state-success) r g b / 0.35);
+  --ds-danger-wash: color-mix(in oklab, var(--ds-state-danger) 12%, transparent);
+  --ds-chamfer-sheen-grad: linear-gradient(
+    135deg,
+    rgba(241, 247, 255, 0.24) 0%,
+    rgba(241, 247, 255, 0.04) 42%,
+    rgba(2, 9, 20, 0.28) 100%
+  );
+}
+
+@supports not (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ds-easing-spring-linear: var(--ds-easing-spring);
+  }
+}
+
+/* Optional Display-P3 HDR boost for single green emitter LED */
+@media (dynamic-range: high) {
+  @supports (color: color(display-p3 1 1 1)) {
+    .neo-led {
+      --ds-led-core: color(display-p3 0.28 0.78 0.36);
+    }
+  }
+}
