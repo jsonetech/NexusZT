@@ -10,6 +10,89 @@ function setPill(el, text, variant) {
   el.className = `pill pill-${variant}`;
 }
 
+/* Status rendering: one helper per concern so values and their state cannot drift apart. */
+
+const SUBSYSTEM_LEVELS = {
+  ok: "✓",
+  warn: "▲",
+  error: "✕",
+  unknown: "–",
+};
+
+function levelForState(text) {
+  const value = String(text).toLowerCase();
+  if (/(unavailable|absent|offline|error|failed)/.test(value)) return "error";
+  if (/(degraded|disabled)/.test(value)) return "warn";
+  if (/(ready|healthy|active|online)/.test(value)) return "ok";
+  return "unknown";
+}
+
+function setSubsystemState(id, text, level = levelForState(text)) {
+  const el = $(id);
+  if (!el) return;
+  const glyph = SUBSYSTEM_LEVELS[level] ?? SUBSYSTEM_LEVELS.unknown;
+  el.textContent = `${glyph} ${text}`;
+  for (const name of Object.keys(SUBSYSTEM_LEVELS)) el.classList.remove(`nx-state--${name}`);
+  el.classList.add(`nx-state--${level}`);
+}
+
+/* KPI tile: `null` renders an explicit "No data" state that is visually distinct
+ * from a measured zero (T11). */
+function renderKpi(valueId, noteId, value, format) {
+  const el = $(valueId);
+  if (!el) return;
+  const hasData = value !== null && value !== undefined && Number.isFinite(Number(value));
+  el.classList.toggle("is-empty", !hasData);
+  if (hasData) {
+    const formatted = format(Number(value));
+    el.textContent = formatted;
+    el.title = `Measured: ${formatted}`;
+  } else {
+    el.textContent = "No data";
+    el.title = "No data reported yet";
+  }
+  const note = $(noteId);
+  if (note) {
+    note.hidden = hasData;
+    if (!hasData) note.textContent = "No data yet";
+  }
+}
+
+/* Key/value list mirror of the KPI data: "no data" instead of a fake zero. */
+function setKvValue(id, value, format = (v) => String(v)) {
+  const el = $(id);
+  if (!el) return;
+  const hasData = value !== null && value !== undefined && Number.isFinite(Number(value));
+  el.textContent = hasData ? format(Number(value)) : "no data";
+  el.classList.toggle("is-empty", !hasData);
+}
+
+/* Single source of truth for the O3 violation count (T1): the header pill and
+ * the KPI tile are both rendered from this value. */
+function setO3ViolationCount(count) {
+  const hasData = Number.isFinite(count);
+  const pill = $("violations-pill");
+  if (pill) {
+    if (hasData) setPill(pill, `O3 Violations: ${count}`, count > 0 ? "err" : "ok");
+    else setPill(pill, "O3 Violations: unavailable", "warn");
+  }
+  renderKpi("hud-o3", "hud-o3-note", hasData ? count : null, (v) => String(v));
+}
+
+/* Gateway link indicator: colour is always paired with visible text (T5). */
+function setGatewayLinkState(state) {
+  const text =
+    state === "online" ? "Gateway link: online" : state === "offline" ? "Gateway link: offline" : "Gateway link: unknown";
+  const led = $("rack-led");
+  if (led) {
+    led.setAttribute("aria-label", text);
+    led.title = text;
+    led.classList.toggle("neo-led--offline", state === "offline");
+  }
+  const label = $("rack-led-label");
+  if (label) label.textContent = text;
+}
+
 function applyTheme(theme) {
   const root = document.documentElement;
   if (theme === "light" || theme === "dark") {
@@ -22,12 +105,40 @@ function applyTheme(theme) {
 
 function applyMaterial(materialId) {
   const mat = materialId || "carbon-3k";
-  document.documentElement.dataset.material = mat;
+  if (mat === "carbon-3k") {
+    delete document.documentElement.dataset.material;
+  } else {
+    document.documentElement.dataset.material = mat;
+  }
   try {
     localStorage.setItem("nexus_zt_material", mat);
   } catch { /* ignore */ }
   document.querySelectorAll("[data-material-opt]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.materialOpt === mat);
+  });
+}
+
+/* T12: Enterprise Neutral is the default skin; Operator / Liquid Metal remains selectable. */
+function applySkin(skin) {
+  const next = skin === "operator" ? "operator" : "enterprise";
+  document.documentElement.dataset.skin = next;
+  try {
+    localStorage.setItem("nexus_zt_skin", next);
+  } catch { /* ignore */ }
+  const select = $("cfg-skin");
+  if (select) select.value = next;
+}
+
+/* T6: accent finish swatches live in Settings and drive the existing finish engine. */
+function applyAccentFinish(finish) {
+  const next = finish || "chrome";
+  if (next === "chrome") delete document.documentElement.dataset.lmFinish;
+  else document.documentElement.dataset.lmFinish = next;
+  try {
+    localStorage.setItem("nexus_zt_lm_finish", next);
+  } catch { /* ignore */ }
+  document.querySelectorAll("#accent-picker-grid [data-lm-finish]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.lmFinish === next);
   });
 }
 
@@ -139,50 +250,73 @@ async function refreshAll() {
   try {
     const health = await gwRequest("/health");
     setPill($("health-pill"), health.ok ? `Health: ${health.json?.version || "ok"}` : `Health: ${health.status}`, health.ok ? "ok" : "err");
+    setGatewayLinkState(health.ok ? "online" : "offline");
   } catch {
     setPill($("health-pill"), "Health: offline", "err");
+    setGatewayLinkState("offline");
   }
 
   try {
-    const [overview, network, browsers, metrics, models, acpHub] = await Promise.all([
+    const [overview, network, browsers, metrics, models, acpHub, violations] = await Promise.all([
       gwRequest("/admin/overview"),
       gwRequest("/admin/network"),
       gwRequest("/admin/browsers"),
       gwRequest("/metrics"),
       gwRequest("/v1/models"),
       gwRequest("/admin/acp-hub/agents"),
+      gwRequest("/admin/acp/violations"),
     ]);
 
     if (overview.ok && overview.json) {
       const ov = overview.json;
       setPill($("ready-pill"), ov.ready?.ready ? "Ready: true" : "Ready: degraded", ov.ready?.ready ? "ok" : "warn");
-      $("sub-crypto").textContent = ov.ready?.crypto || "--";
-      $("sub-durable").textContent = ov.ready?.durable || "--";
-      $("sub-secrets").textContent = ov.ready?.secrets || "--";
-      $("sub-agent").textContent = ov.ready?.agent || "--";
-      $("sub-network").textContent = ov.network_healthy ? "healthy" : "degraded";
-      $("sub-auth").textContent = ov.auth_store_ready ? "ready" : "unavailable";
-      $("sub-acp-hub").textContent = `${ov.acp_hub_enabled_count ?? 0} enabled`;
-      $("sub-arbiter").textContent = ov.arbiter?.toon_disabled ? "disabled" : "active";
+      setSubsystemState("sub-crypto", ov.ready?.crypto || "--");
+      setSubsystemState("sub-durable", ov.ready?.durable || "--");
+      setSubsystemState("sub-secrets", ov.ready?.secrets || "--");
+      setSubsystemState("sub-agent", ov.ready?.agent || "--");
+      setSubsystemState("sub-network", ov.network_healthy ? "healthy" : "degraded");
+      setSubsystemState("sub-auth", ov.auth_store_ready ? "ready" : "unavailable");
+      setSubsystemState("sub-acp-hub", `${ov.acp_hub_enabled_count ?? 0} enabled`);
+      setSubsystemState("sub-arbiter", ov.arbiter?.toon_disabled ? "disabled" : "active");
+      enforcementDisabled = Boolean(ov.arbiter?.toon_disabled);
+      renderKillSwitch();
 
       $("m-cache-size").textContent = String(ov.arbiter?.cache_size ?? "--");
-      $("m-hit-ratio").textContent = Number(ov.arbiter?.cache_hit_ratio ?? 0).toFixed(3);
       $("m-crypto-flags").textContent = `FIPS:${ov.config?.fips_enabled} PQC:${ov.config?.pqc_enabled}`;
       $("m-resp-cache").textContent = `${ov.response_cache_entries ?? 0} entries`;
 
       const errs = ov.errors || { count: 0, recent_errors: [] };
       setPill($("err-rate-badge"), `${errs.count} errors`, errs.count > 0 ? "warn" : "ok");
       $("recent-errors-pre").textContent = errs.recent_errors?.length ? JSON.stringify(errs.recent_errors, null, 2) : "No errors recorded.";
+      if ($("auth-banner")) $("auth-banner").hidden = true;
     } else {
       setPill($("ready-pill"), `Auth: ${overview.status}`, "warn");
+      if ($("auth-banner")) $("auth-banner").hidden = overview.status !== 401;
     }
 
-    if (metrics.ok) {
-      const m = parsePrometheusMetrics(metrics.text);
-      $("m-hits").textContent = String(m.nexus_cache_hits_total ?? 0);
-      $("m-misses").textContent = String(m.nexus_cache_misses_total ?? 0);
-      $("m-saved").textContent = String(m.nexus_estimated_tokens_saved_total ?? 0);
+    const m = metrics.ok ? parsePrometheusMetrics(metrics.text) : null;
+    const tokensSaved = m ? (m.nexus_estimated_tokens_saved_total ?? null) : null;
+    const cacheHits = m ? (m.nexus_cache_hits_total ?? null) : null;
+    const cacheMisses = m ? (m.nexus_cache_misses_total ?? null) : null;
+    const hitRatioPct = overview.ok ? Number(overview.json?.arbiter?.cache_hit_ratio ?? 0) * 100 : null;
+
+    setKvValue("m-hits", cacheHits);
+    setKvValue("m-misses", cacheMisses);
+    setKvValue("m-saved", tokensSaved);
+    setKvValue("m-hit-ratio", hitRatioPct, (v) => v.toFixed(3));
+
+    renderKpi("hud-tokens", "hud-tokens-note", tokensSaved, (v) => String(v));
+    renderKpi("hud-hits", "hud-hits-note", cacheHits, (v) => String(v));
+    renderKpi("hud-ratio", "hud-ratio-note", hitRatioPct, (v) => `${v.toFixed(1)}%`);
+
+    if (violations.ok && violations.json && violations.json.available !== false && Number.isFinite(Number(violations.json.count))) {
+      setO3ViolationCount(Number(violations.json.count));
+    } else {
+      setO3ViolationCount(null);
     }
+
+    const hudUpdated = $("hud-updated");
+    if (hudUpdated) hudUpdated.textContent = `Updated ${new Date().toLocaleTimeString()}`;
 
     $("network-json").textContent = network.ok ? JSON.stringify(network.json, null, 2) : `HTTP ${network.status}: ${network.text}`;
     $("browsers-json").textContent = browsers.ok ? JSON.stringify(browsers.json, null, 2) : `HTTP ${browsers.status}: ${browsers.text}`;
@@ -199,10 +333,10 @@ async function refreshAll() {
       defaultOpt.value = "";
       defaultOpt.textContent = "Default (Active Session / Provider)";
       sel.appendChild(defaultOpt);
-      for (const m of models.json.data) {
+      for (const model of models.json.data) {
         const opt = document.createElement("option");
-        opt.value = m.id;
-        opt.textContent = m.id;
+        opt.value = model.id;
+        opt.textContent = model.id;
         sel.appendChild(opt);
       }
       sel.value = prev;
@@ -212,21 +346,17 @@ async function refreshAll() {
       cachedAcpHub = acpHub.json;
       renderAcpHub();
     }
-    const { gatewayUrl } = loadSettings();
-    $("hermes-env-snippet").textContent = `OPENAI_BASE_URL=${gatewayUrl}/v1\nOPENAI_API_KEY=<your NEXUS_ZT_TOKEN>\nHERMES_MODEL=auto\nAPI_SERVER_ENABLED=true\nAPI_SERVER_HOST=127.0.0.1\nAPI_SERVER_PORT=8642\nAPI_SERVER_KEY=<your hermes api key>\nAPI_SERVER_CORS_ORIGINS=${gatewayUrl}`;
   } catch (err) {
     setPill($("ready-pill"), "Gateway unreachable", "err");
+    setO3ViolationCount(null);
+    setGatewayLinkState("offline");
     $("recent-errors-pre").textContent = String(err);
   }
 }
 
 let activeChatAbort = null;
 let webMcpAbort = null;
-let hermesWs = null;
-let hermesSessionId = null;
-let hermesRpcId = 1;
-let hermesPendingReq = null;
-let activeHermesRunId = null;
+const chatHistory = [];
 
 async function runChat() {
   const engine = $("chat-engine").value;
@@ -281,6 +411,17 @@ async function runChat() {
     }
 
     const selectedModel = $("chat-model").value;
+    const systemPrompt = $("chat-system")?.value?.trim();
+    const temp = Number($("chat-temp")?.value ?? 0.2);
+    const maxTokens = Number($("chat-max-tokens")?.value ?? 1024);
+
+    chatHistory.push({ role: "user", content: prompt });
+    renderChatThread();
+
+    const messages = [];
+    if (systemPrompt) messages.push({ role: "system", content: systemPrompt });
+    messages.push(...chatHistory);
+
     const res = await gwRequest("/v1/chat/completions", {
       method: "POST",
       signal,
@@ -291,11 +432,18 @@ async function runChat() {
       body: JSON.stringify({
         model: selectedModel || undefined,
         user: userId,
-        messages: [{ role: "user", content: prompt }],
+        temperature: Number.isFinite(temp) ? temp : 0.2,
+        max_tokens: Number.isFinite(maxTokens) ? maxTokens : 1024,
+        messages,
       }),
     });
     const ms = Math.round(performance.now() - t0);
     $("chat-meta").textContent = `HTTP ${res.status} (${ms} ms)`;
+    const reply = res.json?.choices?.[0]?.message?.content;
+    if (reply) {
+      chatHistory.push({ role: "assistant", content: reply });
+      renderChatThread();
+    }
     outputEl.textContent = res.json ? JSON.stringify(res.json, null, 2) : res.text;
     refreshAll();
   } catch (err) {
@@ -391,7 +539,15 @@ async function runToonPreview() {
         : (await gwRequest("/admin/arbiter/preview", { method: "POST", body: JSON.stringify({ input }) })).json;
 
     $("toon-output").textContent = data?.text || JSON.stringify(data, null, 2);
-    $("toon-stats").textContent = `${data.format} | converted=${data.converted} | saved=${data.tokens_saved} tokens | score=${Number(data.score).toFixed(3)}`;
+    const inTok = Number(data?.original_tokens ?? Math.ceil(input.length / 4));
+    const outTok = Number(data?.output_tokens ?? Math.max(1, inTok - Number(data?.tokens_saved ?? 0)));
+    const saved = Number(data?.tokens_saved ?? Math.max(0, inTok - outTok));
+    const pct = inTok > 0 ? ((saved / inTok) * 100).toFixed(1) : "0.0";
+    if ($("toon-kpi-in")) $("toon-kpi-in").textContent = String(inTok);
+    if ($("toon-kpi-out")) $("toon-kpi-out").textContent = String(outTok);
+    if ($("toon-kpi-save")) $("toon-kpi-save").textContent = `${pct}%`;
+    if ($("toon-kpi-fmt")) $("toon-kpi-fmt").textContent = String(data?.format || "raw").toUpperCase();
+    $("toon-stats").textContent = `${data.format} | converted=${data.converted} | saved=${saved} tokens | score=${Number(data.score).toFixed(3)}`;
     const bar = $("toon-factors");
     bar.replaceChildren();
     for (const [k, v] of Object.entries(data.factors || {})) {
@@ -536,108 +692,34 @@ function renderAcpHub() {
   }
 }
 
-function appendHermesLog(line) {
-  const pre = $("hermes-ws-log");
-  pre.textContent += `${line}\n`;
-  pre.scrollTop = pre.scrollHeight;
+function renderChatThread() {
+  const box = $("chat-thread");
+  if (!box) return;
+  box.replaceChildren();
+  if (!chatHistory.length) {
+    const empty = document.createElement("div");
+    empty.className = "nx-chat-msg nx-chat-msg--assistant";
+    empty.textContent = "Multi-turn session ready. Select a model or preset and send a completion.";
+    box.appendChild(empty);
+    return;
+  }
+  for (const m of chatHistory) {
+    const div = document.createElement("div");
+    div.className = `nx-chat-msg ${m.role === "user" ? "nx-chat-msg--user" : "nx-chat-msg--assistant"}`;
+    div.textContent = `${m.role.toUpperCase()}: ${m.content}`;
+    box.appendChild(div);
+  }
+  box.scrollTop = box.scrollHeight;
 }
 
-function sendHermesRpc(method, params = {}) {
-  if (!hermesWs || hermesWs.readyState !== WebSocket.OPEN) {
-    throw new Error("Hermes WebSocket is not connected.");
-  }
-  const id = String(hermesRpcId++);
-  hermesWs.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
-  return id;
-}
-
-async function attachHermesGateway() {
-  const pill = $("hermes-ws-pill");
-  setPill(pill, "Attaching...", "warn");
-  $("hermes-ws-log").textContent = "";
-  try {
-    const res = tauriInvoke
-      ? await tauriInvoke("hermes_gateway_attach", { start: true, recover: false })
-      : (await gwRequest("/admin/hermes/attach", { method: "POST", body: JSON.stringify({ start: true, recover: false }) })).json;
-
-    if (!res?.ok || !res.attach?.url) {
-      setPill(pill, "Attach failed", "err");
-      appendHermesLog(JSON.stringify(res, null, 2));
-      return;
-    }
-
-    const { url, protocols } = res.attach;
-    hermesWs?.close();
-    hermesWs = new WebSocket(url, protocols);
-
-    hermesWs.addEventListener("open", () => {
-      setPill(pill, "Connected (hermes-gateway-v1)", "ok");
-      appendHermesLog(`Connected to ${url}`);
-      sendHermesRpc("runtime.describe", {});
-    });
-
-    hermesWs.addEventListener("message", (ev) => {
-      let msg;
-      try {
-        msg = JSON.parse(ev.data);
-      } catch {
-        appendHermesLog(String(ev.data));
-        return;
-      }
-
-      // Server -> client JSON-RPC request (approval / clarify / sudo).
-      if (msg.id && msg.method && !("result" in msg) && !("error" in msg)) {
-        hermesPendingReq = msg;
-        $("hermes-approval-title").textContent = `Hermes Request: ${msg.method}`;
-        $("hermes-approval-body").textContent = JSON.stringify(msg.params || {}, null, 2);
-        $("hermes-approval-box").hidden = false;
-        return;
-      }
-
-      if (msg.method === "gateway.ready") {
-        sendHermesRpc("client.capabilities", { server_requests: true });
-        sendHermesRpc("session.create", {
-          source: "tui",
-          client: { name: "nexus-zt-ui", version: "5.0.0" },
-        });
-      } else if (msg.result?.session_id && !hermesSessionId) {
-        hermesSessionId = msg.result.session_id;
-        appendHermesLog(`Session created: ${hermesSessionId}`);
-      } else if (msg.method === "message.delta") {
-        const pre = $("hermes-ws-log");
-        pre.textContent += msg.params?.delta || msg.params?.text || "";
-      } else if (msg.method === "message.complete") {
-        appendHermesLog("\n[message.complete]");
-      } else if (msg.method === "request.cancel") {
-        $("hermes-approval-box").hidden = true;
-        hermesPendingReq = null;
-      } else if (msg.method || msg.error) {
-        appendHermesLog(JSON.stringify(msg));
-      }
-    });
-
-    hermesWs.addEventListener("close", () => {
-      setPill(pill, "Disconnected", "muted");
-      hermesSessionId = null;
-    });
-  } catch (err) {
-    setPill(pill, "Error", "err");
-    appendHermesLog(String(err));
-  }
-}
-
-async function hermesRunRequest(pathSuffix, method = "POST", payload = null) {
-  const apiUrl = $("hermes-api-url").value.trim();
-  const apiKey = $("hermes-api-key").value.trim() || null;
-  if (method === "GET") {
-    const q = new URLSearchParams({ api_url: apiUrl }).toString();
-    const headers = apiKey ? { "x-hermes-token": apiKey } : {};
-    return gwRequest(`/admin/hermes/runs/${pathSuffix}?${q}`, { method: "GET", headers });
-  }
-  return gwRequest(`/admin/hermes/runs${pathSuffix}`, {
+async function callNativeMcp(method, params = {}) {
+  const out = $("mcp-output");
+  if (out) out.textContent = `Calling ${method}...`;
+  const res = await gwRequest("/v1/mcp", {
     method: "POST",
-    body: JSON.stringify({ api_url: apiUrl, api_key: apiKey, payload }),
+    body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method, params }),
   });
+  if (out) out.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
 }
 
 async function initDesktopControls() {
@@ -666,6 +748,90 @@ async function initDesktopControls() {
     await syncStatus();
     refreshAll();
   });
+}
+
+/* ---------------------------------------------------------------------------
+ * Enforcement mode control (T3): arm -> confirm for the risky direction,
+ * single click for the safe re-enable, and the resulting policyHash is shown.
+ * ------------------------------------------------------------------------ */
+
+let enforcementDisabled = false;
+let killSwitchArmed = false;
+let killSwitchArmTimer = null;
+let killSwitchError = null;
+
+function renderKillSwitch() {
+  const btn = $("kill-switch-rack-btn");
+  const status = $("kill-switch-status");
+  if (btn) {
+    btn.classList.toggle("is-armed", killSwitchArmed);
+    btn.textContent = killSwitchArmed
+      ? "Confirm: disable enforcement"
+      : enforcementDisabled
+        ? "Re-enable enforcement"
+        : "Disable enforcement (pass-through)";
+    btn.setAttribute("aria-pressed", String(killSwitchArmed));
+  }
+  if (status) {
+    status.textContent = killSwitchError
+      ?? (killSwitchArmed
+        ? "Armed — confirm within 8s to switch to pass-through"
+        : enforcementDisabled
+          ? "Enforcement: pass-through (disabled)"
+          : "Enforcement: active");
+  }
+}
+
+function showPolicyHash(hash, mode) {
+  const box = $("kill-switch-policy-hash");
+  const code = $("kill-switch-policy-hash-val");
+  if (!box || !code) return;
+  box.hidden = false;
+  code.textContent = hash || "unavailable";
+  box.dataset.mode = mode || "";
+}
+
+async function onKillSwitchClick() {
+  const status = $("kill-switch-status");
+  const disabling = !enforcementDisabled;
+
+  if (disabling && !killSwitchArmed) {
+    killSwitchArmed = true;
+    renderKillSwitch();
+    clearTimeout(killSwitchArmTimer);
+    killSwitchArmTimer = setTimeout(() => {
+      killSwitchArmed = false;
+      renderKillSwitch();
+    }, 8000);
+    return;
+  }
+
+  killSwitchArmed = false;
+  killSwitchError = null;
+  clearTimeout(killSwitchArmTimer);
+
+  try {
+    const res = await gwRequest("/admin/arbiter/toggle", {
+      method: "POST",
+      body: JSON.stringify({ disabled: disabling }),
+    });
+    if (res.ok && res.json) {
+      enforcementDisabled = Boolean(res.json.toon_disabled);
+      showPolicyHash(res.json.policyHash, res.json.mode);
+    } else {
+      killSwitchError = `Mode change failed (HTTP ${res.status})`;
+    }
+  } catch (err) {
+    killSwitchError = `Mode change failed: ${err instanceof Error ? err.message : String(err)}`;
+  }
+
+  const led = $("rack-led");
+  if (led) {
+    led.classList.add("neo-led--ack");
+    setTimeout(() => led.classList.remove("neo-led--ack"), 650);
+  }
+  renderKillSwitch();
+  refreshAll();
 }
 
 function wireEvents() {
@@ -744,73 +910,96 @@ function wireEvents() {
   });
   $("acp-receipts-close").addEventListener("click", () => $("acp-receipts-dialog").close());
 
-  $("hermes-attach-btn").addEventListener("click", attachHermesGateway);
-  $("hermes-disconnect-btn").addEventListener("click", () => hermesWs?.close());
-  $("hermes-ws-send-btn").addEventListener("click", () => {
-    const prompt = $("hermes-ws-prompt").value;
-    if (!prompt.trim() || !hermesSessionId) return;
-    sendHermesRpc("prompt.submit", { session_id: hermesSessionId, prompt });
-  });
-  $("hermes-ws-stop-btn").addEventListener("click", () => {
-    if (!hermesSessionId) return;
-    sendHermesRpc("session.interrupt", { session_id: hermesSessionId, hold_queue: false });
-  });
-  $("hermes-approve-once").addEventListener("click", () => {
-    if (!hermesPendingReq || !hermesWs) return;
-    hermesWs.send(JSON.stringify({ jsonrpc: "2.0", id: hermesPendingReq.id, result: { choice: "once" } }));
-    $("hermes-approval-box").hidden = true;
-    hermesPendingReq = null;
-  });
-  $("hermes-approve-deny").addEventListener("click", () => {
-    if (!hermesPendingReq || !hermesWs) return;
-    hermesWs.send(JSON.stringify({ jsonrpc: "2.0", id: hermesPendingReq.id, result: { choice: "deny" } }));
-    $("hermes-approval-box").hidden = true;
-    hermesPendingReq = null;
+  $("acp-trace-btn")?.addEventListener("click", async () => {
+    const tid = $("acp-trace-id")?.value?.trim() || "";
+    const q = tid ? `?trace_id=${encodeURIComponent(tid)}` : "";
+    $("acp-trace-pre").textContent = "Querying /admin/acp/correlation...";
+    const res = await gwRequest(`/admin/acp/correlation${q}`);
+    $("acp-trace-pre").textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
   });
 
-  $("hermes-run-start-btn").addEventListener("click", async () => {
-    const input = $("hermes-run-input").value;
-    if (!input.trim()) return;
-    const res = await hermesRunRequest("", "POST", { prompt: input });
-    if (res.json?.run_id) {
-      activeHermesRunId = res.json.run_id;
-      setPill($("hermes-run-pill"), `Run: ${activeHermesRunId}`, "ok");
-    }
-    $("hermes-run-out").textContent = res.json ? JSON.stringify(res.json, null, 2) : res.text;
+  $("banner-auth-btn")?.addEventListener("click", () => $("open-settings-btn")?.click());
+
+  document.querySelectorAll("[data-chat-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const p = btn.dataset.chatPreset;
+      if (p === "toon") {
+        $("chat-prompt").value = JSON.stringify(Array.from({ length: 12 }, (_, i) => ({ id: i + 1, service: `svc-${i}`, latency_ms: 12 + i, ok: true })), null, 2);
+      } else if (p === "audit") {
+        $("chat-prompt").value = "Summarize the current ACP Ed25519 receipt chain invariants and O3 binding violation checks.";
+      } else {
+        $("chat-prompt").value = "Review this Rust function for Systems-Rust momo split, cold paths, and Box<str> layout.";
+      }
+    });
   });
-  $("hermes-run-poll-btn").addEventListener("click", async () => {
-    if (!activeHermesRunId) return;
-    const res = await hermesRunRequest(activeHermesRunId, "GET");
-    $("hermes-run-out").textContent = res.json ? JSON.stringify(res.json, null, 2) : res.text;
+
+  $("chat-clear-btn")?.addEventListener("click", () => {
+    chatHistory.length = 0;
+    renderChatThread();
+    $("chat-output").textContent = "Raw response payload will appear here...";
   });
-  $("hermes-run-steer-btn").addEventListener("click", async () => {
-    if (!activeHermesRunId) return;
-    const res = await hermesRunRequest(`/${activeHermesRunId}/steer`, "POST", { text: $("hermes-run-input").value });
-    $("hermes-run-out").textContent = res.json ? JSON.stringify(res.json, null, 2) : res.text;
+
+  document.querySelectorAll("[data-toon-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const p = btn.dataset.toonPreset;
+      if (p === "yaml") {
+        $("toon-input").value = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: nexus-gateway\nspec:\n  replicas: 3\n  strategy:\n    type: RollingUpdate\n";
+      } else if (p === "logs") {
+        $("toon-input").value = JSON.stringify([
+          { ts: "2026-12-12T03:00:01Z", rule: "K4.allow_edit", agent: "claude-acp", ok: true },
+          { ts: "2026-12-12T03:00:02Z", rule: "K1.deny_kind", agent: "codex-acp", ok: false }
+        ], null, 2);
+      }
+      runToonPreview();
+    });
   });
-  $("hermes-run-stop-btn").addEventListener("click", async () => {
-    if (!activeHermesRunId) return;
-    const res = await hermesRunRequest(`/${activeHermesRunId}/stop`, "POST", {});
-    $("hermes-run-out").textContent = res.json ? JSON.stringify(res.json, null, 2) : res.text;
+
+  $("toon-copy-btn")?.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("toon-output")?.textContent || ""); } catch { /* ignore */ }
   });
-  $("toggle-toon-btn").addEventListener("click", async () => {
-    await gwRequest("/admin/arbiter/toggle", { method: "POST", body: JSON.stringify({}) });
-    refreshAll();
+
+  $("mcp-init-btn")?.addEventListener("click", () => callNativeMcp("initialize", { protocolVersion: "2024-11-05", clientInfo: { name: "nexus-ui", version: "5.0.0" } }));
+  $("mcp-list-btn")?.addEventListener("click", () => callNativeMcp("tools/list", {}));
+  $("mcp-call-btn")?.addEventListener("click", () => {
+    let args = {};
+    try { args = JSON.parse($("mcp-tool-args")?.value || "{}"); } catch { args = {}; }
+    callNativeMcp("tools/call", { name: $("mcp-tool-name")?.value, arguments: args });
   });
-  $("kill-switch-rack-btn")?.addEventListener("click", async () => {
-    await gwRequest("/admin/arbiter/toggle", { method: "POST", body: JSON.stringify({}) });
-    const led = $("rack-led");
-    if (led) {
-      led.classList.add("neo-led--ack");
-      setTimeout(() => led.classList.remove("neo-led--ack"), 650);
-    }
-    refreshAll();
+
+  $("proc-probe-btn")?.addEventListener("click", async () => {
+    const [h, r] = await Promise.all([gwRequest("/health"), gwRequest("/ready")]);
+    $("proc-logs").textContent = JSON.stringify({ health: h.json || h.status, ready: r.json || r.status }, null, 2);
   });
+  $("kill-switch-rack-btn")?.addEventListener("click", onKillSwitchClick);
   $("logo-home-btn")?.addEventListener("click", () => switchView("overview", "Overview & Telemetry"));
   $("material-picker-grid")?.addEventListener("click", (ev) => {
     const btn = ev.target?.closest?.("[data-material-opt]");
     if (btn) applyMaterial(btn.dataset.materialOpt);
   });
+  $("accent-picker-grid")?.addEventListener("click", (ev) => {
+    const btn = ev.target?.closest?.("[data-lm-finish]");
+    if (btn) applyAccentFinish(btn.dataset.lmFinish);
+  });
+  $("cfg-skin")?.addEventListener("change", (ev) => applySkin(ev.target.value));
+  const subsystemGrid = $("subsystem-grid");
+  if (subsystemGrid) {
+    const toggleSubsystemCard = (card) => {
+      const open = card.classList.toggle("is-expanded");
+      card.setAttribute("aria-expanded", String(open));
+    };
+    subsystemGrid.querySelectorAll(".kk-card-hardware").forEach((card) => {
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-expanded", "false");
+      card.addEventListener("click", () => toggleSubsystemCard(card));
+      card.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          toggleSubsystemCard(card);
+        }
+      });
+    });
+  }
   $("acp-violations-btn")?.addEventListener("click", async () => {
     const dlg = $("acp-receipts-dialog");
     const pre = $("acp-receipts-pre");
@@ -821,9 +1010,8 @@ function wireEvents() {
     try {
       const res = await gwRequest("/admin/acp/violations");
       if (pre) pre.textContent = JSON.stringify(res.json || res.text, null, 2);
-      const count = res.json?.count ?? 0;
-      const vp = $("violations-pill");
-      if (vp) setPill(vp, `O3 Violations: ${count}`, count > 0 ? "err" : "ok");
+      const count = res.json?.available === false ? null : Number(res.json?.count ?? 0);
+      setO3ViolationCount(Number.isFinite(count) ? count : null);
     } catch (e) {
       if (pre) pre.textContent = String(e);
     }
@@ -849,9 +1037,13 @@ function wireEvents() {
 
 const initial = loadSettings();
 applyTheme(initial.theme);
+applySkin(localStorage.getItem("nexus_zt_skin") || "enterprise");
+applyAccentFinish(localStorage.getItem("nexus_zt_lm_finish") || "chrome");
 applyMaterial(localStorage.getItem("nexus_zt_material") || "carbon-3k");
 wireEvents();
 initOpticalPhysics();
 initDesktopControls();
 initExperimentalBrowserApis();
 refreshAll();
+
+

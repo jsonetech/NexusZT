@@ -93,7 +93,25 @@ pub struct ToggleArbiterRequest {
     pub disabled: Option<bool>,
 }
 
+/// Effective policy hash for the enforcement mode produced by
+/// [`toggle_arbiter_handler`].
+///
+/// The hash covers the canonical JSON of the resulting mode only, so the
+/// pass-through and enforcing states always hash to distinct values. This is
+/// the same derivation shape as `nexus_acp_wire::PolicyGate`: a mode change is
+/// never silent, the caller can compare the hash before and after.
+fn effective_policy_hash(toon_disabled: bool) -> String {
+    let policy = serde_json::json!({
+        "formatArbiter": if toon_disabled { "pass_through" } else { "enforcing" },
+    });
+    nexus_acp::sha256_hex(&nexus_acp::canonical(&policy))
+}
+
 /// `POST /admin/arbiter/toggle` — toggle or set the `toon_disabled` kill-switch.
+///
+/// The response reports the resulting mode (`enforcing` / `pass_through`) and
+/// the effective `policyHash` for that mode so an operator can verify the
+/// transition that was just applied.
 pub async fn toggle_arbiter_handler(
     State(state): State<AppState>,
     req: Option<Json<ToggleArbiterRequest>>,
@@ -103,8 +121,11 @@ pub async fn toggle_arbiter_handler(
         None => !state.arbiter.is_toon_disabled(),
     };
     state.arbiter.set_toon_disabled(next);
+    let toon_disabled = state.arbiter.is_toon_disabled();
     Json(json!({
-        "toon_disabled": state.arbiter.is_toon_disabled(),
+        "toon_disabled": toon_disabled,
+        "mode": if toon_disabled { "pass_through" } else { "enforcing" },
+        "policyHash": effective_policy_hash(toon_disabled),
     }))
 }
 

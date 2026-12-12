@@ -31,6 +31,8 @@ const DS_WIDGET_CHROME_CSS: &str =
     include_str!("../../../../ui/app/core/design-system/widgets/widget-chrome.css");
 const DS_WORKBENCH_LAYOUT_CSS: &str =
     include_str!("../../../../ui/app/core/design-system/widgets/workbench-layout.css");
+const DS_MATERIALS_PACK_CSS: &str =
+    include_str!("../../../../ui/app/core/design-system/materials/materials-pack.css");
 
 // Self-hosted fonts
 const FONT_GEIST: &[u8] = include_bytes!("../../../../ui/fonts/geist-latin.woff2");
@@ -48,6 +50,8 @@ const TEX_PLATINUM_135: &[u8] =
 const TEX_SCANLINES: &[u8] = include_bytes!("../../../../ui/brand/textures/tex-scanlines.webp");
 const SPRITE_EDITED_63: &[u8] =
     include_bytes!("../../../../ui/assets/aistudio/edited-photo__63__097f7076.png");
+const SPRITE_EDITED_71: &[u8] =
+    include_bytes!("../../../../ui/assets/aistudio/edited-photo__71__66b94315.png");
 const SPRITE_TORX_CARBON: &[u8] = include_bytes!(
     "../../../../ui/assets/aistudio/Pack_de_tornillos_Torx_met_licos_y_placas_de_carbono_e945a4d8.png"
 );
@@ -123,6 +127,10 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
             "text/css; charset=utf-8",
             DS_WORKBENCH_LAYOUT_CSS.as_bytes().to_vec(),
         ),
+        "app/core/design-system/materials/materials-pack.css" => asset_response(
+            "text/css; charset=utf-8",
+            DS_MATERIALS_PACK_CSS.as_bytes().to_vec(),
+        ),
         _ => (StatusCode::NOT_FOUND, "not found").into_response(),
     }
 }
@@ -157,6 +165,9 @@ pub async fn assets_handler(Path(path): Path<String>) -> Response {
     match path.trim_start_matches('/') {
         "aistudio/edited-photo__63__097f7076.png" => {
             asset_response("image/png", SPRITE_EDITED_63.to_vec())
+        }
+        "aistudio/edited-photo__71__66b94315.png" => {
+            asset_response("image/png", SPRITE_EDITED_71.to_vec())
         }
         "aistudio/Pack_de_tornillos_Torx_met_licos_y_placas_de_carbono_e945a4d8.png" => {
             asset_response("image/png", SPRITE_TORX_CARBON.to_vec())
