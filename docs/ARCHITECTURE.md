@@ -36,7 +36,8 @@ flowchart TD
 ## 2. Gateway Request & Observability Lifecycle
 
 1. **Ingress (`nexus-gateway`):**
-   - `RequestBodyLimitLayer` (10 MiB) -> `TimeoutLayer` (`gateway.request_timeout_secs`) -> `TraceLayer` -> `auth_middleware` (Bearer token) -> `ResilientService` (`tower-resilience` circuit breaker + time limiter).
+   - `build_app` wraps the whole router in `ResilientService`. For `POST /v1/chat/completions` only it applies the concurrency limit (`gateway.max_concurrent_requests`, over the limit: `503`), then the `tower-resilience` circuit breaker, then the time limiter (`[resilience]`). Every other route (`/health`, `/ready`, `/metrics`, `/admin/*`, `/ui*`) goes straight to the router.
+   - Inside the router a request passes `RequestBodyLimitLayer` (10 MiB) -> `TimeoutLayer` (`gateway.request_timeout_secs`) -> `TraceLayer` -> `CorsLayer` -> routing. All routes except `/`, `/ui*`, `/fonts/*`, `/brand/*`, `/assets/*` and `/health` then go through `auth_middleware` (Bearer token).
 2. **Context Optimization (`POST /v1/chat/completions`):**
    - Controlled via opt-in headers (`x-preprocess-structured: true` or `x-format-arbiter: true`).
    - `scan_segments` isolates prose from fenced ```` ```json ```` / ```` ```yaml ```` / ```` ```yml ```` blocks and standalone JSON runs.

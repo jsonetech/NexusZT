@@ -65,7 +65,7 @@ Load configuration from TOML (e.g. `config/nexus-zt.toml`). Environment variable
 host = "127.0.0.1"
 port = 3002
 token = "${NEXUS_GATEWAY_TOKEN}"
-max_concurrent_requests = 100
+max_concurrent_requests = 100 # chat requests at once; the next gets 503 + Retry-After
 request_timeout_secs = 120
 
 [browser]
@@ -90,6 +90,16 @@ max_tokens_per_user = 1000000 # prompt + reply tokens per user and window
 max_tokens_total = 0          # all users together; 0 = no limit (a `user` is only a label)
 window_secs = 86400           # 0 = never reset (until restart)
 max_tracked_users = 10000
+
+# Optional: overload protection for POST /v1/chat/completions (these are the
+# defaults). /health, /ready, /metrics, /admin/* and /ui are never held back.
+[resilience]
+circuit_breaker_enabled = true
+failure_rate_percent = 50 # pause the model when this share of the recent calls failed ...
+sliding_window_size = 10  # ... once the window holds this many calls ...
+window_secs = 60          # ... where "recent" means the last this many seconds
+timeout_secs = 120        # a call that takes longer is cut off (504) and counts as failed
+retry_max_attempts = 3    # provider calls: network errors and upstream 408/425/429/5xx only
 ```
 
 ---

@@ -6,6 +6,8 @@ host = "127.0.0.1"
 port = 3002
 # Required: the gateway refuses to start while NEXUS_ZT_TOKEN is unset or empty.
 token = "${NEXUS_ZT_TOKEN}"
+# Chat requests (POST /v1/chat/completions) handled at once; the next one gets
+# 503 with Retry-After instead of waiting. Other routes are not limited.
 max_concurrent_requests = 100
 request_timeout_secs = 120
 
@@ -106,3 +108,26 @@ max_tokens_total = 0
 window_secs = 86400
 # Distinct users tracked at once; past this the oldest window is forgotten.
 max_tracked_users = 10000
+
+[resilience]
+# Overload protection for POST /v1/chat/completions only: /health, /ready,
+# /metrics, /admin/* and /ui keep answering while the model does not. The values
+# below are the defaults.
+#
+# Stop sending requests to the model for 30 s (503 `circuit_open` with
+# Retry-After) when at least `failure_rate_percent` of the calls of the last
+# `window_secs` failed, judged once that window holds `sliding_window_size`
+# calls. A call fails when it answers 502, 504 or 408, or runs past
+# `timeout_secs`; a refused budget (429), a bad request (4xx) or a gateway with
+# no model configured (503) do not count.
+circuit_breaker_enabled = true
+failure_rate_percent = 50
+sliding_window_size = 10
+window_secs = 60
+# A call that takes longer is cut off with 504. It also bounds the wait behind the
+# single shared agent.
+timeout_secs = 120
+# Attempts (the first included) for a call to the upstream provider that failed
+# in a way a second attempt can cure: a network error, or an upstream 408, 425,
+# 429, 500, 502, 503 or 504. Never for a rejected key or a bad request.
+retry_max_attempts = 3

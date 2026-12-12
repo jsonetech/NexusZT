@@ -211,6 +211,36 @@ Remove-Item -Recurse -Force C:\nexus-zt-v5
   empty conversation (the chat endpoint puts the request's own messages in the
   prompt): the agent used to keep its history between calls, which put one
   caller's messages in front of the model while it answered the next.
+- **Overload protection** covers `POST /v1/chat/completions` only. `/health`,
+  `/ready`, `/metrics`, `/admin/*` and the UI are never refused by it, so a
+  probe still answers while the model is down or the circuit is open.
+  - `gateway.max_concurrent_requests` (default 100) is the most chat requests
+    handled at once. The next one is not queued: it gets `503` (`overloaded`)
+    with `Retry-After: 1`. With the shared agent above, it caps how many callers
+    can be waiting for it.
+  - The circuit breaker (`[resilience]`, on unless `circuit_breaker_enabled =
+    false`) judges the calls of the last `window_secs` (60) seconds, once there
+    are `sliding_window_size` (10) of them. If `failure_rate_percent` (50) of
+    them failed it opens: for 30 seconds chat requests get `503`
+    (`circuit_open`) with `Retry-After: 30` without reaching the model, then one
+    request is let through to test it. A call has failed when it answered `502`,
+    `504` or `408`, or ran past `timeout_secs` (120), after which it is cut off
+    with `504` (`upstream_timeout`). A refused budget (`429`), a bad request
+    (`4xx`) and a gateway with no model configured (`503`) do not count. The
+    circuit lives in memory, per gateway process.
+  - Calls to the upstream provider give up on a connection after 10 seconds and
+    on a whole request after 120. A call that failed is repeated, up to
+    `retry_max_attempts` (3) attempts, only when a second attempt can succeed: a
+    network error or an upstream `408`, `425`, `429`, `500`, `502`, `503` or
+    `504`. A rejected key (`401`/`403`), a bad request or an unreadable reply
+    is not repeated (a fallback chain still moves on to its next model). Every
+    model of a fallback chain gets its own attempts, so one request makes up to
+    `retry_max_attempts` times as many upstream calls as the chain has models,
+    and only transient failures use them all.
+  - The agent is not repeated by the gateway: an agent turn can call tools, and
+    running it again would repeat them. The Strands SDK already retries
+    throttling and network errors inside a turn (six attempts, exponential
+    backoff from four seconds).
 - Keep the environment file mode `0600` and never commit it.
 
 ## 9. ACP receipts and the signing key

@@ -13,6 +13,8 @@
 //!
 //! No production path unwraps, expects, panics, or uses `unsafe`.
 
+use std::time::Duration;
+
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -23,6 +25,28 @@ pub const DEFAULT_KIMI_MODEL: &str = "moonshotai/kimi-k3.1-pro";
 /// Default maximum number of tokens to generate when the caller does not specify
 /// a limit.
 pub const DEFAULT_MAX_TOKENS: u32 = 65_536;
+
+/// How long to wait for the connection to the upstream (TCP and TLS) before giving up.
+///
+/// Without a limit an unreachable host is only given up on when the operating system does, which
+/// is minutes, and every retry would wait just as long.
+pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long one request may take, from sending it to reading the whole reply, unless
+/// [`NvidiaKimiClient::with_timeout`] says otherwise.
+pub const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// An HTTP client that gives up on a connection after [`CONNECT_TIMEOUT`] and on a request after
+/// `timeout`.
+fn http_client(timeout: Duration) -> Client {
+    Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(timeout)
+        .build()
+        // Only fails when no TLS backend can be initialised, which `Client::new()` (what this
+        // client used before it had timeouts) cannot survive either.
+        .unwrap_or_else(|_| Client::new())
+}
 
 /// Errors produced by the NVIDIA Kimi provider client.
 #[derive(Debug, thiserror::Error)]
@@ -120,14 +144,23 @@ pub struct NvidiaKimiClient {
 
 impl NvidiaKimiClient {
     /// Create a client for `base_url` authenticating with `api_key` and using the
-    /// default model ([`DEFAULT_KIMI_MODEL`]).
+    /// default model ([`DEFAULT_KIMI_MODEL`]). A connection is given up on after
+    /// [`CONNECT_TIMEOUT`] and a request after [`DEFAULT_REQUEST_TIMEOUT`].
     pub fn new(api_key: impl Into<String>, base_url: impl Into<String>) -> Self {
         Self {
-            client: Client::new(),
+            client: http_client(DEFAULT_REQUEST_TIMEOUT),
             api_key: api_key.into(),
             base_url: base_url.into(),
             model: DEFAULT_KIMI_MODEL.to_owned(),
         }
+    }
+
+    /// Give up on a request after `timeout` (sending it and reading the whole reply), instead of
+    /// [`DEFAULT_REQUEST_TIMEOUT`].
+    #[must_use]
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.client = http_client(timeout);
+        self
     }
 
     /// Override the model id used for subsequent calls.
@@ -331,6 +364,29 @@ mod tests {
             parse_response("not json"),
             Err(ProviderError::Decode(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn a_server_that_never_answers_is_given_up_on_after_the_timeout() {
+        // A listener that accepts the connection (the kernel does, from its backlog) and then
+        // says nothing.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind a local port");
+        let port = listener.local_addr().expect("local address").port();
+        let client = NvidiaKimiClient::new("nvapi-test", format!("http://127.0.0.1:{port}"))
+            .with_timeout(Duration::from_millis(200));
+
+        let started = std::time::Instant::now();
+        let result = client.chat(&[ChatMessage::user("hi")], None).await;
+
+        match result {
+            Err(ProviderError::Transport(err)) => assert!(err.is_timeout(), "{err}"),
+            other => panic!("expected a timeout, got {other:?}"),
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "it must not wait for the operating system"
+        );
+        drop(listener);
     }
 
     #[tokio::test]

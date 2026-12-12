@@ -61,6 +61,25 @@ impl GatewayError {
         }
     }
 
+    /// Whether asking the model again can succeed: a network failure, or an upstream that says it
+    /// is busy or broken (see [`is_transient_status`]).
+    ///
+    /// Everything else is final: an upstream that rejected the request (`400`, `401`, `403`,
+    /// `404`...), an unusable base URL, an unreadable reply, an exhausted budget, a missing
+    /// backend. The agent is not retried either: Strands already retries throttling and network
+    /// errors itself (six attempts by default), and running an agent turn again would repeat its
+    /// tool calls.
+    #[must_use]
+    pub fn is_retryable(&self) -> bool {
+        match self {
+            Self::Provider(nexus_providers::ProviderError::Transport(err)) => !err.is_builder(),
+            Self::Provider(nexus_providers::ProviderError::UpstreamStatus { status, .. }) => {
+                is_transient_status(*status)
+            }
+            _ => false,
+        }
+    }
+
     /// Seconds after which a caller that was turned away may try again, if
     /// waiting would help.
     fn retry_after_secs(&self) -> Option<u64> {
@@ -74,6 +93,14 @@ impl GatewayError {
             _ => None,
         }
     }
+}
+
+/// Upstream HTTP statuses after which the same request may well succeed: the request timed out
+/// (`408`), came too early (`425`), was rate limited (`429`), or the server failed or was
+/// overloaded (`500`, `502`, `503`, `504`). Not `501` or `505`, which will not change.
+#[must_use]
+pub fn is_transient_status(status: u16) -> bool {
+    matches!(status, 408 | 425 | 429 | 500 | 502 | 503 | 504)
 }
 
 impl IntoResponse for GatewayError {
@@ -165,6 +192,76 @@ mod tests {
         assert_eq!(error.parts(), (StatusCode::BAD_REQUEST, "invalid_request"));
         assert_eq!(error.to_string(), "invalid request: `user` is empty");
         assert_eq!(error.into_response().status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[test]
+    fn only_a_busy_or_broken_upstream_is_worth_asking_again() {
+        for status in [408, 425, 429, 500, 502, 503, 504] {
+            assert!(is_transient_status(status), "{status}");
+        }
+        for status in [200, 301, 400, 401, 403, 404, 405, 413, 422, 501, 505] {
+            assert!(!is_transient_status(status), "{status}");
+        }
+
+        let upstream = |status| {
+            GatewayError::Provider(nexus_providers::ProviderError::UpstreamStatus {
+                status,
+                body: String::new(),
+            })
+        };
+        assert!(upstream(503).is_retryable());
+        assert!(!upstream(401).is_retryable(), "a bad key stays bad");
+    }
+
+    #[test]
+    fn errors_that_are_our_own_or_final_are_not_retried() {
+        assert!(!GatewayError::AgentUnavailable.is_retryable());
+        assert!(!GatewayError::DurableUnavailable.is_retryable());
+        assert!(!GatewayError::InvalidRequest("no".to_owned()).is_retryable());
+        assert!(!GatewayError::Resilience("no".to_owned()).is_retryable());
+        assert!(
+            !budget_error(Some(60)).is_retryable(),
+            "waiting is the caller's job"
+        );
+        assert!(
+            !GatewayError::Provider(nexus_providers::ProviderError::EmptyChoices).is_retryable()
+        );
+        assert!(
+            !GatewayError::Provider(nexus_providers::ProviderError::InvalidBaseUrl(
+                "x".to_owned(),
+                "y".to_owned()
+            ))
+            .is_retryable()
+        );
+    }
+
+    #[test]
+    fn a_request_that_could_not_even_be_built_is_not_retried() {
+        let err = reqwest::Client::new()
+            .get("::not a url::")
+            .build()
+            .expect_err("an unusable URL is refused when the request is built");
+        assert!(
+            !GatewayError::Provider(nexus_providers::ProviderError::Transport(err)).is_retryable()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_refused_connection_is_worth_retrying() {
+        // A port nothing listens on: bind to find a free one, then close it.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .expect("bind a local port")
+            .local_addr()
+            .expect("local address")
+            .port();
+        let err = reqwest::Client::new()
+            .get(format!("http://127.0.0.1:{port}/"))
+            .send()
+            .await
+            .expect_err("nothing listens there");
+        assert!(
+            GatewayError::Provider(nexus_providers::ProviderError::Transport(err)).is_retryable()
+        );
     }
 
     #[test]

@@ -279,7 +279,9 @@ pub struct GatewayConfig {
     pub port: u16,
     /// Bearer token required on protected routes.
     pub token: String,
-    /// Maximum number of in-flight requests.
+    /// Most chat-completion requests (`POST /v1/chat/completions`, the route that calls a model)
+    /// handled at once. The next one is turned away with `503` and `Retry-After` instead of
+    /// queueing. Other routes are not limited. At least 1.
     pub max_concurrent_requests: usize,
     /// Per-request timeout, in seconds.
     pub request_timeout_secs: u64,
@@ -603,18 +605,32 @@ impl Default for DurableBackendConfig {
 /// deliberately has no `v4` module, so the type lives here and is wired by the
 /// gateway. The failure rate is expressed as an integer percentage (0–100) so
 /// the type stays `Eq` (the parent [`Config`] derives `Eq`).
+///
+/// The circuit breaker and the time limiter guard the chat-completion route
+/// only; the health, metrics, admin and UI routes are never refused by them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ResilienceConfig {
-    /// Whether the circuit breaker is installed.
+    /// Whether the circuit breaker guards the chat-completion route.
     pub circuit_breaker_enabled: bool,
-    /// Failure-rate threshold that opens the circuit, as a percentage (0–100).
+    /// Share of the calls in the window that must fail to open the circuit, as a
+    /// percentage (1–100). A call fails when the model route answers `502`,
+    /// `504` or `408`, or runs past `timeout_secs`; budget refusals (`429`),
+    /// bad requests (`4xx`) and a gateway with no model configured (`503`) do not
+    /// count.
     pub failure_rate_percent: u32,
-    /// Number of calls the circuit-breaker sliding window observes.
+    /// Calls the window must hold before the failure rate is judged, so that one
+    /// failure out of one call does not open the circuit. At least 1.
     pub sliding_window_size: usize,
-    /// Per-request time-limiter timeout, in seconds.
+    /// How far back the circuit breaker looks, in seconds. Older calls are
+    /// forgotten. At least 1.
+    pub window_secs: u64,
+    /// Per-request time-limiter timeout, in seconds. It also bounds one call of
+    /// the upstream provider.
     pub timeout_secs: u64,
-    /// Maximum attempts (including the first) for the retry layer.
+    /// Maximum attempts (including the first) for the retry layer. Only a
+    /// failure that a second attempt can cure is retried (a network error, or an
+    /// upstream `408`/`425`/`429`/`500`/`502`/`503`/`504`).
     pub retry_max_attempts: usize,
 }
 
@@ -623,7 +639,8 @@ impl Default for ResilienceConfig {
         Self {
             circuit_breaker_enabled: true,
             failure_rate_percent: 50,
-            sliding_window_size: 100,
+            sliding_window_size: 10,
+            window_secs: 60,
             timeout_secs: 120,
             retry_max_attempts: 3,
         }
@@ -949,6 +966,36 @@ mod tests {
     fn a_config_without_a_budget_section_uses_the_defaults() {
         let config: Config = toml::from_str("[gateway]\nport = 3002\n").expect("valid TOML");
         assert_eq!(config.budget, BudgetConfig::default());
+    }
+
+    #[test]
+    fn resilience_defaults_let_a_small_gateway_trip_its_breaker() {
+        let resilience = ResilienceConfig::default();
+        assert!(resilience.circuit_breaker_enabled);
+        assert_eq!(resilience.failure_rate_percent, 50);
+        // A gateway that serves a few requests a minute never sees 100 calls in a window.
+        assert_eq!(resilience.sliding_window_size, 10);
+        assert_eq!(resilience.window_secs, 60);
+        assert_eq!(resilience.timeout_secs, 120);
+        assert_eq!(resilience.retry_max_attempts, 3);
+    }
+
+    #[test]
+    fn a_resilience_section_overrides_only_the_keys_it_names() {
+        let config: Config =
+            toml::from_str("[resilience]\ncircuit_breaker_enabled = false\nwindow_secs = 30\n")
+                .expect("valid TOML");
+        let resilience = config.resilience.expect("the section is present");
+        assert!(!resilience.circuit_breaker_enabled);
+        assert_eq!(resilience.window_secs, 30);
+        assert_eq!(
+            resilience.failure_rate_percent,
+            ResilienceConfig::default().failure_rate_percent
+        );
+        assert_eq!(
+            resilience.sliding_window_size,
+            ResilienceConfig::default().sliding_window_size
+        );
     }
 
     fn test_env(name: &str) -> String {
