@@ -23,7 +23,7 @@ No real secret is ever stored in a tracked file.
 - **Optional — Basil secret broker**: if `config.secrets.broker_socket` is set,
   run the local `basil-core` broker and point the socket path at it. Without a
   broker the gateway falls back to an in-memory static provider for local runs.
-- **Service user** (Linux): a dedicated unprivileged `nexus-zt` user.
+- **Service user** (Linux): a dedicated unprivileged `nexus-zt` user (§3 creates it).
 
 ## 2. Build
 
@@ -39,12 +39,23 @@ cargo build --release -p nexus-gateway
 
    **Linux (systemd):**
    ```bash
-   sudo mkdir -p /opt/nexus-zt-v5 /etc/nexus-zt /var/lib/nexus-zt
-   sudo cp -r target/release/nexus-gateway /opt/nexus-zt-v5/target/release/
-   sudo cp -r config /opt/nexus-zt-v5/config
+   sudo useradd --system --no-create-home --shell /usr/sbin/nologin nexus-zt
+   sudo mkdir -p /opt/nexus-zt-v5/target/release /opt/nexus-zt-v5/config /etc/nexus-zt
+   sudo install -m 0755 target/release/nexus-gateway /opt/nexus-zt-v5/target/release/
+   sudo cp -r config/. /opt/nexus-zt-v5/config/
+   ```
+
+   The first time only: the environment file will hold your secrets, so do not
+   copy the template over it again when you upgrade.
+   ```bash
    sudo cp scripts/deploy/nexus-zt.env.template /etc/nexus-zt/nexus-zt.env
    sudo chmod 0600 /etc/nexus-zt/nexus-zt.env
    ```
+
+   There is no data directory to create: the unit's `StateDirectory=` makes
+   `/var/lib/nexus-zt` and hands it to the service user (§4). The `cp -r` above
+   overwrites the files in `/opt/nexus-zt-v5/config`: re-apply any local edits
+   to them after an upgrade.
 
    **Windows (SCM):**
    ```powershell
@@ -82,18 +93,41 @@ cargo build --release -p nexus-gateway
 
 ```bash
 sudo cp scripts/deploy/nexus-zt-v5.service /etc/systemd/system/
-# Edit WorkingDirectory / ExecStart / EnvironmentFile / ReadWritePaths to
+# Edit WorkingDirectory / ExecStart / NEXUS_ZT_CONFIG / EnvironmentFile to
 # match the host layout created above.
 sudo systemctl daemon-reload
 sudo systemctl enable --now nexus-zt-v5
 journalctl -u nexus-zt-v5 -f
 ```
 
-The unit runs as the `nexus-zt` user with hardening
-(`NoNewPrivileges`, `ProtectSystem=strict`, `PrivateTmp`, empty capability set).
-Only the data directory (`ReadWritePaths=/var/lib/nexus-zt`) is writable, which
-is where the auth session DB and durable SQLite store should live (point the
-TOML `~` paths at `/var/lib/nexus-zt`).
+The unit runs as the `nexus-zt` user with hardening (`NoNewPrivileges`,
+`ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp`, empty capability
+set). The service sees the file system read-only except for its **state
+directory**, `/var/lib/nexus-zt`: `StateDirectory=nexus-zt` makes systemd create
+it, give it to `nexus-zt` (mode `0700`, the ACP signing key is in there) and
+leave it writable. Nothing else has to be created or `chown`ed.
+
+Everything the gateway writes goes there. The shipped configs name their files
+`~/.nexus-zt/...`, and so does the ACP state directory (§9). `~` is the
+service's `$HOME`, and the unit sets `HOME=/var/lib/nexus-zt`, so the files are:
+
+- `/var/lib/nexus-zt/.nexus-zt/sessions.db`: the session store (`[auth]`);
+- `/var/lib/nexus-zt/.nexus-zt/v5/durable.db`: the durable ledger (`[durable]`);
+- `/var/lib/nexus-zt/.nexus-zt/v5/response_cache.db`: the response cache (`[cache]`);
+- `/var/lib/nexus-zt/.nexus-zt/acp-*`, `acp.json` and the rest of the ACP state (§9 to §11).
+
+Without the `HOME` line `~` would be the home recorded for the `nexus-zt`
+account. A system user made with `--no-create-home` has none that exists, and
+`/home` is read-only to the service, so the durable ledger could not be created
+and the gateway would stop at start-up with `opening the durable ledger`. It is
+the one store the gateway cannot run without: when the session store or the
+response cache cannot be opened, it logs a warning and carries on without it.
+
+To keep the data somewhere else, change `StateDirectory=` and `HOME=` together,
+or write absolute paths in the config and set `NEXUS_ACP_STATE_DIR` for the ACP
+files. A path outside the state directory also needs its own `ReadWritePaths=`
+line. `[secrets] broker_socket` in the shipped config points into the state
+directory as well: if you run a Basil broker, set it to the broker's real socket.
 
 Optional log rotation for file-based logging (journald needs none):
 ```bash
@@ -145,22 +179,40 @@ secrets are not embedded in the command line. Failure recovery is set to restart
 after 5s (three times), and applies both when the process dies and when the
 service stops itself with a failure code (`sc.exe failureflag`).
 
+The shipped configs name their data files `~/.nexus-zt/...`, and so does the ACP
+state directory (§9). `~` is the `USERPROFILE` of the account the service runs
+as: the script registers it without `obj=`, which is LocalSystem, whose profile
+is under `C:\Windows\System32\config\systemprofile`. To keep the data in the
+install directory instead, give `[auth]`, `[durable]` and `[cache]` absolute
+paths in the config and set `NEXUS_ACP_STATE_DIR` in the environment file.
+
 ## 6. Health and readiness checks
 
-All endpoints require `Authorization: Bearer <NEXUS_ZT_TOKEN>`.
+`/health` and the Control Center's static files (`/`, `/ui`, `/fonts`, `/brand`,
+`/assets`) answer **without a token**, so a load balancer, a container runtime
+or a systemd watchdog can probe them. Every other route needs
+`Authorization: Bearer <NEXUS_ZT_TOKEN>`, `/ready` and `/metrics` included.
 
-- **Liveness** — `GET /health` → `200` with `{"status":"ok","version":"5.0.0"}`.
-- **Readiness** — `GET /ready` → `200` when ready, `503` when a required
+- **Liveness** — `GET /health` (public) → `200` with
+  `{"status":"ok","version":"5.0.0"}` for as long as the process is serving. It
+  checks nothing else, so it keeps answering while the model is down or the
+  circuit is open.
+- **Readiness** — `GET /ready` (token) → `200` when ready, `503` when a required
   subsystem (crypto provider or durable backend) is absent. The body reports
   per-subsystem state (`crypto`, `durable`, `secrets`, `agent`).
+- **Metrics** — `GET /metrics` (token), in the Prometheus text format. A scraper
+  needs the token as well (in Prometheus, `authorization.credentials_file` in
+  the scrape config).
 
 ```bash
-curl -fsS -H "Authorization: Bearer $NEXUS_ZT_TOKEN" http://127.0.0.1:3002/health
+curl -fsS http://127.0.0.1:3002/health
 curl -fsS -H "Authorization: Bearer $NEXUS_ZT_TOKEN" http://127.0.0.1:3002/ready
 ```
 
 The default bind address is `127.0.0.1:3002` (set in `config/nexus-zt-v5.toml`).
-A missing token, or an empty configured token, yields `401`.
+Anyone who can reach the port can read `/health` and the Control Center's static
+files (no secrets in either, but they do tell a stranger what is running); a
+missing token, or an empty configured token, yields `401` on every other route.
 
 ## 7. Teardown
 
@@ -169,8 +221,10 @@ A missing token, or an empty configured token, yields `401`.
 sudo systemctl disable --now nexus-zt-v5
 sudo rm /etc/systemd/system/nexus-zt-v5.service
 sudo systemctl daemon-reload
-# Optionally remove data and the service user.
-sudo rm -rf /var/lib/nexus-zt /etc/nexus-zt
+# Optionally remove the installation, the data (this deletes the ACP signing key
+# and the receipts) and the service user.
+sudo rm -rf /opt/nexus-zt-v5 /var/lib/nexus-zt /etc/nexus-zt
+sudo userdel nexus-zt
 ```
 
 **Windows:**
@@ -266,8 +320,13 @@ Remove-Item -Recurse -Force C:\nexus-zt-v5
 
 `nexus-gateway acp` and the `nexus-acp-proxy` binary write one signed receipt per
 decision to `acp-receipts.jsonl`, hash-chained per session. Both files live in the
-ACP state directory (`NEXUS_ACP_STATE_DIR`, default `~/.nexus-zt/`);
-`NEXUS_ACP_RECEIPT_LOG` puts the log somewhere else.
+ACP state directory (`NEXUS_ACP_STATE_DIR`, default `~/.nexus-zt/`; under the
+systemd unit that is `/var/lib/nexus-zt/.nexus-zt/`, §4); `NEXUS_ACP_RECEIPT_LOG`
+puts the log somewhere else. The directory belongs to the process that resolves
+it: the service's `/admin/acp/*` endpoints show what the service's own directory
+holds, while `nexus-gateway acp` or `nexus-acp-proxy` started by another account
+write to that account's directory, unless `NEXUS_ACP_STATE_DIR` names the same
+one for both.
 
 - **Signing key.** `acp-signing-key.hex` in the state directory holds the 32-byte
   Ed25519 seed as hex. It is created on the first start (`nexus-gateway --setup`,
