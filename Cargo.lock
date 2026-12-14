@@ -4477,7 +4477,6 @@ checksum = "830b246a0e5f20af87141b25c173cd1b609bd7779a4617d6ec582abaf90870f3"
 name = "nx-assurance"
 version = "0.0.0"
 dependencies = [
- "nx-receipt-format",
  "serde",
  "sha2 0.11.3",
  "thiserror 2.0.21",
@@ -4503,7 +4502,6 @@ name = "nx-receipt-format"
 version = "0.1.0"
 dependencies = [
  "serde",
- "serde_json",
  "thiserror 2.0.21",
 ]
 
@@ -4514,8 +4512,6 @@ dependencies = [
  "nx-assurance",
  "nx-platform",
  "thiserror 2.0.21",
- "tokio",
- "tower",
 ]
 
 [[package]]
