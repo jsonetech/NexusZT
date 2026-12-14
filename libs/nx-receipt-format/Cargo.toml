@@ -1,0 +1,11 @@
+[package]
+name = "nx-receipt-format"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Canonical receipt format and posture schema for NEXUS-SENTINEL"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }

@@ -1,0 +1,19 @@
+name: NEXUS-SENTINEL CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  core-invariants:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo run -p xtask -- arch
+      - run: cargo test -p nx-receipt-format -p nx-assurance -p nx-crypto-ct -p nx-platform -p nx-runtime -p nexus-acp
+      - run: cargo test -p nexus-acp-nexus --lib lease
+      - run: cargo test -p nexus-acp-nexus --lib anchor
