@@ -331,3 +331,122 @@ mod tests {
         assert!(key.verify_strict(&first, &signature).is_ok());
     }
 }
+
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+    use alloc::{string::String, vec::Vec};
+
+    fn any_kill_level() -> KillLevel {
+        let level: u8 = kani::any();
+        kani::assume(level <= KillLevel::Quarantined as u8);
+        match level {
+            0 => KillLevel::Operational,
+            1 => KillLevel::Throttled,
+            2 => KillLevel::PassThrough,
+            3 => KillLevel::Quarantined,
+            _ => unreachable!(),
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn monotonic_without_valid_override_and_allow_only_operational() {
+        let mut switch = KillSwitch {
+            level: any_kill_level(),
+        };
+        let unsigned_override = SignedOverride {
+            actor: String::new(),
+            reason: String::new(),
+            signature: Vec::new(),
+            signer_id: kani::any(),
+        };
+        let targets = [
+            any_kill_level(),
+            any_kill_level(),
+            any_kill_level(),
+            any_kill_level(),
+        ];
+
+        for target in targets {
+            let before_escalation = switch.level();
+            switch.escalate(target);
+            kani::assert(
+                switch.level() >= before_escalation,
+                "escalation must never decrease the kill level",
+            );
+            kani::assert(
+                switch.permits_allow() == (switch.level() == KillLevel::Operational),
+                "only the operational level permits allow",
+            );
+
+            let before_rejected_deescalation = switch.level();
+            let result = switch.deescalate(target, &unsigned_override);
+            kani::assert(result.is_err(), "an unsigned override must be rejected");
+            kani::assert(
+                switch.level() == before_rejected_deescalation,
+                "a rejected override must not change the kill level",
+            );
+            kani::assert(
+                switch.level() >= before_escalation,
+                "a transition without a valid override must remain monotonic",
+            );
+            kani::assert(
+                switch.permits_allow() == (switch.level() == KillLevel::Operational),
+                "only the operational level permits allow after de-escalation",
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod property_tests {
+    use super::*;
+    use alloc::{string::String, vec::Vec};
+    use proptest::prelude::*;
+
+    fn kill_level() -> impl Strategy<Value = KillLevel> {
+        (0..=3u8).prop_map(|level| match level {
+            0 => KillLevel::Operational,
+            1 => KillLevel::Throttled,
+            2 => KillLevel::PassThrough,
+            3 => KillLevel::Quarantined,
+            _ => unreachable!(),
+        })
+    }
+
+    proptest! {
+        #[test]
+        fn escalation_and_unsigned_override_preserve_monotonicity(
+            initial in kill_level(),
+            targets in prop::collection::vec(kill_level(), 1..16),
+        ) {
+            let mut switch = KillSwitch { level: initial };
+            let unsigned_override = SignedOverride {
+                actor: String::new(),
+                reason: String::new(),
+                signature: Vec::new(),
+                signer_id: [0; 32],
+            };
+
+            for target in targets {
+                let before_escalation = switch.level();
+                switch.escalate(target);
+                prop_assert!(switch.level() >= before_escalation);
+                prop_assert_eq!(
+                    switch.permits_allow(),
+                    switch.level() == KillLevel::Operational
+                );
+
+                let before_rejected_deescalation = switch.level();
+                prop_assert!(switch.deescalate(target, &unsigned_override).is_err());
+                prop_assert_eq!(switch.level(), before_rejected_deescalation);
+                prop_assert!(switch.level() >= before_escalation);
+                prop_assert_eq!(
+                    switch.permits_allow(),
+                    switch.level() == KillLevel::Operational
+                );
+            }
+        }
+    }
+}

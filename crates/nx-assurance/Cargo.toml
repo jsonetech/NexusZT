@@ -17,3 +17,9 @@ sha2 = { version = "0.11", default-features = false }
 # `default-features = false` drops the precomputed-table fast path and zeroize
 # integration without affecting sign/verify or `verify_strict`.
 ed25519-dalek = { version = "3", default-features = false }
+
+[dev-dependencies]
+proptest = "1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
