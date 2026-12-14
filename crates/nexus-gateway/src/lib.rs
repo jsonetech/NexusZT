@@ -76,6 +76,22 @@ pub fn build_router(state: AppState) -> Router {
             get(routes::admin::acp_correlation_handler),
         )
         .route(
+            "/admin/acp/posture",
+            get(routes::admin::acp_posture_handler),
+        )
+        .route(
+            "/admin/acp/review/queue",
+            get(routes::admin::acp_review_queue_handler),
+        )
+        .route(
+            "/admin/acp/review/ack",
+            post(routes::admin::acp_review_ack_handler),
+        )
+        .route(
+            "/admin/acp/review/decide",
+            post(routes::admin::acp_review_decide_handler),
+        )
+        .route(
             "/admin/acp-hub/agents",
             get(routes::acp_hub::list_agents_handler),
         )

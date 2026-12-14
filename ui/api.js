@@ -67,3 +67,25 @@ export function encodeBase64Utf8(str) {
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin);
 }
+
+export async function getAcpPosture() {
+  return gwRequest("/admin/acp/posture");
+}
+
+export async function getReviewQueue() {
+  return gwRequest("/admin/acp/review/queue");
+}
+
+export async function ackReviewItem(id, reviewerNote) {
+  return gwRequest("/admin/acp/review/ack", {
+    method: "POST",
+    body: JSON.stringify({ id, reviewer_note: reviewerNote }),
+  });
+}
+
+export async function submitReviewChoice(id, choice) {
+  return gwRequest("/admin/acp/review/decide", {
+    method: "POST",
+    body: JSON.stringify({ id, choice }),
+  });
+}
