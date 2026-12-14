@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use alloc::{string::String, vec::Vec};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 

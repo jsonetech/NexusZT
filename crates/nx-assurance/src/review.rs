@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use alloc::string::String;
 use serde::{Deserialize, Serialize};
 
 /// First-stage review view. Structurally omits agent recommendation to prevent anchoring.

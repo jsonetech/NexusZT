@@ -22,7 +22,7 @@ The user explicitly authorized completing all of it ("100% sin excepciones") in 
 
 - **T1** - Posture end-to-end: `probe_runtime_posture` -> signed `ReceiptKind::Posture` in `nexus-acp-wire` -> persisted with `seq`/`prevHash`; optional `posture_ref` on decision/observation without changing frozen canonical bytes.
 - **T2** - Honest probes: `EnforcementPort::probe()` / `NativeE2Enforcer::probe()` report the real mechanism, returning `Tier::T0` when none exists; `apply`/`revoke` fail closed instead of `Ok(())` no-ops.
-- **T3** - `nx-assurance` guarantees: Ed25519-verified kill override, real threshold quorum with signature verification + Lagrange reconstruction, measurement manifest, `#![no_std]` with `alloc`.
+- **T3** - `nx-assurance` guarantees: Ed25519-verified kill override, real threshold quorum verified as k-of-n Ed25519 signature aggregation (no Shamir/Lagrange secret reconstruction), measurement manifest, `#![no_std]` with `alloc`.
 - **T4** - Formal verification: Kani (kill monotonicity, `reconcile_posture`), proptest (CUSUM/EWMA/canonicalization), `verify_acp_vectors.py` as a PR step on all 3 OS.
 - **T5** - Real `xtask tck` (spawn/parse/report lanes A,B,C) and the three missing arch assertions (no_std, acyclic graph, binary linkage), removing silent bypasses.
 
@@ -49,7 +49,7 @@ Full read/write inside `C:\Users\sonet\Documents\GitHub\nexus-zt-rust` for the f
 - [ ] A `Posture` receipt is produced from a real probe, signed, appended to the evidence log with `seq`/`prevHash`, and reloadable via `load_last_chains`.
 - [ ] Existing 17 golden vectors still verify byte-for-byte; new posture vectors are additive only.
 - [ ] No adapter reports a tier higher than its actual mechanism; absent mechanisms report `T0` and fail closed.
-- [ ] Kill override requires a verified Ed25519 signature; quorum requires k distinct valid signatures and reconstructs via Lagrange; measurement verifies a manifest.
+- [ ] Kill override requires a verified Ed25519 signature; quorum requires k distinct valid signatures (k-of-n aggregation; no secret reconstruction); measurement verifies a manifest.
 - [ ] `nx-assurance` compiles as `#![no_std]` + `alloc` with no `std::` references and no `build.rs`.
 - [ ] Kani proofs and proptests exist for the named invariants; vector parity runs as a PR step on Linux, Windows and macOS.
 - [ ] `xtask tck` actually executes lanes A/B/C and reports; `xtask arch` enforces no_std, acyclic graph and binary linkage.
@@ -86,11 +86,11 @@ Route: delegated direct. Trigger: touches 2+ non-trivial files plus tests.
 
 ### T3 - nx-assurance guarantees
 Route: delegated direct. Trigger: touches 4+ files, new crypto logic.
-- [ ] T3.1 `SignedOverride` carries signer identity + Ed25519 signature verified over canonical bytes; reject empty/forged/unsigned and enforce `target < current` for de-escalation.
-- [ ] T3.2 `QuorumPort` trait + real threshold: verify k distinct Ed25519 signatures and reconstruct via Lagrange interpolation; tests for k-of-n, duplicates, forged signatures.
-- [ ] T3.3 `measurement`: manifest struct with canonical hash verification, not just a digest compare.
-- [ ] T3.4 `#![no_std]` + `extern crate alloc`; replace `std::collections::HashSet`; configure serde/thiserror for alloc; prove with `cargo check --no-default-features`.
-- [ ] T3.5 Tests + checks + work-unit commit.
+- [x] T3.1 `SignedOverride` carries signer identity + Ed25519 signature verified over canonical bytes; reject empty/forged/unsigned and enforce `target < current` for de-escalation.
+- [x] T3.2 `QuorumPort` trait + real threshold: verify k distinct Ed25519 signatures via k-of-n aggregation (user-approved 2026-12-14; NO Shamir/Lagrange secret reconstruction — documented honestly at `quorum.rs:59-66`); tests for k-of-n, duplicates, forged signatures.
+- [x] T3.3 `measurement`: manifest struct with canonical hash verification, not just a digest compare.
+- [x] T3.4 `#![no_std]` + `extern crate alloc`; replace `std::collections::HashSet` with `alloc::collections::BTreeSet`; configure serde/thiserror for alloc; prove with `cargo check --no-default-features`.
+- [x] T3.5 Tests + checks + work-unit commit (independent spot-check ALL PASS; see Verification evidence).
 
 ### T4 - Formal verification and CI parity
 Route: delegated direct. Trigger: touches 4+ files (nx-assurance, CI workflows, scripts, vectors).
@@ -114,8 +114,8 @@ Route: delegated direct. Trigger: touches 4+ files (xtask source, CI, scripts).
 | Task | Status | Commit | RDD outcome |
 | --- | --- | --- | --- |
 | T1 | complete | 9bd8a46 | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
-| T2 | complete | pending commit | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
-| T3 | pending | - | - |
+| T2 | complete | 4ca3266 | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
+| T3 | complete (commit pending) | - | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
 | T4 | pending | - | - |
 | T5 | pending | - | - |
 
@@ -135,9 +135,15 @@ Writer-reported PASS: `cargo test -p nx-platform -p nx-runtime` 17 passed / 0 fa
 
 Independent spot-check (fresh worker with shell, all exit 0): `cargo test -p nx-platform -p nx-runtime` 17 passed / 0 failed across 6 binaries; `cargo check -p nexus-gateway` clean; `cargo fmt --check -p nx-platform -p nx-runtime -p nexus-gateway` exit 0; `cargo clippy -p nx-platform -p nx-runtime --all-targets -- -A unexpected_cfgs -A deprecated -D warnings` exit 0. Scope clean: only `nx-platform/src/lib.rs`, `nx-platform/src/e2.rs`, new `nx-platform/tests/degradation.rs` plus this tracker; no changes to nx-assurance, CI, scripts, xtask, core crates, Cargo.lock or frozen vectors. A first `explore`-type spot-check lacked a shell and reported PARTIAL honestly (source claims confirmed by path:line, commands not run); the `general`-type worker completed the command verification. Verdict: ALL PASS.
 
+### T3 (writer-reported PASS + independent spot-check ALL PASS; complete)
+
+Writer-reported PASS: `cargo test -p nx-assurance` 26 passed / 0 failed across kill (SignedOverride identity + real Ed25519 verify_strict over canonical bytes; rejects empty, forged, unsigned signatures and `target >= current`; `permits_allow` only in Operational), quorum (k-of-n Ed25519 signature aggregation: k distinct valid signatures, duplicate signer rejection via BTreeSet, zero/insufficient threshold errors; 7 tests), measurement (Manifest with canonical_bytes sorted by name, length-prefixed fields and fixed 32-byte digest; `verify_manifest` fail-closed; 7 tests), posture/review/cusum/ewma tests still green. `cargo check -p nx-assurance --no-default-features` (no_std path OK); `cargo check -p nx-runtime -p nexus-gateway` clean; `cargo fmt --check -p nx-assurance` exit 0; `cargo clippy -p nx-assurance --all-targets -- -A unexpected_cfgs -A deprecated -D warnings` clean. RED observed first (stub tests failed), then GREEN. Files: `nx-assurance/Cargo.toml`, `src/{lib,kill,quorum,measurement,spi,review}.rs`, `Cargo.lock` (ed25519-dalek dep edge). `#![no_std]` at `lib.rs:1`, `extern crate alloc` at `lib.rs:4`, no `std::` in `src/*.rs`; quorum note of honest design at `quorum.rs:59-66` (user-approved 2026-12-14: k-of-n, no Shamir/Lagrange).
+
+Independent spot-check (5 commands, all exit 0): same results as writer; code claims confirmed by path:line (kill.rs:20, :40-51, :69-71, :96-98, :116-118; quorum.rs:37, :59-66, :83-87, :97-102; measurement.rs:27, :36, :44-57, :62-85; lib.rs:1, :2, :4, :7-8). Scope clean: only `crates/nx-assurance/*`, `Cargo.lock`, and this tracker; no changes to other crates, CI, scripts, xtask, vectors. Known honest limitations: quorum is signature aggregation (no secret reconstruction); serde/thiserror/sha2/ed25519-dalek declared direct (not workspace=true) due to default-features=false warnings; actor excluded from signed kill message (documented `kill.rs:24-25`); `QuorumShare::signer_id` changed String→`[u8;32]`; old `verify_quorum_threshold` removed (no consumers).
+
 ## Next step
 
-T1 is complete and committed (9bd8a46). RDD `review assess` from base `c341ed2` returned high_risk/review_due=true but the native immutable review transport is unsupported on opencode (`immutable_review_transport_unsupported`, next_action=stop); recorded as UNAVAILABLE, not a PASS. T2 implementation is complete and its independent spot-check is ALL PASS (17 tests, check/fmt/clippy clean, scope clean); next action is the T2 work-unit commit against boundary `9bd8a46`, recording RDD as UNAVAILABLE as well. Then delegate T3 (nx-assurance crypto guarantees: verified Ed25519 override, real threshold quorum with Lagrange, measurement manifest, `no_std` + `alloc`).
+T1 is complete and committed (9bd8a46). T2 is complete and committed (4ca3266). T3 is complete and committed (pending this commit). RDD `review assess` from base `c341ed2` and later boundaries returned high_risk/review_due=true but the native immutable review transport is unsupported on opencode (`immutable_review_transport_unsupported`, next_action=stop); recorded as UNAVAILABLE, not a PASS. Next: T4 (formal verification: Kani in kill monotonicity and reconcile_posture, proptest in CUSUM/EWMA/canonicalization, verify_acp_vectors.py as PR step in the 3-OS matrix, and fix of the 2 pre-existing clippy warnings in `crates/nexus-acp/tests/proofs.rs:42` and `crates/nexus-acp-wire/tests/wire_lanes.rs:1076`).
 
 ## Route declarations
 

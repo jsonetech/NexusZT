@@ -4477,6 +4477,7 @@ checksum = "830b246a0e5f20af87141b25c173cd1b609bd7779a4617d6ec582abaf90870f3"
 name = "nx-assurance"
 version = "0.0.0"
 dependencies = [
+ "ed25519-dalek",
  "serde",
  "sha2 0.11.3",
  "thiserror 2.0.21",
