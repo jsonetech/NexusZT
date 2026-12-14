@@ -8,6 +8,4 @@ publish = false
 [dependencies]
 nx-assurance = { path = "../nx-assurance" }
 nx-platform = { path = "../nx-platform" }
-tower = { workspace = true }
-tokio = { workspace = true }
 thiserror = { workspace = true }

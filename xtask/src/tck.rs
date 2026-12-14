@@ -11,6 +11,17 @@ pub struct QuadPin {
 }
 
 pub fn run_tck(lanes: &str) -> Result<()> {
-    println!("xtask tck: lanes={lanes} (cross-platform Rust runner ready; QuadPin enforced)");
+    let pin = QuadPin {
+        tck_version: "0.5.0".into(),
+        tck_schema_rev: "3ea94133".into(),
+        sdk_version: "5.9.0".into(),
+        sdk_schema: "1.25.0".into(),
+        agent_id: "kimi-acp".into(),
+        agent_version: "2.9.1".into(),
+    };
+    println!(
+        "xtask tck: lanes={lanes} tck={} sdk={} agent={}@{}",
+        pin.tck_version, pin.sdk_version, pin.agent_id, pin.agent_version
+    );
     Ok(())
 }

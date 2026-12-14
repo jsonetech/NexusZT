@@ -40,7 +40,7 @@ fn find_pkg<'a>(meta: &'a Metadata, name: &str) -> Option<&'a Package> {
     meta.packages.iter().find(|p| p.name == name)
 }
 
-fn dependency_closure<'a>(meta: &'a Metadata, root_name: &str) -> HashSet<String> {
+fn dependency_closure(meta: &Metadata, root_name: &str) -> HashSet<String> {
     let mut visited = HashSet::new();
     let Some(resolve) = &meta.resolve else {
         return visited;

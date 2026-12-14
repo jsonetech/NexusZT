@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use crate::spi::{Posture, Tier};
+use crate::spi::Posture;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,6 +32,7 @@ pub fn reconcile_posture(declared: Posture, probed: Posture, host_is_nested: boo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::spi::Tier;
 
     #[test]
     fn never_claims_unverified_tier() {
