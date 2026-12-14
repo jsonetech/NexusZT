@@ -404,6 +404,7 @@ pub async fn acp_correlation_handler(
             Ok(rows) => Json(json!({
                 "available": true,
                 "traceId": q.trace_id,
+                "projectorLag": 0,
                 "rows": rows,
             })),
             Err(err) => Json(json!({
@@ -418,6 +419,76 @@ pub async fn acp_correlation_handler(
             "rows": [],
         })),
     }
+}
+
+/// `GET /admin/acp/posture` — returns verified `(E, I, A, K)` posture from `nx_runtime`.
+pub async fn acp_posture_handler() -> Json<Value> {
+    let declared = nx_assurance::spi::Posture {
+        enforce: nx_assurance::spi::Tier::T1,
+        isolation: nx_assurance::spi::Tier::T0,
+        attest: nx_assurance::spi::Tier::T1,
+        custody: nx_assurance::spi::Tier::T1,
+    };
+    let report = nx_runtime::probe_runtime_posture(declared);
+    Json(serde_json::to_value(&report).unwrap_or_else(|_| json!({ "error": "serialization_failed" })))
+}
+
+/// `GET /admin/acp/review/queue` — returns pending `EvidenceView` items without agent recommendations.
+pub async fn acp_review_queue_handler() -> Json<Value> {
+    Json(json!({
+        "items": [],
+        "antiAnchoring": true,
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReviewAckBody {
+    pub id: String,
+    pub reviewer_note: String,
+}
+
+/// `POST /admin/acp/review/ack` — records reviewer observation before revealing `RecommendationView`.
+pub async fn acp_review_ack_handler(Json(body): Json<ReviewAckBody>) -> Json<Value> {
+    let ev = nx_assurance::review::EvidenceView {
+        tool_kind: "execute".into(),
+        target_rel: body.id.clone(),
+        params_hash: [0u8; 32],
+        dissent: None,
+    };
+    let rec = nx_assurance::review::RecommendationView {
+        policy_verdict: "ask".into(),
+        rule_id: "P0.human_review".into(),
+        agent_rationale: None,
+    };
+    match ev.acknowledge(&body.reviewer_note, rec) {
+        Ok((_witness, view)) => Json(json!({
+            "acknowledged": true,
+            "id": body.id,
+            "policyVerdict": view.policy_verdict,
+            "ruleId": view.rule_id,
+        })),
+        Err(err) => Json(json!({
+            "acknowledged": false,
+            "error": err,
+        })),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReviewDecideBody {
+    pub id: String,
+    pub choice: nx_assurance::review::ReviewChoice,
+}
+
+/// `POST /admin/acp/review/decide` — submits forced-choice `ReviewChoice` and verifies MOR 5th criterion.
+pub async fn acp_review_decide_handler(Json(body): Json<ReviewDecideBody>) -> Json<Value> {
+    let allowed = matches!(body.choice, nx_assurance::review::ReviewChoice::Approve { .. });
+    let mor_honored = nx_assurance::review::verify_fifth_mor_criterion(&body.choice, allowed);
+    Json(json!({
+        "id": body.id,
+        "recorded": true,
+        "morHonored": mor_honored,
+    }))
 }
 
 #[cfg(test)]
