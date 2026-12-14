@@ -154,6 +154,38 @@
           "lostCount": 3
         }
       }
+    },
+    {
+      "canonical": "{\"a_tier\":1,\"alg\":\"Ed25519\",\"degraded\":true,\"e_tier\":1,\"host_is_nested\":false,\"i_tier\":0,\"k_tier\":1,\"kid\":\"b600306cfa76723f\",\"kind\":\"posture\",\"platform\":\"windows-x86_64\",\"prevHash\":\"e321eebc5105e727641a711788216f3c98b4ebf02cecd664106e24c3f452fff4\",\"probe_evidence\":{\"appcontainer\":false,\"kvm\":null,\"landlock_abi\":null,\"se\":null,\"tpm2\":true},\"seq\":4,\"sessionId\":\"s12\",\"ts\":\"2026-12-12T00:00:04Z\",\"v\":\"1.2\"}",
+      "payloadSha256": "1ebfb6712d86d096e2b67e8ae7424d3296fb1ff5fc9adcf8e41acffce2a2ab0c",
+      "signatureHex": "0a6e3b1d795f1158b640d203ad02f4e8e4fc656e75a0650b733c6be509e80edd338672c6ee11bec44899912ae8147e962b4b77f88cfbe8633b4898660fab0c04",
+      "publicKeyHex": "197f6b23e16c8532c6abc838facd5ea789be0c76b2920334039bfa8b3d368d61",
+      "kid": "b600306cfa76723f",
+      "alg": "Ed25519",
+      "receipt": {
+        "v": "1.2",
+        "kind": "posture",
+        "ts": "2026-12-12T00:00:04Z",
+        "kid": "b600306cfa76723f",
+        "alg": "Ed25519",
+        "sessionId": "s12",
+        "seq": 4,
+        "prevHash": "e321eebc5105e727641a711788216f3c98b4ebf02cecd664106e24c3f452fff4",
+        "e_tier": 1,
+        "i_tier": 0,
+        "a_tier": 1,
+        "k_tier": 1,
+        "platform": "windows-x86_64",
+        "degraded": true,
+        "host_is_nested": false,
+        "probe_evidence": {
+          "landlock_abi": null,
+          "appcontainer": false,
+          "kvm": null,
+          "tpm2": true,
+          "se": null
+        }
+      }
     }
   ]
 }

@@ -4502,6 +4502,7 @@ name = "nx-receipt-format"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
@@ -4509,8 +4510,11 @@ dependencies = [
 name = "nx-runtime"
 version = "0.0.0"
 dependencies = [
+ "nexus-acp",
+ "nexus-acp-wire",
  "nx-assurance",
  "nx-platform",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

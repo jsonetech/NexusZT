@@ -38,6 +38,8 @@ pub enum ReceiptKind {
     Observation,
     /// Signed declaration of lost observation receipts due to sink overflow.
     AuditGap,
+    /// Honest, probed execution posture of the runtime (`E/I/A/K` tiers).
+    Posture,
 }
 
 /// Reference linking an observation receipt back to its authorizing decision.
@@ -48,6 +50,17 @@ pub struct DecisionRef {
     pub seq: u64,
     /// Canonical SHA-256 request hash of the authorizing decision receipt.
     pub request_hash: String,
+}
+
+/// Optional reference linking a decision or observation to the posture receipt under
+/// which it was taken. Absent means no posture was recorded, never `null`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PostureRef {
+    /// Sequence number of the referenced posture receipt in the same session chain.
+    pub seq: u64,
+    /// Canonical SHA-256 hex (`payload_sha256`) of the referenced posture receipt.
+    pub hash: String,
 }
 
 /// Who actually made the final decision returned on the wire.
@@ -345,8 +358,45 @@ pub struct ReceiptV12BuildInput<'a> {
     pub kind: ReceiptKind,
     /// Optional reference to the authorizing decision receipt (`seq`, `requestHash`).
     pub decision_ref: Option<&'a DecisionRef>,
+    /// Optional reference to the posture receipt this receipt was taken under.
+    /// Omitted from canonical bytes when `None` so the 17 frozen vectors stay identical.
+    pub posture_ref: Option<&'a PostureRef>,
     /// Optional gap metadata payload when `kind == ReceiptKind::AuditGap`.
     pub gap: Option<Value>,
+}
+
+/// Input parameters for constructing a v1.2 `ReceiptKind::Posture` receipt.
+///
+/// Posture receipts use the v1.2 version and domain (they are a kind, not a new
+/// version) but carry a distinct, domain-separated payload: the probed `E/I/A/K`
+/// tiers, platform, degradation flag, and optional probe evidence.
+pub struct PostureBuildInput<'a> {
+    /// RFC 3339 UTC timestamp from the injected clock.
+    pub ts: &'a str,
+    /// Signer `kid` (hex16).
+    pub kid: &'a str,
+    /// ACP session id owning this posture chain position.
+    pub session_id: &'a str,
+    /// Per-session sequence number.
+    pub seq: u64,
+    /// Canonical SHA-256 hex of the previous receipt (or [`GENESIS_PREV_HASH`]).
+    pub prev_hash: &'a str,
+    /// Verified enforcement tier (`0..=3`).
+    pub e_tier: u8,
+    /// Verified isolation tier (`0..=3`).
+    pub i_tier: u8,
+    /// Verified attestation tier (`0..=3`).
+    pub a_tier: u8,
+    /// Verified key-custody tier (`0..=3`).
+    pub k_tier: u8,
+    /// Platform identifier the probe ran on.
+    pub platform: &'a str,
+    /// `true` when declared posture was degraded to match the probe.
+    pub degraded: bool,
+    /// Present when the host is nested (WSL/VM); omitted when unknown.
+    pub host_is_nested: Option<bool>,
+    /// Optional fine-grained mechanism evidence.
+    pub probe_evidence: Option<&'a Value>,
 }
 
 /// Builds a v1.2 audit receipt JSON payload.
@@ -356,10 +406,15 @@ pub fn build_v1_2(input: &ReceiptV12BuildInput<'_>) -> Value {
         ReceiptKind::Decision => "decision",
         ReceiptKind::Observation => "observation",
         ReceiptKind::AuditGap => "audit_gap",
+        // `build_posture` is the real constructor. This arm only keeps the match
+        // exhaustive; the resulting envelope lacks tier fields and verification
+        // rejects it, so misuse fails closed.
+        ReceiptKind::Posture => "posture",
     };
     let verdict_str = match input.kind {
         ReceiptKind::Observation => "observed",
         ReceiptKind::AuditGap => "gap",
+        ReceiptKind::Posture => "posture",
         ReceiptKind::Decision => match input.base.verdict.decision {
             Decision::Allow => "allow",
             Decision::Deny => "deny",
@@ -406,8 +461,46 @@ pub fn build_v1_2(input: &ReceiptV12BuildInput<'_>) -> Value {
         "breakerOpen": input.base.breaker_open,
         "redaction": input.base.redaction,
     });
+    if let Some(posture) = input.posture_ref {
+        obj["postureRef"] = serde_json::json!({
+            "seq": posture.seq,
+            "hash": posture.hash,
+        });
+    }
     if let Some(gap_val) = &input.gap {
         obj["gap"] = gap_val.clone();
+    }
+    obj
+}
+
+/// Builds a v1.2 `posture` receipt JSON payload.
+///
+/// The envelope stays in the v1.2 domain so existing verification dispatches on
+/// `receipt["v"]` unchanged; the posture-specific fields use the snake_case shape
+/// shared with `nx-receipt-format::PosturePayload`.
+#[must_use]
+pub fn build_posture(input: &PostureBuildInput<'_>) -> Value {
+    let mut obj = serde_json::json!({
+        "v": RECEIPT_VERSION_V1_2,
+        "kind": "posture",
+        "ts": input.ts,
+        "kid": input.kid,
+        "alg": "Ed25519",
+        "sessionId": input.session_id,
+        "seq": input.seq,
+        "prevHash": input.prev_hash,
+        "e_tier": input.e_tier,
+        "i_tier": input.i_tier,
+        "a_tier": input.a_tier,
+        "k_tier": input.k_tier,
+        "platform": input.platform,
+        "degraded": input.degraded,
+    });
+    if let Some(nested) = input.host_is_nested {
+        obj["host_is_nested"] = serde_json::json!(nested);
+    }
+    if let Some(evidence) = input.probe_evidence {
+        obj["probe_evidence"] = evidence.clone();
     }
     obj
 }
@@ -486,6 +579,45 @@ pub fn sign_with_spi(
     })
 }
 
+/// Validates the posture-specific fields of a v1.2 posture receipt.
+fn verify_posture_shape(receipt: &Value) -> Result<(), ReceiptError> {
+    for field in ["e_tier", "i_tier", "a_tier", "k_tier"] {
+        match receipt[field].as_u64() {
+            Some(tier) if tier <= 3 => {}
+            _ => {
+                return Err(ReceiptError::VerificationFailed(format!(
+                    "posture {field} must be an integer tier in 0..=3"
+                )))
+            }
+        }
+    }
+    if receipt["platform"].as_str().is_none_or(str::is_empty) {
+        return Err(ReceiptError::VerificationFailed(
+            "posture receipt requires a non-empty platform".to_owned(),
+        ));
+    }
+    if !receipt["degraded"].is_boolean() {
+        return Err(ReceiptError::VerificationFailed(
+            "posture receipt requires a boolean degraded flag".to_owned(),
+        ));
+    }
+    if let Some(nested) = receipt.get("host_is_nested") {
+        if !nested.is_boolean() {
+            return Err(ReceiptError::VerificationFailed(
+                "posture host_is_nested must be a boolean when present".to_owned(),
+            ));
+        }
+    }
+    if let Some(evidence) = receipt.get("probe_evidence") {
+        if !evidence.is_object() {
+            return Err(ReceiptError::VerificationFailed(
+                "posture probe_evidence must be an object when present".to_owned(),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Verifies a v1.1 [`SignedReceipt`] strictly (`verify_strict`, zero-float canonicalization,
 /// domain separation, `kid` match, `policyVerdict=="ask"` coherence, and optional `prevHash`).
 ///
@@ -505,7 +637,10 @@ pub fn verify_receipt_strict(
     let domain = domain_for_version(version)?;
     if version == Some(RECEIPT_VERSION_V1_2) {
         let kind = signed.receipt["kind"].as_str();
-        if !matches!(kind, Some("decision" | "observation" | "audit_gap")) {
+        if !matches!(
+            kind,
+            Some("decision" | "observation" | "audit_gap" | "posture")
+        ) {
             return Err(ReceiptError::VerificationFailed(
                 "invalid or missing v1.2 receipt kind".to_owned(),
             ));
@@ -521,6 +656,9 @@ pub fn verify_receipt_strict(
                     "v1.2 observation receipt must have finalOutcome.outcome=observed".to_owned(),
                 ));
             }
+        }
+        if kind == Some("posture") {
+            verify_posture_shape(&signed.receipt)?;
         }
     }
     if signed.alg != "Ed25519" || signed.receipt["alg"].as_str() != Some("Ed25519") {

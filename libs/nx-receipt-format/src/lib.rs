@@ -42,6 +42,24 @@ pub struct PredecessorRef {
     pub terminal_hash: String,
 }
 
+/// Fine-grained mechanism evidence attached to a posture receipt.
+///
+/// Every field is optional and omitted when absent so adding a new probe never
+/// changes the canonical bytes of a receipt that does not carry that evidence.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProbeEvidence {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub landlock_abi: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub appcontainer: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kvm: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tpm2: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub se: Option<bool>,
+}
+
 /// Payload for `ReceiptKind::Posture`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PosturePayload {
@@ -53,6 +71,8 @@ pub struct PosturePayload {
     pub degraded: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host_is_nested: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub probe_evidence: Option<ProbeEvidence>,
 }
 
 /// Payload for `ReceiptKind::SessionEnd` (close record).
@@ -63,4 +83,44 @@ pub struct SessionEndPayload {
     pub duration_ms: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub anchor: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn base_payload() -> PosturePayload {
+        PosturePayload {
+            e_tier: 1,
+            i_tier: 0,
+            a_tier: 1,
+            k_tier: 1,
+            platform: "windows-x86_64".to_owned(),
+            degraded: true,
+            host_is_nested: None,
+            probe_evidence: None,
+        }
+    }
+
+    #[test]
+    fn posture_payload_omits_absent_optional_fields() {
+        let json = serde_json::to_value(base_payload()).unwrap();
+        assert!(json.get("probe_evidence").is_none());
+        assert!(json.get("host_is_nested").is_none());
+        assert_eq!(json["e_tier"], 1);
+    }
+
+    #[test]
+    fn posture_payload_carries_probe_evidence_when_present() {
+        let mut payload = base_payload();
+        payload.probe_evidence = Some(ProbeEvidence {
+            appcontainer: Some(false),
+            tpm2: Some(true),
+            ..ProbeEvidence::default()
+        });
+        let json = serde_json::to_value(payload).unwrap();
+        assert_eq!(json["probe_evidence"]["appcontainer"], false);
+        assert_eq!(json["probe_evidence"]["tpm2"], true);
+        assert!(json["probe_evidence"].get("kvm").is_none());
+    }
 }

@@ -12,11 +12,11 @@ use agent_client_protocol::{
     HandleDispatchFrom, Handled, Proxy, Stdio, UntypedMessage,
 };
 use nexus_acp::{
-    build_v1_1, build_v1_2, canonical, decide_elicitation, decide_with_context, ed25519_kat,
-    guard_links, sha256_hex, sign_with_spi, BudgetView, Clock, CompleteOnce, DecidedBy, Decision,
-    DecisionContext, DecisionRef, EpochGuard, Policy, PolicySource, ReceiptBuildInput, ReceiptKind,
-    ReceiptSigner, ReceiptSink, ReceiptV12BuildInput, Scope, SignedReceipt, TurnCounterStore,
-    GENESIS_PREV_HASH,
+    build_posture, build_v1_1, build_v1_2, canonical, decide_elicitation, decide_with_context,
+    ed25519_kat, guard_links, sha256_hex, sign_with_spi, BudgetView, Clock, CompleteOnce,
+    DecidedBy, Decision, DecisionContext, DecisionRef, EpochGuard, Policy, PolicySource,
+    PostureBuildInput, ReceiptBuildInput, ReceiptKind, ReceiptSigner, ReceiptSink,
+    ReceiptV12BuildInput, Scope, SignedReceipt, TurnCounterStore, GENESIS_PREV_HASH,
 };
 use serde_json::{json, Value};
 
@@ -62,6 +62,29 @@ impl PolicySource for StaticPolicySource {
 struct ChainState {
     seq: u64,
     prev_hash: String,
+}
+
+/// Probed posture values handed to [`PolicyGate::emit_posture_receipt`].
+#[derive(Debug, Clone, Copy)]
+pub struct PostureReceiptInput<'a> {
+    /// Session id whose chain receives the posture receipt.
+    pub session_id: &'a str,
+    /// Verified enforcement tier (`0..=3`).
+    pub e_tier: u8,
+    /// Verified isolation tier (`0..=3`).
+    pub i_tier: u8,
+    /// Verified attestation tier (`0..=3`).
+    pub a_tier: u8,
+    /// Verified key-custody tier (`0..=3`).
+    pub k_tier: u8,
+    /// Platform identifier the probe ran on.
+    pub platform: &'a str,
+    /// `true` when declared posture was degraded to match the probe.
+    pub degraded: bool,
+    /// Present when the host is nested; omitted when unknown.
+    pub host_is_nested: Option<bool>,
+    /// Optional fine-grained mechanism evidence.
+    pub probe_evidence: Option<&'a Value>,
 }
 
 #[derive(Debug, Clone)]
@@ -325,6 +348,61 @@ where
         })))
     }
 
+    /// Emits a signed `posture` receipt at the current chain position and appends
+    /// it durably to the configured sink. Returns `None` if signing or persisting
+    /// fails; in that case the chain position is left untouched so a retry does
+    /// not fork the log.
+    ///
+    /// Uses the same `emit_lock`/`ChainState` path as the K0 mode-transition
+    /// receipt, so concurrent evaluations cannot reuse its `seq`/`prevHash`.
+    pub fn emit_posture_receipt(&self, input: PostureReceiptInput<'_>) -> Option<SignedReceipt> {
+        let _chain_turn = self
+            .emit_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (seq, prev_hash) = {
+            let mut chains = self
+                .chains
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let st = chains
+                .entry(input.session_id.to_owned())
+                .or_insert_with(|| ChainState {
+                    seq: 0,
+                    prev_hash: GENESIS_PREV_HASH.to_owned(),
+                });
+            (st.seq, st.prev_hash.clone())
+        };
+
+        let receipt = build_posture(&PostureBuildInput {
+            ts: &self.clock.now_rfc3339(),
+            kid: &self.signer.kid(),
+            session_id: input.session_id,
+            seq,
+            prev_hash: &prev_hash,
+            e_tier: input.e_tier,
+            i_tier: input.i_tier,
+            a_tier: input.a_tier,
+            k_tier: input.k_tier,
+            platform: input.platform,
+            degraded: input.degraded,
+            host_is_nested: input.host_is_nested,
+            probe_evidence: input.probe_evidence,
+        });
+        let signed = sign_with_spi(self.signer.as_ref(), receipt).ok()?;
+        let receipt_bytes = serde_json::to_vec(&signed).unwrap_or_default();
+        self.sink
+            .append(&receipt_bytes, signed.signature_hex.as_bytes())
+            .ok()?;
+        if let Ok(mut chains) = self.chains.lock() {
+            if let Some(st) = chains.get_mut(input.session_id) {
+                st.seq = st.seq.saturating_add(1);
+                st.prev_hash = signed.payload_sha256.clone();
+            }
+        }
+        Some(signed)
+    }
+
     /// Marks the upstream circuit breaker state (`true` -> fail-closed `Ask` `R0.breaker_open`).
     pub fn set_breaker_open(&self, open: bool) {
         self.breaker_open.store(open, Ordering::Release);
@@ -577,6 +655,7 @@ where
                 },
                 kind: ReceiptKind::AuditGap,
                 decision_ref: None,
+                posture_ref: None,
                 gap: Some(json!({
                     "fromSeq": from_seq,
                     "toSeq": from_seq.saturating_add(lost_count.saturating_sub(1)),
@@ -651,6 +730,7 @@ where
                 },
                 kind: ReceiptKind::Observation,
                 decision_ref: decision_ref.as_ref(),
+                posture_ref: None,
                 gap: None,
             })
         } else {
@@ -1031,4 +1111,187 @@ pub async fn run_stdio_agent() -> Result<(), Box<dyn std::error::Error + Send + 
         .connect_to(Stdio::new())
         .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ed25519_dalek::Signer as _;
+    use nexus_acp::{
+        append_line_durably, compute_kid, verify_receipt_strict, BudgetState, Policy, ReceiptStore,
+        Scope, SignError, SinkError,
+    };
+    use std::path::PathBuf;
+
+    struct FixedClock;
+
+    impl Clock for FixedClock {
+        fn now_rfc3339(&self) -> String {
+            "2026-12-14T00:00:00Z".to_owned()
+        }
+    }
+
+    struct NoBudget;
+
+    impl BudgetView for NoBudget {
+        async fn snapshot(&self, _scope: Scope<'_>) -> BudgetState {
+            BudgetState::Unavailable
+        }
+    }
+
+    struct TestPolicy;
+
+    impl PolicySource for TestPolicy {
+        fn snapshot(&self) -> Option<(Arc<Policy>, String)> {
+            Some((Arc::new(Policy::with_roots(vec![])), "00".to_owned()))
+        }
+    }
+
+    struct TestSigner {
+        key: ed25519_dalek::SigningKey,
+        kid: String,
+    }
+
+    impl ReceiptSigner for TestSigner {
+        fn kid(&self) -> String {
+            self.kid.clone()
+        }
+        fn public_key_bytes(&self) -> [u8; 32] {
+            self.key.verifying_key().to_bytes()
+        }
+        fn sign(&self, payload: &[u8]) -> Result<Vec<u8>, SignError> {
+            Ok(self.key.sign(payload).to_bytes().to_vec())
+        }
+    }
+
+    struct RecordingSink {
+        lines: Mutex<Vec<Vec<u8>>>,
+    }
+
+    impl ReceiptSink for RecordingSink {
+        fn append(&self, receipt_json: &[u8], _sig: &[u8]) -> Result<(), SinkError> {
+            self.lines
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(receipt_json.to_vec());
+            Ok(())
+        }
+    }
+
+    struct FileSink {
+        path: PathBuf,
+    }
+
+    impl ReceiptSink for FileSink {
+        fn append(&self, receipt_json: &[u8], _sig: &[u8]) -> Result<(), SinkError> {
+            append_line_durably(&self.path, receipt_json).map_err(|e| SinkError(e.to_string()))
+        }
+    }
+
+    fn gate_with_sink(
+        sink: Arc<RecordingSink>,
+    ) -> PolicyGate<NoBudget, FixedClock, TestPolicy, TestSigner, RecordingSink> {
+        let key = ed25519_dalek::SigningKey::from_bytes(&[13u8; 32]);
+        let kid = compute_kid(&key.verifying_key().to_bytes());
+        PolicyGate::new(
+            "tenant",
+            Arc::new(NoBudget),
+            Arc::new(FixedClock),
+            Arc::new(TestPolicy),
+            Arc::new(TestSigner { key, kid }),
+            sink,
+        )
+    }
+
+    fn gate_with_file_sink(
+        path: PathBuf,
+    ) -> PolicyGate<NoBudget, FixedClock, TestPolicy, TestSigner, FileSink> {
+        let key = ed25519_dalek::SigningKey::from_bytes(&[13u8; 32]);
+        let kid = compute_kid(&key.verifying_key().to_bytes());
+        PolicyGate::new(
+            "tenant",
+            Arc::new(NoBudget),
+            Arc::new(FixedClock),
+            Arc::new(TestPolicy),
+            Arc::new(TestSigner { key, kid }),
+            Arc::new(FileSink { path }),
+        )
+    }
+
+    #[test]
+    fn posture_receipt_is_signed_appended_and_chained() {
+        let sink = Arc::new(RecordingSink {
+            lines: Mutex::new(Vec::new()),
+        });
+        let gate = gate_with_sink(Arc::clone(&sink));
+        let evidence = json!({ "tpm2": true });
+
+        let first = gate
+            .emit_posture_receipt(PostureReceiptInput {
+                session_id: "sess-posture",
+                e_tier: 1,
+                i_tier: 0,
+                a_tier: 1,
+                k_tier: 1,
+                platform: "windows-x86_64",
+                degraded: true,
+                host_is_nested: Some(false),
+                probe_evidence: Some(&evidence),
+            })
+            .expect("first posture receipt");
+        assert_eq!(first.receipt["kind"], "posture");
+        assert_eq!(first.receipt["seq"], 0);
+        assert_eq!(first.receipt["prevHash"], GENESIS_PREV_HASH);
+        verify_receipt_strict(&first, Some(GENESIS_PREV_HASH)).unwrap();
+        assert_eq!(sink.lines.lock().unwrap().len(), 1);
+
+        let second = gate
+            .emit_posture_receipt(PostureReceiptInput {
+                session_id: "sess-posture",
+                e_tier: 1,
+                i_tier: 0,
+                a_tier: 2,
+                k_tier: 1,
+                platform: "windows-x86_64",
+                degraded: false,
+                host_is_nested: None,
+                probe_evidence: None,
+            })
+            .expect("second posture receipt");
+        assert_eq!(second.receipt["seq"], 1);
+        assert_eq!(second.receipt["prevHash"], first.payload_sha256);
+        assert!(second.receipt.get("host_is_nested").is_none());
+        assert!(second.receipt.get("probe_evidence").is_none());
+        verify_receipt_strict(&second, Some(&first.payload_sha256)).unwrap();
+        assert_eq!(sink.lines.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn emitted_posture_receipt_is_reloadable_from_the_evidence_log() {
+        let dir = std::env::temp_dir().join(format!("nexus-posture-reload-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let log = dir.join("receipts.jsonl");
+        let gate = gate_with_file_sink(log.clone());
+
+        let signed = gate
+            .emit_posture_receipt(PostureReceiptInput {
+                session_id: "sess-reload",
+                e_tier: 1,
+                i_tier: 0,
+                a_tier: 1,
+                k_tier: 1,
+                platform: "linux-x86_64",
+                degraded: false,
+                host_is_nested: None,
+                probe_evidence: None,
+            })
+            .expect("posture receipt persisted");
+
+        let chains = ReceiptStore::new(&log).load_last_chains().unwrap();
+        assert_eq!(
+            chains.get("sess-reload"),
+            Some(&(1, signed.payload_sha256.clone()))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

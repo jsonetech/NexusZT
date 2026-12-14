@@ -4,11 +4,13 @@ use nexus_acp::hub::{
     set_agent_mode, sync_registry_from_json, toggle_agent, AgentMode, AgentSection,
 };
 use nexus_acp::{
-    build_v1_1, canonical, canonical_strict, compute_kid, decide, decide_elicitation,
-    decide_with_context, ed25519_kat, encode_hex, sha256_hex, sign_with_spi, verdict_cache_key,
-    verify_receipt_strict, BudgetState, DecidedBy, Decision, DecisionContext, EpochGuard, Policy,
-    PolicyProfile, ReceiptBuildInput, ReceiptError, ReceiptSigner, SignError, TurnCounterStore,
-    TurnCounters, GENESIS_PREV_HASH, SPEC_TOOL_KINDS,
+    build_posture, build_v1_1, build_v1_2, canonical, canonical_strict, compute_kid, decide,
+    decide_elicitation, decide_with_context, domain_separated_bytes, ed25519_kat, encode_hex,
+    sha256_hex, sign_with_spi, verdict_cache_key, verify_receipt_strict, BudgetState, DecidedBy,
+    Decision, DecisionContext, EpochGuard, Policy, PolicyProfile, PostureBuildInput, PostureRef,
+    ReceiptBuildInput, ReceiptError, ReceiptKind, ReceiptSigner, ReceiptV12BuildInput, SignError,
+    TurnCounterStore, TurnCounters, GENESIS_PREV_HASH, RECEIPT_DOMAIN, RECEIPT_DOMAIN_V1_2,
+    SPEC_TOOL_KINDS,
 };
 use serde_json::{json, Value};
 
@@ -829,6 +831,7 @@ fn v1_2_dual_dispatch_and_cross_domain_rejection() {
         },
         kind: ReceiptKind::Observation,
         decision_ref: None,
+        posture_ref: None,
         gap: None,
     });
     let s1 = sign_with_spi(&signer, r_obs_no_perm.clone()).unwrap();
@@ -873,6 +876,7 @@ fn v1_2_dual_dispatch_and_cross_domain_rejection() {
         },
         kind: ReceiptKind::Observation,
         decision_ref: Some(&dr),
+        posture_ref: None,
         gap: None,
     });
     let s2 = sign_with_spi(&signer, r_obs_after).unwrap();
@@ -899,6 +903,7 @@ fn v1_2_dual_dispatch_and_cross_domain_rejection() {
         },
         kind: ReceiptKind::Observation,
         decision_ref: Some(&dr),
+        posture_ref: None,
         gap: None,
     });
     let s3 = sign_with_spi(&signer, r_bind).unwrap();
@@ -925,19 +930,46 @@ fn v1_2_dual_dispatch_and_cross_domain_rejection() {
         },
         kind: ReceiptKind::AuditGap,
         decision_ref: None,
+        posture_ref: None,
         gap: Some(json!({ "fromSeq": 3, "toSeq": 5, "lostCount": 3 })),
     });
     let s4 = sign_with_spi(&signer, r_gap).unwrap();
     verify_receipt_strict(&s4, Some(&s3.payload_sha256)).unwrap();
 
-    // Persist or verify frozen golden_v1_2.json fixture (4 chained vectors).
+    // Additive posture vector: chained after the four frozen v1.2 vectors.
+    let posture_evidence = json!({
+        "landlock_abi": null,
+        "appcontainer": false,
+        "kvm": null,
+        "tpm2": true,
+        "se": null,
+    });
+    let r_posture = build_posture(&PostureBuildInput {
+        ts: "2026-12-12T00:00:04Z",
+        kid: &signer.kid(),
+        session_id: "s12",
+        seq: 4,
+        prev_hash: &s4.payload_sha256,
+        e_tier: 1,
+        i_tier: 0,
+        a_tier: 1,
+        k_tier: 1,
+        platform: "windows-x86_64",
+        degraded: true,
+        host_is_nested: Some(false),
+        probe_evidence: Some(&posture_evidence),
+    });
+    let s5 = sign_with_spi(&signer, r_posture).unwrap();
+    verify_receipt_strict(&s5, Some(&s4.payload_sha256)).unwrap();
+
+    // Persist or verify frozen golden_v1_2.json fixture (5 chained vectors).
     let fixture_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
         .join("fixtures")
         .join("golden_v1_2.json");
-    if !fixture_path.exists() {
+    if !fixture_path.exists() || std::env::var("NEXUS_REGEN_VECTORS").as_deref() == Ok("1") {
         let mut entries = Vec::new();
-        for s in [&s1, &s2, &s3, &s4] {
+        for s in [&s1, &s2, &s3, &s4, &s5] {
             let canon_str = String::from_utf8(canonical_strict(&s.receipt).unwrap()).unwrap();
             entries.push(json!({
                 "canonical": canon_str,
@@ -961,12 +993,126 @@ fn v1_2_dual_dispatch_and_cross_domain_rejection() {
         let raw = std::fs::read_to_string(&fixture_path).unwrap();
         let parsed: Value = serde_json::from_str(&raw).unwrap();
         let vecs = parsed["vectors"].as_array().unwrap();
-        assert_eq!(vecs.len(), 4, "golden_v1_2.json must contain all 4 vectors");
+        assert_eq!(vecs.len(), 5, "golden_v1_2.json must contain all 5 vectors");
         let mut prev = GENESIS_PREV_HASH.to_owned();
         for item in vecs {
             let signed: nexus_acp::SignedReceipt = serde_json::from_value(item.clone()).unwrap();
             verify_receipt_strict(&signed, Some(&prev)).unwrap();
             prev = signed.payload_sha256;
         }
+        // The additive posture vector must be reproducible from its fixed inputs.
+        let frozen_posture: nexus_acp::SignedReceipt =
+            serde_json::from_value(vecs[4].clone()).unwrap();
+        assert_eq!(frozen_posture.receipt, s5.receipt);
+        assert_eq!(frozen_posture.signature_hex, s5.signature_hex);
+        assert_eq!(frozen_posture.payload_sha256, s5.payload_sha256);
     }
+}
+
+#[test]
+fn posture_receipt_is_canonical_domain_separated_and_verifiable() {
+    let signer = TestEdSigner::from_seed([9u8; 32]);
+    let evidence = json!({ "kvm": null, "tpm2": true, "appcontainer": false });
+    let receipt = build_posture(&PostureBuildInput {
+        ts: "2026-12-14T00:00:00Z",
+        kid: &signer.kid(),
+        session_id: "sess-posture",
+        seq: 0,
+        prev_hash: GENESIS_PREV_HASH,
+        e_tier: 1,
+        i_tier: 0,
+        a_tier: 1,
+        k_tier: 1,
+        platform: "windows-x86_64",
+        degraded: true,
+        host_is_nested: Some(false),
+        probe_evidence: Some(&evidence),
+    });
+    assert_eq!(receipt["v"], "1.2");
+    assert_eq!(receipt["kind"], "posture");
+    assert_eq!(receipt["e_tier"], 1);
+    assert_eq!(receipt["probe_evidence"]["tpm2"], true);
+
+    let signed = sign_with_spi(&signer, receipt.clone()).unwrap();
+    verify_receipt_strict(&signed, Some(GENESIS_PREV_HASH)).unwrap();
+
+    let domain_bytes = domain_separated_bytes(&receipt).unwrap();
+    assert!(domain_bytes.starts_with(RECEIPT_DOMAIN_V1_2));
+    assert!(!domain_bytes.starts_with(RECEIPT_DOMAIN));
+
+    let mut tampered = signed.clone();
+    tampered.receipt["e_tier"] = json!(3);
+    assert!(verify_receipt_strict(&tampered, None).is_err());
+}
+
+#[test]
+fn posture_ref_none_is_omitted_and_frozen_vectors_are_byte_identical() {
+    let fixtures = [("golden_v1_1.json", 13usize), ("golden_v1_2.json", 5usize)];
+    let fixtures_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures");
+    for (file_name, expected_count) in fixtures {
+        let raw = std::fs::read_to_string(fixtures_dir.join(file_name)).unwrap();
+        let parsed: Value = serde_json::from_str(&raw).unwrap();
+        let vecs = parsed["vectors"].as_array().unwrap();
+        assert_eq!(
+            vecs.len(),
+            expected_count,
+            "{file_name} vector count changed"
+        );
+        for item in vecs {
+            let canonical_bytes = canonical_strict(&item["receipt"]).unwrap();
+            assert_eq!(
+                String::from_utf8(canonical_bytes).unwrap(),
+                item["canonical"].as_str().unwrap(),
+                "{file_name} frozen canonical bytes changed"
+            );
+            assert!(item["receipt"].get("postureRef").is_none());
+        }
+    }
+
+    let signer = TestEdSigner::from_seed([11u8; 32]);
+    let base = ReceiptBuildInput {
+        params: &json!({ "sessionId": "s12", "path": "/workspace/a.rs" }),
+        verdict: &nexus_acp::Verdict {
+            decision: Decision::Allow,
+            option_id: None,
+            rule_id: "K4.write_in_roots",
+        },
+        policy_hash: &"b".repeat(64),
+        counters: &TurnCounters::default(),
+        ts: "2026-12-14T00:00:00Z",
+        kid: &signer.kid(),
+        seq: 4,
+        prev_hash: GENESIS_PREV_HASH,
+        decided_by: DecidedBy::Policy,
+        final_outcome: json!({ "outcome": "selected" }),
+        breaker_open: false,
+        redaction: "root-relative",
+    };
+    let without = build_v1_2(&ReceiptV12BuildInput {
+        base: ReceiptBuildInput {
+            final_outcome: base.final_outcome.clone(),
+            ..base
+        },
+        kind: ReceiptKind::Decision,
+        decision_ref: None,
+        posture_ref: None,
+        gap: None,
+    });
+    assert!(without.get("postureRef").is_none());
+
+    let posture_ref = PostureRef {
+        seq: 0,
+        hash: "ab".repeat(32),
+    };
+    let with = build_v1_2(&ReceiptV12BuildInput {
+        base,
+        kind: ReceiptKind::Decision,
+        decision_ref: None,
+        posture_ref: Some(&posture_ref),
+        gap: None,
+    });
+    assert_eq!(with["postureRef"]["seq"], 0);
+    assert_eq!(with["postureRef"]["hash"], posture_ref.hash);
 }

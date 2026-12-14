@@ -8,3 +8,6 @@ description = "Canonical receipt format and posture schema for NEXUS-SENTINEL"
 [dependencies]
 serde = { workspace = true }
 thiserror = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

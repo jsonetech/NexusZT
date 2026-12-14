@@ -278,14 +278,63 @@ mod tests {
 }
 
 fn run_posture_mode() -> Result<()> {
-    let declared = nx_assurance::spi::Posture {
-        enforce: nx_assurance::spi::Tier::T1,
-        isolation: nx_assurance::spi::Tier::T0,
-        attest: nx_assurance::spi::Tier::T1,
-        custody: nx_assurance::spi::Tier::T1,
+    let state_dir = nexus_acp::hub::try_default_state_dir()?;
+    let signer = nexus_acp_nexus::signing_key::load_or_create_signer(&state_dir)?;
+
+    let policy_path = state_dir.join("acp-policy.json");
+    let policy = if policy_path.exists() {
+        let raw = std::fs::read_to_string(&policy_path)?;
+        serde_json::from_str::<nexus_acp::Policy>(&raw)?
+    } else if let Ok(roots) = std::env::var("NEXUS_ACP_ROOTS") {
+        nexus_acp::Policy::with_roots(parse_acp_roots(&roots))
+    } else {
+        let cwd = std::env::current_dir()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| ".".to_owned());
+        nexus_acp::Policy::with_roots(vec![cwd])
     };
-    let report = nx_runtime::probe_runtime_posture(declared);
+
+    let receipt_log_path = nexus_acp::hub::receipt_log_path(&state_dir);
+    let chains = nexus_acp::ReceiptStore::new(&receipt_log_path)
+        .recover_chains()
+        .with_context(|| {
+            format!(
+                "cannot continue the receipt chain in {}; inspect the file or move it aside, \
+                 or set NEXUS_ACP_RECEIPT_LOG to a new path, and start again",
+                receipt_log_path.display()
+            )
+        })?
+        .chains;
+    let gate = nexus_acp_wire::PolicyGate::try_new(
+        std::env::var("NEXUS_ACP_TENANT").unwrap_or_else(|_| "default".to_owned()),
+        Arc::new(nexus_acp_nexus::StaticBudgetView::default()),
+        Arc::new(nexus_acp_wire::SystemClock),
+        Arc::new(nexus_acp_wire::StaticPolicySource::new(policy)),
+        Arc::new(nexus_acp_nexus::CryptoReceiptSigner::new(signer)),
+        Arc::new(nexus_acp_nexus::FileReceiptSink::new(&receipt_log_path)),
+    )?
+    .with_initial_chains(chains);
+
+    let declared = nx_runtime::declared_base_posture();
+    let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
+    // Mechanism-level probe details are collected by T2; this mode records the
+    // reconciled tiers honestly and does not claim evidence it did not gather.
+    let probe_evidence = serde_json::json!({});
+    let (report, receipt) = nx_runtime::emit_posture_receipt(
+        &gate,
+        declared,
+        "default",
+        &platform,
+        Some(&probe_evidence),
+    );
     println!("{}", serde_json::to_string_pretty(&report)?);
+    match receipt {
+        Some(signed) => println!(
+            "posture receipt: seq={} hash={}",
+            signed.receipt["seq"], signed.payload_sha256
+        ),
+        None => anyhow::bail!("posture receipt could not be signed or persisted"),
+    }
     Ok(())
 }
 
