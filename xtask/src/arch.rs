@@ -31,6 +31,7 @@ pub fn run_all() -> Result<()> {
 
     assert_libs_isolated(&meta)?;
     assert_single_platform_crate(&meta)?;
+    assert_binsec_eligible(&full_meta, "nx-crypto-ct")?;
 
     println!("xtask arch: all purity assertions passed");
     Ok(())
@@ -116,6 +117,27 @@ fn assert_single_platform_crate(meta: &Metadata) -> Result<()> {
             "architecture violation: multiple platform crates found: {:?}",
             platform_crates
         );
+    }
+    Ok(())
+}
+
+fn assert_binsec_eligible(meta: &Metadata, crate_name: &str) -> Result<()> {
+    let Some(root) = find_pkg(meta, crate_name) else {
+        return Ok(());
+    };
+    let direct_deps: HashSet<_> = root.dependencies.iter().map(|d| d.name.as_str()).collect();
+    for pkg in &meta.packages {
+        if (pkg.name == crate_name || direct_deps.contains(pkg.name.as_str()))
+            && pkg
+                .targets
+                .iter()
+                .any(|t| t.kind.contains(&cargo_metadata::TargetKind::CustomBuild))
+        {
+            bail!(
+                "BINSEC eligibility violation: `{crate_name}` depends on `{}` which has a build.rs",
+                pkg.name
+            );
+        }
     }
     Ok(())
 }
