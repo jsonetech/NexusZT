@@ -47,6 +47,8 @@ async fn main() -> Result<()> {
         Some("--setup") => return run_acp_setup(),
         Some("acp") => return run_acp_mode().await,
         Some("acp-agent") => return run_acp_agent_mode().await,
+        Some("posture") => return run_posture_mode(),
+        Some("verify") => return run_verify_mode(),
         _ => {}
     }
 
@@ -273,4 +275,24 @@ mod tests {
         );
         assert!(!is_console_launch(&winapi(0)));
     }
+}
+
+fn run_posture_mode() -> Result<()> {
+    let declared = nx_assurance::spi::Posture {
+        enforce: nx_assurance::spi::Tier::T1,
+        isolation: nx_assurance::spi::Tier::T0,
+        attest: nx_assurance::spi::Tier::T1,
+        custody: nx_assurance::spi::Tier::T1,
+    };
+    let report = nx_runtime::probe_runtime_posture(declared);
+    println!("{}", serde_json::to_string_pretty(&report)?);
+    Ok(())
+}
+
+fn run_verify_mode() -> Result<()> {
+    if !nexus_acp::ed25519_kat() {
+        anyhow::bail!("KAT failed");
+    }
+    println!("nexus-gateway verify: ed25519 KAT passed");
+    Ok(())
 }

@@ -1,0 +1,12 @@
+[package]
+name = "nx-crypto-ct"
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[features]
+kat = []
+
+[dependencies]
+zeroize = { version = "1.8", default-features = false }
