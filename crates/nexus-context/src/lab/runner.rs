@@ -1,6 +1,6 @@
 //! The benchmark runner: runs the corpus through the entry points (F13).
 //!
-//! [`run`] processes every corpus block through [`detect_format`],
+//! `run` processes every corpus block through `detect_format`,
 //! [`PromptPreprocessor`], [`FormatArbiter`], [`TokenSavingsEstimator`] and a
 //! [`TtlCache`], and returns a [`RunMetrics`]. Each of the 12 implemented
 //! patterns is gated by its toggle so that an all-OFF run is byte-identical to

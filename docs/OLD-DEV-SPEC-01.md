@@ -1,3 +1,15 @@
+# ⚠️ OBSOLETE — OLD-DEV-SPEC-01
+
+**This document is obsolete and no longer maintained.**
+
+It has been superseded by:
+- `docs/NEW-DEV-SPEC-00.md` — the current DEV-SPEC-00 specification.
+- `book/` — the enterprise documentation (mdBook) with architecture, ACP policy, sentinel assurance, operations, security, CI/tooling, and release chapters.
+
+See `book/SUMMARY.md` for the documentation map. Do not rely on this document for implementation decisions.
+
+---
+
 # 📦 CIMA v3.3 — TERCER Y ÚLTIMO ANEXO DE EXTENSIÓN EJECUTADO
 ## PARTE A: Registro verificado de protocolos de frontera (vanguardia × menos explotados × proyección)
 ## PARTE B: FASE 14 — PROTOCOL-FRONTIER ECONOMY (herramientas y soluciones para protocolos emergentes)

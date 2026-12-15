@@ -622,7 +622,7 @@ where
     /// appends it durably to the configured sink.
     ///
     /// Follows the same `emit_lock`/`ChainState`/`sink append with rollback/chain
-    /// advance only on success` discipline as [`emit_posture_receipt`].
+    /// advance only on success` discipline as `emit_posture_receipt`.
     ///
     /// `input.anchor` carries the TSA-anchored root hash resolved externally via
     /// `anchor_with_failover` (`Some` = `Anchored`, `None` = `Pending`). When a

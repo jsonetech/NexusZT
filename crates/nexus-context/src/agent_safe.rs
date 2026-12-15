@@ -74,7 +74,7 @@ impl ToonEncoder {
 
     /// Encode `value`, emitting TOON only when it round-trips exactly.
     ///
-    /// The value is encoded with [`encode`] and decoded back with [`decode`]. When
+    /// The value is encoded with [`fn@encode`] and decoded back with [`fn@decode`]. When
     /// the decoded value equals the original, the TOON text is returned with
     /// [`Representation::Toon`]. On any mismatch, encode error, or decode error,
     /// the original value is serialized as compact JSON with

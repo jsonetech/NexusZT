@@ -1,3 +1,15 @@
+# ⚠️ OBSOLETE — OLD-DEV-SPEC-03
+
+**This document is obsolete and no longer maintained.**
+
+It has been superseded by:
+- `docs/NEW-DEV-SPEC-00.md` — the current DEV-SPEC-00 specification.
+- `book/` — the enterprise documentation (mdBook) with architecture, ACP policy, sentinel assurance, operations, security, CI/tooling, and release chapters.
+
+See `book/SUMMARY.md` for the documentation map. Do not rely on this document for implementation decisions.
+
+---
+
 Lo que reportas cierra varios gates de forma verificable.⁯ Vοy prіmеrо pοr lo сеrradо,​ luegо роr lо quе siguе abiertο — inсluyendο **cuаtro huecоs nuеvos que еѕta іmрlemеntасіón іntrоduсе** y quе aún no están сubіеrtos.⁯
 
 ---
