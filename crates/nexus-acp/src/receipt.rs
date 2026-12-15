@@ -399,6 +399,84 @@ pub struct PostureBuildInput<'a> {
     pub probe_evidence: Option<&'a Value>,
 }
 
+/// Borrowed fields used by [`build_posture`] to produce a v1.2 posture payload.
+pub struct PosturePayloadFields<'a> {
+    /// RFC 3339 UTC timestamp.
+    pub ts: &'a str,
+    /// Signer `kid` (hex16).
+    pub kid: &'a str,
+    /// ACP session id owning this posture chain position.
+    pub session_id: &'a str,
+    /// Per-session sequence number.
+    pub seq: u64,
+    /// Canonical SHA-256 hex of the previous receipt.
+    pub prev_hash: &'a str,
+    /// Verified enforcement tier.
+    pub e_tier: u8,
+    /// Verified isolation tier.
+    pub i_tier: u8,
+    /// Verified attestation tier.
+    pub a_tier: u8,
+    /// Verified key-custody tier.
+    pub k_tier: u8,
+    /// Platform identifier.
+    pub platform: &'a str,
+    /// Whether declared posture was degraded.
+    pub degraded: bool,
+    /// Nested-host hint, when known.
+    pub host_is_nested: Option<bool>,
+    /// Optional fine-grained mechanism evidence.
+    pub probe_evidence: Option<&'a Value>,
+    /// Version of the emitting agent, when the source pins one.
+    pub agent_version: Option<&'a str>,
+}
+
+/// Source of fields for a v1.2 posture payload.
+///
+/// The frozen [`PostureBuildInput`] supplies no agent version so legacy vectors
+/// keep their bytes; the production wire input supplies a mandatory, non-empty one.
+pub trait PosturePayloadSource {
+    /// Borrows the fields for one posture receipt.
+    fn posture_fields(&self) -> PosturePayloadFields<'_>;
+}
+
+impl PosturePayloadSource for PostureBuildInput<'_> {
+    fn posture_fields(&self) -> PosturePayloadFields<'_> {
+        PosturePayloadFields {
+            ts: self.ts,
+            kid: self.kid,
+            session_id: self.session_id,
+            seq: self.seq,
+            prev_hash: self.prev_hash,
+            e_tier: self.e_tier,
+            i_tier: self.i_tier,
+            a_tier: self.a_tier,
+            k_tier: self.k_tier,
+            platform: self.platform,
+            degraded: self.degraded,
+            host_is_nested: self.host_is_nested,
+            probe_evidence: self.probe_evidence,
+            agent_version: None,
+        }
+    }
+}
+
+/// Production posture build input that pins an agent version in the receipt.
+pub struct PostureWithAgentVersion<'a> {
+    /// Base posture fields, including the chain position and clock/signer values.
+    pub base: PostureBuildInput<'a>,
+    /// Non-empty version of the emitting agent.
+    pub agent_version: &'a str,
+}
+
+impl PosturePayloadSource for PostureWithAgentVersion<'_> {
+    fn posture_fields(&self) -> PosturePayloadFields<'_> {
+        let mut fields = self.base.posture_fields();
+        fields.agent_version = Some(self.agent_version);
+        fields
+    }
+}
+
 /// Builds a v1.2 audit receipt JSON payload.
 #[must_use]
 pub fn build_v1_2(input: &ReceiptV12BuildInput<'_>) -> Value {
@@ -477,30 +555,35 @@ pub fn build_v1_2(input: &ReceiptV12BuildInput<'_>) -> Value {
 ///
 /// The envelope stays in the v1.2 domain so existing verification dispatches on
 /// `receipt["v"]` unchanged; the posture-specific fields use the snake_case shape
-/// shared with `nx-receipt-format::PosturePayload`.
+/// shared with `nx-receipt-format::PosturePayload`. A source that pins an agent
+/// version adds `agentVersion`; sources without one keep the frozen byte shape.
 #[must_use]
-pub fn build_posture(input: &PostureBuildInput<'_>) -> Value {
+pub fn build_posture<T: PosturePayloadSource + ?Sized>(input: &T) -> Value {
+    let fields = input.posture_fields();
     let mut obj = serde_json::json!({
         "v": RECEIPT_VERSION_V1_2,
         "kind": "posture",
-        "ts": input.ts,
-        "kid": input.kid,
+        "ts": fields.ts,
+        "kid": fields.kid,
         "alg": "Ed25519",
-        "sessionId": input.session_id,
-        "seq": input.seq,
-        "prevHash": input.prev_hash,
-        "e_tier": input.e_tier,
-        "i_tier": input.i_tier,
-        "a_tier": input.a_tier,
-        "k_tier": input.k_tier,
-        "platform": input.platform,
-        "degraded": input.degraded,
+        "sessionId": fields.session_id,
+        "seq": fields.seq,
+        "prevHash": fields.prev_hash,
+        "e_tier": fields.e_tier,
+        "i_tier": fields.i_tier,
+        "a_tier": fields.a_tier,
+        "k_tier": fields.k_tier,
+        "platform": fields.platform,
+        "degraded": fields.degraded,
     });
-    if let Some(nested) = input.host_is_nested {
+    if let Some(nested) = fields.host_is_nested {
         obj["host_is_nested"] = serde_json::json!(nested);
     }
-    if let Some(evidence) = input.probe_evidence {
+    if let Some(evidence) = fields.probe_evidence {
         obj["probe_evidence"] = evidence.clone();
+    }
+    if let Some(version) = fields.agent_version {
+        obj["agentVersion"] = serde_json::json!(version);
     }
     obj
 }
@@ -612,6 +695,13 @@ fn verify_posture_shape(receipt: &Value) -> Result<(), ReceiptError> {
         if !evidence.is_object() {
             return Err(ReceiptError::VerificationFailed(
                 "posture probe_evidence must be an object when present".to_owned(),
+            ));
+        }
+    }
+    if let Some(version) = receipt.get("agentVersion") {
+        if version.as_str().is_none_or(str::is_empty) {
+            return Err(ReceiptError::VerificationFailed(
+                "posture agentVersion must be a non-empty string when present".to_owned(),
             ));
         }
     }
@@ -1011,5 +1101,45 @@ fn hex_nibble(b: u8) -> Result<u8, ReceiptError> {
         _ => Err(ReceiptError::InvalidHex(format!(
             "invalid hex byte 0x{b:02x}"
         ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn legacy_input() -> PostureBuildInput<'static> {
+        PostureBuildInput {
+            ts: "2026-12-15T00:00:00Z",
+            kid: "0123456789abcdef",
+            session_id: "sess",
+            seq: 0,
+            prev_hash: GENESIS_PREV_HASH,
+            e_tier: 1,
+            i_tier: 0,
+            a_tier: 1,
+            k_tier: 1,
+            platform: "linux-x86_64",
+            degraded: false,
+            host_is_nested: None,
+            probe_evidence: None,
+        }
+    }
+
+    #[test]
+    fn build_posture_omits_agent_version_for_legacy_input() {
+        let receipt = build_posture(&legacy_input());
+        assert!(receipt.get("agentVersion").is_none());
+    }
+
+    #[test]
+    fn build_posture_includes_agent_version_from_production_source() {
+        let receipt = build_posture(&PostureWithAgentVersion {
+            base: legacy_input(),
+            agent_version: "nexus-sentinel/0.1.0",
+        });
+        assert_eq!(receipt["agentVersion"], "nexus-sentinel/0.1.0");
+        assert_eq!(receipt["kind"], "posture");
+        assert_eq!(receipt["v"], RECEIPT_VERSION_V1_2);
     }
 }

@@ -15,8 +15,8 @@ use nexus_acp::{
     build_posture, build_v1_1, build_v1_2, canonical, decide_elicitation, decide_with_context,
     ed25519_kat, guard_links, sha256_hex, sign_with_spi, BudgetView, Clock, CompleteOnce,
     DecidedBy, Decision, DecisionContext, DecisionRef, EpochGuard, Policy, PolicySource,
-    PostureBuildInput, ReceiptBuildInput, ReceiptKind, ReceiptSigner, ReceiptSink,
-    ReceiptV12BuildInput, Scope, SignedReceipt, TurnCounterStore, GENESIS_PREV_HASH,
+    PostureBuildInput, PostureWithAgentVersion, ReceiptBuildInput, ReceiptKind, ReceiptSigner,
+    ReceiptSink, ReceiptV12BuildInput, Scope, SignedReceipt, TurnCounterStore, GENESIS_PREV_HASH,
 };
 use serde_json::{json, Value};
 
@@ -64,7 +64,10 @@ struct ChainState {
     prev_hash: String,
 }
 
-/// Probed posture values handed to [`PolicyGate::emit_posture_receipt`].
+/// Production input for [`PolicyGate::emit_posture_receipt`].
+///
+/// `agent_version` is mandatory: the struct cannot be built without it, and the
+/// emitter additionally rejects an empty value with [`PostureEmitError`].
 #[derive(Debug, Clone, Copy)]
 pub struct PostureReceiptInput<'a> {
     /// Session id whose chain receives the posture receipt.
@@ -85,7 +88,32 @@ pub struct PostureReceiptInput<'a> {
     pub host_is_nested: Option<bool>,
     /// Optional fine-grained mechanism evidence.
     pub probe_evidence: Option<&'a Value>,
+    /// Non-empty version of the emitting agent, pinned into the signed receipt.
+    pub agent_version: &'a str,
 }
+
+/// Failure modes of the production posture emitter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PostureEmitError {
+    /// The mandatory agent version was empty or whitespace-only.
+    EmptyAgentVersion,
+    /// Receipt signing failed.
+    SignFailed,
+    /// Durable sink append failed.
+    SinkFailed,
+}
+
+impl std::fmt::Display for PostureEmitError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::EmptyAgentVersion => write!(f, "agent version is required for posture receipts"),
+            Self::SignFailed => write!(f, "posture receipt could not be signed"),
+            Self::SinkFailed => write!(f, "posture receipt could not be persisted"),
+        }
+    }
+}
+
+impl std::error::Error for PostureEmitError {}
 
 #[derive(Debug, Clone)]
 struct ApprovedDecision {
@@ -349,13 +377,24 @@ where
     }
 
     /// Emits a signed `posture` receipt at the current chain position and appends
-    /// it durably to the configured sink. Returns `None` if signing or persisting
-    /// fails; in that case the chain position is left untouched so a retry does
-    /// not fork the log.
+    /// it durably to the configured sink. The agent version is mandatory: an
+    /// empty value fails closed before any chain position is consumed.
     ///
     /// Uses the same `emit_lock`/`ChainState` path as the K0 mode-transition
     /// receipt, so concurrent evaluations cannot reuse its `seq`/`prevHash`.
-    pub fn emit_posture_receipt(&self, input: PostureReceiptInput<'_>) -> Option<SignedReceipt> {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PostureEmitError`] when the agent version is empty, signing fails,
+    /// or the sink rejects the append. In every failure case the chain position is
+    /// left untouched so a retry does not fork the log.
+    pub fn emit_posture_receipt(
+        &self,
+        input: PostureReceiptInput<'_>,
+    ) -> Result<SignedReceipt, PostureEmitError> {
+        if input.agent_version.trim().is_empty() {
+            return Err(PostureEmitError::EmptyAgentVersion);
+        }
         let _chain_turn = self
             .emit_lock
             .lock()
@@ -374,33 +413,39 @@ where
             (st.seq, st.prev_hash.clone())
         };
 
-        let receipt = build_posture(&PostureBuildInput {
-            ts: &self.clock.now_rfc3339(),
-            kid: &self.signer.kid(),
-            session_id: input.session_id,
-            seq,
-            prev_hash: &prev_hash,
-            e_tier: input.e_tier,
-            i_tier: input.i_tier,
-            a_tier: input.a_tier,
-            k_tier: input.k_tier,
-            platform: input.platform,
-            degraded: input.degraded,
-            host_is_nested: input.host_is_nested,
-            probe_evidence: input.probe_evidence,
+        let ts = self.clock.now_rfc3339();
+        let kid = self.signer.kid();
+        let receipt = build_posture(&PostureWithAgentVersion {
+            base: PostureBuildInput {
+                ts: &ts,
+                kid: &kid,
+                session_id: input.session_id,
+                seq,
+                prev_hash: &prev_hash,
+                e_tier: input.e_tier,
+                i_tier: input.i_tier,
+                a_tier: input.a_tier,
+                k_tier: input.k_tier,
+                platform: input.platform,
+                degraded: input.degraded,
+                host_is_nested: input.host_is_nested,
+                probe_evidence: input.probe_evidence,
+            },
+            agent_version: input.agent_version,
         });
-        let signed = sign_with_spi(self.signer.as_ref(), receipt).ok()?;
+        let signed = sign_with_spi(self.signer.as_ref(), receipt)
+            .map_err(|_| PostureEmitError::SignFailed)?;
         let receipt_bytes = serde_json::to_vec(&signed).unwrap_or_default();
         self.sink
             .append(&receipt_bytes, signed.signature_hex.as_bytes())
-            .ok()?;
+            .map_err(|_| PostureEmitError::SinkFailed)?;
         if let Ok(mut chains) = self.chains.lock() {
             if let Some(st) = chains.get_mut(input.session_id) {
                 st.seq = st.seq.saturating_add(1);
                 st.prev_hash = signed.payload_sha256.clone();
             }
         }
-        Some(signed)
+        Ok(signed)
     }
 
     /// Marks the upstream circuit breaker state (`true` -> fail-closed `Ask` `R0.breaker_open`).
@@ -1380,9 +1425,12 @@ mod tests {
                 degraded: true,
                 host_is_nested: Some(false),
                 probe_evidence: Some(&evidence),
+                agent_version: "nexus-sentinel/0.1.0",
             })
             .expect("first posture receipt");
         assert_eq!(first.receipt["kind"], "posture");
+        assert_eq!(first.receipt["v"], "1.2");
+        assert_eq!(first.receipt["agentVersion"], "nexus-sentinel/0.1.0");
         assert_eq!(first.receipt["seq"], 0);
         assert_eq!(first.receipt["prevHash"], GENESIS_PREV_HASH);
         verify_receipt_strict(&first, Some(GENESIS_PREV_HASH)).unwrap();
@@ -1399,9 +1447,11 @@ mod tests {
                 degraded: false,
                 host_is_nested: None,
                 probe_evidence: None,
+                agent_version: "nexus-sentinel/0.1.0",
             })
             .expect("second posture receipt");
         assert_eq!(second.receipt["seq"], 1);
+        assert_eq!(second.receipt["agentVersion"], "nexus-sentinel/0.1.0");
         assert_eq!(second.receipt["prevHash"], first.payload_sha256);
         assert!(second.receipt.get("host_is_nested").is_none());
         assert!(second.receipt.get("probe_evidence").is_none());
@@ -1427,6 +1477,7 @@ mod tests {
                 degraded: false,
                 host_is_nested: None,
                 probe_evidence: None,
+                agent_version: "nexus-sentinel/0.1.0",
             })
             .expect("posture receipt persisted");
 
@@ -1436,5 +1487,51 @@ mod tests {
             Some(&(1, signed.payload_sha256.clone()))
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn posture_emitter_fails_closed_on_empty_agent_version() {
+        let sink = Arc::new(RecordingSink {
+            lines: Mutex::new(Vec::new()),
+        });
+        let gate = gate_with_sink(Arc::clone(&sink));
+
+        let err = gate
+            .emit_posture_receipt(PostureReceiptInput {
+                session_id: "sess-empty-version",
+                e_tier: 1,
+                i_tier: 0,
+                a_tier: 1,
+                k_tier: 1,
+                platform: "windows-x86_64",
+                degraded: false,
+                host_is_nested: None,
+                probe_evidence: None,
+                agent_version: "",
+            })
+            .unwrap_err();
+        assert_eq!(err, PostureEmitError::EmptyAgentVersion);
+        assert!(
+            sink.lines.lock().unwrap().is_empty(),
+            "nothing must be persisted"
+        );
+
+        // The rejected emission must not consume a chain position.
+        let signed = gate
+            .emit_posture_receipt(PostureReceiptInput {
+                session_id: "sess-empty-version",
+                e_tier: 1,
+                i_tier: 0,
+                a_tier: 1,
+                k_tier: 1,
+                platform: "windows-x86_64",
+                degraded: false,
+                host_is_nested: None,
+                probe_evidence: None,
+                agent_version: "nexus-sentinel/0.1.0",
+            })
+            .expect("valid version emits after a rejected one");
+        assert_eq!(signed.receipt["seq"], 0);
+        assert_eq!(signed.receipt["prevHash"], GENESIS_PREV_HASH);
     }
 }

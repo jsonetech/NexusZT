@@ -73,6 +73,11 @@ pub struct PosturePayload {
     pub host_is_nested: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub probe_evidence: Option<ProbeEvidence>,
+    /// Version of the emitting agent, pinned by the production receipt path.
+    ///
+    /// Omitted when absent so the canonical bytes of frozen vectors are unchanged.
+    #[serde(rename = "agentVersion", skip_serializing_if = "Option::is_none")]
+    pub agent_version: Option<String>,
 }
 
 /// Payload for `ReceiptKind::SessionEnd` (close record).
@@ -99,6 +104,7 @@ mod tests {
             degraded: true,
             host_is_nested: None,
             probe_evidence: None,
+            agent_version: None,
         }
     }
 
@@ -107,7 +113,16 @@ mod tests {
         let json = serde_json::to_value(base_payload()).unwrap();
         assert!(json.get("probe_evidence").is_none());
         assert!(json.get("host_is_nested").is_none());
+        assert!(json.get("agentVersion").is_none());
         assert_eq!(json["e_tier"], 1);
+    }
+
+    #[test]
+    fn posture_payload_carries_agent_version_when_present() {
+        let mut payload = base_payload();
+        payload.agent_version = Some("nexus-sentinel/0.1.0".to_owned());
+        let json = serde_json::to_value(payload).unwrap();
+        assert_eq!(json["agentVersion"], "nexus-sentinel/0.1.0");
     }
 
     #[test]
