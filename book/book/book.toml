@@ -1,10 +1,5 @@
 [book]
-title = "NEXUS-ZT Sentinel Documentation"
-authors = ["NEXUS-ZT Team"]
-description = "Enterprise documentation for the NEXUS-ZT Sentinel platform: architecture, ACP policy, sentinel assurance, operations, security, CI/tooling, and release."
+title = "NEXUS-ZT Enterprise Documentation"
+description = "Production-grade documentation for the NEXUS-SENTINEL implementation of DEV-SPEC-00"
 language = "en"
 src = "."
-
-[build]
-build-dir = "book"
-create-missing = false
