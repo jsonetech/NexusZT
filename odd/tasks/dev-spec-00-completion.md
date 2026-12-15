@@ -94,8 +94,8 @@ Route: delegated direct. Trigger: touches 4+ files, new crypto logic.
 
 ### T4 - Formal verification and CI parity
 Route: delegated direct. Trigger: touches 4+ files (nx-assurance, CI workflows, scripts, vectors).
-- [x] T4.1 Kani harness: kill monotonicity (no silent de-escalation, `level>0` never Allow). NOTE: proofs written + rustfmt-parsed but NOT executed — Kani not installed locally (CI-only, compile-gated).
-- [x] T4.2 Kani harness: `reconcile_posture` invariants (`verified <= declared` per field, degraded flag correctness). Same Kani limitation as T4.1.
+- [x] T4.1 Kani harness: kill monotonicity (no silent de-escalation, `level>0` never Allow). VERIFIED in WSL2 Kali (Kani 0.68.0 + CBMC 6.11.0): all 6 assertions SUCCESS.
+- [x] T4.2 Kani harness: `reconcile_posture` invariants (`verified <= declared` per field, degraded flag correctness). VERIFIED in WSL2 Kali: all 5 assertions SUCCESS.
 - [x] T4.3 Proptest: CUSUM/EWMA numeric invariants and canonicalization (control chars, duplicate keys, floats rejected). 8 properties, all executed and passing.
 - [x] T4.4 Add `verify_acp_vectors.py` step to `sentinel-ci.yml` `core-invariants` job across the 3-OS matrix.
 - [x] T4.5 Tests + checks + work-unit commit (independent spot-check ALL PASS; see Verification evidence).
@@ -103,7 +103,7 @@ Route: delegated direct. Trigger: touches 4+ files (nx-assurance, CI workflows, 
 ### T5 - xtask tck and architecture assertions
 Route: delegated direct. Trigger: touches 4+ files (xtask source, CI, scripts).
 - [ ] T5.1 Port `scripts/run-acp-tck.ps1` lanes A/B/C to Rust: spawn `acp-tck`, pass args, capture output, parse results, regression diff B->C, non-zero exit on failure, `--agent` support.
-- [ ] T5.2 `assert_no_std` for `nx-crypto-ct` and `nx-assurance`.
+- [ ] T5.2 `assert_no_std` for `nx-crypto-ct` and `nx-assurance` (crate-root `#![no_std]` gate complete as T5a-2a with independent spot-check ALL PASS; production `std::` scan pending as T5a-2b).
 - [x] T5.3 `assert_acyclic` over the workspace dependency graph (T5a-1; independent spot-check ALL PASS).
 - [ ] T5.4 `assert_binary_linkage`: gateway binary must not link `nexus-browser`, `nexus-network`, `nexus-secrets`.
 - [ ] T5.5 Remove silent bypasses at `arch.rs:46-48` and `:125-127` and fragile path heuristics.
@@ -117,7 +117,7 @@ Route: delegated direct. Trigger: touches 4+ files (xtask source, CI, scripts).
 | T2 | complete | 4ca3266 | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
 | T3 | complete | e11911c | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
 | T4 | complete | 8a79da2 | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
-| T5 | in progress (T5a-1 complete, commit pending) | - | unavailable (native transport unsupported on opencode; no artificial PASS) |
+| T5 | in progress (T5a-1 committed; T5a-2a complete, commit pending; T5a-2b/T5a-3/T5b pending) | T5a-1: 6d01cf7 | unavailable (native transport unsupported on opencode; no artificial PASS) |
 
 ## Verification evidence
 
@@ -147,15 +147,24 @@ Writer-reported PASS: `cargo test -p nx-assurance` 31 passed / 0 failed; `cargo 
 
 Independent spot-check (fresh general worker with shell, 9 commands all exit 0): same test/clippy/fmt/vector results as writer; code claims confirmed by path:line (kill.rs:335-336,352,354,374-381,390-397; posture.rs:58-59,84-110,161-205; nx-assurance/Cargo.toml:21-25; nexus-acp/Cargo.toml:15-20; canonical_properties.rs:6-46; wire_lanes.rs:1074-1088 with no fetch_update remaining; sentinel-ci.yml:9-22 with 3-OS matrix intact and frozen-vector step). Scope clean: only sentinel-ci.yml, Cargo.lock, wire_lanes.rs, nexus-acp/Cargo.toml, nx-assurance/Cargo.toml, kill.rs, posture.rs, canonical_properties.rs (new), plus this tracker. Verdict: ALL PASS.
 
+Follow-up formal execution in WSL2 Kali (user-reported installed resources, independently verified): Kani 0.68.0 + CBMC 6.11.0 ran `CARGO_TARGET_DIR=/tmp/nexus-zt-kani-target cargo kani -p nx-assurance` from `/mnt/c/Users/sonet/Documents/GitHub/nexus-zt-rust` with exit 0: 2 successfully verified harnesses, 0 failures. `kill::kani_proofs::monotonic_without_valid_override_and_allow_only_operational` VERIFIED (0 of 12918 failed, 2220 unreachable); `posture::kani_proofs::reconciliation_is_bounded_and_degrades_exactly` VERIFIED (0 of 49 failed). `cargo kani -p nexus-acp --tests` also VERIFIED the pre-existing `kani_amount_min_decimals_bounded` harness. BINSEC 0.11.3 is installed at `/home/sonetech/.opam/default/bin/binsec` (`-version`, not `--version`). No source or Cargo.lock changes resulted. Remaining Kani limitations: unsupported constructs would fail only if reachable; atomics are modeled sequentially.
+
 ### T5a-1 (assert_acyclic; writer-reported PASS + independent spot-check ALL PASS)
 
 Writer implemented the workspace-only dependency graph in `xtask/src/arch.rs`: `run_all` wiring at :14, fail-closed metadata/graph construction at :45-82, deterministic Kahn cycle detection at :87-133. New `xtask/tests/arch_cycles.rs` proves a synthetic cycle is rejected (:7-20) and an acyclic graph is accepted (:22-31). No `xtask/src/main.rs` change was needed.
 
 Independent spot-check (fresh general worker with shell, all exit 0): `cargo test -p xtask` (2 passed / 0 failed), `cargo clippy -p xtask --all-targets -- -D warnings`, `cargo fmt --check -p xtask`, and `cargo run -p xtask -- arch` (`xtask arch: all purity assertions passed`). Scope clean: `xtask/src/arch.rs`, new `xtask/tests/arch_cycles.rs`, plus this tracker. Verdict: ALL PASS. Residual limitation: no separate malformed-metadata fixture; the real metadata path is covered by the arch run.
 
+### T5a-2a (crate-root no_std; writer-reported PASS + independent spot-check ALL PASS)
+- `run_all` asserts `#![no_std]` for both `nx-crypto-ct` and `nx-assurance` (`xtask/src/arch.rs:35-37`).
+- Metadata, library-target, source-path, and missing-attribute paths fail closed (`arch.rs:47-71`); pure helper `has_no_std_attribute` accepts whitespace and rejects commented attributes (:76-83).
+- New `xtask/tests/arch_no_std.rs:7-25` covers plain, whitespace, missing, and commented attributes.
+- Independent spot-check: `cargo test -p xtask` 6 passed/0 failed; `cargo clippy -p xtask --all-targets -- -D warnings` exit 0; `cargo fmt --check -p xtask` exit 0; `cargo run -p xtask -- arch` PASS.
+- Scope: `xtask/src/arch.rs`, new `xtask/tests/arch_no_std.rs`, and this tracker (which also carries the WSL2 Kani evidence). The production `std::` scan remains pending as T5a-2b.
+
 ## Next step
 
-T1 is complete and committed (9bd8a46). T2 is complete and committed (4ca3266). T3 is complete and committed (e11911c). T4 is complete and committed (8a79da2). T5 was split after two infrastructure timeouts left no repository changes: T5a-1 (assert_acyclic) is verified and ready for its work-unit commit; next are T5a-2 (assert_no_std), T5a-3 (assert_binary_linkage and fail-closed bypass removal), then T5b (real Rust TCK runner). RDD native immutable review remains UNAVAILABLE on opencode; no artificial PASS and no mode toggle.
+T1 is complete and committed (9bd8a46). T2 is complete and committed (4ca3266). T3 is complete and committed (e11911c). T4 is complete and committed (8a79da2), and its Kani proofs were subsequently executed and VERIFIED in WSL2 Kali. T5 was split after infrastructure timeouts left no repository changes: T5a-1 (assert_acyclic) is committed as 6d01cf7; T5a-2a (crate-root no_std) is verified and ready to commit. Next are T5a-2b (production std:: scan), T5a-3 (assert_binary_linkage and fail-closed bypass removal), then T5b (real Rust TCK runner). RDD native immutable review remains UNAVAILABLE on opencode; no artificial PASS and no mode toggle.
 
 ## Route declarations
 

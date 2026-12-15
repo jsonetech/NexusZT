@@ -33,6 +33,8 @@ pub fn run_all() -> Result<()> {
     assert_libs_isolated(&meta)?;
     assert_single_platform_crate(&meta)?;
     assert_binsec_eligible(&full_meta, "nx-crypto-ct")?;
+    assert_crate_root_no_std(&meta, "nx-crypto-ct")?;
+    assert_crate_root_no_std(&meta, "nx-assurance")?;
 
     println!("xtask arch: all purity assertions passed");
     Ok(())
@@ -40,6 +42,44 @@ pub fn run_all() -> Result<()> {
 
 fn find_pkg<'a>(meta: &'a Metadata, name: &str) -> Option<&'a Package> {
     meta.packages.iter().find(|p| p.name == name)
+}
+
+fn assert_crate_root_no_std(meta: &Metadata, crate_name: &str) -> Result<()> {
+    let package = find_pkg(meta, crate_name).with_context(|| {
+        format!(
+            "architecture violation: workspace package `{crate_name}` missing from cargo metadata"
+        )
+    })?;
+    let library_target = package
+        .targets
+        .iter()
+        .find(|target| target.kind.contains(&cargo_metadata::TargetKind::Lib))
+        .with_context(|| {
+            format!(
+                "architecture violation: `{crate_name}` has no library target in cargo metadata"
+            )
+        })?;
+    let src_path = &library_target.src_path;
+    let source = std::fs::read_to_string(src_path).with_context(|| {
+        format!(
+            "architecture violation: failed to read `{crate_name}` library crate root `{src_path}`"
+        )
+    })?;
+
+    if !has_no_std_attribute(&source) {
+        bail!("architecture violation: `{crate_name}` library crate root `{src_path}` must contain `#![no_std]`");
+    }
+
+    Ok(())
+}
+
+pub(crate) fn has_no_std_attribute(source: &str) -> bool {
+    source.lines().any(|line| {
+        line.trim()
+            .strip_prefix("#![")
+            .and_then(|line| line.strip_suffix(']'))
+            .is_some_and(|attribute| attribute.trim() == "no_std")
+    })
 }
 
 fn assert_workspace_acyclic(meta: &Metadata) -> Result<()> {
