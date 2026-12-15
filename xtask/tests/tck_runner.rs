@@ -157,8 +157,9 @@ fn fake_executor_runs_all_lanes_with_expected_commands() {
         .find(|spec| spec.args[1].ends_with("report-A.json"))
         .expect("lane A spec");
     assert_eq!(
-        lane_a.args.last().map(String::as_str),
-        Some("agent --stdio")
+        &lane_a.args[lane_a.args.len() - 2..],
+        &["agent".to_owned(), "--stdio".to_owned()],
+        "lane A must tokenize the agent command for acp-tck's shlex.join round-trip",
     );
     let lane_b = specs
         .iter()

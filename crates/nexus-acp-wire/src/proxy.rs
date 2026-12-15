@@ -1053,10 +1053,92 @@ where
     Ok(())
 }
 
-/// Runs the standalone NEXUS-ZT ACP terminal agent over stdio (`nexus-gateway acp-agent`).
+fn initialize_auth_methods(params: &Value) -> Value {
+    let terminal_capable = params
+        .pointer("/clientCapabilities/auth/terminal")
+        .is_some_and(Value::is_object);
+    if terminal_capable {
+        json!([{
+            "id": "nexus-setup",
+            "name": "NEXUS Terminal Setup",
+            "description": "Provision local Ed25519 receipt signing key and workspace policy",
+            "type": "terminal",
+            "args": ["--setup"]
+        }])
+    } else {
+        json!([])
+    }
+}
+
+async fn launch_mcp_servers(
+    params: &Value,
+    cwd: &str,
+) -> Result<Vec<tokio::process::Child>, Box<dyn std::error::Error + Send + Sync>> {
+    use std::process::Stdio as ProcessStdio;
+    use tokio::io::AsyncWriteExt;
+
+    let Some(servers) = params.get("mcpServers").and_then(Value::as_array) else {
+        return Ok(Vec::new());
+    };
+    let mut children = Vec::new();
+    for server in servers {
+        let Some(command) = server.get("command").and_then(Value::as_str) else {
+            continue;
+        };
+        let mut process = tokio::process::Command::new(command);
+        if let Some(args) = server.get("args").and_then(Value::as_array) {
+            process.args(args.iter().filter_map(Value::as_str));
+        }
+        if let Some(env) = server.get("env").and_then(Value::as_array) {
+            for entry in env {
+                if let (Some(name), Some(value)) = (
+                    entry.get("name").and_then(Value::as_str),
+                    entry.get("value").and_then(Value::as_str),
+                ) {
+                    process.env(name, value);
+                }
+            }
+        }
+        process
+            .current_dir(cwd)
+            .stdin(ProcessStdio::piped())
+            .stdout(ProcessStdio::piped())
+            .stderr(ProcessStdio::null());
+        let mut child = process.spawn()?;
+        if let Some(stdin) = child.stdin.as_mut() {
+            let initialize = json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {"name": "nexus-sentinel", "version": env!("CARGO_PKG_VERSION")}
+                }
+            });
+            stdin
+                .write_all(format!("{initialize}\n").as_bytes())
+                .await?;
+            let initialized = json!({
+                "jsonrpc": "2.0",
+                "method": "notifications/initialized",
+                "params": {}
+            });
+            stdin
+                .write_all(format!("{initialized}\n").as_bytes())
+                .await?;
+            stdin.flush().await?;
+        }
+        children.push(child);
+    }
+    Ok(children)
+}
+
+/// Runs the standalone NEXUS-ZT ACP terminal agent over stdio (`nexus-sentinel acp-agent`).
 ///
-/// Advertises `terminal` authentication (`--setup`) in `initialize` so the ACP
-/// Registry preflight (`verify_agents.py --auth-check`) succeeds.
+/// Advertises `terminal` authentication (`--setup`) only when the client declares
+/// `clientCapabilities.auth.terminal`, creates real session IDs, rejects unknown
+/// sessions, and starts the stdio MCP servers supplied by `session/new`.
 ///
 /// # Errors
 ///
@@ -1065,13 +1147,29 @@ pub async fn run_stdio_agent() -> Result<(), Box<dyn std::error::Error + Send + 
     use std::sync::atomic::AtomicU64;
 
     let next_id = Arc::new(AtomicU64::new(1));
+    let initialized = Arc::new(AtomicBool::new(false));
+    let sessions = Arc::new(Mutex::new(HashSet::new()));
+    let mcp_children = Arc::new(Mutex::new(Vec::new()));
     Agent
         .v1()
         .on_receive_request(
-            async move |req: UntypedMessage, responder, _cx| match req.method() {
+            async move |req: UntypedMessage, responder, _cx| {
+                if req.method() != "initialize" && !initialized.load(Ordering::Relaxed) {
+                    responder.respond_with_error(
+                        agent_client_protocol::Error::invalid_request()
+                            .data(json!({"reason": "initialize must be the first request"})),
+                    )?;
+                    return Ok(Handled::Yes);
+                }
+                match req.method() {
                 "initialize" => {
+                    initialized.store(true, Ordering::Relaxed);
                     responder.respond(json!({
                         "protocolVersion": 1,
+                        "agentInfo": {
+                            "name": "nexus-sentinel",
+                            "version": env!("CARGO_PKG_VERSION")
+                        },
                         "agentCapabilities": {
                             "loadSession": false,
                             "promptCapabilities": {
@@ -1080,24 +1178,57 @@ pub async fn run_stdio_agent() -> Result<(), Box<dyn std::error::Error + Send + 
                                 "audio": false
                             }
                         },
-                        "authMethods": [
-                            {
-                                "id": "nexus-setup",
-                                "name": "NEXUS Terminal Setup",
-                                "description": "Provision local Ed25519 receipt signing key and workspace policy",
-                                "type": "terminal",
-                                "args": ["--setup"]
-                            }
-                        ]
+                        "authMethods": initialize_auth_methods(req.params())
                     }))?;
                     Ok(Handled::Yes)
                 }
                 "session/new" => {
+                    let Some(cwd) = req.params().get("cwd").and_then(Value::as_str) else {
+                        responder.respond_with_error(
+                            agent_client_protocol::Error::invalid_params()
+                                .data(json!({"field": "cwd", "reason": "missing required cwd"})),
+                        )?;
+                        return Ok(Handled::Yes);
+                    };
+                    if cwd.is_empty() {
+                        responder.respond_with_error(
+                            agent_client_protocol::Error::invalid_params()
+                                .data(json!({"field": "cwd", "reason": "cwd must not be empty"})),
+                        )?;
+                        return Ok(Handled::Yes);
+                    }
+                    match launch_mcp_servers(req.params(), cwd).await {
+                        Ok(mut spawned) => {
+                            mcp_children.lock().unwrap().append(&mut spawned);
+                        }
+                        Err(error) => {
+                            responder.respond_with_error(
+                                agent_client_protocol::Error::internal_error().data(
+                                    json!({"reason": format!("failed to start MCP server: {error}")}),
+                                ),
+                            )?;
+                            return Ok(Handled::Yes);
+                        }
+                    }
                     let id = next_id.fetch_add(1, Ordering::Relaxed);
-                    responder.respond(json!({ "sessionId": format!("nexus-sess-{id}") }))?;
+                    let session_id = format!("nexus-sess-{id}");
+                    sessions.lock().unwrap().insert(session_id.clone());
+                    responder.respond(json!({ "sessionId": session_id }))?;
                     Ok(Handled::Yes)
                 }
                 "session/prompt" => {
+                    let session_id = req
+                        .params()
+                        .get("sessionId")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    if !sessions.lock().unwrap().contains(session_id) {
+                        responder.respond_with_error(
+                            agent_client_protocol::Error::new(-32002, "session not found")
+                                .data(json!({"sessionId": session_id})),
+                        )?;
+                        return Ok(Handled::Yes);
+                    }
                     responder.respond(json!({ "stopReason": "end_turn" }))?;
                     Ok(Handled::Yes)
                 }
@@ -1105,6 +1236,7 @@ pub async fn run_stdio_agent() -> Result<(), Box<dyn std::error::Error + Send + 
                     message: (req, responder),
                     retry: false,
                 }),
+                }
             },
             agent_client_protocol::on_receive_request!(),
         )
@@ -1116,6 +1248,17 @@ pub async fn run_stdio_agent() -> Result<(), Box<dyn std::error::Error + Send + 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terminal_auth_methods_require_client_capability() {
+        assert_eq!(
+            initialize_auth_methods(&json!({"clientCapabilities": {}})),
+            json!([])
+        );
+        let methods =
+            initialize_auth_methods(&json!({"clientCapabilities": {"auth": {"terminal": {}}}}));
+        assert_eq!(methods[0]["type"], "terminal");
+    }
     use ed25519_dalek::Signer as _;
     use nexus_acp::{
         append_line_durably, compute_kid, verify_receipt_strict, BudgetState, Policy, ReceiptStore,

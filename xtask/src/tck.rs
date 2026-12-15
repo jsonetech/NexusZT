@@ -191,7 +191,7 @@ fn lane_spec(
     options: &TckOptions,
     work_dir: &Path,
     proxy_bin: &Path,
-) -> CommandSpec {
+) -> Result<CommandSpec> {
     let mut args = vec![
         "--report-json".to_owned(),
         posix(&options.out_dir.join(lane.report_file())),
@@ -214,7 +214,11 @@ fn lane_spec(
     }
     args.push("--".to_owned());
     match lane {
-        Lane::A => args.push(agent_command.to_owned()),
+        Lane::A => {
+            let agent_args = shell_words::split(agent_command)
+                .map_err(|error| anyhow::anyhow!("invalid --agent command: {error}"))?;
+            args.extend(agent_args);
+        }
         Lane::B => {
             args.push("agent-client-protocol-conductor".to_owned());
             args.push("agent".to_owned());
@@ -227,11 +231,11 @@ fn lane_spec(
             args.push(agent_command.to_owned());
         }
     }
-    CommandSpec {
+    Ok(CommandSpec {
         program: "acp-tck".to_owned(),
         args,
         current_dir: work_dir.to_path_buf(),
-    }
+    })
 }
 
 pub fn lockfile_version(lockfile: &str, package: &str) -> Option<String> {
@@ -303,10 +307,12 @@ where
     let mut outcomes = BTreeMap::new();
     let spec_a = lanes
         .contains(&Lane::A)
-        .then(|| lane_spec(Lane::A, agent_command, options, work_dir, proxy_bin));
+        .then(|| lane_spec(Lane::A, agent_command, options, work_dir, proxy_bin))
+        .transpose()?;
     let spec_b = lanes
         .contains(&Lane::B)
-        .then(|| lane_spec(Lane::B, agent_command, options, work_dir, proxy_bin));
+        .then(|| lane_spec(Lane::B, agent_command, options, work_dir, proxy_bin))
+        .transpose()?;
     if !lane_a_cached {
         match (spec_a, spec_b) {
             (Some(a), Some(b)) => {
@@ -336,7 +342,7 @@ where
         outcomes.insert(Lane::B, runner(&b)?);
     }
     if lanes.contains(&Lane::C) {
-        let spec_c = lane_spec(Lane::C, agent_command, options, work_dir, proxy_bin);
+        let spec_c = lane_spec(Lane::C, agent_command, options, work_dir, proxy_bin)?;
         outcomes.insert(Lane::C, runner(&spec_c)?);
     }
 
