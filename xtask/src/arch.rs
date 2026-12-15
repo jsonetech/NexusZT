@@ -1,6 +1,7 @@
 use anyhow::{bail, Context, Result};
 use cargo_metadata::{Metadata, MetadataCommand, Package};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::path::{Path, PathBuf};
 
 pub fn run_all() -> Result<()> {
     let meta = MetadataCommand::new()
@@ -33,8 +34,10 @@ pub fn run_all() -> Result<()> {
     assert_libs_isolated(&meta)?;
     assert_single_platform_crate(&meta)?;
     assert_binsec_eligible(&full_meta, "nx-crypto-ct")?;
-    assert_crate_root_no_std(&meta, "nx-crypto-ct")?;
-    assert_crate_root_no_std(&meta, "nx-assurance")?;
+    for crate_name in ["nx-crypto-ct", "nx-assurance"] {
+        assert_crate_root_no_std(&meta, crate_name)?;
+        assert_no_std_paths(&meta, crate_name)?;
+    }
 
     println!("xtask arch: all purity assertions passed");
     Ok(())
@@ -80,6 +83,217 @@ pub(crate) fn has_no_std_attribute(source: &str) -> bool {
             .and_then(|line| line.strip_suffix(']'))
             .is_some_and(|attribute| attribute.trim() == "no_std")
     })
+}
+
+fn assert_no_std_paths(meta: &Metadata, crate_name: &str) -> Result<()> {
+    let package = find_pkg(meta, crate_name).with_context(|| {
+        format!(
+            "architecture violation: workspace package `{crate_name}` missing from cargo metadata"
+        )
+    })?;
+    let library_target = package
+        .targets
+        .iter()
+        .find(|target| target.kind.contains(&cargo_metadata::TargetKind::Lib))
+        .with_context(|| {
+            format!(
+                "architecture violation: `{crate_name}` has no library target in cargo metadata"
+            )
+        })?;
+    let src_dir = library_target.src_path.parent().with_context(|| {
+        format!(
+            "architecture violation: `{crate_name}` library target `{}` has no source directory",
+            library_target.src_path
+        )
+    })?;
+    let mut sources = Vec::new();
+    collect_rust_sources(src_dir.as_std_path(), &mut sources).with_context(|| {
+        format!(
+            "architecture violation: failed to enumerate `{crate_name}` library sources under `{src_dir}`"
+        )
+    })?;
+    sources.sort();
+
+    if sources.is_empty() {
+        bail!("architecture violation: no Rust sources found for `{crate_name}` under `{src_dir}`");
+    }
+
+    for path in sources {
+        let source = std::fs::read_to_string(&path).with_context(|| {
+            format!(
+                "architecture violation: failed to read `{crate_name}` production source `{}`",
+                path.display()
+            )
+        })?;
+        if has_std_path(&source) {
+            bail!(
+                "architecture violation: `{crate_name}` production source `{}` contains a `std::` path; use `core` or `alloc` instead",
+                path.display()
+            );
+        }
+    }
+
+    Ok(())
+}
+
+fn collect_rust_sources(dir: &Path, sources: &mut Vec<PathBuf>) -> Result<()> {
+    for entry in std::fs::read_dir(dir)
+        .with_context(|| format!("failed to read source directory `{}`", dir.display()))?
+    {
+        let entry = entry.with_context(|| {
+            format!("failed to read a directory entry under `{}`", dir.display())
+        })?;
+        let path = entry.path();
+        let metadata = std::fs::metadata(&path)
+            .with_context(|| format!("failed to inspect source path `{}`", path.display()))?;
+
+        if metadata.is_dir() {
+            collect_rust_sources(&path, sources)?;
+        } else if metadata.is_file() && path.extension().is_some_and(|extension| extension == "rs")
+        {
+            sources.push(path);
+        }
+    }
+
+    Ok(())
+}
+
+pub(crate) fn has_std_path(source: &str) -> bool {
+    let bytes = source.as_bytes();
+    let mut index = 0;
+    let mut block_comment_depth = 0_usize;
+
+    while index < bytes.len() {
+        if block_comment_depth > 0 {
+            if bytes[index..].starts_with(b"/*") {
+                block_comment_depth += 1;
+                index += 2;
+            } else if bytes[index..].starts_with(b"*/") {
+                block_comment_depth -= 1;
+                index += 2;
+            } else {
+                index += 1;
+            }
+            continue;
+        }
+
+        if bytes[index..].starts_with(b"//") {
+            index += 2;
+            while index < bytes.len() && bytes[index] != b'\n' {
+                index += 1;
+            }
+            continue;
+        }
+        if bytes[index..].starts_with(b"/*") {
+            block_comment_depth = 1;
+            index += 2;
+            continue;
+        }
+
+        match bytes[index] {
+            b'"' => index = quoted_string_end(bytes, index),
+            b'\'' => {
+                index = char_literal_end(source, index).unwrap_or(index + 1);
+            }
+            b'r' => {
+                index = raw_string_end(bytes, index).unwrap_or(index + 1);
+            }
+            _ if is_std_path_at(bytes, index) => return true,
+            _ => index += 1,
+        }
+    }
+
+    false
+}
+
+fn quoted_string_end(bytes: &[u8], start: usize) -> usize {
+    let mut index = start + 1;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'\\' => index = (index + 2).min(bytes.len()),
+            b'"' => return index + 1,
+            _ => index += 1,
+        }
+    }
+    bytes.len()
+}
+
+fn raw_string_end(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut index = start + 1;
+    let mut hashes = 0;
+    while bytes.get(index) == Some(&b'#') {
+        hashes += 1;
+        index += 1;
+    }
+    if bytes.get(index) != Some(&b'"') {
+        return None;
+    }
+    index += 1;
+
+    while index < bytes.len() {
+        if bytes[index] == b'"' {
+            let mut end = index + 1;
+            let mut matched_hashes = 0;
+            while matched_hashes < hashes && bytes.get(end) == Some(&b'#') {
+                matched_hashes += 1;
+                end += 1;
+            }
+            if matched_hashes == hashes {
+                return Some(end);
+            }
+        }
+        index += 1;
+    }
+
+    Some(bytes.len())
+}
+
+fn char_literal_end(source: &str, start: usize) -> Option<usize> {
+    let bytes = source.as_bytes();
+    let mut index = start + 1;
+
+    if bytes.get(index) == Some(&b'\\') {
+        index += 1;
+        match bytes.get(index)? {
+            b'x' => {
+                index += 1;
+                for _ in 0..2 {
+                    if !bytes.get(index)?.is_ascii_hexdigit() {
+                        return None;
+                    }
+                    index += 1;
+                }
+            }
+            b'u' => {
+                index += 1;
+                if bytes.get(index) != Some(&b'{') {
+                    return None;
+                }
+                index += 1;
+                while bytes.get(index) != Some(&b'}') {
+                    if index >= bytes.len() {
+                        return None;
+                    }
+                    index += 1;
+                }
+                index += 1;
+            }
+            _ => index += 1,
+        }
+    } else {
+        let character = source.get(index..)?.chars().next()?;
+        index += character.len_utf8();
+    }
+
+    (bytes.get(index) == Some(&b'\'')).then_some(index + 1)
+}
+
+fn is_std_path_at(bytes: &[u8], index: usize) -> bool {
+    let preceded_by_identifier = index > 0
+        && (bytes[index - 1].is_ascii_alphanumeric()
+            || bytes[index - 1] == b'_'
+            || bytes[index - 1] >= 0x80);
+    !preceded_by_identifier && bytes[index..].starts_with(b"std::")
 }
 
 fn assert_workspace_acyclic(meta: &Metadata) -> Result<()> {

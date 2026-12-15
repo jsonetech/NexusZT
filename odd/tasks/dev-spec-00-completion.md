@@ -103,7 +103,7 @@ Route: delegated direct. Trigger: touches 4+ files (nx-assurance, CI workflows, 
 ### T5 - xtask tck and architecture assertions
 Route: delegated direct. Trigger: touches 4+ files (xtask source, CI, scripts).
 - [ ] T5.1 Port `scripts/run-acp-tck.ps1` lanes A/B/C to Rust: spawn `acp-tck`, pass args, capture output, parse results, regression diff B->C, non-zero exit on failure, `--agent` support.
-- [ ] T5.2 `assert_no_std` for `nx-crypto-ct` and `nx-assurance` (crate-root `#![no_std]` gate complete as T5a-2a with independent spot-check ALL PASS; production `std::` scan pending as T5a-2b).
+- [x] T5.2 `assert_no_std` for `nx-crypto-ct` and `nx-assurance` (crate-root `#![no_std]` gate T5a-2a + production `std::` lexical scan T5a-2b; independent spot-check ALL PASS).
 - [x] T5.3 `assert_acyclic` over the workspace dependency graph (T5a-1; independent spot-check ALL PASS).
 - [ ] T5.4 `assert_binary_linkage`: gateway binary must not link `nexus-browser`, `nexus-network`, `nexus-secrets`.
 - [ ] T5.5 Remove silent bypasses at `arch.rs:46-48` and `:125-127` and fragile path heuristics.
@@ -117,7 +117,7 @@ Route: delegated direct. Trigger: touches 4+ files (xtask source, CI, scripts).
 | T2 | complete | 4ca3266 | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
 | T3 | complete | e11911c | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
 | T4 | complete | 8a79da2 | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
-| T5 | in progress (T5a-1 committed; T5a-2a complete, commit pending; T5a-2b/T5a-3/T5b pending) | T5a-1: 6d01cf7 | unavailable (native transport unsupported on opencode; no artificial PASS) |
+| T5 | in progress (T5a-1 committed; T5a-2a committed; T5a-2b complete, commit pending; T5a-3/T5b pending) | T5a-1: 6d01cf7; T5a-2a: 3abbd10 | unavailable (native transport unsupported on opencode; no artificial PASS) |
 
 ## Verification evidence
 
@@ -162,9 +162,19 @@ Independent spot-check (fresh general worker with shell, all exit 0): `cargo tes
 - Independent spot-check: `cargo test -p xtask` 6 passed/0 failed; `cargo clippy -p xtask --all-targets -- -D warnings` exit 0; `cargo fmt --check -p xtask` exit 0; `cargo run -p xtask -- arch` PASS.
 - Scope: `xtask/src/arch.rs`, new `xtask/tests/arch_no_std.rs`, and this tracker (which also carries the WSL2 Kani evidence). The production `std::` scan remains pending as T5a-2b.
 
+### T5a-2b (production std:: scan; writer-reported PASS + independent spot-check ALL PASS)
+
+- `run_all` now calls `assert_no_std_paths` for both `nx-crypto-ct` and `nx-assurance` (`xtask/src/arch.rs:37-40`).
+- Fail-closed cargo-metadata lookup and recursive source enumeration live at `arch.rs:88-159`; missing packages, targets, unreadable directories, empty source sets, and unreadable files return errors.
+- The pure lexical scanner `has_std_path` (`arch.rs:161-297`) skips line/nested block comments, quoted strings, chars/lifetimes, and raw strings, and only accepts `std::` at an identifier boundary.
+- New `xtask/tests/arch_std_paths.rs:7-54` adds seven tests: rejects `std::collections::BTreeSet`; accepts `alloc`/`core`; ignores line comments, block comments, strings, raw strings, chars, and lifetimes.
+- Independent spot-check: `cargo test -p xtask` = 13 passed / 0 failed (2 cycle + 4 crate-root + 7 std-path tests); `cargo clippy -p xtask --all-targets -- -D warnings` = exit 0; `cargo fmt --check -p xtask` = exit 0; `cargo run -p xtask -- arch` = PASS (`xtask arch: all purity assertions passed`).
+- Scope: only `xtask/src/arch.rs` (+216/-2) and new `xtask/tests/arch_std_paths.rs`. No production `std::` usage was found in either target crate.
+- Limitation: this is a lexical scanner, not a full Rust parser; it does not resolve aliases or whitespace/comment-separated paths. Fail-closed I/O was verified by inspection rather than fault injection.
+
 ## Next step
 
-T1 is complete and committed (9bd8a46). T2 is complete and committed (4ca3266). T3 is complete and committed (e11911c). T4 is complete and committed (8a79da2), and its Kani proofs were subsequently executed and VERIFIED in WSL2 Kali. T5 was split after infrastructure timeouts left no repository changes: T5a-1 (assert_acyclic) is committed as 6d01cf7; T5a-2a (crate-root no_std) is verified and ready to commit. Next are T5a-2b (production std:: scan), T5a-3 (assert_binary_linkage and fail-closed bypass removal), then T5b (real Rust TCK runner). RDD native immutable review remains UNAVAILABLE on opencode; no artificial PASS and no mode toggle.
+T1 is complete and committed (9bd8a46). T2 is complete and committed (4ca3266). T3 is complete and committed (e11911c). T4 is complete and committed (8a79da2), and its Kani proofs were subsequently executed and VERIFIED in WSL2 Kali. T5a-1 (assert_acyclic) is committed as 6d01cf7 and T5a-2a (crate-root no_std) as 3abbd10. T5a-2b (production std:: lexical scan) is complete with independent spot-check ALL PASS and is ready to commit; T5.2 is therefore complete. Next are T5a-3 (assert_binary_linkage and fail-closed bypass removal), then T5b (real Rust TCK runner). RDD native immutable review remains UNAVAILABLE on opencode; no artificial PASS and no mode toggle.
 
 ## Route declarations
 
