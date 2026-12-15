@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+nexus-acp = { path = "../nexus-acp" }
 nexus-core = { path = "../nexus-core" }
 nexus-secrets = { path = "../nexus-secrets" }
 serde_json.workspace = true

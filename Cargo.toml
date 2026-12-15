@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/nexus-core",
     "crates/nexus-gateway",
+    "crates/nexus-sentinel",
     "crates/nexus-secrets",
     "crates/nexus-crypto",
     "crates/nexus-agent",

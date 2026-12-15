@@ -18,6 +18,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod acp_budget;
 mod agent;
 mod budget;
 mod context;
@@ -26,6 +27,7 @@ mod session_injector;
 mod tools;
 mod toon;
 
+pub use acp_budget::BudgetGuardView;
 pub use agent::NexusAgent;
 pub use budget::{BudgetGuard, Reservation};
 pub use context::context_manager_for;

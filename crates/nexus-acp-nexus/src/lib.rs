@@ -13,49 +13,13 @@ pub mod uow;
 pub use correlation::{CorrelationStore, TraceJoinRow};
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use nexus_acp::{
     compute_kid, BudgetState, BudgetView, ReceiptSigner, ReceiptSink, Scope, SignError, SinkError,
 };
-use nexus_agent::BudgetGuard;
 use nexus_crypto::Ed25519ReceiptSigner;
 
-/// Read-only [`BudgetView`] adapter over [`nexus_agent::BudgetGuard`].
-///
-/// Never mutates or reserves budget; maps unavailable/zero ceilings cleanly.
-#[derive(Clone)]
-pub struct BudgetGuardView {
-    guard: Arc<BudgetGuard>,
-    ceiling_units: u64,
-}
-
-impl BudgetGuardView {
-    /// Wraps `guard` with its configured `ceiling_units`.
-    #[must_use]
-    pub fn new(guard: Arc<BudgetGuard>, ceiling_units: u64) -> Self {
-        Self {
-            guard,
-            ceiling_units,
-        }
-    }
-}
-
-impl BudgetView for BudgetGuardView {
-    async fn snapshot(&self, scope: Scope<'_>) -> BudgetState {
-        if self.ceiling_units == 0 {
-            return BudgetState::Unavailable;
-        }
-        let remaining = self.guard.remaining(scope.tenant);
-        let spent_units = self.ceiling_units.saturating_sub(remaining);
-        BudgetState::Available {
-            ceiling_units: self.ceiling_units,
-            spent_units,
-        }
-    }
-}
-
-/// Static [`BudgetView`] for standalone or test runs without a live [`BudgetGuard`].
+/// Static [`BudgetView`] for standalone or test runs without a live budget guard.
 #[derive(Debug, Clone, Copy)]
 pub struct StaticBudgetView {
     /// Total ceiling units.

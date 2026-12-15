@@ -4151,7 +4151,6 @@ version = "0.1.0"
 dependencies = [
  "nexus-acp",
  "nexus-acp-wire",
- "nexus-agent",
  "nexus-crypto",
  "rusqlite",
  "serde",
@@ -4176,6 +4175,7 @@ dependencies = [
 name = "nexus-agent"
 version = "0.1.0"
 dependencies = [
+ "nexus-acp",
  "nexus-core",
  "nexus-secrets",
  "serde_json",
@@ -4295,6 +4295,7 @@ dependencies = [
  "nexus-network",
  "nexus-providers",
  "nexus-secrets",
+ "nexus-sentinel",
  "nx-assurance",
  "nx-runtime",
  "prometheus",
@@ -4350,6 +4351,21 @@ dependencies = [
  "tokio",
  "tonic",
  "tower",
+]
+
+[[package]]
+name = "nexus-sentinel"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "nexus-acp",
+ "nexus-acp-nexus",
+ "nexus-acp-wire",
+ "nx-runtime",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

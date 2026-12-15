@@ -13,6 +13,7 @@ pub fn run_all() -> Result<()> {
         .context("failed to run cargo metadata")?;
 
     assert_workspace_acyclic(&full_meta)?;
+    assert_sentinel_binary_linkage(&full_meta)?;
     assert_no_deps(
         &full_meta,
         "nexus-acp",
@@ -296,7 +297,7 @@ fn is_std_path_at(bytes: &[u8], index: usize) -> bool {
     !preceded_by_identifier && bytes[index..].starts_with(b"std::")
 }
 
-fn assert_workspace_acyclic(meta: &Metadata) -> Result<()> {
+fn workspace_dependency_graph(meta: &Metadata) -> Result<BTreeMap<String, Vec<String>>> {
     let resolve = meta.resolve.as_ref().context(
         "architecture violation: cargo metadata did not include a resolved dependency graph",
     )?;
@@ -335,7 +336,61 @@ fn assert_workspace_acyclic(meta: &Metadata) -> Result<()> {
         bail!("architecture violation: workspace dependency graph is empty");
     }
 
-    assert_acyclic(&graph)
+    Ok(graph)
+}
+
+fn assert_workspace_acyclic(meta: &Metadata) -> Result<()> {
+    assert_acyclic(&workspace_dependency_graph(meta)?)
+}
+
+fn assert_sentinel_binary_linkage(meta: &Metadata) -> Result<()> {
+    let graph = workspace_dependency_graph(meta)?;
+    let closure = transitive_closure(&graph, "nexus-sentinel")?;
+    let forbidden = ["nexus-browser", "nexus-network", "nexus-secrets"];
+    let mut violations: Vec<_> = forbidden
+        .into_iter()
+        .filter(|name| closure.contains(*name))
+        .collect();
+
+    if !violations.is_empty() {
+        violations.sort_unstable();
+        bail!(
+            "architecture violation: `nexus-sentinel` transitively links forbidden capture/secrets crates: {}",
+            violations.join(", ")
+        );
+    }
+
+    Ok(())
+}
+
+pub(crate) fn transitive_closure(
+    graph: &BTreeMap<String, Vec<String>>,
+    root: &str,
+) -> Result<HashSet<String>> {
+    if !graph.contains_key(root) {
+        bail!("architecture violation: root `{root}` missing from dependency graph");
+    }
+
+    let mut visited = HashSet::new();
+    let mut queue = VecDeque::from([root]);
+
+    while let Some(name) = queue.pop_front() {
+        let dependencies = graph.get(name).with_context(|| {
+            format!("architecture violation: dependency graph node `{name}` missing")
+        })?;
+        for dependency in dependencies {
+            if !graph.contains_key(dependency) {
+                bail!(
+                    "architecture violation: dependency `{dependency}` missing from dependency graph"
+                );
+            }
+            if visited.insert(dependency.clone()) {
+                queue.push_back(dependency);
+            }
+        }
+    }
+
+    Ok(visited)
 }
 
 pub(crate) fn assert_acyclic(graph: &BTreeMap<String, Vec<String>>) -> Result<()> {
@@ -387,37 +442,44 @@ pub(crate) fn assert_acyclic(graph: &BTreeMap<String, Vec<String>>) -> Result<()
     Ok(())
 }
 
-fn dependency_closure(meta: &Metadata, root_name: &str) -> HashSet<String> {
-    let mut visited = HashSet::new();
-    let Some(resolve) = &meta.resolve else {
-        return visited;
-    };
+fn dependency_closure(meta: &Metadata, root_name: &str) -> Result<HashSet<String>> {
+    let resolve = meta.resolve.as_ref().context(
+        "architecture violation: cargo metadata did not include a resolved dependency graph",
+    )?;
     let pkg_by_id: HashMap<_, _> = meta.packages.iter().map(|p| (&p.id, p)).collect();
     let node_by_id: HashMap<_, _> = resolve.nodes.iter().map(|n| (&n.id, n)).collect();
+    let root_pkg = find_pkg(meta, root_name).with_context(|| {
+        format!(
+            "architecture violation: workspace package `{root_name}` missing from cargo metadata"
+        )
+    })?;
 
-    let Some(root_pkg) = find_pkg(meta, root_name) else {
-        return visited;
-    };
-
+    let mut visited = HashSet::new();
     let mut queue = VecDeque::new();
     queue.push_back(&root_pkg.id);
 
     while let Some(id) = queue.pop_front() {
-        if let Some(node) = node_by_id.get(id) {
-            for dep in &node.deps {
-                if let Some(pkg) = pkg_by_id.get(&dep.pkg) {
-                    if visited.insert(pkg.name.clone()) {
-                        queue.push_back(&pkg.id);
-                    }
-                }
+        let node = node_by_id.get(id).with_context(|| {
+            format!("architecture violation: dependency graph node for `{id}` missing")
+        })?;
+        for dep in &node.deps {
+            let pkg = pkg_by_id.get(&dep.pkg).with_context(|| {
+                format!(
+                    "architecture violation: dependency package `{}` missing from cargo metadata",
+                    dep.pkg
+                )
+            })?;
+            if visited.insert(pkg.name.clone()) {
+                queue.push_back(&pkg.id);
             }
         }
     }
-    visited
+
+    Ok(visited)
 }
 
 fn assert_no_deps(meta: &Metadata, crate_name: &str, forbidden: &[&str]) -> Result<()> {
-    let closure = dependency_closure(meta, crate_name);
+    let closure = dependency_closure(meta, crate_name)?;
     for bad in forbidden {
         if closure.contains(*bad) {
             bail!("architecture violation: `{crate_name}` transitively depends on `{bad}`");
@@ -426,16 +488,38 @@ fn assert_no_deps(meta: &Metadata, crate_name: &str, forbidden: &[&str]) -> Resu
     Ok(())
 }
 
+fn package_area(meta: &Metadata, pkg: &Package) -> Result<Option<String>> {
+    let manifest_dir = pkg.manifest_path.parent().with_context(|| {
+        format!(
+            "architecture violation: package `{}` manifest has no parent directory",
+            pkg.name
+        )
+    })?;
+    let relative = manifest_dir
+        .strip_prefix(&meta.workspace_root)
+        .with_context(|| {
+            format!(
+                "architecture violation: package `{}` manifest `{}` is outside workspace root `{}`",
+                pkg.name, pkg.manifest_path, meta.workspace_root
+            )
+        })?;
+
+    Ok(relative
+        .components()
+        .next()
+        .map(|component| component.as_str().to_owned()))
+}
+
 fn assert_libs_isolated(meta: &Metadata) -> Result<()> {
-    let workspace_crates: HashSet<_> = meta
-        .workspace_packages()
-        .iter()
-        .filter(|p| p.manifest_path.as_str().contains("crates"))
-        .map(|p| p.name.as_str())
-        .collect();
+    let mut workspace_crates = HashSet::new();
+    for pkg in meta.workspace_packages() {
+        if package_area(meta, pkg)?.as_deref() == Some("crates") {
+            workspace_crates.insert(pkg.name.as_str());
+        }
+    }
 
     for pkg in meta.workspace_packages() {
-        if pkg.manifest_path.as_str().contains("libs") {
+        if package_area(meta, pkg)?.as_deref() == Some("libs") {
             for dep in &pkg.dependencies {
                 if workspace_crates.contains(dep.name.as_str()) {
                     bail!(
@@ -468,21 +552,32 @@ fn assert_single_platform_crate(meta: &Metadata) -> Result<()> {
 }
 
 fn assert_binsec_eligible(meta: &Metadata, crate_name: &str) -> Result<()> {
-    let Some(root) = find_pkg(meta, crate_name) else {
-        return Ok(());
-    };
+    let root = find_pkg(meta, crate_name).with_context(|| {
+        format!("BINSEC eligibility violation: workspace package `{crate_name}` missing")
+    })?;
     let direct_deps: HashSet<_> = root.dependencies.iter().map(|d| d.name.as_str()).collect();
     for pkg in &meta.packages {
-        if (pkg.name == crate_name || direct_deps.contains(pkg.name.as_str()))
-            && pkg
+        if pkg.name == crate_name || direct_deps.contains(pkg.name.as_str()) {
+            if pkg
                 .targets
                 .iter()
                 .any(|t| t.kind.contains(&cargo_metadata::TargetKind::CustomBuild))
-        {
-            bail!(
-                "BINSEC eligibility violation: `{crate_name}` depends on `{}` which has a build.rs",
-                pkg.name
-            );
+            {
+                bail!(
+                    "BINSEC eligibility violation: `{crate_name}` depends on `{}` which has a build.rs",
+                    pkg.name
+                );
+            }
+            if pkg
+                .targets
+                .iter()
+                .any(|t| t.kind.contains(&cargo_metadata::TargetKind::ProcMacro))
+            {
+                bail!(
+                    "BINSEC eligibility violation: `{crate_name}` depends on `{}` which is a proc-macro",
+                    pkg.name
+                );
+            }
         }
     }
     Ok(())

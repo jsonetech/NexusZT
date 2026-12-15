@@ -101,12 +101,12 @@ Route: delegated direct. Trigger: touches 4+ files (nx-assurance, CI workflows, 
 - [x] T4.5 Tests + checks + work-unit commit (independent spot-check ALL PASS; see Verification evidence).
 
 ### T5 - xtask tck and architecture assertions
-Route: delegated direct. Trigger: touches 4+ files (xtask source, CI, scripts).
+Route: direct inline per explicit user override ("Ejecuta todo lo restante pendiente de forma inline sin lanzar subagentes!!"). Trigger evidence: user instruction overrides the delegation route for the remaining work.
 - [ ] T5.1 Port `scripts/run-acp-tck.ps1` lanes A/B/C to Rust: spawn `acp-tck`, pass args, capture output, parse results, regression diff B->C, non-zero exit on failure, `--agent` support.
 - [x] T5.2 `assert_no_std` for `nx-crypto-ct` and `nx-assurance` (crate-root `#![no_std]` gate T5a-2a + production `std::` lexical scan T5a-2b; independent spot-check ALL PASS).
 - [x] T5.3 `assert_acyclic` over the workspace dependency graph (T5a-1; independent spot-check ALL PASS).
-- [ ] T5.4 `assert_binary_linkage`: gateway binary must not link `nexus-browser`, `nexus-network`, `nexus-secrets`.
-- [ ] T5.5 Remove silent bypasses at `arch.rs:46-48` and `:125-127` and fragile path heuristics.
+- [x] T5.4 `assert_binary_linkage`: `nexus-sentinel` (user-approved ACP/enforcement binary split) must not link `nexus-browser`, `nexus-network`, `nexus-secrets`; gate passes.
+- [x] T5.5 Remove silent bypasses and fragile path heuristics (`dependency_closure` is Result/fail-closed; `package_area` uses workspace-relative paths; BINSEC crate required and proc-macro dependencies rejected).
 - [ ] T5.6 Tests + checks + work-unit commit.
 
 ## Progress
@@ -117,7 +117,7 @@ Route: delegated direct. Trigger: touches 4+ files (xtask source, CI, scripts).
 | T2 | complete | 4ca3266 | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
 | T3 | complete | e11911c | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
 | T4 | complete | 8a79da2 | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
-| T5 | in progress (T5a-1 committed; T5a-2a committed; T5a-2b complete, commit pending; T5a-3/T5b pending) | T5a-1: 6d01cf7; T5a-2a: 3abbd10 | unavailable (native transport unsupported on opencode; no artificial PASS) |
+| T5 | in progress (T5a-1/T5a-2a/T5a-2b committed; T5a-3 complete, commit pending; T5b pending) | T5a-1: 6d01cf7; T5a-2a: 3abbd10; T5a-2b: 8e73e22 | unavailable (native transport unsupported on opencode; no artificial PASS) |
 
 ## Verification evidence
 
@@ -172,9 +172,20 @@ Independent spot-check (fresh general worker with shell, all exit 0): `cargo tes
 - Scope: only `xtask/src/arch.rs` (+216/-2) and new `xtask/tests/arch_std_paths.rs`. No production `std::` usage was found in either target crate.
 - Limitation: this is a lexical scanner, not a full Rust parser; it does not resolve aliases or whitespace/comment-separated paths. Fail-closed I/O was verified by inspection rather than fault injection.
 
+### T5a-3 (binary linkage + fail-closed arch gates + nexus-sentinel packaging; inline verification ALL PASS)
+
+- The new binary-linkage gate initially failed on a real violation: `nexus-gateway` linked `nexus-network` and `nexus-secrets`. The user chose **"Refactorizar empaquetado (Recommended)"**.
+- Moved `BudgetGuardView` from `nexus-acp-nexus` to `nexus-agent/src/acp_budget.rs` using the real `nexus_acp::{BudgetState, BudgetView, Scope}` API; `nexus-acp-nexus` no longer depends on `nexus-agent`.
+- Added `crates/nexus-sentinel` with `run_acp_setup`, `run_acp_mode`, `run_acp_agent_mode`, `run_posture_mode`, `run_verify_mode`, root parsing tests, and a CLI. `nexus-gateway` now calls `nexus_sentinel::run_*` instead of duplicating ACP functions.
+- Retargeted the P2-09 arch gate to the user-approved ACP/enforcement binary `nexus-sentinel`; its dependency closure contains no `nexus-browser`, `nexus-network`, or `nexus-secrets`.
+- Fail-closed hardening: `dependency_closure` returns Result and errors on missing resolve/root/node/package; `package_area` uses workspace-relative path parsing instead of substring heuristics; BINSEC eligibility requires the crate and rejects proc-macro targets/dependencies as well as build.rs.
+- Commands: `cargo test -p nexus-sentinel -p xtask` PASS (4 sentinel + 17 xtask); `cargo test -p nexus-agent -p nexus-acp-nexus -p nexus-gateway --lib` PASS (65 + 9 + 100); `cargo check -p nexus-gateway` PASS; `cargo clippy -p nexus-sentinel -p nexus-gateway -p xtask --all-targets -- -D warnings` PASS; `cargo run -p xtask -- arch` PASS.
+- Scope: `xtask/src/arch.rs`, `xtask/tests/arch_binary_linkage.rs`, new `crates/nexus-sentinel`, new `crates/nexus-agent/src/acp_budget.rs`, manifests, `Cargo.lock`, gateway main, `nexus-acp-nexus` lib.
+- Limitation: the network/dashboard gateway still links network/secrets by design; P2-09 is enforced on the separated ACP/enforcement binary approved by the user.
+
 ## Next step
 
-T1 is complete and committed (9bd8a46). T2 is complete and committed (4ca3266). T3 is complete and committed (e11911c). T4 is complete and committed (8a79da2), and its Kani proofs were subsequently executed and VERIFIED in WSL2 Kali. T5a-1 (assert_acyclic) is committed as 6d01cf7 and T5a-2a (crate-root no_std) as 3abbd10. T5a-2b (production std:: lexical scan) is complete with independent spot-check ALL PASS and is ready to commit; T5.2 is therefore complete. Next are T5a-3 (assert_binary_linkage and fail-closed bypass removal), then T5b (real Rust TCK runner). RDD native immutable review remains UNAVAILABLE on opencode; no artificial PASS and no mode toggle.
+T1 is complete and committed (9bd8a46). T2 is complete and committed (4ca3266). T3 is complete and committed (e11911c). T4 is complete and committed (8a79da2), and its Kani proofs were subsequently executed and VERIFIED in WSL2 Kali. T5a-1 (assert_acyclic) is committed as 6d01cf7, T5a-2a (crate-root no_std) as 3abbd10, and T5a-2b (production std:: lexical scan) as 8e73e22. T5a-3 (binary linkage, fail-closed bypass removal, and the user-approved nexus-sentinel packaging split) is verified inline ALL PASS and ready to commit. Next is T5b (real Rust TCK runner), inline per explicit user instruction. RDD native immutable review remains UNAVAILABLE on opencode; no artificial PASS and no mode toggle.
 
 ## Route declarations
 
@@ -184,4 +195,4 @@ T1 is complete and committed (9bd8a46). T2 is complete and committed (4ca3266). 
 | T2 | delegated direct | 2+ non-trivial files + tests, capability detection design |
 | T3 | delegated direct | 4+ files, crypto and no_std design decisions |
 | T4 | delegated direct | 4+ files across crates, CI, scripts, vectors |
-| T5 | delegated direct | 4+ files in xtask/CI/scripts, tool orchestration logic |
+| T5 | direct inline (user override) | explicit user instruction: no subagents |
