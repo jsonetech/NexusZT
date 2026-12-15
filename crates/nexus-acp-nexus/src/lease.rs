@@ -1,6 +1,6 @@
 #![allow(missing_docs)]
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum LeaseError {
@@ -99,6 +99,37 @@ pub fn fenced_append(
     if n == 0 {
         return Err(LeaseError::StaleGeneration);
     }
+    Ok(())
+}
+
+/// Reads the ledger position before a fenced append so a failed log write can be rolled back.
+pub fn snapshot_chain(
+    conn: &Connection,
+    session_id: &str,
+) -> Result<Option<(i64, Vec<u8>)>, LeaseError> {
+    conn.query_row(
+        "SELECT last_seq, terminal_hash FROM session_chains WHERE session_id = ?1",
+        params![session_id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .optional()
+    .map_err(|e| LeaseError::Db(e.to_string()))
+}
+
+/// Restores a ledger position after a failed log write, unless a takeover changed the generation.
+pub fn restore_chain(
+    conn: &Connection,
+    session_id: &str,
+    seq: i64,
+    terminal_hash: &[u8],
+    my_gen: i64,
+) -> Result<(), LeaseError> {
+    conn.execute(
+        "UPDATE session_chains SET last_seq = ?1, terminal_hash = ?2 \
+         WHERE session_id = ?3 AND generation = ?4",
+        params![seq, terminal_hash, session_id, my_gen],
+    )
+    .map_err(|e| LeaseError::Db(e.to_string()))?;
     Ok(())
 }
 
