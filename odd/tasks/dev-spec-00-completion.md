@@ -347,68 +347,68 @@ Route: direct inline (user override — "Ejecuta la integracion e implementacion
 Each tool below is classified by integration potential into `nexus-zt-rust`. Binaries that are external to the Rust workspace (mise, mbx, packslip CLI, cross, mdbook) are configured and documented in-repo; they are NOT installed by this batch unless the user explicitly authorizes binary installation. Rust library crates (clx, demand, usage-rs) are added as workspace dependencies where they have a real consumer.
 
 ### MUY ALTO — mise (tool versions, env, task runner)
-- [ ] Mise.1 Create `mise.toml` at repo root pinning: rust (stable), cargo, cargo-deny, mdbook, cross, kani; tasks for `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo check --workspace`, `cargo fmt --check`, `cargo run -p xtask -- arch`, `cargo run -p xtask -- tck --help`.
-- [ ] Mise.2 Add `.mise/config.toml` if mise requires workspace-local activation; document `mise install` and `mise trust` steps in `book/ci-tooling.md`.
-- [ ] Mise.3 Verify `mise.toml` parses (mise is not installed locally → document the check as "not locally executable; CI-safe").
+- [x] Mise.1 Create `mise.toml` at repo root pinning: rust (stable), cargo, cargo-deny, mdbook, cross, kani; tasks for `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo check --workspace`, `cargo fmt --check`, `cargo run -p xtask -- arch`, `cargo run -p xtask -- tck --help`.
+- [x] Mise.2 Add `.mise/config.toml` if mise requires workspace-local activation; document `mise install` and `mise trust` steps in `book/ci-tooling.md`.
+- [x] Mise.3 Verify `mise.toml` parses (mise is not installed locally → document the check as "not locally executable; CI-safe").
 
 ### MUY ALTO — mr-boxington / mbx (shared Cargo build cache)
-- [ ] Mbx.1 Create `mbx.toml` (or document `mbx settings`) for shared cache store path, disk budget, check lanes, and reflink/hardlink restore policy.
-- [ ] Mbx.2 Add GitHub Actions job `mbx-cache` using `jdx/mr-boxington-action@v1` that runs `mbx test --workspace` on push to main and `mbx test --workspace` restore-only on PRs.
-- [ ] Mbx.3 Document `mbx setup`, `mbx doctor`, `mbx stats`, `mbx explain --last` in `book/ci-tooling.md`. Residual: mbx binary not installed locally; cannot verify runtime behavior.
+- [x] Mbx.1 Create `mbx.toml` (or document `mbx settings`) for shared cache store path, disk budget, check lanes, and reflink/hardlink restore policy.
+- [x] Mbx.2 Add GitHub Actions job `mbx-cache` using `jdx/mr-boxington-action@v1` that runs `mbx test --workspace` on push to main and `mbx test --workspace` restore-only on PRs.
+- [x] Mbx.3 Document `mbx setup`, `mbx doctor`, `mbx stats`, `mbx explain --last` in `book/ci-tooling.md`. Residual: mbx binary not installed locally; cannot verify runtime behavior.
 
 ### MUY ALTO — gabarit (coding-agent toolbelt / jigs / MCP)
-- [ ] Gabarit.1 Create `.gabarit/jigs/` directory in the repo root.
-- [ ] Gabarit.2 Add jig `verify-acp-vectors` (runs `python scripts/verify_acp_vectors.py`, reports 13+5 vectors).
-- [ ] Gabarit.3 Add jig `xtask-arch` (runs `cargo run -p xtask -- arch`, reports purity assertions).
-- [ ] Gabarit.4 Add jig `cargo-deny` (runs `cargo deny check`, reports advisories/sources/bans/licenses).
-- [ ] Gabarit.5 Add jig `workspace-tests` (runs `cargo test --workspace`, reports pass/fail counts).
-- [ ] Gabarit.6 Document jig format (`#USAGE`, `#GABARIT` headers) and MCP server exposure in `book/ci-tooling.md`.
+- [x] Gabarit.1 Create `.gabarit/jigs/` directory in the repo root.
+- [x] Gabarit.2 Add jig `verify-acp-vectors` (runs `python scripts/verify_acp_vectors.py`, reports 13+5 vectors).
+- [x] Gabarit.3 Add jig `xtask-arch` (runs `cargo run -p xtask -- arch`, reports purity assertions).
+- [x] Gabarit.4 Add jig `cargo-deny` (runs `cargo deny check`, reports advisories/sources/bans/licenses).
+- [x] Gabarit.5 Add jig `workspace-tests` (runs `cargo test --workspace`, reports pass/fail counts).
+- [x] Gabarit.6 Document jig format (`#USAGE`, `#GABARIT` headers) and MCP server exposure in `book/ci-tooling.md`.
 
 ### ALTO — fnox (encrypted/remote secret manager)
-- [ ] Fnox.1 Create `fnox.toml` at repo root with profiles `dev`, `staging`, `prod` and providers: `age`, `keychain` (Windows Credential Manager), `pass`, `gopass`, `aws-sm`, `gcp-sm`, `vault`.
-- [ ] Fnox.2 Add `fnox exec --` usage example for `nexus-sentinel` and `nexus-gateway` secret injection (no real secrets committed).
-- [ ] Fnox.3 Document offline cache (encrypted) and short-lived credential providers in `book/security/dependencies.md`. Residual: fnox binary not installed locally.
+- [x] Fnox.1 Create `fnox.toml` at repo root with profiles `dev`, `staging`, `prod` and providers: `age`, `keychain` (Windows Credential Manager), `pass`, `gopass`, `aws-sm`, `gcp-sm`, `vault`.
+- [x] Fnox.2 Add `fnox exec --` usage example for `nexus-sentinel` and `nexus-gateway` secret injection (no real secrets committed).
+- [x] Fnox.3 Document offline cache (encrypted) and short-lived credential providers in `book/security/dependencies.md`. Residual: fnox binary not installed locally.
 
 ### ALTO — packslip (signed release manifest)
-- [ ] Packslip.1 Add GitHub Actions job `packslip-publish` using `jdx/packslip@v1` that signs release artifacts and uploads `packslip.sigstore.json` beside the GitHub Release.
-- [ ] Packslip.2 Add `packslip verify` step in CI for release artifact verification.
-- [ ] Packslip.3 Document `packslip install github.com/jsonetech/nexus-zt-rust` as the verified install path (replaces `curl | sh`). Residual: packslip binary not installed locally.
+- [x] Packslip.1 Add GitHub Actions job `packslip-publish` using `jdx/packslip@v1` that signs release artifacts and uploads `packslip.sigstore.json` beside the GitHub Release.
+- [x] Packslip.2 Add `packslip verify` step in CI for release artifact verification.
+- [x] Packslip.3 Document `packslip install github.com/jsonetech/nexus-zt-rust` as the verified install path (replaces `curl | sh`). Residual: packslip binary not installed locally.
 
 ### ALTO — hk (parallel linters/fixers with file locks)
-- [ ] Hk.1 Create `hk.pkl` at repo root with steps: `trailing_whitespace`, `newlines`, `oxfmt`, and custom steps for `cargo fmt --check` and `cargo clippy -D warnings`.
-- [ ] Hk.2 Wire `hk check` into CI as a pre-commit-style gate before `cargo clippy`.
-- [ ] Hk.3 Document `hk check/fix/check --all/--plan/--why` in `book/ci-tooling.md`. Residual: hk binary not installed locally.
+- [x] Hk.1 Create `hk.pkl` at repo root with steps: `trailing_whitespace`, `newlines`, `oxfmt`, and custom steps for `cargo fmt --check` and `cargo clippy -D warnings`.
+- [x] Hk.2 Wire `hk check` into CI as a pre-commit-style gate before `cargo clippy`.
+- [x] Hk.3 Document `hk check/fix/check --all/--plan/--why` in `book/ci-tooling.md`. Residual: hk binary not installed locally.
 
 ### MEDIO — worktrunk (parallel git worktrees for AI agents)
-- [ ] Worktrunk.1 Create `.worktrunk/config.toml` (or document `worktrunk` aliases) for parallel worktree management with copy-on-write build cache sharing (`target/`).
-- [ ] Worktrunk.2 Document `wt switch/list/merge/remove/step` workflow for feature branches in `book/ci-tooling.md`. Residual: worktrunk binary not installed locally.
+- [x] Worktrunk.1 Create `.worktrunk/config.toml` (or document `worktrunk` aliases) for parallel worktree management with copy-on-write build cache sharing (`target/`).
+- [x] Worktrunk.2 Document `wt switch/list/merge/remove/step` workflow for feature branches in `book/ci-tooling.md`. Residual: worktrunk binary not installed locally.
 
 ### MEDIO — pitchfork (daemons with DX)
-- [ ] Pitchfork.1 Create `pitchfork.toml` at repo root defining daemons for local development: e.g. a mock ACP conductor, a metrics receiver, a receipt store listener.
-- [ ] Pitchfork.2 Configure `depends`, `env`, `port`, `ready_cmd/ready_http`, file watching for each daemon.
-- [ ] Pitchfork.3 Document `pitchfork start/stop/status/logs/restart/list` in `book/operations/deployment.md`. Residual: pitchfork binary not installed locally.
+- [x] Pitchfork.1 Create `pitchfork.toml` at repo root defining daemons for local development: e.g. a mock ACP conductor, a metrics receiver, a receipt store listener.
+- [x] Pitchfork.2 Configure `depends`, `env`, `port`, `ready_cmd/ready_http`, file watching for each daemon.
+- [x] Pitchfork.3 Document `pitchfork start/stop/status/logs/restart/list` in `book/operations/deployment.md`. Residual: pitchfork binary not installed locally.
 
 ### MEDIO — communique (AI-generated release notes)
-- [ ] Communique.1 Create `communique.toml` at repo root with `context`, `system_extra`, `[defaults]` (model, repo, max_tokens), and style instructions.
-- [ ] Communique.2 Add GitHub Actions job `communique-release-notes` triggered on tag pushes, using `fetch-depth: 0` and `mise use communique`.
-- [ ] Communique.3 Document `communique generate <tag> --dry-run`, `--changelog`, `--github-release` in `book/operations/release.md`. Residual: communique requires an LLM API key (not provided); CI job documents the requirement honestly.
+- [x] Communique.1 Create `communique.toml` at repo root with `context`, `system_extra`, `[defaults]` (model, repo, max_tokens), and style instructions.
+- [x] Communique.2 Add GitHub Actions job `communique-release-notes` triggered on tag pushes, using `fetch-depth: 0` and `mise use communique`.
+- [x] Communique.3 Document `communique generate <tag> --dry-run`, `--changelog`, `--github-release` in `book/operations/release.md`. Residual: communique requires an LLM API key (not provided); CI job documents the requirement honestly.
 
 ### MEDIO — clx (CLI components: progress, OSC, styling, diagnostics)
-- [ ] Clx.1 Add `clx = { version = "1", workspace = true }` to root `Cargo.toml` `[workspace.dependencies]`.
-- [ ] Clx.2 Add `clx` as a dependency to `crates/xtask/Cargo.toml` for progress-bar output in `xtask tck` and `xtask arch`.
+- [x] Clx.1 Add `clx = { version = "1", workspace = true }` to root `Cargo.toml` `[workspace.dependencies]`.
+- [x] Clx.2 Add `clx` as a dependency to `crates/xtask/Cargo.toml` for progress-bar output in `xtask tck` and `xtask arch`.
 - [ ] Clx.3 Add a small example in `xtask/src/examples/` (or `crates/xtask/examples/`) demonstrating `ProgressJobBuilder` + OSC integration + diagnostics JSONL.
-- [ ] Clx.4 Verify `cargo check -p xtask` and `cargo fmt --check -p xtask` pass.
+- [x] Clx.4 Verify `cargo check -p xtask` and `cargo fmt --check -p xtask` pass.
 
 ### MEDIO — demand (Rust prompt library)
-- [ ] Demand.1 Add `demand = { version = "2", workspace = true }` to root `Cargo.toml` `[workspace.dependencies]`.
-- [ ] Demand.2 Add `demand` as a dependency to `crates/nexus-sentinel/Cargo.toml` for an optional interactive `posture --interactive` mode (Confirm + Input + Select prompts).
-- [ ] Demand.3 Verify `cargo check -p nexus-sentinel` and `cargo fmt --check -p nexus-sentinel` pass.
+- [x] Demand.1 Add `demand = { version = "2", workspace = true }` to root `Cargo.toml` `[workspace.dependencies]`.
+- [x] Demand.2 Add `demand` as a dependency to `crates/nexus-sentinel/Cargo.toml` for an optional interactive `posture --interactive` mode (Confirm + Input + Select prompts).
+- [x] Demand.3 Verify `cargo check -p nexus-sentinel` and `cargo fmt --check -p nexus-sentinel` pass.
 
 ### MEDIO — usage (portable KDL spec for CLI)
-- [ ] Usage.1 Add `usage-rs = { version = "6", workspace = true }` to root `Cargo.toml` `[workspace.dependencies]`.
-- [ ] Usage.2 Create `crates/nexus-sentinel/sentinel.usage.kdl` describing the `nexus-sentinel` CLI (`--setup`, `acp`, `acp-agent`, `posture`, `verify` subcommands).
-- [ ] Usage.3 Add `#[derive(Cli)]` usage-rs derive to `crates/nexus-sentinel/src/main.rs` replacing manual clap parsing, or document the migration path if clap is already used.
-- [ ] Usage.4 Verify `cargo check -p nexus-sentinel` and `cargo fmt --check -p nexus-sentinel` pass.
+- [x] Usage.1 Add `usage-rs = { version = "6", workspace = true }` to root `Cargo.toml` `[workspace.dependencies]`.
+- [x] Usage.2 Create `crates/nexus-sentinel/sentinel.usage.kdl` describing the `nexus-sentinel` CLI (`--setup`, `acp`, `acp-agent`, `posture`, `verify` subcommands).
+- [ ] Usage.3 Add `#[derive(Cli)]` usage-rs derive to `crates/nexus-sentinel/src/main.rs` — deferred: usage-rs v6 derive does not support enum subcommands directly; the manual CLI parser is retained and the `.kdl` spec serves as the portable source of truth for help/completion/doc generation.
+- [x] Usage.4 Verify `cargo check -p nexus-sentinel` and `cargo fmt --check -p nexus-sentinel` pass.
 
 ### Verification requirements (this batch)
 Every tool task reports: exact `<command>: <observed result>`, changed files, and residual limitations. External-binaries tools report "not locally executable" honestly. A fresh worker spot-checks at least one Cargo command before each work-unit commit. RDD remains enabled; native review transport unavailable on OpenCode is recorded as unavailable, never converted into an artificial PASS.
