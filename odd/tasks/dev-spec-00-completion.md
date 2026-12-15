@@ -102,12 +102,12 @@ Route: delegated direct. Trigger: touches 4+ files (nx-assurance, CI workflows, 
 
 ### T5 - xtask tck and architecture assertions
 Route: direct inline per explicit user override ("Ejecuta todo lo restante pendiente de forma inline sin lanzar subagentes!!"). Trigger evidence: user instruction overrides the delegation route for the remaining work.
-- [ ] T5.1 Port `scripts/run-acp-tck.ps1` lanes A/B/C to Rust: spawn `acp-tck`, pass args, capture output, parse results, regression diff B->C, non-zero exit on failure, `--agent` support.
+- [x] T5.1 Port `scripts/run-acp-tck.ps1` lanes A/B/C to Rust: real `acp-tck` process execution, args/env, stdout/stderr/exit capture, report parsing, B->C regression diff, non-zero exit on failure, `--agent` support, and fake-executor/fixture tests. The PowerShell script is now a thin wrapper over `cargo run -p xtask -- tck`.
 - [x] T5.2 `assert_no_std` for `nx-crypto-ct` and `nx-assurance` (crate-root `#![no_std]` gate T5a-2a + production `std::` lexical scan T5a-2b; independent spot-check ALL PASS).
 - [x] T5.3 `assert_acyclic` over the workspace dependency graph (T5a-1; independent spot-check ALL PASS).
 - [x] T5.4 `assert_binary_linkage`: `nexus-sentinel` (user-approved ACP/enforcement binary split) must not link `nexus-browser`, `nexus-network`, `nexus-secrets`; gate passes.
 - [x] T5.5 Remove silent bypasses and fragile path heuristics (`dependency_closure` is Result/fail-closed; `package_area` uses workspace-relative paths; BINSEC crate required and proc-macro dependencies rejected).
-- [ ] T5.6 Tests + checks + work-unit commit.
+- [x] T5.6 Tests + inline checks ALL PASS; work-unit commit 38f8fb5.
 
 ## Progress
 
@@ -117,7 +117,7 @@ Route: direct inline per explicit user override ("Ejecuta todo lo restante pendi
 | T2 | complete | 4ca3266 | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
 | T3 | complete | e11911c | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
 | T4 | complete | 8a79da2 | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
-| T5 | in progress (T5a-1/T5a-2a/T5a-2b committed; T5a-3 complete, commit pending; T5b pending) | T5a-1: 6d01cf7; T5a-2a: 3abbd10; T5a-2b: 8e73e22 | unavailable (native transport unsupported on opencode; no artificial PASS) |
+| T5 | complete | T5a-1: 6d01cf7; T5a-2a: 3abbd10; T5a-2b: 8e73e22; T5a-3: eba2c61; T5b: 38f8fb5 | unavailable (native transport unsupported on opencode; no artificial PASS) |
 
 ## Verification evidence
 
@@ -183,9 +183,17 @@ Independent spot-check (fresh general worker with shell, all exit 0): `cargo tes
 - Scope: `xtask/src/arch.rs`, `xtask/tests/arch_binary_linkage.rs`, new `crates/nexus-sentinel`, new `crates/nexus-agent/src/acp_budget.rs`, manifests, `Cargo.lock`, gateway main, `nexus-acp-nexus` lib.
 - Limitation: the network/dashboard gateway still links network/secrets by design; P2-09 is enforced on the separated ACP/enforcement binary approved by the user.
 
+### T5b (real Rust TCK runner; inline checks ALL PASS; committed 38f8fb5)
+
+- Replaced the `xtask tck` stub with a real Rust port of `scripts/run-acp-tck.ps1`: validated/deduped lanes A/B/C, release proxy prebuild, `uv tool install` of the pinned `acp-tck`, real `std::process::Command` execution, stdout/stderr/exit capture, parallel A/B then C execution, structured JSON report parsing, single-version/schema enforcement, B->C regression detection, increased-skip rejection, and fail-closed missing-report/nonzero-exit behavior.
+- Added `--agent`, `--tck-tag`, `--auth-method`, `--out-dir`, `--filter`, and `--cache-lane-a` CLI options. Lane A cache keys include the agent binary SHA-256 (or command string), TCK tag, ACP SDK/schema versions from `Cargo.lock`, and filter.
+- Rewrote `scripts/run-acp-tck.ps1` as a thin wrapper over `cargo run -p xtask -- tck`, preserving its existing parameter contract so nightly CI uses the Rust runner.
+- Verification: `cargo fmt --check -p xtask` PASS; `cargo test -p xtask` PASS (24 tests: 17 architecture + 7 TCK); `cargo clippy -p xtask --all-targets -- -D warnings` PASS; `cargo run -p xtask -- arch` PASS; `cargo run -p xtask -- tck --help` PASS. The 7 TCK tests cover lane parsing, lockfile versions, missing/mismatched versions, regressions, skip growth, fake-executor A/B/C command specs, nonzero-lane failure, and fail-closed regression reporting.
+- Honest limitation: the real external `acp-tck` suite was not executed against a live agent in this environment; process orchestration and report handling are covered by fake executors and JSON fixtures. `tmp/` is user-owned work for later phases and was left untouched/untracked.
+
 ## Next step
 
-T1 is complete and committed (9bd8a46). T2 is complete and committed (4ca3266). T3 is complete and committed (e11911c). T4 is complete and committed (8a79da2), and its Kani proofs were subsequently executed and VERIFIED in WSL2 Kali. T5a-1 (assert_acyclic) is committed as 6d01cf7, T5a-2a (crate-root no_std) as 3abbd10, T5a-2b (production std:: lexical scan) as 8e73e22, and T5a-3 (binary linkage, fail-closed bypass removal, and the user-approved nexus-sentinel packaging split) as eba2c61. T5b (real Rust TCK runner plus the PowerShell-to-Rust wrapper) is verified inline ALL PASS and ready to commit; this is the final task in the requested scope. RDD native immutable review remains UNAVAILABLE on opencode; no artificial PASS and no mode toggle.
+T1 is complete and committed (9bd8a46). T2 is complete and committed (4ca3266). T3 is complete and committed (e11911c). T4 is complete and committed (8a79da2), and its Kani proofs were subsequently executed and VERIFIED in WSL2 Kali. T5a-1 (assert_acyclic) is committed as 6d01cf7, T5a-2a (crate-root no_std) as 3abbd10, T5a-2b (production std:: lexical scan) as 8e73e22, T5a-3 (binary linkage, fail-closed bypass removal, and the user-approved nexus-sentinel packaging split) as eba2c61, and T5b (real Rust TCK runner plus the PowerShell-to-Rust wrapper) as 38f8fb5. All five requested implementation areas are complete on this feature branch. Remaining follow-ups are environment/delivery decisions only: run the external acp-tck suite against a live agent, decide push/PR policy, and discuss the user-owned tmp/ work in later phases. RDD native immutable review remains UNAVAILABLE on opencode; no artificial PASS and no mode toggle.
 
 ## Route declarations
 
