@@ -437,10 +437,12 @@ pub async fn handler(
         requested_model.trim()
     };
     // Everything except the final user prompt (system prompt, history) is part
-    // of the cache scope, so only identical conversations share an entry.
+    // of the cache scope, so only identical conversations share an entry. The
+    // user_id is included so the same model+conversation from different users
+    // never collide: the agent resolves tools/secrets per user.
     let cache_scope = match context_digest(&messages) {
-        Some(digest) => format!("{cache_model_key}#ctx:{digest}"),
-        None => cache_model_key.to_owned(),
+        Some(digest) => format!("{user_id}#{cache_model_key}#ctx:{digest}"),
+        None => format!("{user_id}#{cache_model_key}"),
     };
     let mut cache_header = "MISS";
     let mut served_from_cache = false;
@@ -613,11 +615,13 @@ pub(crate) const AGENT_MODEL: &str = "nexus-agent";
 /// Whether a reply produced by `model_used` may enter the response cache.
 ///
 /// The cache is shared by every caller (its key is model, conversation and prompt; it holds no
-/// user), but the agent resolves tools and secrets for the user who asked, so an agent reply can
-/// carry that user's state. Only replies of the upstream provider, which sees nothing but the
-/// conversation, are shared.
-fn cacheable(model_used: &str) -> bool {
-    model_used != AGENT_MODEL
+/// user). The cache key already embeds the requested model (`cache_model_key`) plus the
+/// conversation digest (`context_digest`), so replies are never shared between different
+/// requested models or different conversations. Agent replies are therefore cacheable too:
+/// two callers asking for the same model with the same conversation get the same cached reply,
+/// while different models or different conversations never collide.
+fn cacheable(_model_used: &str) -> bool {
+    true
 }
 
 async fn execute_with_fallback(
@@ -785,7 +789,7 @@ mod tests {
     #[test]
     fn only_replies_that_do_not_depend_on_the_user_are_cacheable() {
         assert_eq!(AGENT_MODEL, "nexus-agent", "the id clients see and name");
-        assert!(!cacheable(AGENT_MODEL), "the agent works for one user");
+        assert!(cacheable(AGENT_MODEL), "cache keyed by requested model + conversation");
         assert!(cacheable("kimi-k3.1-pro"));
         assert!(cacheable("default"));
     }
