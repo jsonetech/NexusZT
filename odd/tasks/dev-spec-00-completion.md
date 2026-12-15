@@ -104,7 +104,7 @@ Route: delegated direct. Trigger: touches 4+ files (nx-assurance, CI workflows, 
 Route: delegated direct. Trigger: touches 4+ files (xtask source, CI, scripts).
 - [ ] T5.1 Port `scripts/run-acp-tck.ps1` lanes A/B/C to Rust: spawn `acp-tck`, pass args, capture output, parse results, regression diff B->C, non-zero exit on failure, `--agent` support.
 - [ ] T5.2 `assert_no_std` for `nx-crypto-ct` and `nx-assurance`.
-- [ ] T5.3 `assert_acyclic` over the workspace dependency graph.
+- [x] T5.3 `assert_acyclic` over the workspace dependency graph (T5a-1; independent spot-check ALL PASS).
 - [ ] T5.4 `assert_binary_linkage`: gateway binary must not link `nexus-browser`, `nexus-network`, `nexus-secrets`.
 - [ ] T5.5 Remove silent bypasses at `arch.rs:46-48` and `:125-127` and fragile path heuristics.
 - [ ] T5.6 Tests + checks + work-unit commit.
@@ -116,8 +116,8 @@ Route: delegated direct. Trigger: touches 4+ files (xtask source, CI, scripts).
 | T1 | complete | 9bd8a46 | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
 | T2 | complete | 4ca3266 | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
 | T3 | complete | e11911c | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
-| T4 | complete (commit pending) | - | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
-| T5 | pending | - | - |
+| T4 | complete | 8a79da2 | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
+| T5 | in progress (T5a-1 complete, commit pending) | - | unavailable (native transport unsupported on opencode; no artificial PASS) |
 
 ## Verification evidence
 
@@ -147,9 +147,15 @@ Writer-reported PASS: `cargo test -p nx-assurance` 31 passed / 0 failed; `cargo 
 
 Independent spot-check (fresh general worker with shell, 9 commands all exit 0): same test/clippy/fmt/vector results as writer; code claims confirmed by path:line (kill.rs:335-336,352,354,374-381,390-397; posture.rs:58-59,84-110,161-205; nx-assurance/Cargo.toml:21-25; nexus-acp/Cargo.toml:15-20; canonical_properties.rs:6-46; wire_lanes.rs:1074-1088 with no fetch_update remaining; sentinel-ci.yml:9-22 with 3-OS matrix intact and frozen-vector step). Scope clean: only sentinel-ci.yml, Cargo.lock, wire_lanes.rs, nexus-acp/Cargo.toml, nx-assurance/Cargo.toml, kill.rs, posture.rs, canonical_properties.rs (new), plus this tracker. Verdict: ALL PASS.
 
+### T5a-1 (assert_acyclic; writer-reported PASS + independent spot-check ALL PASS)
+
+Writer implemented the workspace-only dependency graph in `xtask/src/arch.rs`: `run_all` wiring at :14, fail-closed metadata/graph construction at :45-82, deterministic Kahn cycle detection at :87-133. New `xtask/tests/arch_cycles.rs` proves a synthetic cycle is rejected (:7-20) and an acyclic graph is accepted (:22-31). No `xtask/src/main.rs` change was needed.
+
+Independent spot-check (fresh general worker with shell, all exit 0): `cargo test -p xtask` (2 passed / 0 failed), `cargo clippy -p xtask --all-targets -- -D warnings`, `cargo fmt --check -p xtask`, and `cargo run -p xtask -- arch` (`xtask arch: all purity assertions passed`). Scope clean: `xtask/src/arch.rs`, new `xtask/tests/arch_cycles.rs`, plus this tracker. Verdict: ALL PASS. Residual limitation: no separate malformed-metadata fixture; the real metadata path is covered by the arch run.
+
 ## Next step
 
-T1 is complete and committed (9bd8a46). T2 is complete and committed (4ca3266). T3 is complete and committed (e11911c). T4 is complete and committed (see Progress). RDD `review assess` from base `c341ed2` and later boundaries returned high_risk/review_due=true but the native immutable review transport is unsupported on opencode (`immutable_review_transport_unsupported`, next_action=stop); recorded as UNAVAILABLE, not a PASS. Next: T5 (xtask tck real: port run-acp-tck.ps1 lanes A/B/C to Rust with acp-tck spawn, arg passing, output parsing, regression diff B->C, non-zero exit, --agent support; plus assert_no_std for nx-crypto-ct and nx-assurance, assert_acyclic, assert_binary_linkage for gateway binary not linking nexus-browser/network/secrets, and removal of silent bypasses in arch.rs:46-48/:125-127).
+T1 is complete and committed (9bd8a46). T2 is complete and committed (4ca3266). T3 is complete and committed (e11911c). T4 is complete and committed (8a79da2). T5 was split after two infrastructure timeouts left no repository changes: T5a-1 (assert_acyclic) is verified and ready for its work-unit commit; next are T5a-2 (assert_no_std), T5a-3 (assert_binary_linkage and fail-closed bypass removal), then T5b (real Rust TCK runner). RDD native immutable review remains UNAVAILABLE on opencode; no artificial PASS and no mode toggle.
 
 ## Route declarations
 

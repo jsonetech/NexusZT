@@ -1,6 +1,6 @@
 use anyhow::{bail, Context, Result};
 use cargo_metadata::{Metadata, MetadataCommand, Package};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 pub fn run_all() -> Result<()> {
     let meta = MetadataCommand::new()
@@ -11,6 +11,7 @@ pub fn run_all() -> Result<()> {
         .exec()
         .context("failed to run cargo metadata")?;
 
+    assert_workspace_acyclic(&full_meta)?;
     assert_no_deps(
         &full_meta,
         "nexus-acp",
@@ -39,6 +40,97 @@ pub fn run_all() -> Result<()> {
 
 fn find_pkg<'a>(meta: &'a Metadata, name: &str) -> Option<&'a Package> {
     meta.packages.iter().find(|p| p.name == name)
+}
+
+fn assert_workspace_acyclic(meta: &Metadata) -> Result<()> {
+    let resolve = meta.resolve.as_ref().context(
+        "architecture violation: cargo metadata did not include a resolved dependency graph",
+    )?;
+    let workspace_ids: HashSet<_> = meta.workspace_members.iter().collect();
+    let packages: HashMap<_, _> = meta.packages.iter().map(|p| (&p.id, p)).collect();
+    let nodes: HashMap<_, _> = resolve.nodes.iter().map(|n| (&n.id, n)).collect();
+    let mut graph = BTreeMap::new();
+
+    for id in &meta.workspace_members {
+        let package = packages.get(id).with_context(|| {
+            format!("architecture violation: workspace package `{id}` missing from cargo metadata")
+        })?;
+        let node = nodes.get(id).with_context(|| {
+            format!("architecture violation: dependency graph node for `{id}` missing from cargo metadata")
+        })?;
+        let mut dependencies = Vec::new();
+
+        for dependency in &node.deps {
+            if workspace_ids.contains(&dependency.pkg) {
+                let dependency_package = packages.get(&dependency.pkg).with_context(|| {
+                    format!(
+                        "architecture violation: workspace dependency `{}` missing from cargo metadata",
+                        dependency.pkg
+                    )
+                })?;
+                dependencies.push(dependency_package.name.clone());
+            }
+        }
+
+        dependencies.sort();
+        dependencies.dedup();
+        graph.insert(package.name.clone(), dependencies);
+    }
+
+    if graph.is_empty() {
+        bail!("architecture violation: workspace dependency graph is empty");
+    }
+
+    assert_acyclic(&graph)
+}
+
+pub(crate) fn assert_acyclic(graph: &BTreeMap<String, Vec<String>>) -> Result<()> {
+    let mut incoming: BTreeMap<_, _> = graph.keys().map(|name| (name.as_str(), 0)).collect();
+
+    for dependencies in graph.values() {
+        for dependency in dependencies {
+            let count = incoming.get_mut(dependency.as_str()).with_context(|| {
+                format!(
+                    "architecture violation: dependency graph references unknown workspace crate `{dependency}`"
+                )
+            })?;
+            *count += 1;
+        }
+    }
+
+    let mut ready: VecDeque<_> = incoming
+        .iter()
+        .filter(|(_, count)| **count == 0)
+        .map(|(name, _)| *name)
+        .collect();
+    let mut visited = 0;
+
+    while let Some(name) = ready.pop_front() {
+        visited += 1;
+        for dependency in graph.get(name).into_iter().flatten() {
+            let count = incoming
+                .get_mut(dependency.as_str())
+                .expect("dependency was inserted into the incoming map");
+            *count -= 1;
+            if *count == 0 {
+                ready.push_back(dependency);
+            }
+        }
+    }
+
+    if visited != graph.len() {
+        let cyclic: Vec<_> = incoming
+            .iter()
+            .filter(|(_, count)| **count > 0)
+            .map(|(name, _)| *name)
+            .collect();
+        bail!(
+            "architecture violation: workspace dependency cycle detected involving: {}",
+            cyclic.join(", ")
+        );
+    }
+
+    Ok(())
 }
 
 fn dependency_closure(meta: &Metadata, root_name: &str) -> HashSet<String> {
