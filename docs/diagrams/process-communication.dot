@@ -1,18 +1,21 @@
 digraph ProcessCommunication {
+  graph [dpi=300, bgcolor="white", label="Process Communication — nexus-sentinel ↔ nexus-gateway ↔ IPC ↔ Files", labelloc=t, labeljust=c, fontsize=18];
   rankdir=LR;
-  nodesep=0.3;
-  ranksep=0.7;
-  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=9];
-  edge [color="#5f6368", fontname="Helvetica", fontsize=8, labelangle=0];
+  nodesep=0.8;
+  ranksep=1.2;
+  splines=ortho;
+  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=11, margin="0.25,0.15"];
+  edge [color="#5f6368", fontname="Helvetica", fontsize=10, len=2.0];
 
   subgraph cluster_nexus_sentinel {
     label = "Process: nexus-sentinel";
     style="rounded,filled";
     fillcolor="#c8e6c9";
     color="#2e7d32";
+    fontsize=13;
 
-    sentinel_main [label="main()\n[tokio::main]\nmatch subcommand:\n--setup / acp / acp-agent /\nposture [--interactive] / verify"];
-    sentinel_lib [label="lib.rs\nrun_acp_setup()\nrun_acp_mode()\nrun_acp_agent_mode()\nrun_posture_mode()\nrun_verify_mode()\nparse_acp_roots()"];
+    sentinel_main [label="main()\n[tokio::main]\nmatch subcommand:\n--setup / acp / acp-agent /\nposture [--interactive] / verify", fontsize=10];
+    sentinel_lib [label="lib.rs\nrun_acp_setup()\nrun_acp_mode()\nrun_acp_agent_mode()\nrun_posture_mode()\nrun_verify_mode()\nparse_acp_roots()", fontsize=10];
   }
 
   subgraph cluster_nexus_gateway {
@@ -20,9 +23,10 @@ digraph ProcessCommunication {
     style="rounded,filled";
     fillcolor="#fff3e0";
     color="#ef6c00";
+    fontsize=13;
 
-    gateway_main [label="main()\nAxum bootstrap\nWindows service\nHTTP routes"];
-    gateway_lib [label="routes/\nadmin.rs\nchat.rs\nstate.rs\nbootstrap.rs\nservice.rs"];
+    gateway_main [label="main()\nAxum bootstrap\nWindows service\nHTTP routes", fontsize=10];
+    gateway_lib [label="routes/\nadmin.rs\nchat.rs\nstate.rs\nbootstrap.rs\nservice.rs", fontsize=10];
   }
 
   subgraph cluster_stdio {
@@ -30,10 +34,11 @@ digraph ProcessCommunication {
     style="rounded,filled";
     fillcolor="#e3f2fd";
     color="#1565c0";
+    fontsize=13;
 
-    stdout [label="stdout: JSON-RPC 2.0 frames\n(ACP protocol)"];
-    stderr [label="stderr: logs (tracing JSON)"];
-    stdin [label="stdin: JSON-RPC 2.0 frames\n(incoming)"];
+    stdout [label="stdout: JSON-RPC 2.0 frames\n(ACP protocol)", fontsize=10];
+    stderr [label="stderr: logs (tracing JSON)", fontsize=10];
+    stdin [label="stdin: JSON-RPC 2.0 frames\n(incoming)", fontsize=10];
   }
 
   subgraph cluster_ipc {
@@ -41,9 +46,10 @@ digraph ProcessCommunication {
     style="rounded,filled";
     fillcolor="#fce4ec";
     color="#c2185b";
+    fontsize=13;
 
-    ipc_channel [label="IpcChannel\nsetup_acl()\nverify_platform()\nsign_for_peer()\nLocalSystem denied"];
-    acl [label="ACL verification\nallowed_peers\nshared principal A4 rejected"];
+    ipc_channel [label="IpcChannel\nsetup_acl()\nverify_platform()\nsign_for_peer()\nLocalSystem denied", fontsize=10];
+    acl [label="ACL verification\nallowed_peers\nshared principal A4 rejected", fontsize=10];
   }
 
   subgraph cluster_files {
@@ -51,31 +57,21 @@ digraph ProcessCommunication {
     style="rounded,filled";
     fillcolor="#f1f8e9";
     color="#33691e";
+    fontsize=13;
 
-    receipt_log [label="acp-receipts.jsonl\nappend-only receipt chain"];
-    policy_file [label="acp-policy.json\nroot policy"];
-    state_dir [label="~/.nexus-zt/\nstate directory"];
+    receipt_log [label="acp-receipts.jsonl\nappend-only receipt chain", fontsize=10];
+    policy_file [label="acp-policy.json\nroot policy", fontsize=10];
+    state_dir [label="~/.nexus-zt/\nstate directory", fontsize=10];
   }
 
-  /* Sentinel internal */
   sentinel_main -> sentinel_lib;
-
-  /* Gateway internal */
   gateway_main -> gateway_lib;
-
-  /* StdIO */
   sentinel_lib -> stdout [label="ACP frames"];
   sentinel_lib -> stderr [label="logs"];
   stdin -> sentinel_lib [label="incoming frames"];
-
-  /* Gateway calls sentinel */
   gateway_lib -> sentinel_lib [style=dashed, label="calls nexus_sentinel::run_*"];
-
-  /* IPC */
   sentinel_lib -> ipc_channel [style=dashed, label="K2 custody via IPC"];
   ipc_channel -> acl;
-
-  /* Files */
   sentinel_lib -> receipt_log [label="append receipts"];
   sentinel_lib -> policy_file [label="read policy"];
   sentinel_lib -> state_dir [label="create/load"];

@@ -1,18 +1,21 @@
 digraph PosturePipeline {
+  graph [dpi=300, bgcolor="white", label="Posture Pipeline — Probe → Emit → Persist → API", labelloc=t, labeljust=c, fontsize=18];
   rankdir=LR;
-  nodesep=0.3;
-  ranksep=0.7;
-  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=9];
-  edge [color="#5f6368", fontname="Helvetica", fontsize=8, labelangle=0];
+  nodesep=0.8;
+  ranksep=1.2;
+  splines=ortho;
+  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=12, margin="0.25,0.15"];
+  edge [color="#5f6368", fontname="Helvetica", fontsize=10, len=2.0];
 
   subgraph cluster_cli {
     label = "CLI Entry (nexus-sentinel)";
     style="rounded,filled";
     fillcolor="#e3f2fd";
     color="#1565c0";
+    fontsize=13;
 
-    cli [label="nexus-sentinel posture [--interactive]"];
-    interactive [label="--interactive mode\ndemand: Confirm/Input/Select\nplatform override + operator note"];
+    cli [label="nexus-sentinel posture [--interactive]", fontsize=10];
+    interactive [label="--interactive mode\ndemand: Confirm/Input/Select\nplatform override + operator note", fontsize=10];
   }
 
   subgraph cluster_probe {
@@ -20,11 +23,12 @@ digraph PosturePipeline {
     style="rounded,filled";
     fillcolor="#f1f8e9";
     color="#33691e";
+    fontsize=13;
 
-    declared [label="declared_base_posture()\nE1/I0/A1/K1 (aspiration)"];
-    probe [label="ProtocolEnforcer::probe()\nreal capability signal\n→ T1 if signal, T0 if none"];
-    reconcile [label="reconcile_posture(declared, probed,\nhost_is_nested)\nverified = min(declared, probed)\ndegraded = verified != declared || nested"];
-    report [label="ProbeReport {declared, verified,\ndegraded, host_is_nested}"];
+    declared [label="declared_base_posture()\nE1/I0/A1/K1 (aspiration)", fontsize=10];
+    probe [label="ProtocolEnforcer::probe()\nreal capability signal\n→ T1 if signal,\nT0 if none", fontsize=10];
+    reconcile [label="reconcile_posture(declared,\nprobed, host_is_nested)\nverified = min(declared,\nprobed)\ndegraded = verified != declared\n|| host_is_nested", fontsize=10];
+    report [label="ProbeReport\n{declared, verified,\ndegraded, host_is_nested}", fontsize=10];
   }
 
   subgraph cluster_emit {
@@ -32,11 +36,12 @@ digraph PosturePipeline {
     style="rounded,filled";
     fillcolor="#e3f2fd";
     color="#1565c0";
+    fontsize=13;
 
-    gate [label="PolicyGate::try_new()\nStaticBudgetView, SystemClock,\nStaticPolicySource, CryptoReceiptSigner,\nFileReceiptSink"];
-    restore [label="restore_with_predecessors()\nrecover chains + predecessorRef"];
-    emit [label="emit_posture_receipt()\nbuild_posture + sign_with_spi\n+ sink.append + chain advance"];
-    receipt [label="Signed Posture Receipt\n{kind=posture, e_tier, i_tier,\na_tier, k_tier, platform,\ndegraded, host_is_nested,\nagentVersion}"];
+    gate [label="PolicyGate::try_new()\nStaticBudgetView, SystemClock,\nStaticPolicySource,\nCryptoReceiptSigner,\nFileReceiptSink", fontsize=10];
+    restore [label="restore_with_predecessors()\nrecover chains +\npredecessorRef", fontsize=10];
+    emit [label="emit_posture_receipt()\nbuild_posture +\nsign_with_spi +\nsink.append +\nchain advance", fontsize=10];
+    receipt [label="Signed Posture Receipt\n{kind=posture,\ne_tier, i_tier,\na_tier, k_tier,\nplatform, degraded,\nhost_is_nested,\nagentVersion}", fontsize=10];
   }
 
   subgraph cluster_persist {
@@ -44,10 +49,11 @@ digraph PosturePipeline {
     style="rounded,filled";
     fillcolor="#f1f8e9";
     color="#33691e";
+    fontsize=13;
 
-    jsonl [label="acp-receipts.jsonl\nappend posture receipt"];
-    verify [label="verify_receipt_strict()\nrejects empty agentVersion\n(receipt.rs:701-704)"];
-    vectors [label="verify_acp_vectors.py\n18/18 vectors intact\n(+1 posture vector added)"];
+    jsonl [label="acp-receipts.jsonl\nappend posture receipt", fontsize=10];
+    verify [label="verify_receipt_strict()\nrejects empty agentVersion\n(receipt.rs:701-704)", fontsize=10];
+    vectors [label="verify_acp_vectors.py\n18/18 vectors intact\n(+1 posture vector)", fontsize=10];
   }
 
   subgraph cluster_api {
@@ -55,24 +61,16 @@ digraph PosturePipeline {
     style="rounded,filled";
     fillcolor="#fff3e0";
     color="#ef6c00";
+    fontsize=13;
 
-    endpoint [label="GET /admin/acp/posture\nREAD-ONLY (no receipt)\nreturns probe_runtime_posture()\nin-memory report"];
+    endpoint [label="GET /admin/acp/posture\nREAD-ONLY (no receipt)\nreturns probe_runtime_posture()\nin-memory report", fontsize=10];
   }
 
-  /* CLI flow */
   cli -> interactive [style=dashed];
   cli -> declared;
-
-  /* Probe flow */
   declared -> probe -> reconcile -> report;
-
-  /* Emit flow */
   report -> gate -> restore -> emit -> receipt;
-
-  /* Persist */
   receipt -> jsonl -> verify -> vectors;
-
-  /* API is read-only, separate */
   endpoint -> declared [style=dotted, label="reads same declared_base_posture()"];
   endpoint -> receipt [style=dotted, label="no receipt from GET\n(idempotency)"];
 }

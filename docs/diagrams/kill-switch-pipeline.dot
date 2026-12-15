@@ -1,21 +1,24 @@
 digraph KillSwitchPipeline {
+  graph [dpi=300, bgcolor="white", label="Kill Switch — Levels → Logic → Override → Receipt → Kani", labelloc=t, labeljust=c, fontsize=18];
   rankdir=TB;
-  nodesep=0.3;
-  ranksep=0.6;
-  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=9];
-  edge [color="#5f6368", fontname="Helvetica", fontsize=8, labelangle=0];
+  nodesep=0.7;
+  ranksep=1.0;
+  splines=ortho;
+  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=12, margin="0.25,0.15"];
+  edge [color="#5f6368", fontname="Helvetica", fontsize=10, len=1.8];
 
   subgraph cluster_levels {
     label = "Kill Levels (L0-L4)";
     style="rounded,filled";
     fillcolor="#ffebee";
     color="#b71c1c";
+    fontsize=13;
 
-    L0 [label="L0 — Operational\n(Allow permitted)"];
-    L1 [label="L1 — Throttled\n(pass-through only)"];
-    L2 [label="L2 — PassThrough\n(set_pass_through_only)"];
-    L3 [label="L3 — Quarantined\n(isolation)"];
-    L4 [label="L4 — Freeze\n(IsolationPort.freeze,\nI0 not available→record)"];
+    L0 [label="L0 — Operational\n(Allow permitted)", fontsize=10];
+    L1 [label="L1 — Throttled\n(pass-through only)", fontsize=10];
+    L2 [label="L2 — PassThrough\n(set_pass_through_only)", fontsize=10];
+    L3 [label="L3 — Quarantined\n(isolation)", fontsize=10];
+    L4 [label="L4 — Freeze\n(IsolationPort.freeze,\nI0 not available→record)", fontsize=10];
   }
 
   subgraph cluster_logic {
@@ -23,11 +26,12 @@ digraph KillSwitchPipeline {
     style="rounded,filled";
     fillcolor="#e3f2fd";
     color="#1565c0";
+    fontsize=13;
 
-    current [label="current_level: KillLevel"];
-    escalate [label="escalate(target)\nif target > level → level = target\n(monotonic, never decreases)"];
-    deescalate [label="deescalate(override)\nSignedOverride verified\nEd25519 verify_strict\ntarget < current required"];
-    permits [label="permits_allow()\n→ true only at Operational (L0)"];
+    current [label="current_level:\nKillLevel", fontsize=10];
+    escalate [label="escalate(target)\nif target > level →\nlevel = target\n(monotonic,\nnever decreases)", fontsize=10];
+    deescalate [label="deescalate(override)\nSignedOverride verified\nEd25519 verify_strict\ntarget < current required", fontsize=10];
+    permits [label="permits_allow()\n→ true only at\nOperational (L0)", fontsize=10];
   }
 
   subgraph cluster_override {
@@ -35,11 +39,12 @@ digraph KillSwitchPipeline {
     style="rounded,filled";
     fillcolor="#f1f8e9";
     color="#33691e";
+    fontsize=13;
 
-    signer [label="SignerId = [u8; 32]"];
-    canonical [label="canonical_message()\ndomain: nexus-assurance/\nkill-override/v1\\0\n+ current u8 + target u8\n+ reason len + reason\n+ signer_id"];
-    verify [label="verify_strict()\nreal Ed25519 verification\nrejects: empty sig,\nempty reason, forged,\ninvalid signer key"];
-    reject [label="reject:\n- target >= current\n- empty signature\n- empty reason\n- forged signature"];
+    signer [label="SignerId =\n[u8; 32]", fontsize=10];
+    canonical [label="canonical_message()\ndomain: nexus-assurance/\nkill-override/v1\\0\n+ current u8 + target u8\n+ reason len + reason\n+ signer_id", fontsize=10];
+    verify [label="verify_strict()\nreal Ed25519 verification\nrejects: empty sig,\nempty reason, forged,\ninvalid signer key", fontsize=10];
+    reject [label="reject:\n- target >= current\n- empty signature\n- empty reason\n- forged signature", fontsize=10];
   }
 
   subgraph cluster_receipt {
@@ -47,8 +52,9 @@ digraph KillSwitchPipeline {
     style="rounded,filled";
     fillcolor="#e8f5e9";
     color="#2e7d32";
+    fontsize=13;
 
-    k0 [label="K0.mode_transition receipt\nseq/prevHash + Ed25519\nsigned + persisted"];
+    k0 [label="K0.mode_transition receipt\nseq/prevHash + Ed25519\nsigned + persisted", fontsize=10];
   }
 
   subgraph cluster_kani {
@@ -56,21 +62,15 @@ digraph KillSwitchPipeline {
     style="rounded,filled";
     fillcolor="#fff3e0";
     color="#ef6c00";
+    fontsize=13;
 
-    kani [label="kani_proofs::monotonic_without_valid_override_and_allow_only_operational\n6 assertions SUCCESS\n0 of 12918 failed\nVERIFIED (Kani 0.68.0)"];
+    kani [label="kani_proofs::monotonic_without_valid_override\nand_allow_only_operational\n6 assertions SUCCESS\n0 of 12918 failed\nVERIFIED (Kani 0.68.0)", fontsize=10];
   }
 
-  /* Logic flow */
   current -> escalate -> deescalate -> permits;
-
-  /* Override flow */
   signer -> canonical -> verify -> reject;
   reject -> deescalate [style=dashed, label="guards"];
-
-  /* Receipt */
   escalate -> k0 [label="emit on transition"];
   deescalate -> k0 [style=dashed];
-
-  /* Kani */
   kani -> escalate [style=dotted, label="verifies"];
 }

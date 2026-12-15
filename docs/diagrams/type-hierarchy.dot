@@ -1,23 +1,26 @@
 digraph TypeHierarchy {
+  graph [dpi=300, bgcolor="white", label="Type Hierarchy — Receipts, Tiers, Ports, Kill, Proxy, Errors", labelloc=t, labeljust=c, fontsize=18];
   rankdir=TB;
-  nodesep=0.3;
-  ranksep=0.5;
-  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=9];
-  edge [color="#5f6368", fontname="Helvetica", fontsize=8, labelangle=0];
+  nodesep=0.7;
+  ranksep=1.0;
+  splines=ortho;
+  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=11, margin="0.25,0.15"];
+  edge [color="#5f6368", fontname="Helvetica", fontsize=9, len=1.8];
 
   subgraph cluster_receipt {
     label = "Receipt Types (libs/nx-receipt-format)";
     style="rounded,filled";
     fillcolor="#e8f5e9";
     color="#2e7d32";
+    fontsize=13;
 
-    receipt_kind [label="ReceiptKind\n{Decision, Observation,\nAuditGap, Posture, SessionEnd}"];
-    receipt_version [label="ReceiptVersion\n{V1_1, V1_2}"];
-    posture_ref [label="PostureRef\n{seq, hash}"];
-    predecessor_ref [label="PredecessorRef\n{sessionId, lastSeq, terminalHash}"];
-    posture_payload [label="PosturePayload\n{e_tier, i_tier, a_tier,\nk_tier, platform, degraded,\nhost_is_nested}"];
-    session_end_payload [label="SessionEndPayload\n{record_count, session_hash,\nduration_ms, anchor: Option<String>}"];
-    probe_evidence [label="ProbeEvidence\n{landlock_abi, appcontainer,\nkvm, tpm2, se: Option<String>}"];
+    receipt_kind [label="ReceiptKind\n{Decision, Observation,\nAuditGap, Posture, SessionEnd}", fontsize=10];
+    receipt_version [label="ReceiptVersion\n{V1_1, V1_2}", fontsize=10];
+    posture_ref [label="PostureRef\n{seq, hash}", fontsize=10];
+    predecessor_ref [label="PredecessorRef\n{sessionId, lastSeq,\nterminalHash}", fontsize=10];
+    posture_payload [label="PosturePayload\n{e_tier, i_tier, a_tier,\nk_tier, platform, degraded,\nhost_is_nested}", fontsize=10];
+    session_end_payload [label="SessionEndPayload\n{record_count, session_hash,\nduration_ms,\nanchor: Option<String>}", fontsize=10];
+    probe_evidence [label="ProbeEvidence\n{landlock_abi,\nappcontainer, kvm,\ntpm2, se: Option<String>}", fontsize=10];
   }
 
   subgraph cluster_tier {
@@ -25,9 +28,10 @@ digraph TypeHierarchy {
     style="rounded,filled";
     fillcolor="#e3f2fd";
     color="#1565c0";
+    fontsize=13;
 
-    tier [label="Tier\n{T0=0, T1=1, T2=2, T3=3}\nderives Ord"];
-    posture [label="Posture\n{enforce, isolation,\nattest, custody: Tier}"];
+    tier [label="Tier\n{T0=0, T1=1, T2=2, T3=3}\nderives Ord", fontsize=10];
+    posture [label="Posture\n{enforce, isolation,\nattest, custody: Tier}", fontsize=10];
   }
 
   subgraph cluster_ports {
@@ -35,13 +39,14 @@ digraph TypeHierarchy {
     style="rounded,filled";
     fillcolor="#f1f8e9";
     color="#33691e";
+    fontsize=13;
 
-    enforcement [label="EnforcementPort\n{declared, probe, apply, revoke}"];
-    isolation [label="IsolationPort\n{declared, probe, spawn, freeze, destroy}"];
-    attestation [label="AttestationPort\n{declared, measure, quote, verify}"];
-    key_custody [label="KeyCustodyPort\n{declared, wrap, sign, lock}\n(sign only, NO read_key)"];
-    time_source [label="TimeSource\n{monotonic_ns, wall_rfc3339, skew_ms}"];
-    entropy [label="EntropySource\n{fill}"];
+    enforcement [label="EnforcementPort\n{declared, probe,\napply, revoke}", fontsize=10];
+    isolation [label="IsolationPort\n{declared, probe,\nspawn, freeze,\ndestroy}", fontsize=10];
+    attestation [label="AttestationPort\n{declared, measure,\nquote, verify}", fontsize=10];
+    key_custody [label="KeyCustodyPort\n{declared, wrap,\nsign, lock}\n(sign only, NO read_key)", fontsize=10];
+    time_source [label="TimeSource\n{monotonic_ns,\nwall_rfc3339,\nskew_ms}", fontsize=10];
+    entropy [label="EntropySource\n{fill}", fontsize=10];
   }
 
   subgraph cluster_kill {
@@ -49,10 +54,11 @@ digraph TypeHierarchy {
     style="rounded,filled";
     fillcolor="#ffebee";
     color="#b71c1c";
+    fontsize=13;
 
-    kill_level [label="KillLevel\n{Operational=0, Throttled=1,\nPassThrough=2, Quarantined=3}"];
-    signer_id [label="SignerId = [u8; 32]"];
-    override [label="SignedOverride\n{signature, reason,\ntarget, signer_id}"];
+    kill_level [label="KillLevel\n{Operational=0,\nThrottled=1,\nPassThrough=2,\nQuarantined=3}", fontsize=10];
+    signer_id [label="SignerId = [u8; 32]", fontsize=10];
+    override [label="SignedOverride\n{signature, reason,\ntarget, signer_id}", fontsize=10];
   }
 
   subgraph cluster_proxy {
@@ -60,11 +66,12 @@ digraph TypeHierarchy {
     style="rounded,filled";
     fillcolor="#e3f2fd";
     color="#1565c0";
+    fontsize=13;
 
-    policy_gate [label="PolicyGate\n{chains, session_parents,\ngap_tracker, emit_lock}"];
-    chain_state [label="ChainState\n{seq, prev_hash}"];
-    chain_recovery [label="ChainRecovery\n{chains, predecessors:\nBTreeMap<String, PredecessorRef>}"];
-    verdict [label="Verdict\n{option_id: Option<String>,\ndecision, ...}"];
+    policy_gate [label="PolicyGate\n{chains, session_parents,\ngap_tracker, emit_lock}", fontsize=10];
+    chain_state [label="ChainState\n{seq, prev_hash}", fontsize=10];
+    chain_recovery [label="ChainRecovery\n{chains, predecessors:\nBTreeMap<String, PredecessorRef>}", fontsize=10];
+    verdict [label="Verdict\n{option_id: Option<String>,\ndecision, ...}", fontsize=10];
   }
 
   subgraph cluster_errors {
@@ -72,14 +79,14 @@ digraph TypeHierarchy {
     style="rounded,filled";
     fillcolor="#fff3e0";
     color="#ef6c00";
+    fontsize=13;
 
-    receipt_error [label="ReceiptError\n{FloatForbidden, DuplicateKey,\nInvalidHex, InvalidLength,\nVerificationFailed, Io, Json,\nChainFork(String)}"];
-    sink_error [label="SinkError\n{fenced, lease, io, json}"];
-    lease_error [label="LeaseError\n{StaleGeneration, Busy,\nInvalidGeneration}"];
-    posture_error [label="PostureEmitError\n{EmptyAgentVersion,\nSessionClosed, ...}"];
+    receipt_error [label="ReceiptError\n{FloatForbidden, DuplicateKey,\nInvalidHex, InvalidLength,\nVerificationFailed, Io, Json,\nChainFork(String)}", fontsize=10];
+    sink_error [label="SinkError\n{fenced, lease,\nio, json}", fontsize=10];
+    lease_error [label="LeaseError\n{StaleGeneration, Busy,\nInvalidGeneration}", fontsize=10];
+    posture_error [label="PostureEmitError\n{EmptyAgentVersion,\nSessionClosed, ...}", fontsize=10];
   }
 
-  /* Type relationships */
   receipt_kind -> posture_payload;
   receipt_kind -> session_end_payload;
   posture_ref -> receipt_kind;
