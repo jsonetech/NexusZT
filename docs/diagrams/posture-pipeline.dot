@@ -74,5 +74,5 @@ digraph PosturePipeline {
 
   /* API is read-only, separate */
   endpoint -> declared [style=dotted, label="reads same declared_base_posture()"];
-  endpoint -| receipt [style=dotted, label="no receipt from GET\n(idempotency)"];
+  endpoint -> receipt [style=dotted, label="no receipt from GET\n(idempotency)"];
 }

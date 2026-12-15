@@ -62,8 +62,8 @@ digraph VerificationPipeline {
     fillcolor="#e8f5e9";
     color="#2e7d32";
 
-    v11 [label="golden_v1_1.json\n13 vectors\n(publicKeyHex at lines 7,42,77,...)";
-    v12 [label="golden_v1_2.json\n4 vectors\n(publicKeyHex at lines 7,43,82,...)";
+    v11 [label="golden_v1_1.json\n13 vectors\n(publicKeyHex at lines 7,42,77,...)"];
+    v12 [label="golden_v1_2.json\n4 vectors\n(publicKeyHex at lines 7,43,82,...)"];
     verify [label="verify_acp_vectors.py\ncanonical_strict + Ed25519\n+ cross-domain rejection"];
   }
 

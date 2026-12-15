@@ -48,8 +48,8 @@ digraph PackagingSplit {
   sentinel_main -> acp_agent;
   sentinel_main -> posture;
   sentinel_main -> verify;
-  sentinel_main -| gate [label="verified clean"];
-  gw_network -| gate [style=dashed, label="NOT in sentinel closure"];
-  gw_secrets -| gate [style=dashed, label="NOT in sentinel closure"];
+  sentinel_main -> gate [label="verified clean"];
+  gw_network -> gate [style=dashed, label="NOT in sentinel closure"];
+  gw_secrets -> gate [style=dashed, label="NOT in sentinel closure"];
   acp_mode -> nexus_acp_wire [label="PolicyGate + receipt sink", style=dotted];
 }
