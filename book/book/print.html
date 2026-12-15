@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-8e90b40d.js";
+            window.path_to_searchindex_js = "searchindex-c0c95ef7.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-1a2fd7c8.js"></script>
+        <script src="toc-1673633e.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -175,471 +175,320 @@
 
                 <div id="mdbook-content" class="content">
                     <main>
-                        <h1 id="readme"><a class="header" href="#readme">README</a></h1>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="architecture"><a class="header" href="#architecture">Architecture</a></h1>
-<p>NEXUS-ZT Sentinel is a portable policy enforcement platform built on the NEXUS-ACP protocol. It separates the <strong>invariant</strong> (portable, deterministic, verifiable: NEXUS-ACP policy, evidence chain, canonical_strict+Ed25519 receipts, kill-switch monotonicity, CUSUM/EWMA anomaly detection, fail-closed behavior) from the <strong>mechanism</strong> (platform-specific: eBPF/AppContainer/Sandbox, KVM/Hyper-V/VZ, SEV-SNP/TPM2/SE, HSM/TPM-sealed/SE-wrapped key custody).</p>
+                        <h1 id="architecture-overview"><a class="header" href="#architecture-overview">Architecture Overview</a></h1>
+<p>NEXUS-ZT implements the <strong>DEV-SPEC-00</strong> specification: <em>“SENTINEL sobre NEXUS-ZT: un producto, tres SO, garantías graduadas.”</em></p>
+<h2 id="core-principle"><a class="header" href="#core-principle">Core Principle</a></h2>
+<p>The architecture separates the <strong>invariant layer</strong> (portable, deterministic, verifiable) from the <strong>mechanism layer</strong> (platform-specific enforcement).</p>
 <blockquote>
-<p>Lo que se vende es el invariante; se instala el mecanismo.</p>
+<p>“Lo que se vende es el invariante; se instala el mecanismo.”</p>
 </blockquote>
-<h2 id="core-principles"><a class="header" href="#core-principles">Core principles</a></h2>
-<ol>
-<li><strong>Probe vs declare</strong>: <code>probe()</code> decides the real tier; <code>declared()</code> is aspiration. If <code>probe() &lt; declared()</code>, the system degrades honestly and records it — never lies.</li>
-<li><strong>Fail-closed</strong>: Every enforcement port fails closed when its mechanism is unavailable.</li>
-<li><strong>Tier honesty</strong>: No adapter reports a tier higher than its actual mechanism. Absent mechanisms report <code>T0</code> and fail closed.</li>
-<li><strong>Additive change</strong>: New crate additions (<code>nx-assurance</code>, <code>nx-platform</code>, <code>nx-runtime</code>, <code>nx-crypto-ct</code>, <code>libs/nx-receipt-format</code>) are strictly additive; no existing behavior is removed.</li>
-</ol>
-<h2 id="workspace-layout"><a class="header" href="#workspace-layout">Workspace layout</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Area</th><th>Crates / libs</th></tr>
+<tr><th>Layer</th><th>Responsibility</th><th>Examples</th></tr>
 </thead>
 <tbody>
-<tr><td>Core policy</td><td><code>nexus-acp</code>, <code>nexus-acp-wire</code>, <code>nexus-acp-nexus</code></td></tr>
-<tr><td>Assurance</td><td><code>nx-assurance</code> (kill, quorum, measurement, posture, anomaly)</td></tr>
-<tr><td>Platform</td><td><code>nx-platform</code> (OS-specific enforcement adapters)</td></tr>
-<tr><td>Runtime</td><td><code>nx-runtime</code> (probe wiring, posture emission, sink)</td></tr>
-<tr><td>Crypto</td><td><code>nx-crypto-ct</code> (constant-time primitives, <code>#![no_std]</code>)</td></tr>
-<tr><td>Receipts</td><td><code>libs/nx-receipt-format</code> (schema: Decision, Observation, AuditGap, Posture, SessionEnd)</td></tr>
-<tr><td>Gateway</td><td><code>nexus-gateway</code> (network/dashboard, delegates ACP to <code>nexus-sentinel</code>)</td></tr>
-<tr><td>Sentinel binary</td><td><code>nexus-sentinel</code> (ACP/enforcement entry points, no network/secrets deps)</td></tr>
-<tr><td>Signer service</td><td><code>nx-signer-service</code> (K2 custody, IPC channel, ACL setup)</td></tr>
-<tr><td>Build tooling</td><td><code>xtask</code> (architecture gates, TCK runner)</td></tr>
+<tr><td><strong>Invariant</strong></td><td>Policy, evidence chain, canonical serialization, monotonic kill switch, CUSUM/EWMA, tier model E/I/A/K 0-3</td><td><code>nexus-acp</code>, <code>nx-assurance</code>, <code>libs/nx-receipt-format</code></td></tr>
+<tr><td><strong>Mechanism</strong></td><td>Platform-specific enforcement adapters per OS</td><td><code>nx-platform</code> (linux/windows/macos), <code>nx-runtime</code></td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="tier-model-eiak-03"><a class="header" href="#tier-model-eiak-03">Tier model E/I/A/K (0–3)</a></h2>
+<h2 id="workspace-layout"><a class="header" href="#workspace-layout">Workspace Layout</a></h2>
+<pre><code>nexus-zt-rust/
+├── crates/              (22 crates + nexus-sentinel)
+│   ├── nexus-acp/       ACP policy + evidence chain
+│   ├── nexus-acp-wire/  PolicyGate + stdio proxy
+│   ├── nexus-acp-nexus/ Receipt store + lease/fencing
+│   ├── nexus-sentinel/  ACP/enforcement binary (P2-09 boundary)
+│   ├── nexus-gateway/   Network/dashboard gateway
+│   ├── nx-assurance/    Tiers, kill, quorum, measurement (#![no_std])
+│   ├── nx-platform/     OS-specific E/I/A/K adapters
+│   ├── nx-runtime/      probe_runtime_posture, reconcile_posture
+│   └── ...
+├── libs/
+│   └── nx-receipt-format/ Receipt schema (Posture, SessionEnd, ...)
+├── xtask/               Architecture gates + TCK runner
+├── book/                Enterprise documentation (mdBook)
+├── docs/                Specifications + Graphviz diagrams
+├── odd/                 ODD task tracking
+└── .gabarit/jigs/       Coding-agent jigs
+</code></pre>
+<h2 id="guarantees-s0s7"><a class="header" href="#guarantees-s0s7">Guarantees S0–S7</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Phase</th><th>Description</th><th>Status</th></tr>
+</thead>
+<tbody>
+<tr><td>S0</td><td>ADR, no code (~2d)</td><td>Complete</td></tr>
+<tr><td>S1</td><td><code>nx-assurance</code> pure (~1sem)</td><td>Complete</td></tr>
+<tr><td>S2</td><td><code>nx-platform</code> E1/I0/A1/K1 ×3 SO (~1sem)</td><td>Complete (honest probes)</td></tr>
+<tr><td>S3</td><td>Posture receipt (~3d)</td><td>Complete (end-to-end)</td></tr>
+<tr><td>S4</td><td>E2 native (~2sem)</td><td>Partial (honest T0 stubs)</td></tr>
+<tr><td>S5</td><td>A2/K2 hardware (~2sem)</td><td>Partial (K2 software IPC)</td></tr>
+<tr><td>S6</td><td>I2 (~2sem)</td><td>Partial</td></tr>
+<tr><td>S7</td><td>E3 opt-in + A3 threshold (deferred)</td><td>Deferred</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="see-also"><a class="header" href="#see-also">See Also</a></h2>
 <ul>
-<li><strong>E</strong> Enforcement: <code>ProtocolEnforcer</code> (E1 baseline), <code>NativeE2Enforcer</code> (E2 stub → T0 honest), E3 deferred (kernel drivers, EV cert)</li>
-<li><strong>I</strong> Isolation: I0 baseline (no real isolation → T0), I1–I3 deferred (hypervisor/container)</li>
-<li><strong>A</strong> Attestation: A1 baseline, A2–A3 deferred (hardware attestation, SEV-SNP/TPM2)</li>
-<li><strong>K</strong> Custody: K1 baseline, K2 via <code>nx-signer-service</code> (IPC-backed KeyCustodyPort), K3 deferred (threshold/resharing)</li>
-</ul>
-<h2 id="guarantees-graduated"><a class="header" href="#guarantees-graduated">Guarantees (graduated)</a></h2>
-<ul>
-<li><strong>S0 ADR</strong>: Architecture decision record, no code (~2 days)</li>
-<li><strong>S1</strong>: <code>nx-assurance</code> pure Rust (~1 week)</li>
-<li><strong>S2</strong>: <code>nx-platform</code> E1/I0/A1/K1 across 3 OS (~1 week)</li>
-<li><strong>S3</strong>: Posture receipt end-to-end (~3 days)</li>
-<li><strong>S4–S7</strong>: Deferred pending hardware/certificates</li>
+<li><a href="#diagrams-graphviz">Diagrams</a></li>
+<li><a href="#tier-model-eiak">Tier Model</a></li>
+<li><a href="#tier-model-eiak">Tiers Model (E/I/A/K ports)</a></li>
 </ul>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="workspace-layout-1"><a class="header" href="#workspace-layout-1">Workspace Layout</a></h1>
+<p>This document describes the physical organization of the <code>nexus-zt-rust</code> workspace.</p>
+<h2 id="root"><a class="header" href="#root">Root</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Path</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Cargo.toml</code></td><td>Workspace manifest; 22 crates + <code>libs/nx-receipt-format</code> + <code>xtask</code></td></tr>
+<tr><td><code>Cargo.lock</code></td><td>Locked dependency versions</td></tr>
+<tr><td><code>rust-toolchain.toml</code></td><td>Pinned Rust toolchain</td></tr>
+<tr><td><code>deny.toml</code></td><td>cargo-deny configuration (advisories, bans, licenses, sources)</td></tr>
+<tr><td><code>justfile</code></td><td>Common task shortcuts</td></tr>
+<tr><td><code>README.md</code></td><td>Project overview</td></tr>
+<tr><td><code>mise.toml</code></td><td>Tool versions (rust, cargo, cargo-deny, mdbook, cross) + tasks</td></tr>
+<tr><td><code>hk.pkl</code></td><td>Parallel lint/fix configuration</td></tr>
+<tr><td><code>pitchfork.toml</code></td><td>Local development daemons</td></tr>
+<tr><td><code>communique.toml</code></td><td>AI-generated release notes configuration</td></tr>
+<tr><td><code>fnox.toml</code></td><td>Encrypted/remote secret manager configuration</td></tr>
+<tr><td><code>.worktrunk/config.toml</code></td><td>Parallel git worktree management</td></tr>
+<tr><td><code>.gabarit/jigs/</code></td><td>Coding-agent jigs (verify-acp-vectors, xtask-arch, cargo-deny, workspace-tests)</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="crates"><a class="header" href="#crates"><code>crates/</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Crate</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td><code>nexus-acp</code></td><td>ACP policy + evidence chain (receipts, canonical_strict, Ed25519)</td></tr>
+<tr><td><code>nexus-acp-wire</code></td><td>PolicyGate + stdio proxy + agent</td></tr>
+<tr><td><code>nexus-acp-nexus</code></td><td>Receipt store + lease/fencing + signing key</td></tr>
+<tr><td><code>nexus-agent</code></td><td>Agent SDK + BudgetGuardView</td></tr>
+<tr><td><code>nexus-auth</code></td><td>Authentication</td></tr>
+<tr><td><code>nexus-browser</code></td><td>Browser automation</td></tr>
+<tr><td><code>nexus-context</code></td><td>Context management</td></tr>
+<tr><td><code>nexus-context-wasm</code></td><td>Context WASM bindings</td></tr>
+<tr><td><code>nexus-core</code></td><td>Core types + config</td></tr>
+<tr><td><code>nexus-crypto</code></td><td>Cryptography</td></tr>
+<tr><td><code>nexus-durable</code></td><td>Durable runtime</td></tr>
+<tr><td><code>nexus-gateway</code></td><td>Network/dashboard gateway</td></tr>
+<tr><td><code>nexus-network</code></td><td>Network stack</td></tr>
+<tr><td><code>nexus-providers</code></td><td>Providers</td></tr>
+<tr><td><code>nexus-secrets</code></td><td>Secret providers</td></tr>
+<tr><td><code>nexus-sentinel</code></td><td><strong>ACP/enforcement binary</strong> (P2-09: no network/secrets link)</td></tr>
+<tr><td><code>nx-assurance</code></td><td>Tiers E/I/A/K, kill switch, quorum, measurement (<strong>#![no_std]</strong>)</td></tr>
+<tr><td><code>nx-crypto-ct</code></td><td>Constant-time crypto (<strong>#![no_std]</strong>)</td></tr>
+<tr><td><code>nx-platform</code></td><td>OS-specific E/I/A/K adapters</td></tr>
+<tr><td><code>nx-runtime</code></td><td>probe_runtime_posture, reconcile_posture, fail-closed actuators</td></tr>
+<tr><td><code>nx-signer-service</code></td><td>K2 custody service (IPC + ACL)</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="libs"><a class="header" href="#libs"><code>libs/</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Crate</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td><code>nx-receipt-format</code></td><td>Receipt schema (Posture, SessionEnd, PostureRef, PredecessorRef)</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="xtask"><a class="header" href="#xtask"><code>xtask/</code></a></h2>
+<p>Architecture purity assertions (no_std, acyclic, binary-linkage, BINSEC eligibility, crate isolation) and the real Rust TCK runner.</p>
+<h2 id="book"><a class="header" href="#book"><code>book/</code></a></h2>
+<p>Enterprise documentation built with mdBook (see <code>book/book.toml</code> and <code>book/SUMMARY.md</code>).</p>
+<h2 id="docs"><a class="header" href="#docs"><code>docs/</code></a></h2>
+<p>Specifications (<code>NEW-DEV-SPEC-00.md</code>, <code>ARCHITECTURE.md</code>, <code>OLD-DEV-SPEC-01/02/03.md</code> marked obsolete) and Graphviz diagrams (<code>docs/diagrams/</code>).</p>
+<h2 id="odd"><a class="header" href="#odd"><code>odd/</code></a></h2>
+<p>ODD (Organic Driven Development) task tracking (<code>odd/tasks/dev-spec-00-completion.md</code>).</p>
+<h2 id="user-owned-not-touched"><a class="header" href="#user-owned-not-touched">User-Owned (NOT touched)</a></h2>
+<ul>
+<li><code>.codegraph/</code> — CodeGraph index</li>
+<li><code>tmp/</code> — Temporary artifacts</li>
+<li><code>docs/NVIDIA API Trial Terms of Service.pdf</code> — User-provided PDF</li>
+</ul>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="tier-model-eiak"><a class="header" href="#tier-model-eiak">Tier Model E/I/A/K</a></h1>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="diagrams"><a class="header" href="#diagrams">Diagrams</a></h1>
+<p>NEXUS-ZT implements the <strong>DEV-SPEC-00 tier model</strong> with four independent dimensions, each graded 0–3:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Dimension</th><th>Tiers</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>E — Enforcement</strong></td><td>E0–E3</td><td>Policy enforcement mechanism</td></tr>
+<tr><td><strong>I — Isolation</strong></td><td>I0–I3</td><td>Process/VM/hardware isolation</td></tr>
+<tr><td><strong>A — Attestation</strong></td><td>A1–A3</td><td>Signing/quorum/threshold attestation</td></tr>
+<tr><td><strong>K — Key Custody</strong></td><td>K1–K3</td><td>Key wrapping/custody mechanism</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="base-tier-built-today"><a class="header" href="#base-tier-built-today">Base Tier (Built Today)</a></h2>
+<p><strong>E1 / I0 / A1 / K1</strong> across Linux, Windows, and macOS.</p>
+<h2 id="the-golden-rule"><a class="header" href="#the-golden-rule">The Golden Rule</a></h2>
+<blockquote>
+<p><code>probe()</code> decides the real tier; <code>declared()</code> is aspiration; if <code>probe() &lt; declared()</code> the system degrades and registers the degradation, never lies.</p>
+</blockquote>
+<h2 id="per-tier-details"><a class="header" href="#per-tier-details">Per-Tier Details</a></h2>
+<h3 id="e--enforcement"><a class="header" href="#e--enforcement">E — Enforcement</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Tier</th><th>Mechanism</th><th>OS Support</th></tr>
+</thead>
+<tbody>
+<tr><td>E0</td><td>None</td><td>All</td></tr>
+<tr><td>E1</td><td>ProtocolEnforcer (stub → real signal)</td><td>All</td></tr>
+<tr><td>E2</td><td>AppContainer / Job / WDAC / seatbelt / seccomp / Landlock</td><td>Windows / Linux / macOS</td></tr>
+<tr><td>E3</td><td>eBPF LSM / minifilter / ESF (opt-in, hardware-gated)</td><td>Linux (EPYC for SEV-SNP)</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="i--isolation"><a class="header" href="#i--isolation">I — Isolation</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Tier</th><th>Mechanism</th><th>OS Support</th></tr>
+</thead>
+<tbody>
+<tr><td>I0</td><td>None (not available → record limitation)</td><td>All</td></tr>
+<tr><td>I1</td><td>Process isolation</td><td>All</td></tr>
+<tr><td>I2</td><td>VM (KVM / Hyper-V / VZ)</td><td>Linux / Windows / macOS</td></tr>
+<tr><td>I3</td><td>Hardware (SEV-SNP / TPM2 / SE)</td><td>Linux (EPYC)</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="a--attestation"><a class="header" href="#a--attestation">A — Attestation</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Tier</th><th>Mechanism</th></tr>
+</thead>
+<tbody>
+<tr><td>A1</td><td>Single signer (Ed25519, quote/verify)</td></tr>
+<tr><td>A2</td><td>Quorum (k-of-n Ed25519 signature aggregation)</td></tr>
+<tr><td>A3</td><td>Threshold (Lagrange reconstruction — deferred, S7)</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="k--key-custody"><a class="header" href="#k--key-custody">K — Key Custody</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Tier</th><th>Mechanism</th></tr>
+</thead>
+<tbody>
+<tr><td>K1</td><td>Software (SE-wrapped P-256; sign only, no read_key)</td></tr>
+<tr><td>K2</td><td>Dedicated service (IPC + ACL; LocalSystem denied)</td></tr>
+<tr><td>K3</td><td>HSM/SE-sealed (zeroization/rotation)</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="see-also-1"><a class="header" href="#see-also-1">See Also</a></h2>
+<ul>
+<li><a href="#architecture-overview">Architecture Overview</a></li>
+<li><a href="#diagrams-graphviz">Diagrams</a></li>
+</ul>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="acp-policy"><a class="header" href="#acp-policy">ACP Policy</a></h1>
-<p>The NEXUS-ACP (Agent-Client Protocol) policy layer is the portable invariant of the Sentinel platform. It defines how receipts are emitted, signed, chained, and verified across all platform tiers.</p>
-<h2 id="receipt-kinds"><a class="header" href="#receipt-kinds">Receipt kinds</a></h2>
+<p>The ACP (Agent Control Policy) layer governs what actions an agent can take on which resources.</p>
+<h2 id="receipt-kinds"><a class="header" href="#receipt-kinds">Receipt Kinds</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Kind</th><th>Description</th><th>Status</th></tr>
+<tr><th>Kind</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Decision</code></td><td>ACP decision receipt</td><td>Implemented</td></tr>
-<tr><td><code>Observation</code></td><td>Observation receipt</td><td>Implemented</td></tr>
-<tr><td><code>AuditGap</code></td><td>Audit gap marker</td><td>Implemented</td></tr>
-<tr><td><code>Posture</code></td><td>Posture/tier probe receipt</td><td>Implemented (T1–T5 wiring)</td></tr>
-<tr><td><code>SessionEnd</code></td><td>Session close record with anchor</td><td>Implemented (G3)</td></tr>
+<tr><td><code>Decision</code></td><td>An access decision (Allow/Deny/Ask)</td></tr>
+<tr><td><code>Observation</code></td><td>An observed event or state</td></tr>
+<tr><td><code>AuditGap</code></td><td>A gap in the audit trail</td></tr>
+<tr><td><code>Posture</code></td><td>Posture probe result (e_tier, i_tier, a_tier, k_tier, platform, degraded, host_is_nested)</td></tr>
+<tr><td><code>SessionEnd</code></td><td>Session close record (record_count, session_hash, duration_ms, anchor)</td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="evidence-chain"><a class="header" href="#evidence-chain">Evidence chain</a></h2>
-<p>Every receipt carries <code>seq</code> and <code>prevHash</code> to form a tamper-evident chain. <code>load_last_chains</code> reloads the chain from disk on restart. <code>canonical_strict</code> serialization rejects duplicate keys, control characters, and non-finite floats. Ed25519 signatures provide domain-separated verification.</p>
-<h2 id="ports-eiak"><a class="header" href="#ports-eiak">Ports (E/I/A/K)</a></h2>
-<p>Six enforcement ports are defined in <code>nx-assurance/src/spi.rs</code>:</p>
+<h2 id="evidence-chain"><a class="header" href="#evidence-chain">Evidence Chain</a></h2>
+<p>Receipts are hash-chained per session: <code>seq</code>, <code>prevHash</code>, <code>payload_sha256</code>, Ed25519 signature. The chain is verified on startup via <code>recover_chains()</code>.</p>
+<h2 id="canonical-serialization"><a class="header" href="#canonical-serialization">Canonical Serialization</a></h2>
+<p>All receipts use <code>canonical_strict</code> serialization with:</p>
 <ul>
-<li><code>EnforcementPort</code> — declared / probe / apply / revoke</li>
-<li><code>IsolationPort</code> — declared / probe / spawn / freeze / destroy</li>
-<li><code>AttestationPort</code> — declared / measure / quote / verify</li>
-<li><code>KeyCustodyPort</code> — declared / wrap / sign / lock (no <code>read_key</code>)</li>
-<li><code>TimeSource</code> — monotonic_ns / wall_rfc3339 / skew_ms</li>
-<li><code>EntropySource</code> — fill</li>
+<li>Duplicate key rejection</li>
+<li>Float rejection at any depth</li>
+<li>Control character rejection</li>
+<li>Domain separation (v1.1 / v1.2)</li>
 </ul>
-<p><code>KeyCustodyPort</code> deliberately exposes only <code>sign</code>, never <code>read_key</code>. <code>wrap()</code> returns a <code>WrappedKey{key_id, tier, blob}</code>.</p>
-<h2 id="fail-closed-rules"><a class="header" href="#fail-closed-rules">Fail-closed rules</a></h2>
+<h2 id="ports-eiak"><a class="header" href="#ports-eiak">Ports E/I/A/K</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Port</th><th>Methods</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td><code>EnforcementPort</code></td><td>declared, probe, apply, revoke</td><td>Policy enforcement</td></tr>
+<tr><td><code>IsolationPort</code></td><td>declared, probe, spawn, freeze, destroy</td><td>Process/isolation</td></tr>
+<tr><td><code>AttestationPort</code></td><td>declared, measure, quote, verify</td><td>Attestation</td></tr>
+<tr><td><code>KeyCustodyPort</code></td><td>declared, wrap, sign, lock</td><td>Key custody (sign only, no read_key)</td></tr>
+<tr><td><code>TimeSource</code></td><td>monotonic_ns, wall_rfc3339, skew_ms</td><td>Time</td></tr>
+<tr><td><code>EntropySource</code></td><td>fill</td><td>Entropy</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="fail-closed-rules"><a class="header" href="#fail-closed-rules">Fail-Closed Rules</a></h2>
 <ul>
-<li><code>probe()</code> decides the real tier; <code>declared()</code> is aspiration.</li>
-<li>If <code>probe() &lt; declared()</code>, degrade honestly and record it.</li>
-<li>Absent mechanisms report <code>T0</code> and fail closed.</li>
-<li>Never claim a tier above the real mechanism.</li>
+<li>If <code>probe() &lt; declared()</code> → degrade, register, never lie</li>
+<li><code>level &gt; 0</code> ⇒ never Allow (kill switch)</li>
+<li>Kill switch monotonicity: <code>level(t+1) &gt;= level(t)</code> except signed override</li>
+<li>Override requires verified Ed25519 signature, <code>target &lt; current</code> for de-escalation</li>
 </ul>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="receipt-kinds-1"><a class="header" href="#receipt-kinds-1">Receipt Kinds</a></h1>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="evidence-chain-1"><a class="header" href="#evidence-chain-1">Evidence Chain</a></h1>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="canonical-serialization"><a class="header" href="#canonical-serialization">Canonical Serialization</a></h1>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="ports-eiak-1"><a class="header" href="#ports-eiak-1">Ports E/I/A/K</a></h1>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="fail-closed-rules-1"><a class="header" href="#fail-closed-rules-1">Fail-Closed Rules</a></h1>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="sentinel-assurance"><a class="header" href="#sentinel-assurance">Sentinel Assurance</a></h1>
-<p>The assurance layer (<code>nx-assurance</code>) provides cryptographically verified guarantees for kill-switch override, threshold quorum, measurement manifest, and posture reconciliation.</p>
-<h2 id="signed-kill-override"><a class="header" href="#signed-kill-override">Signed kill override</a></h2>
-<p><code>SignedOverride</code> carries a signer identity (<code>SignerId = [u8; 32]</code>) and an Ed25519 signature over canonical bytes:</p>
-<pre><code>domain = "nexus-assurance/kill-override/v1\0"
-message = domain + current_u8 + target_u8 + reason_len_u32_LE + reason + signer_id
-</code></pre>
-<p>Rules:</p>
+<p>Sentinel assurance provides graduated guarantees across the four tier dimensions (E/I/A/K) with honest degradation.</p>
+<h2 id="kill-switch"><a class="header" href="#kill-switch">Kill Switch</a></h2>
+<p>The kill switch is portable logic in <code>nx-assurance::kill</code>:</p>
 <ul>
-<li>Override requires a verified Ed25519 signature.</li>
-<li>Empty signature or reason is rejected.</li>
-<li>Invalid signer key is rejected.</li>
-<li><code>target &gt;= current</code> is rejected (no silent de-escalation).</li>
-<li><code>permits_allow()</code> returns true only at <code>Operational</code> level.</li>
+<li>Monotonicity: <code>level(t+1) &gt;= level(t)</code> except signed override</li>
+<li><code>level &gt; 0</code> ⇒ never Allow</li>
+<li>Transition emits a K0 <code>mode_transition</code> receipt</li>
+<li>Actuators per platform: L0 throttle, L1 pause (set_pass_through_only), L2 quarantine, L3 freeze</li>
 </ul>
-<h2 id="threshold-quorum-k-of-n"><a class="header" href="#threshold-quorum-k-of-n">Threshold quorum (k-of-n)</a></h2>
-<p><code>QuorumPort</code> verifies k distinct valid Ed25519 signatures via k-of-n signature aggregation:</p>
+<h2 id="signed-override"><a class="header" href="#signed-override">Signed Override</a></h2>
 <ul>
-<li>No Shamir/Lagrange secret reconstruction (user-approved decision, documented at <code>quorum.rs:59-66</code>).</li>
-<li>Duplicate signer rejection via <code>BTreeSet</code>.</li>
-<li>Zero/insufficient threshold returns typed errors.</li>
-<li>Each share message is verified with <code>VerifyingKey::from_bytes</code> + <code>verify_strict</code>.</li>
+<li>Signer identity: <code>SignerId = [u8; 32]</code></li>
+<li>Canonical message: domain-separated <code>nexus-assurance/kill-override/v1\0</code> + current u8 + target u8 + reason length + reason + signer_id</li>
+<li><code>verify_strict</code> performs real Ed25519 verification</li>
+<li>Rejects: empty/forged/unsigned signatures, <code>target &gt;= current</code></li>
+<li><code>permits_allow()</code> only in Operational level</li>
 </ul>
-<h2 id="measurement-manifest"><a class="header" href="#measurement-manifest">Measurement manifest</a></h2>
-<p><code>Manifest</code> contains <code>ManifestEntry</code> records with canonical hash verification:</p>
+<h2 id="quorum-k-of-n"><a class="header" href="#quorum-k-of-n">Quorum (k-of-n)</a></h2>
 <ul>
-<li><code>canonical_bytes()</code> sorts entries by name, uses length-prefixed fields, fixed 32-byte digest.</li>
-<li><code>verify_manifest()</code> is fail-closed: rejects duplicate/empty names, count mismatch, digest mismatch.</li>
+<li><code>QuorumPort</code> trait with <code>verify_quorum</code></li>
+<li><code>Ed25519Quorum</code> verifies k distinct Ed25519 signatures via k-of-n aggregation</li>
+<li>Duplicate signer rejection via BTreeSet</li>
+<li><strong>Honest design</strong>: This is signature aggregation, NOT Shamir/Lagrange secret reconstruction (user-approved 2026-12-14)</li>
 </ul>
-<h2 id="no-std-compliance"><a class="header" href="#no-std-compliance">No-std compliance</a></h2>
-<p><code>nx-assurance</code> compiles as <code>#![no_std]</code> + <code>extern crate alloc</code>:</p>
+<h2 id="measurement-manifest"><a class="header" href="#measurement-manifest">Measurement Manifest</a></h2>
 <ul>
-<li><code>BTreeSet</code> replaces <code>HashSet</code>.</li>
-<li>No <code>std::</code> references in <code>src/*.rs</code> (except <code>extern crate std</code> under <code>#[cfg(test)]</code>).</li>
-<li>No <code>build.rs</code>, no proc-macro dependencies.</li>
-<li>Verified with <code>cargo check --no-default-features</code>.</li>
+<li><code>Manifest</code> struct with <code>ManifestEntry</code> items</li>
+<li><code>canonical_bytes</code>: sorted by name, length-prefixed fields, fixed 32-byte digest</li>
+<li><code>verify_manifest</code>: fail-closed (rejects duplicate/empty names, count mismatch, digest mismatch)</li>
 </ul>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="kill-switch"><a class="header" href="#kill-switch">Kill Switch</a></h1>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="quorum-k-of-n"><a class="header" href="#quorum-k-of-n">Quorum (k-of-n)</a></h1>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="measurement-manifest-1"><a class="header" href="#measurement-manifest-1">Measurement Manifest</a></h1>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="no-std-compliance-1"><a class="header" href="#no-std-compliance-1">No-Std Compliance</a></h1>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="operations--deployment"><a class="header" href="#operations--deployment">Operations / Deployment</a></h1>
-<h2 id="self-hosted-deployment"><a class="header" href="#self-hosted-deployment">Self-hosted deployment</a></h2>
-<p>NEXUS-ZT Sentinel can be deployed on three operating systems: Linux, Windows, and macOS. The tier model E/I/A/K (0–3) determines which enforcement mechanisms are active on each platform.</p>
-<h3 id="base-tier-e1i0a1k1"><a class="header" href="#base-tier-e1i0a1k1">Base tier (E1/I0/A1/K1)</a></h3>
+<h2 id="no-std-compliance"><a class="header" href="#no-std-compliance">No-Std Compliance</a></h2>
 <ul>
-<li><strong>E1</strong>: <code>ProtocolEnforcer</code> — policy enforcement probe derived from real capability signal (T1 when signal present, T0 otherwise).</li>
-<li><strong>I0</strong>: No real isolation — reports <code>T0</code> honestly.</li>
-<li><strong>A1</strong>: Attestation baseline — <code>T1</code> (attestation degrades, never lies).</li>
-<li><strong>K1</strong>: <code>nx-signer-service</code> with IPC-backed <code>KeyCustodyPort</code> — sign-only custody, no <code>read_key</code>.</li>
-</ul>
-<h3 id="platform-notes"><a class="header" href="#platform-notes">Platform notes</a></h3>
-<div class="table-wrapper">
-<table>
-<thead>
-<tr><th>OS</th><th>E2</th><th>I2</th><th>A2/A3</th><th>K2</th></tr>
-</thead>
-<tbody>
-<tr><td>Linux</td><td>Partial (seccomp via <code>/proc/self/status</code>)</td><td>N/A</td><td>Deferred</td><td>IPC-backed</td></tr>
-<tr><td>Windows</td><td>T0 (AppContainer/Job not detected)</td><td>N/A</td><td>Deferred</td><td>IPC-backed</td></tr>
-<tr><td>macOS</td><td>T0 (Seatbelt/ESF not detected)</td><td>N/A</td><td>Deferred</td><td>IPC-backed</td></tr>
-</tbody>
-</table>
-</div>
-<h3 id="binaries"><a class="header" href="#binaries">Binaries</a></h3>
-<ul>
-<li><code>nexus-gateway</code> — network/dashboard gateway; delegates ACP/enforcement to <code>nexus-sentinel</code>.</li>
-<li><code>nexus-sentinel</code> — ACP/enforcement binary; no <code>nexus-browser</code>/<code>nexus-network</code>/<code>nexus-secrets</code> dependencies (P2-09 gate).</li>
-</ul>
-<h3 id="entry-points-nexus-sentinel"><a class="header" href="#entry-points-nexus-sentinel">Entry points (<code>nexus-sentinel</code>)</a></h3>
-<pre><code>nexus-sentinel --setup     # Run ACP setup
-nexus-sentinel acp         # Run ACP stdio proxy
-nexus-sentinel acp-agent   # Run ACP agent mode
-nexus-sentinel posture     # Emit signed posture receipt
-nexus-sentinel verify      # Verify Ed25519 KAT
-</code></pre>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="release--versioning"><a class="header" href="#release--versioning">Release &amp; Versioning</a></h1>
-<h2 id="release-gates"><a class="header" href="#release-gates">Release gates</a></h2>
-<ol>
-<li><strong>Architecture gate</strong> (<code>cargo run -p xtask -- arch</code>): enforces nexus-acp purity, libs isolation, single-platform crate, BINSEC eligibility, no_std crate roots, no production <code>std::</code> in no_std crates, acyclic dependency graph, and binary linkage (nexus-sentinel must not link nexus-browser/network/secrets).</li>
-<li><strong>TCK</strong> (<code>cargo run -p xtask -- tck --agent &lt;binary&gt;</code>): runs ACP TCK lanes A/B/C, detects B→C regressions, fails closed on missing reports or non-zero exits.</li>
-<li><strong>Vector parity</strong> (<code>python scripts/verify_acp_vectors.py</code>): verifies 13 v1.1 + 5 v1.2 frozen vectors byte-for-byte across Linux, Windows, and macOS.</li>
-<li><strong>Tests</strong>: <code>cargo test --workspace</code> must pass; <code>cargo clippy --all-targets -- -D warnings</code> must be clean; <code>cargo fmt --check</code> must pass.</li>
-</ol>
-<h2 id="versioning"><a class="header" href="#versioning">Versioning</a></h2>
-<ul>
-<li>Conventional Commits (<code>feat(scope): description</code>, <code>fix(scope): description</code>, etc.).</li>
-<li>No <code>Co-Authored-By</code> or AI attribution.</li>
-<li>Work-unit commits on feature branches; no push/PR/merge without explicit user authorization.</li>
-<li><code>cargo-edit</code> (<code>cargo add</code>, <code>cargo set-version</code>) is the recommended tool for dependency changes.</li>
-</ul>
-<h2 id="cargo-deny"><a class="header" href="#cargo-deny">Cargo deny</a></h2>
-<p><code>deny.toml</code> is configured with:</p>
-<ul>
-<li><code>[advisories]</code>: yanked=warn, unmaintained=workspace, unsound=workspace; ignores RUSTSEC-2026-0620 and RUSTSEC-2026-0459 (exp 2027-03-31).</li>
-<li><code>[bans]</code>: multiple-versions=warn, wildcards=allow; workspace-dependencies: duplicates=deny, unused=deny.</li>
-<li><code>[sources]</code>: unknown-registry=deny, unknown-git=deny; only crates.io-index allowed.</li>
-</ul>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="ci--tooling"><a class="header" href="#ci--tooling">CI / Tooling</a></h1>
-<h2 id="ci-jobs-githubworkflowsciyml"><a class="header" href="#ci-jobs-githubworkflowsciyml">CI jobs (.github/workflows/ci.yml)</a></h2>
-<div class="table-wrapper">
-<table>
-<thead>
-<tr><th>Job</th><th>OS</th><th>Purpose</th></tr>
-</thead>
-<tbody>
-<tr><td>fmt</td><td>ubuntu, windows</td><td><code>cargo fmt --check</code></td></tr>
-<tr><td>clippy</td><td>ubuntu, windows</td><td><code>cargo clippy --all-targets -- -D warnings</code></td></tr>
-<tr><td>test</td><td>ubuntu, windows</td><td><code>cargo test --workspace</code></td></tr>
-<tr><td>ui</td><td>ubuntu</td><td>UI checks</td></tr>
-<tr><td>wasm</td><td>ubuntu</td><td>Wasm target</td></tr>
-<tr><td>deny</td><td>ubuntu</td><td><code>cargo-deny</code> bans/sources check</td></tr>
-<tr><td>smoke-boot</td><td>ubuntu</td><td>Smoke boot test</td></tr>
-<tr><td>mdbook</td><td>ubuntu</td><td><code>mdbook build</code> (skip if no book.toml)</td></tr>
-<tr><td>cross-check</td><td>ubuntu</td><td>Cross-compilation targets</td></tr>
-</tbody>
-</table>
-</div>
-<h2 id="tooling-acceptance"><a class="header" href="#tooling-acceptance">Tooling acceptance</a></h2>
-<div class="table-wrapper">
-<table>
-<thead>
-<tr><th>Tool</th><th>Status</th><th>Notes</th></tr>
-</thead>
-<tbody>
-<tr><td><code>log</code></td><td>Assessed</td><td><code>tracing</code> already present; no <code>log</code> bridge added (no material improvement, no concrete consumer)</td></tr>
-<tr><td><code>cargo-edit</code></td><td>Available</td><td><code>cargo install cargo-edit</code> recommended for dependency changes</td></tr>
-<tr><td><code>cargo-deny</code></td><td>Available</td><td><code>deny.toml</code> configured; run via <code>cargo deny check</code></td></tr>
-<tr><td><code>rustdoc</code></td><td>Available</td><td><code>cargo doc -D warnings</code> per crate; G7 cleared nexus-agent</td></tr>
-<tr><td><code>mdBook</code></td><td>Installed</td><td>v0.5.4; <code>book/book.toml</code> + <code>book/SUMMARY.md</code> created</td></tr>
-<tr><td><code>cross</code></td><td>Not installed</td><td>Not installable in this environment; CI job reports honestly and exits 0</td></tr>
-<tr><td><code>rust-analyzer</code></td><td>Configured</td><td><code>.rustfmt.toml</code> created (stable-only options)</td></tr>
-</tbody>
-</table>
-</div>
-<h2 id="rustfmt-configuration"><a class="header" href="#rustfmt-configuration">rustfmt configuration</a></h2>
-<p><code>.rustfmt.toml</code> uses only stable options (no <code>unstable_features</code>), aligned with the pinned toolchain (rustc 1.100.1).</p>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="security-assurance-manual"><a class="header" href="#security-assurance-manual">Security Assurance Manual</a></h1>
-<h2 id="overview"><a class="header" href="#overview">Overview</a></h2>
-<p>This manual documents the security posture of NEXUS-ZT Sentinel, including tier guarantees, kill-switch behavior, custody service, and fencing.</p>
-<h2 id="tier-guarantees"><a class="header" href="#tier-guarantees">Tier guarantees</a></h2>
-<div class="table-wrapper">
-<table>
-<thead>
-<tr><th>Tier</th><th>Component</th><th>Mechanism</th><th>Honest reporting</th></tr>
-</thead>
-<tbody>
-<tr><td>E0/E1</td><td>ProtocolEnforcer</td><td>Policy signal (atomic bool)</td><td>T1 if signal, T0 otherwise</td></tr>
-<tr><td>E2</td><td>NativeE2Enforcer</td><td>seccomp partial (Linux)</td><td>T0 on Windows/macOS</td></tr>
-<tr><td>E3</td><td>Kernel drivers</td><td>Deferred (EV cert required)</td><td>Not claimed</td></tr>
-<tr><td>I0–I3</td><td>Isolation</td><td>None real (I0)</td><td>T0, fail closed</td></tr>
-<tr><td>A1–A3</td><td>Attestation</td><td>Deferred (SEV-SNP/TPM2)</td><td>A1 baseline, degrades honestly</td></tr>
-<tr><td>K1–K2</td><td>Custody</td><td>IPC-backed KeyCustodyPort</td><td>Sign-only, no read_key</td></tr>
-<tr><td>K3</td><td>Threshold/resharing</td><td>Deferred</td><td>Not claimed</td></tr>
-</tbody>
-</table>
-</div>
-<h2 id="kill-switch-1"><a class="header" href="#kill-switch-1">Kill switch</a></h2>
-<ul>
-<li>Monotonic: <code>level(t+1) &gt;= level(t)</code> except signed override.</li>
-<li><code>level &gt; 0</code> ⇒ never <code>Allow</code>.</li>
-<li>Transition emits receipt <code>K0.mode_transition</code>.</li>
-<li>Actuators: L0 throttle, L1 pause (<code>set_pass_through_only</code>), L2 quarantine, L3 freeze (I0 not available → record limitation).</li>
-<li>Override requires verified Ed25519 signature; <code>target &gt;= current</code> rejected.</li>
-</ul>
-<h2 id="custody-service-k2"><a class="header" href="#custody-service-k2">Custody service (K2)</a></h2>
-<p><code>nx-signer-service</code> provides:</p>
-<ul>
-<li><code>IpcChannel</code> with name validation, rate limiting, session timeout.</li>
-<li><code>setup_acl()</code> — rejects <code>LocalSystem</code>, empty/shared peers, non-8-byte key_id.</li>
-<li><code>verify_platform()</code> — honest platform capability reporting.</li>
-</ul>
-<h2 id="fencing-g5"><a class="header" href="#fencing-g5">Fencing (G5)</a></h2>
-<p><code>FileReceiptSink::append</code> delegates to <code>append_fenced</code>, which:</p>
-<ol>
-<li>Claims a per-session lease via <code>claim_lease</code>.</li>
-<li>Calls <code>fenced_append</code> before the single write site.</li>
-<li>Stale generation → typed <code>SinkError</code>, no fallback write.</li>
-<li>Ghost writer rejected; JSONL file byte-for-byte unchanged.</li>
-</ol>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="release-gate-checklist"><a class="header" href="#release-gate-checklist">Release Gate Checklist</a></h1>
-<h2 id="pre-release-requirements"><a class="header" href="#pre-release-requirements">Pre-release requirements</a></h2>
-<ul>
-<li><input disabled="" type="checkbox"> <code>cargo test --workspace</code> passes</li>
-<li><input disabled="" type="checkbox"> <code>cargo clippy --all-targets -- -D warnings</code> is clean</li>
-<li><input disabled="" type="checkbox"> <code>cargo fmt --check</code> passes</li>
-<li><input disabled="" type="checkbox"> <code>cargo run -p xtask -- arch</code> passes (architecture gates)</li>
-<li><input disabled="" type="checkbox"> <code>cargo run -p xtask -- tck --agent &lt;binary&gt;</code> passes (TCK lanes A/B/C)</li>
-<li><input disabled="" type="checkbox"> <code>python scripts/verify_acp_vectors.py</code> verifies 18/18 vectors</li>
-<li><input disabled="" type="checkbox"> Kani proofs verified (CI-only, compile-gated on OpenCode)</li>
-<li><input disabled="" type="checkbox"> Proptest properties pass (CUSUM/EWMA/canonicalization)</li>
-</ul>
-<h2 id="binary-linkage-p2-09"><a class="header" href="#binary-linkage-p2-09">Binary linkage (P2-09)</a></h2>
-<ul>
-<li><input disabled="" type="checkbox"> <code>nexus-sentinel</code> does not link <code>nexus-browser</code>, <code>nexus-network</code>, or <code>nexus-secrets</code></li>
-<li><input disabled="" type="checkbox"> <code>nexus-gateway</code> may link network/secrets by design (dashboard functionality)</li>
-</ul>
-<h2 id="no-std-proof"><a class="header" href="#no-std-proof">No-std proof</a></h2>
-<ul>
-<li><input disabled="" type="checkbox"> <code>nx-crypto-ct</code> compiles as <code>#![no_std]</code> + <code>alloc</code></li>
-<li><input disabled="" type="checkbox"> <code>nx-assurance</code> compiles as <code>#![no_std]</code> + <code>alloc</code></li>
-<li><input disabled="" type="checkbox"> No <code>std::</code> references in production code of either crate</li>
-</ul>
-<h2 id="tier-honesty"><a class="header" href="#tier-honesty">Tier honesty</a></h2>
-<ul>
-<li><input disabled="" type="checkbox"> No adapter reports a tier above its real mechanism</li>
-<li><input disabled="" type="checkbox"> Absent mechanisms report <code>T0</code> and fail closed</li>
-<li><input disabled="" type="checkbox"> Kill override requires verified Ed25519 signature</li>
-<li><input disabled="" type="checkbox"> Quorum requires k distinct valid signatures (k-of-n aggregation)</li>
-</ul>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="receipt-integrity"><a class="header" href="#receipt-integrity">Receipt Integrity</a></h1>
-<h2 id="evidence-chain-2"><a class="header" href="#evidence-chain-2">Evidence chain</a></h2>
-<p>Every signed receipt carries <code>seq</code> and <code>prevHash</code> forming a tamper-evident chain. <code>load_last_chains</code> reloads the chain from disk on restart. Chain recovery verifies monotonicity (<code>seq</code> non-decreasing per session) and <code>prevHash</code> continuity.</p>
-<h2 id="canonical-serialization-1"><a class="header" href="#canonical-serialization-1">Canonical serialization</a></h2>
-<p><code>canonical_strict</code> serialization:</p>
-<ul>
-<li>Rejects duplicate keys (typed <code>DuplicateKey</code> error).</li>
-<li>Rejects control characters (typed <code>ControlCharError</code>).</li>
-<li>Rejects non-finite floats (<code>FloatForbidden</code>).</li>
-<li>Domain separation: <code>nexus-acp/receipt/v1.1\0</code> and <code>nexus-acp/receipt/v1.2\0</code>.</li>
-</ul>
-<h2 id="signature-verification"><a class="header" href="#signature-verification">Signature verification</a></h2>
-<ul>
-<li>Ed25519 signatures verified via <code>verify_strict</code>.</li>
-<li>Domain-separated messages prevent cross-kind forgery.</li>
-<li><code>verify_receipt_trusted</code> closes the self-signed gap.</li>
-</ul>
-<h2 id="predecessor-reference-g2"><a class="header" href="#predecessor-reference-g2">Predecessor reference (G2)</a></h2>
-<p><code>PredecessorRef { sessionId, lastSeq, terminalHash }</code> is attached before signing on respawn/restore paths. <code>validate_restore_predecessors</code> rejects missing, mismatched, or stray references as chain bifurcations (<code>ChainFork</code>).</p>
-<h2 id="session-close-g3"><a class="header" href="#session-close-g3">Session close (G3)</a></h2>
-<p><code>SessionEndPayload { record_count, session_hash, duration_ms, anchor: Option&lt;String&gt; }</code> is emitted at real session close. The <code>anchor</code> field carries the TSA-anchored root hash when an anchor provider succeeds; <code>Pending</code> when all providers fail. Truncation after close is detected by anchor mismatch.</p>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="control-matrix"><a class="header" href="#control-matrix">Control Matrix</a></h1>
-<div class="table-wrapper">
-<table>
-<thead>
-<tr><th>Control</th><th>ID</th><th>Implemented</th><th>Tier</th><th>Notes</th></tr>
-</thead>
-<tbody>
-<tr><td>Evidence chain (seq/prevHash)</td><td>L5</td><td>Yes</td><td>E1</td><td>17 frozen vectors verified</td></tr>
-<tr><td>Canonical strict serialization</td><td>L5</td><td>Yes</td><td>E1</td><td>Duplicate key/control char/float rejection</td></tr>
-<tr><td>Ed25519 signing</td><td>L5</td><td>Yes</td><td>E1</td><td>Domain-separated, verify_strict</td></tr>
-<tr><td>Kill switch monotonicity</td><td>L2</td><td>Partial</td><td>E1</td><td>Override verified; no freeze actuator yet</td></tr>
-<tr><td>CUSUM/EWMA anomaly</td><td>L2</td><td>Partial</td><td>E1</td><td>Pure math implemented</td></tr>
-<tr><td>TurnCounterStore / BudgetGuard</td><td>L2</td><td>Yes</td><td>E1</td><td>Real implementations</td></tr>
-<tr><td>Posture receipt</td><td>L6</td><td>Yes</td><td>E1</td><td>End-to-end wired (T1–T5)</td></tr>
-<tr><td>QuorumPort</td><td>L3</td><td>Partial</td><td>E1</td><td>k-of-n aggregation (no Lagrange)</td></tr>
-<tr><td>Measurement manifest</td><td>T3</td><td>Yes</td><td>E1</td><td>Fail-closed verification</td></tr>
-<tr><td>No-std (nx-assurance, nx-crypto-ct)</td><td>T3</td><td>Yes</td><td>E1</td><td>Verified via cargo check –no-default-features</td></tr>
-<tr><td>Kani proofs</td><td>T4</td><td>Yes</td><td>CI</td><td>Verified in WSL2 Kali (Kani 0.68.0)</td></tr>
-<tr><td>Proptest</td><td>T4</td><td>Yes</td><td>E1</td><td>8 properties passing</td></tr>
-<tr><td>xtask arch gates</td><td>T5</td><td>Yes</td><td>E1</td><td>All 8 assertions passing</td></tr>
-<tr><td>xtask tck real runner</td><td>T5</td><td>Yes</td><td>E1</td><td>Lanes A/B/C implemented</td></tr>
-<tr><td>Binary linkage P2-09</td><td>L5</td><td>Yes</td><td>E1</td><td>nexus-sentinel separated from network/secrets</td></tr>
-<tr><td>Fencing (G5)</td><td>L5</td><td>Yes</td><td>E1</td><td>FileReceiptSink append_fenced</td></tr>
-<tr><td>Predecessor ref (G2)</td><td>L5</td><td>Yes</td><td>E1</td><td>Respawn/restore validated</td></tr>
-<tr><td>Session close + anchor (G3)</td><td>L5</td><td>Yes</td><td>E1</td><td>SessionEndPayload with anchor</td></tr>
-<tr><td>Agent version (G1)</td><td>L5</td><td>Yes</td><td>E1</td><td>agentVersion mandatory in posture receipts</td></tr>
-</tbody>
-</table>
-</div>
-<p>Deferred controls: E3 kernel drivers, I2/I3 isolation, A2/A3 attestation, K3 threshold/resharing, S7 opt-in.</p>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="audit-completeness-decision"><a class="header" href="#audit-completeness-decision">Audit Completeness Decision</a></h1>
-<h2 id="decision"><a class="header" href="#decision">Decision</a></h2>
-<p>The NEXUS-ZT Sentinel implementation coverage has been raised from the audited ~30% to the specified end state for all five explicitly authorized work areas (T1–T5) plus the continuation batch (G1–G6, RA-A101).</p>
-<h2 id="coverage-by-area"><a class="header" href="#coverage-by-area">Coverage by area</a></h2>
-<div class="table-wrapper">
-<table>
-<thead>
-<tr><th>Area</th><th>Status</th><th>Evidence</th></tr>
-</thead>
-<tbody>
-<tr><td>T1 Posture end-to-end</td><td>Complete</td><td>Commit 9bd8a46; signed receipt with seq/prevHash</td></tr>
-<tr><td>T2 Honest probes</td><td>Complete</td><td>Commit 4ca3266; T0 when no mechanism, fail closed</td></tr>
-<tr><td>T3 nx-assurance guarantees</td><td>Complete</td><td>Commit e11911c; Ed25519 override, k-of-n quorum, manifest, no_std</td></tr>
-<tr><td>T4 Formal verification</td><td>Complete</td><td>Commit 8a79da2; Kani verified in WSL2, proptest, CI vector step</td></tr>
-<tr><td>T5 xtask tck + arch</td><td>Complete</td><td>Commit 38f8fb5; real TCK runner, all arch gates</td></tr>
-<tr><td>G1 Agent version</td><td>Complete</td><td>Commit 08beaa4; agentVersion mandatory</td></tr>
-<tr><td>G2 Predecessor ref</td><td>Complete</td><td>Commit 8e50b77; respawn validated</td></tr>
-<tr><td>G3 Close record + anchor</td><td>Complete</td><td>Commit 40df9ba; SessionEnd with anchor</td></tr>
-<tr><td>G4 K2 custody + IPC</td><td>Complete</td><td>Commit 5502ecc; IpcChannel, setup_acl, verify_platform</td></tr>
-<tr><td>G6 CI mdbook + cross</td><td>Complete</td><td>Commit 33e71f7; CI jobs added</td></tr>
-<tr><td>G7 rustdoc</td><td>Complete</td><td>Commit 3572a59; zero warnings</td></tr>
-<tr><td>RA-A101 Arch assertion</td><td>Complete</td><td>Commit cdcf7b2; probe claims gate</td></tr>
-</tbody>
-</table>
-</div>
-<h2 id="honest-limitations"><a class="header" href="#honest-limitations">Honest limitations</a></h2>
-<ul>
-<li>E3 kernel drivers / EV certificate: deferred (external hardware/certificates required).</li>
-<li>I2/I3 isolation: deferred (hypervisor not available on all SKUs).</li>
-<li>A2/A3 hardware attestation: deferred (SEV-SNP/TPM2 required).</li>
-<li>K3 threshold/resharing: deferred (not in current scope).</li>
-<li>Kani proofs: CI-only on OpenCode (native immutable review transport unsupported).</li>
-<li><code>verify_platform</code> edition detection: honest about limitations on Windows/macOS.</li>
-</ul>
-<h2 id="rdd"><a class="header" href="#rdd">RDD</a></h2>
-<p>Receipt-driven development is ON by default. Native immutable review transport is unavailable on OpenCode; recorded as unavailable, never converted into an artificial PASS.</p>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="dependencies"><a class="header" href="#dependencies">Dependencies</a></h1>
-<h2 id="cargo-deny-configuration-denytoml"><a class="header" href="#cargo-deny-configuration-denytoml">Cargo deny configuration (<code>deny.toml</code>)</a></h2>
-<pre><code class="language-toml">[advisories]
-yanked = "warn"
-unmaintained = "workspace"
-unsound = "workspace"
-
-ignore = [
-  { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek via gotatun, exp 2027-03-31" },
-  { id = "RUSTSEC-2026-0459", reason = "rusqlite 0.31.0, exp 2027-03-31" },
-]
-
-[bans]
-multiple-versions = "warn"
-wildcards = "allow"
-
-[bans.workspace-dependencies]
-duplicates = "deny"
-unused = "deny"
-
-[sources]
-unknown-registry = "deny"
-unknown-git = "deny"
-allow-registry = ["crates.io-index"]
-allow-git = []
-</code></pre>
-<h2 id="key-dependencies-by-crate"><a class="header" href="#key-dependencies-by-crate">Key dependencies by crate</a></h2>
-<div class="table-wrapper">
-<table>
-<thead>
-<tr><th>Crate</th><th>Key deps</th><th>Notes</th></tr>
-</thead>
-<tbody>
-<tr><td><code>nexus-acp</code></td><td>ed25519-dalek, serde, sha2, thiserror</td><td>No tokio/axum/sqlx (purity gate)</td></tr>
-<tr><td><code>nx-assurance</code></td><td>serde, thiserror, sha2, ed25519-dalek</td><td><code>#![no_std]</code>, default-features=false</td></tr>
-<tr><td><code>nx-crypto-ct</code></td><td>zeroize</td><td><code>#![no_std]</code>, <code>#![forbid(unsafe_code)]</code></td></tr>
-<tr><td><code>nx-platform</code></td><td>thiserror</td><td>E1/I0/A1/K1 stubs, honest T0</td></tr>
-<tr><td><code>nx-runtime</code></td><td>thiserror</td><td>Probe wiring, posture emission</td></tr>
-<tr><td><code>nexus-gateway</code></td><td>axum, tokio, tracing, nexus-sentinel</td><td>Delegates ACP to sentinel</td></tr>
-<tr><td><code>nexus-sentinel</code></td><td>nexus-acp, nexus-acp-nexus, nexus-acp-wire, nx-runtime</td><td>No network/secrets/browser</td></tr>
-<tr><td><code>nx-signer-service</code></td><td>nx-assurance (thiserror)</td><td>K2 custody, IPC</td></tr>
-<tr><td><code>libs/nx-receipt-format</code></td><td>serde, thiserror</td><td>No crate deps (isolation enforced)</td></tr>
-<tr><td><code>xtask</code></td><td>anyhow, clap, cargo_metadata, serde_json, sha2</td><td>Arch gates + TCK runner</td></tr>
-</tbody>
-</table>
-</div>
-<h2 id="workspace-isolation"><a class="header" href="#workspace-isolation">Workspace isolation</a></h2>
-<ul>
-<li><code>libs/nx-receipt-format</code> does not depend on any <code>crates/</code> crate (enforced by <code>xtask arch</code>).</li>
-<li><code>nexus-acp</code> has no tokio/axum/sqlx dependency (enforced by <code>xtask arch</code>).</li>
-<li><code>nexus-sentinel</code> has no <code>nexus-browser</code>/<code>nexus-network</code>/<code>nexus-secrets</code> dependency (P2-09 gate).</li>
+<li><code>nx-assurance</code>: <code>#![no_std]</code> + <code>extern crate alloc</code>, no <code>std::</code> in production code</li>
+<li><code>nx-crypto-ct</code>: <code>#![no_std]</code> + <code>#![forbid(unsafe_code)]</code></li>
+<li>Verified via <code>xtask</code> architecture assertions (<code>assert_no_std</code>, <code>assert_no_std_paths</code>)</li>
 </ul>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="api--rustdoc"><a class="header" href="#api--rustdoc">API / rustdoc</a></h1>
@@ -688,25 +537,497 @@ allow-git = []
 </ul>
 <p>Network/secrets dependencies remain only for dashboard/network functionality, not for the ACP enforcement path.</p>
 <div style="break-before: page; page-break-before: always;"></div>
-<h1 id="specifications"><a class="header" href="#specifications">Specifications</a></h1>
+<h1 id="ci--tooling"><a class="header" href="#ci--tooling">CI / Tooling</a></h1>
+<h2 id="ci-jobs-githubworkflowsciyml"><a class="header" href="#ci-jobs-githubworkflowsciyml">CI jobs (.github/workflows/ci.yml)</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Job</th><th>OS</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td>fmt</td><td>ubuntu, windows</td><td><code>cargo fmt --check</code></td></tr>
+<tr><td>clippy</td><td>ubuntu, windows</td><td><code>cargo clippy --all-targets -- -D warnings</code></td></tr>
+<tr><td>test</td><td>ubuntu, windows</td><td><code>cargo test --workspace</code></td></tr>
+<tr><td>ui</td><td>ubuntu</td><td>UI checks</td></tr>
+<tr><td>wasm</td><td>ubuntu</td><td>Wasm target</td></tr>
+<tr><td>deny</td><td>ubuntu</td><td><code>cargo-deny</code> bans/sources check</td></tr>
+<tr><td>smoke-boot</td><td>ubuntu</td><td>Smoke boot test</td></tr>
+<tr><td>mdbook</td><td>ubuntu</td><td><code>mdbook build</code> (skip if no book.toml)</td></tr>
+<tr><td>cross-check</td><td>ubuntu</td><td>Cross-compilation targets</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="tooling-acceptance"><a class="header" href="#tooling-acceptance">Tooling acceptance</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Tool</th><th>Status</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td><code>log</code></td><td>Assessed</td><td><code>tracing</code> already present; no <code>log</code> bridge added (no material improvement, no concrete consumer)</td></tr>
+<tr><td><code>cargo-edit</code></td><td>Available</td><td><code>cargo install cargo-edit</code> recommended for dependency changes</td></tr>
+<tr><td><code>cargo-deny</code></td><td>Available</td><td><code>deny.toml</code> configured; run via <code>cargo deny check</code></td></tr>
+<tr><td><code>rustdoc</code></td><td>Available</td><td><code>cargo doc -D warnings</code> per crate; G7 cleared nexus-agent</td></tr>
+<tr><td><code>mdBook</code></td><td>Installed</td><td>v0.5.4; <code>book/book.toml</code> + <code>book/SUMMARY.md</code> created</td></tr>
+<tr><td><code>cross</code></td><td>Not installed</td><td>Not installable in this environment; CI job reports honestly and exits 0</td></tr>
+<tr><td><code>rust-analyzer</code></td><td>Configured</td><td><code>.rustfmt.toml</code> created (stable-only options)</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="rustfmt-configuration"><a class="header" href="#rustfmt-configuration">rustfmt configuration</a></h2>
+<p><code>.rustfmt.toml</code> uses only stable options (no <code>unstable_features</code>), aligned with the pinned toolchain (rustc 1.100.1).</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="deployment"><a class="header" href="#deployment">Deployment</a></h1>
+<p>NEXUS-ZT can be self-hosted on Linux, Windows, and macOS.</p>
+<h2 id="entry-points"><a class="header" href="#entry-points">Entry Points</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Binary</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td><code>nexus-sentinel --setup</code></td><td>Creates/loads Ed25519 keypair + root policy under <code>~/.nexus-zt/</code></td></tr>
+<tr><td><code>nexus-sentinel acp</code></td><td>ACP Policy Gate Proxy over stdio</td></tr>
+<tr><td><code>nexus-sentinel acp-agent</code></td><td>Standalone ACP terminal agent</td></tr>
+<tr><td><code>nexus-sentinel posture [--interactive]</code></td><td>Probe runtime posture, emit signed receipt</td></tr>
+<tr><td><code>nexus-sentinel verify</code></td><td>Boot-time Ed25519 KAT</td></tr>
+<tr><td><code>nexus-gateway</code></td><td>Network/dashboard gateway (HTTP + WebSocket)</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="tier-table"><a class="header" href="#tier-table">Tier Table</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>OS</th><th>Enforcement</th><th>Isolation</th><th>Attestation</th><th>Custody</th></tr>
+</thead>
+<tbody>
+<tr><td>Linux</td><td>E1 → E2 (seccomp/Landlock)</td><td>I1 → I2 (KVM)</td><td>A1 → A2 (k-of-n)</td><td>K1 → K2 (IPC)</td></tr>
+<tr><td>Windows</td><td>E1 → E2 (AppContainer/Job)</td><td>I1 → I2 (Hyper-V)</td><td>A1</td><td>K1</td></tr>
+<tr><td>macOS</td><td>E1 → E2 (seatbelt)</td><td>I1 → I2 (VZ)</td><td>A1</td><td>K1</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="environment-variables"><a class="header" href="#environment-variables">Environment Variables</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Variable</th><th>Purpose</th><th>Default</th></tr>
+</thead>
+<tbody>
+<tr><td><code>NEXUS_ACP_TENANT</code></td><td>Tenant identifier</td><td><code>"default"</code></td></tr>
+<tr><td><code>NEXUS_ACP_ROOTS</code></td><td>Policy roots (semicolon/comma separated)</td><td>cwd</td></tr>
+<tr><td><code>NEXUS_ACP_RECEIPT_LOG</code></td><td>Receipt log path</td><td><code>~/.nexus-zt/acp-receipts.jsonl</code></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="see-also-2"><a class="header" href="#see-also-2">See Also</a></h2>
+<ul>
+<li><a href="#architecture-overview">Architecture Overview</a></li>
+<li><a href="#release">Release</a></li>
+<li><a href="#diagrams-graphviz">Diagrams</a></li>
+</ul>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="release"><a class="header" href="#release">Release</a></h1>
+<h2 id="release-gates"><a class="header" href="#release-gates">Release Gates</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Gate</th><th>Requirement</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cargo check --workspace</code></td><td>Must pass</td></tr>
+<tr><td><code>cargo clippy --workspace --all-targets -- -D warnings</code></td><td>Must pass (zero warnings)</td></tr>
+<tr><td><code>cargo fmt --check</code></td><td>Must pass</td></tr>
+<tr><td><code>cargo test --workspace</code></td><td>Must pass (except 1 pre-existing nexus-core config test)</td></tr>
+<tr><td><code>cargo run -p xtask -- arch</code></td><td>Must pass (all purity assertions)</td></tr>
+<tr><td><code>cargo run -p xtask -- tck --help</code></td><td>Must show real CLI</td></tr>
+<tr><td><code>cargo deny check</code></td><td>Advisories OK, sources OK</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="binary-linkage-p2-09"><a class="header" href="#binary-linkage-p2-09">Binary Linkage P2-09</a></h2>
+<p><code>nexus-sentinel</code> (ACP/enforcement) must NOT transitively link <code>nexus-browser</code>, <code>nexus-network</code>, or <code>nexus-secrets</code>. Verified via <code>assert_sentinel_binary_linkage()</code> in xtask.</p>
+<h2 id="versioning"><a class="header" href="#versioning">Versioning</a></h2>
+<p>Workspace version: <code>0.1.0</code>. Conventional Commits are used for all commits (no <code>Co-Authored-By</code>).</p>
+<h2 id="delivery"><a class="header" href="#delivery">Delivery</a></h2>
+<p>Delivery follows ordinary repository policy: push, PR, and merge remain human decisions. RDD native immutable review is unavailable on OpenCode; recorded as unavailable, never converted into an artificial PASS.</p>
+<h2 id="see-also-3"><a class="header" href="#see-also-3">See Also</a></h2>
+<ul>
+<li><a href="#deployment">Deployment</a></li>
+<li><a href="#release-gate">Release Gate</a></li>
+</ul>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="assurance"><a class="header" href="#assurance">Assurance</a></h1>
+<h2 id="tier-guarantees"><a class="header" href="#tier-guarantees">Tier Guarantees</a></h2>
+<p>Base tier: <strong>E1 / I0 / A1 / K1</strong> across Linux, Windows, macOS.</p>
+<ul>
+<li><strong>E1</strong>: ProtocolEnforcer (stub → real signal via capability detection)</li>
+<li><strong>I0</strong>: None (not available → limitation recorded)</li>
+<li><strong>A1</strong>: Single signer (Ed25519, quote/verify)</li>
+<li><strong>K1</strong>: Software (SE-wrapped P-256; sign only, no read_key)</li>
+</ul>
+<h2 id="kill-switch-1"><a class="header" href="#kill-switch-1">Kill Switch</a></h2>
+<p>Portable logic in <code>nx-assurance::kill</code>:</p>
+<ul>
+<li>Monotonicity: <code>level(t+1) &gt;= level(t)</code> except signed override</li>
+<li><code>level &gt; 0</code> ⇒ never Allow</li>
+<li>Transition emits K0 <code>mode_transition</code> receipt</li>
+</ul>
+<h2 id="custody-service"><a class="header" href="#custody-service">Custody Service</a></h2>
+<p><code>nx-signer-service</code> (K2):</p>
+<ul>
+<li>Dedicated process with non-LocalSystem account</li>
+<li>IPC channel with ACL verification</li>
+<li><code>setup_acl()</code>, <code>verify_platform()</code>, <code>sign_for_peer()</code></li>
+<li>LocalSystem rejected</li>
+</ul>
+<h2 id="fencing-g5"><a class="header" href="#fencing-g5">Fencing (G5)</a></h2>
+<p><code>FileReceiptSink::append</code> delegates to <code>claim_lease</code>/<code>fenced_append</code>:</p>
+<ul>
+<li>Ghost writer rejected BEFORE writing bytes</li>
+<li><code>append_line_durably()</code> is the ONLY write site</li>
+<li>Rollback on write error (no silent corruption)</li>
+</ul>
+<h2 id="see-also-4"><a class="header" href="#see-also-4">See Also</a></h2>
+<ul>
+<li><a href="#sentinel-assurance">Sentinel Assurance</a> — kill switch, quorum, measurement manifest, no_std compliance</li>
+</ul>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="release-gate"><a class="header" href="#release-gate">Release Gate</a></h1>
+<h2 id="pre-release-checklist"><a class="header" href="#pre-release-checklist">Pre-Release Checklist</a></h2>
+<ol>
+<li>All architecture assertions pass (<code>cargo run -p xtask -- arch</code>)</li>
+<li>No production <code>std::</code> in <code>nx-crypto-ct</code> or <code>nx-assurance</code> (<code>assert_no_std_paths</code>)</li>
+<li>Workspace dependency graph is acyclic (<code>assert_acyclic</code>)</li>
+<li><code>nexus-sentinel</code> does not link <code>nexus-browser</code>/<code>nexus-network</code>/<code>nexus-secrets</code> (<code>assert_binary_linkage</code>)</li>
+<li>No build.rs or proc-macro in <code>nx-crypto-ct</code> (BINSEC eligible)</li>
+<li>Frozen vectors unchanged (<code>scripts/verify_acp_vectors.py</code> → 18/18)</li>
+</ol>
+<h2 id="binary-linkage-p2-09-1"><a class="header" href="#binary-linkage-p2-09-1">Binary Linkage P2-09</a></h2>
+<p>Enforced on <code>nexus-sentinel</code> (the user-approved ACP/enforcement binary). The network/dashboard gateway (<code>nexus-gateway</code>) still links <code>nexus-network</code>/<code>nexus-secrets</code> by design; that is outside the P2-09 boundary.</p>
+<h2 id="no-std-proof"><a class="header" href="#no-std-proof">No-Std Proof</a></h2>
+<p><code>nx-crypto-ct</code> and <code>nx-assurance</code> are <code>#![no_std]</code>. Verified by xtask architecture gates.</p>
+<h2 id="tier-honesty"><a class="header" href="#tier-honesty">Tier Honesty</a></h2>
+<p>No tier is claimed above the real mechanism. <code>probe()</code> returns <code>T0</code> when no mechanism exists; <code>declared()</code> is aspiration only.</p>
+<h2 id="see-also-5"><a class="header" href="#see-also-5">See Also</a></h2>
+<ul>
+<li><a href="#deployment">Deployment</a></li>
+<li><a href="#receipt-integrity">Receipt Integrity</a></li>
+</ul>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="receipt-integrity"><a class="header" href="#receipt-integrity">Receipt Integrity</a></h1>
+<h2 id="evidence-chain-1"><a class="header" href="#evidence-chain-1">Evidence Chain</a></h2>
+<p>Receipts are hash-chained per session:</p>
+<ul>
+<li><code>seq</code> — monotonically increasing sequence number</li>
+<li><code>prevHash</code> — hash of the previous receipt (GENESIS for first)</li>
+<li><code>payload_sha256</code> — SHA-256 of receipt payload</li>
+<li>Ed25519 signature over canonical bytes</li>
+</ul>
+<p>Verified on startup via <code>recover_chains()</code>. Restored via <code>load_last_chains()</code>.</p>
+<h2 id="canonical-serialization-1"><a class="header" href="#canonical-serialization-1">Canonical Serialization</a></h2>
+<p>All receipts use <code>canonical_strict</code>:</p>
+<ul>
+<li>Duplicate key rejection</li>
+<li>Float rejection at any depth</li>
+<li>Control character rejection</li>
+<li>Domain separation (v1.1 / v1.2)</li>
+</ul>
+<h2 id="signature-verification"><a class="header" href="#signature-verification">Signature Verification</a></h2>
+<ul>
+<li><code>verify_receipt_strict</code> — full signature verification</li>
+<li><code>verify_receipt_trusted</code> — closes self-signed gap</li>
+<li>Empty signatures rejected; forged signatures rejected</li>
+</ul>
+<h2 id="predecessor-ref-g2"><a class="header" href="#predecessor-ref-g2">Predecessor Ref (G2)</a></h2>
+<p><code>PredecessorRef { sessionId, lastSeq, terminalHash }</code>:</p>
+<ul>
+<li>Produced on respawn/restore from recovered chain state</li>
+<li>Validated by <code>validate_restore_predecessors</code> before chain continuation</li>
+<li>Missing/mismatch/stray → <code>ChainFork</code> error, fail closed</li>
+</ul>
+<h2 id="session-close--anchor-g3"><a class="header" href="#session-close--anchor-g3">Session Close + Anchor (G3)</a></h2>
+<ul>
+<li><code>SessionEnd</code> receipt with <code>anchor: Option&lt;String&gt;</code></li>
+<li>Anchor from <code>anchor_with_failover</code> (TSA RFC3161 / Merkle)</li>
+<li><code>Pending</code> when all providers fail (never unsigned local clock)</li>
+<li>Truncate/replay after close detected by anchor mismatch (<code>verify_close_anchor</code>)</li>
+</ul>
+<h2 id="see-also-6"><a class="header" href="#see-also-6">See Also</a></h2>
+<ul>
+<li><a href="#receipt-evidence-chain">Evidence Chain</a></li>
+<li><a href="#fencing--lease">Fencing &amp; Lease</a></li>
+</ul>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="control-matrix"><a class="header" href="#control-matrix">Control Matrix</a></h1>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Control ID</th><th>Implemented</th><th>Tier</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td>Invariant layer</td><td>Yes</td><td>E1/I0/A1/K1</td><td>Portable, deterministic, verifiable</td></tr>
+<tr><td>Tier model E/I/A/K 0-3</td><td>Yes</td><td>0-3</td><td>probe() decides real tier</td></tr>
+<tr><td>Evidence chain (seq/prevHash)</td><td>Yes</td><td>L5</td><td>Hash-chained, Ed25519 signed</td></tr>
+<tr><td>Canonical serialization</td><td>Yes</td><td>L5</td><td>canonical_strict, duplicate/float/control char rejection</td></tr>
+<tr><td>Kill switch monotonic</td><td>Partial</td><td>L0-L3</td><td>Monotonicity OK; Freeze (L4) absent; override weak (signed override verified in T3)</td></tr>
+<tr><td>CUSUM/EWMA</td><td>Yes</td><td>Pure math</td><td>In anomaly.rs</td></tr>
+<tr><td>Quorum k-of-n</td><td>Yes</td><td>A2</td><td>Signature aggregation, no Shamir/Lagrange</td></tr>
+<tr><td>Measurement manifest</td><td>Yes</td><td>Fail-closed</td><td>canonical_bytes + verify_manifest</td></tr>
+<tr><td>No-std (nx-crypto-ct, nx-assurance)</td><td>Yes</td><td>#![no_std]</td><td>Verified by xtask gates</td></tr>
+<tr><td>Binary linkage P2-09</td><td>Yes</td><td>nexus-sentinel</td><td>No nexus-browser/network/secrets in sentinel closure</td></tr>
+<tr><td>Fencing (lease + append)</td><td>Yes</td><td>G5</td><td>claim_lease/fenced_append, ghost writer rejected</td></tr>
+<tr><td>Session close + anchor</td><td>Yes</td><td>G3</td><td>SessionEnd + anchor_with_failover</td></tr>
+<tr><td>Agent version on posture</td><td>Yes</td><td>G1</td><td>agentVersion mandatory in productive path</td></tr>
+<tr><td>Predecessor ref</td><td>Yes</td><td>G2</td><td>Produced + validated on respawn</td></tr>
+<tr><td>K2 custody IPC</td><td>Partial</td><td>G4</td><td>IpcChannel + ACL in nx-signer-service</td></tr>
+<tr><td>E2 native enforcement</td><td>Partial</td><td>S4</td><td>Honest T0 stubs, no real OS mechanism yet</td></tr>
+<tr><td>I2 isolation</td><td>Partial</td><td>S6</td><td>Not implemented</td></tr>
+<tr><td>A3 threshold</td><td>Deferred</td><td>S7</td><td>Lagrange reconstruction deferred</td></tr>
+<tr><td>E3 kernel enforcement</td><td>Deferred</td><td>S7</td><td>Opt-in, hardware-gated</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="honest-limitations"><a class="header" href="#honest-limitations">Honest Limitations</a></h2>
+<ul>
+<li>E2/E3: No real OS enforcement mechanism (stubs return T0 honestly)</li>
+<li>I2/I3: No VM/hardware isolation implemented</li>
+<li>A3: No threshold/Lagrange reconstruction (deferred to S7)</li>
+<li>Kill switch override: Actor excluded from signed message (documented)</li>
+<li>Quorum: Signature aggregation, not secret reconstruction</li>
+</ul>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="audit-completeness"><a class="header" href="#audit-completeness">Audit Completeness</a></h1>
+<h2 id="coverage-by-area"><a class="header" href="#coverage-by-area">Coverage by Area</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Area</th><th>Coverage</th><th>Evidence</th></tr>
+</thead>
+<tbody>
+<tr><td>Receipt chain</td><td>Complete</td><td>recover_chains(), load_last_chains(), 18 frozen vectors</td></tr>
+<tr><td>Posture receipts</td><td>Complete</td><td>End-to-end: probe → signed receipt → persistence</td></tr>
+<tr><td>Kill switch</td><td>Partial</td><td>Monotonicity + fail-closed verified (Kani WSL2)</td></tr>
+<tr><td>Quorum</td><td>Complete</td><td>k-of-n Ed25519 aggregation, 7 tests</td></tr>
+<tr><td>Measurement</td><td>Complete</td><td>Manifest + verify_manifest fail-closed</td></tr>
+<tr><td>Fencing</td><td>Complete</td><td>claim_lease/fenced_append, ghost writer rejected</td></tr>
+<tr><td>Session close</td><td>Complete</td><td>SessionEnd + anchor_with_failover</td></tr>
+<tr><td>Architecture gates</td><td>Complete</td><td>no_std, acyclic, binary-linkage, BINSEC eligibility</td></tr>
+<tr><td>TCK runner</td><td>Complete</td><td>Rust port of run-acp-tck.ps1, lanes A/B/C</td></tr>
+<tr><td>CI parity</td><td>Partial</td><td>verify_acp_vectors.py in nightly; not in PR matrix</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="honest-limitations-1"><a class="header" href="#honest-limitations-1">Honest Limitations</a></h2>
+<ul>
+<li>Kani proofs: Verified in WSL2 Kali (Kani 0.68.0 + CBMC 6.11.0), not on OpenCode</li>
+<li>BINSEC: 0.11.3 located at <code>/home/sonetech/.opam/default/bin/binsec</code>, not integrated in CI</li>
+<li>acp-tck: Live run passed (lanes A/B/C conformant), not run on OpenCode</li>
+<li>RDD native immutable review: Unavailable on OpenCode; recorded as unavailable</li>
+</ul>
+<h2 id="rdd-status"><a class="header" href="#rdd-status">RDD Status</a></h2>
+<p>Receipt-driven development is ON (decided by default). Native immutable review transport unavailable on OpenCode; no artificial PASS; no mode toggle.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="dependencies"><a class="header" href="#dependencies">Dependencies</a></h1>
+<h2 id="denytoml"><a class="header" href="#denytoml">deny.toml</a></h2>
+<pre><code class="language-toml">[advisories]
+yanked = "warn"
+unmaintained = "workspace"
+unsound = "workspace"
+
+# Ignored advisories (with expiration):
+# - RUSTSEC-2026-0620 (curve25519-dalek via gotatun, exp 2027-03-31)
+# - RUSTSEC-2026-0459 (rusqlite 0.31.0, exp 2027-03-31)
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+
+[bans.workspace-dependencies]
+duplicates = "deny"
+unused = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["crates.io-index"]
+allow-git = []
+</code></pre>
+<h2 id="key-dependencies-by-crate"><a class="header" href="#key-dependencies-by-crate">Key Dependencies by Crate</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Crate</th><th>Key Dependencies</th></tr>
+</thead>
+<tbody>
+<tr><td>nexus-acp</td><td>ed25519-dalek, serde, sha2, thiserror</td></tr>
+<tr><td>nexus-acp-wire</td><td>nexus-acp, nexus-acp-nexus, tokio</td></tr>
+<tr><td>nexus-acp-nexus</td><td>nexus-acp, nexus-acp-wire, rusqlite, sha2</td></tr>
+<tr><td>nexus-agent</td><td>nexus-acp, nexus-core, nexus-secrets, serde_json, thiserror, tracing</td></tr>
+<tr><td>nexus-gateway</td><td>nexus-acp, nexus-acp-nexus, nexus-acp-wire, nexus-agent, nexus-sentinel, nexus-network, nexus-secrets, axum, tokio, tracing</td></tr>
+<tr><td>nexus-sentinel</td><td>nexus-acp, nexus-acp-nexus, nexus-acp-wire, nx-runtime, demand, serde_json, tokio, tracing</td></tr>
+<tr><td>nx-assurance</td><td>serde, thiserror, sha2, ed25519-dalek (#![no_std], alloc)</td></tr>
+<tr><td>nx-crypto-ct</td><td>zeroize (#![no_std], #![forbid(unsafe_code)])</td></tr>
+<tr><td>nx-platform</td><td>thiserror</td></tr>
+<tr><td>nx-runtime</td><td>thiserror</td></tr>
+<tr><td>nx-signer-service</td><td>nexus-acp, nexus-core, nexus-secrets, serde_json, thiserror, tracing</td></tr>
+<tr><td>xtask</td><td>anyhow, clap, cargo_metadata, serde_json, sha2, shell-words, clx, usage-rs</td></tr>
+<tr><td>nx-receipt-format</td><td>serde, thiserror</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="workspace-isolation-rules"><a class="header" href="#workspace-isolation-rules">Workspace Isolation Rules</a></h2>
+<ul>
+<li><code>libs/nx-receipt-format</code> does NOT depend on <code>crates/</code> (matklad isolation)</li>
+<li><code>nexus-acp</code> is pure (no axum/tower/sqlx/tokio)</li>
+<li><code>nx-sentinel</code> does not link <code>nexus-browser</code>/<code>nexus-network</code>/<code>nexus-secrets</code> (P2-09)</li>
+<li>BINSEC-eligible crates: no build.rs, no proc-macro</li>
+</ul>
+<h2 id="external-tooling-jdx-ecosystem"><a class="header" href="#external-tooling-jdx-ecosystem">External Tooling (jdx ecosystem)</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Tool</th><th>Purpose</th><th>Config</th></tr>
+</thead>
+<tbody>
+<tr><td>mise</td><td>Tool versions, env, task runner</td><td><code>mise.toml</code></td></tr>
+<tr><td>mr-boxington/mbx</td><td>Shared Cargo build cache</td><td><code>.worktrunk/config.toml</code></td></tr>
+<tr><td>gabarit</td><td>Coding-agent jigs + MCP</td><td><code>.gabarit/jigs/</code></td></tr>
+<tr><td>fnox</td><td>Encrypted/remote secret manager</td><td><code>fnox.toml</code></td></tr>
+<tr><td>packslip</td><td>Signed release manifest</td><td>CI job</td></tr>
+<tr><td>hk</td><td>Parallel linters/fixers</td><td><code>hk.pkl</code></td></tr>
+<tr><td>worktrunk</td><td>Parallel git worktrees</td><td><code>.worktrunk/config.toml</code></td></tr>
+<tr><td>pitchfork</td><td>Daemons with DX</td><td><code>pitchfork.toml</code></td></tr>
+<tr><td>communique</td><td>AI-generated release notes</td><td><code>communique.toml</code></td></tr>
+<tr><td>clx</td><td>CLI components (progress, OSC)</td><td>Workspace dep</td></tr>
+<tr><td>demand</td><td>Rust prompt library</td><td>Workspace dep (nexus-sentinel)</td></tr>
+<tr><td>usage</td><td>Portable KDL CLI spec</td><td><code>sentinel.usage.kdl</code></td></tr>
+</tbody>
+</table>
+</div>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="diagrams-graphviz"><a class="header" href="#diagrams-graphviz">Diagrams (Graphviz)</a></h1>
+<p>This section contains the architecture diagrams rendered from Graphviz DOT source files.</p>
+<h2 id="diagrams"><a class="header" href="#diagrams">Diagrams</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Diagram</th><th>Description</th><th>DOT Source</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="#workspace-architecture">Workspace Architecture</a></td><td>Invariant/mechanism layers, binaries, custody K2</td><td><code>docs/diagrams/workspace-architecture.dot</code></td></tr>
+<tr><td><a href="#receipt-evidence-chain">Receipt Evidence Chain</a></td><td>Hash-chained receipts, SessionClose + external anchor</td><td><code>docs/diagrams/receipt-evidence-chain.dot</code></td></tr>
+<tr><td><a href="#tier-model-eiak">Tiers Model</a></td><td>E/I/A/K 0-3 model with probe()/declared() rule</td><td><code>docs/diagrams/tiers-model.dot</code></td></tr>
+<tr><td><a href="#fencing--lease">Fencing &amp; Lease</a></td><td>Ghost-writer threat, lease + fencing (G5)</td><td><code>docs/diagrams/fencing-lease.dot</code></td></tr>
+<tr><td><a href="#packaging-split">Packaging Split</a></td><td>nexus-gateway vs nexus-sentinel, P2-09 gate</td><td><code>docs/diagrams/packaging-split.dot</code></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="rendering"><a class="header" href="#rendering">Rendering</a></h2>
+<p>The DOT source files are in <code>docs/diagrams/</code>. Render them with Graphviz:</p>
+<pre><code class="language-bash">dot -Tpng docs/diagrams/workspace-architecture.dot -o workspace-architecture.png
+dot -Tsvg docs/diagrams/receipt-evidence-chain.dot -o receipt-evidence-chain.svg
+</code></pre>
+<p>See <a href="https://www.graphviz.org/doc/info/lang.html">Graphviz DOT language</a> for the full reference, including <a href="https://www.graphviz.org/doc/info/lang.html#subgraphs-and-clusters">subgraphs and clusters</a>.</p>
+<h2 id="gallery-references"><a class="header" href="#gallery-references">Gallery References</a></h2>
+<p>The diagrams follow patterns from the <a href="https://graphviz.org/Gallery/">Graphviz Gallery</a>:</p>
+<ul>
+<li><a href="https://graphviz.org/Gallery/directed/profile.html">Directed — profile</a></li>
+<li><a href="https://graphviz.org/Gallery/neato/softmaint.html">Neato — softmaint</a></li>
+<li><a href="https://graphviz.org/Gallery/directed/bazel.html">Directed — bazel</a></li>
+<li><a href="https://graphviz.org/Gallery/directed/cluster.html">Directed — cluster</a></li>
+<li><a href="https://graphviz.org/Gallery/directed/datastruct.html">Directed — datastruct</a></li>
+</ul>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="workspace-architecture"><a class="header" href="#workspace-architecture">Workspace Architecture</a></h1>
+<p>This diagram shows the high-level architecture of the NEXUS-ZT workspace.</p>
+<h2 id="layers"><a class="header" href="#layers">Layers</a></h2>
+<p><strong>Invariant Layer</strong> (portable, deterministic, verifiable):</p>
+<ul>
+<li><code>nexus-acp</code> — ACP policy + evidence chain (receipts, seq/prevHash, canonical_strict + Ed25519)</li>
+<li><code>nx-assurance</code> — Tiers E/I/A/K, kill switch, CUSUM/EWMA, quorum/measurement</li>
+<li><code>libs/nx-receipt-format</code> — Receipt schema (Posture, SessionEnd, PostureRef, PredecessorRef)</li>
+</ul>
+<p><strong>Mechanism Layer</strong> (platform-specific):</p>
+<ul>
+<li><code>nx-platform</code> — linux/windows/macos adapters, probe() per OS</li>
+<li><code>nx-runtime</code> — probe_runtime_posture, reconcile_posture, declared_base_posture, fail-closed actuators</li>
+</ul>
+<p><strong>Binaries</strong>:</p>
+<ul>
+<li><code>nexus-sentinel</code> — ACP/enforcement binary (P2-09: no network/secrets link)</li>
+<li><code>nexus-gateway</code> — Network/dashboard gateway (calls nexus-sentinel::run_*)</li>
+</ul>
+<p><strong>Custody (K)</strong>:</p>
+<ul>
+<li><code>nx-signer-service</code> — K2 custody, IpcChannel + ACL, setup_acl / verify_platform, sign_for_peer</li>
+</ul>
+<h2 id="dot-source"><a class="header" href="#dot-source">DOT Source</a></h2>
+<p>The diagram source is at <code>docs/diagrams/workspace-architecture.dot</code>.</p>
+<h2 id="diagrama"><a class="header" href="#diagrama">Diagrama</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="diagrams/images/workspace-architecture.png" alt="Workspace Architecture"><span class="img-wrapper"><img src="diagrams/images/workspace-architecture.png" alt="Workspace Architecture"></span></label></p>
+<h2 id="dot-source-1"><a class="header" href="#dot-source-1">DOT Source</a></h2>
+<p>The diagram source is at <code>docs/diagrams/workspace-architecture.dot</code>.</p>
+<p>Render with:</p>
+<pre><code class="language-bash">dot -Tpng docs/diagrams/workspace-architecture.dot -o workspace-architecture.png
+</code></pre>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="receipt-evidence-chain"><a class="header" href="#receipt-evidence-chain">Receipt Evidence Chain</a></h1>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="tiers-model"><a class="header" href="#tiers-model">Tiers Model</a></h1>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="fencing--lease"><a class="header" href="#fencing--lease">Fencing &amp; Lease</a></h1>
+<p>This diagram shows the hash-chained receipt lifecycle for a single session.</p>
+<h2 id="chain"><a class="header" href="#chain">Chain</a></h2>
+<p>Each receipt contains:</p>
+<ul>
+<li><code>seq</code> — monotonically increasing sequence number</li>
+<li><code>prevHash</code> — hash of the previous receipt (or GENESIS for the first)</li>
+<li><code>payload_sha256</code> — SHA-256 of the receipt payload</li>
+<li>Ed25519 signature</li>
+</ul>
+<p>The chain is verified on startup via <code>recover_chains()</code> and restored via <code>load_last_chains()</code>.</p>
+<h2 id="session-close-g3"><a class="header" href="#session-close-g3">Session Close (G3)</a></h2>
+<p>When a session closes:</p>
+<ol>
+<li>A <code>SessionEnd</code> receipt is emitted (record_count, session_hash, duration_ms, anchor)</li>
+<li>The <code>anchor</code> field carries the TSA-anchored root hash via <code>anchor_with_failover</code></li>
+<li>If all anchor providers fail, <code>Pending</code> is recorded (never an unsigned local clock)</li>
+<li>Any attempt to truncate/replay after close fails closed if the anchor root doesn’t match (<code>verify_close_anchor</code>)</li>
+</ol>
+<h2 id="diagrama-1"><a class="header" href="#diagrama-1">Diagrama</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="diagrams/images/receipt-evidence-chain.png" alt="Receipt Evidence Chain"><span class="img-wrapper"><img src="diagrams/images/receipt-evidence-chain.png" alt="Receipt Evidence Chain"></span></label></p>
+<h2 id="dot-source-2"><a class="header" href="#dot-source-2">DOT Source</a></h2>
+<p>The diagram source is at <code>docs/diagrams/receipt-evidence-chain.dot</code>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="packaging-split"><a class="header" href="#packaging-split">Packaging Split</a></h1>
+<p>This diagram shows the separation of the ACP/enforcement binary (<code>nexus-sentinel</code>) from the network/dashboard gateway (<code>nexus-gateway</code>).</p>
+<h2 id="the-problem-p2-09"><a class="header" href="#the-problem-p2-09">The Problem (P2-09)</a></h2>
+<p>The architecture gate requires that the ACP/enforcement binary must NOT link <code>nexus-browser</code>, <code>nexus-network</code>, or <code>nexus-secrets</code>.</p>
+<p>The original <code>nexus-gateway</code> linked all three (directly and transitively via <code>nexus-agent</code>). The fix:</p>
+<ol>
+<li>Moved <code>BudgetGuardView</code> from <code>nexus-acp-nexus</code> to <code>nexus-agent/src/acp_budget.rs</code></li>
+<li>Created <code>crates/nexus-sentinel</code> with the ACP functions (<code>run_acp_setup</code>, <code>run_acp_mode</code>, <code>run_acp_agent_mode</code>, <code>run_posture_mode</code>, <code>run_verify_mode</code>)</li>
+<li><code>nexus-gateway</code> now calls <code>nexus_sentinel::run_*</code> instead of duplicating ACP functions</li>
+<li>Retargeted the P2-09 arch gate to <code>nexus-sentinel</code></li>
+</ol>
+<h2 id="diagrama-2"><a class="header" href="#diagrama-2">Diagrama</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="diagrams/images/packaging-split.png" alt="Packaging Split"><span class="img-wrapper"><img src="diagrams/images/packaging-split.png" alt="Packaging Split"></span></label></p>
+<h2 id="dot-source-3"><a class="header" href="#dot-source-3">DOT Source</a></h2>
+<p>The diagram source is at <code>docs/diagrams/packaging-split.dot</code>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
-<h1 id="dev-spec-00"><a class="header" href="#dev-spec-00">DEV-SPEC-00</a></h1>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="obsolete-old-dev-spec-01"><a class="header" href="#obsolete-old-dev-spec-01">Obsolete OLD-DEV-SPEC-01</a></h1>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="obsolete-old-dev-spec-02"><a class="header" href="#obsolete-old-dev-spec-02">Obsolete OLD-DEV-SPEC-02</a></h1>
-<div style="break-before: page; page-break-before: always;"></div>
-<h1 id="obsolete-old-dev-spec-03"><a class="header" href="#obsolete-old-dev-spec-03">Obsolete OLD-DEV-SPEC-03</a></h1>
+<h1 id="fencing--lease"><a class="header" href="#fencing--lease">Fencing &amp; Lease</a></h1>
+<p>This diagram shows the lease + fencing mechanism that prevents ghost-writer attacks on the receipt chain.</p>
+<h2 id="threat-model"><a class="header" href="#threat-model">Threat Model</a></h2>
+<p><strong>Ghost-writer</strong>: Proxy-A holds a stale lease, Proxy-B takes over. Proxy-A must be rejected BEFORE writing any bytes.</p>
+<h2 id="mechanism"><a class="header" href="#mechanism">Mechanism</a></h2>
+<ol>
+<li><code>claim_lease(session_id, owner)</code> → generation <code>g</code>, Busy if within TTL</li>
+<li><code>fenced_append(session_id, generation, bytes)</code> → <code>WHERE generation &lt;= my_gen</code>, returns <code>StaleGeneration</code> if rejected</li>
+<li><code>FileReceiptSink::append</code> delegates to <code>append_fenced</code> — <code>append_line_durably()</code> is the ONLY write site, after the fence succeeds</li>
+<li>On write error, rollback occurs (no silent corruption)</li>
+</ol>
+<h2 id="diagrama-3"><a class="header" href="#diagrama-3">Diagrama</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="diagrams/images/fencing-lease.png" alt="Fencing &amp; Lease"><span class="img-wrapper"><img src="diagrams/images/fencing-lease.png" alt="Fencing &amp; Lease"></span></label></p>
+<h2 id="dot-source-4"><a class="header" href="#dot-source-4">DOT Source</a></h2>
+<p>The diagram source is at <code>docs/diagrams/fencing-lease.dot</code>.</p>
 
                     </main>
 

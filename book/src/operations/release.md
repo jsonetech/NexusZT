@@ -26,5 +26,5 @@ Delivery follows ordinary repository policy: push, PR, and merge remain human de
 
 ## See Also
 
-* [Deployment](./operations/deployment.md)
-* [Release Gate](./security/release-gate.md)
+* [Deployment](./deployment.md)
+* [Release Gate](../security/release-gate.md)

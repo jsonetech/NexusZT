@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-8e90b40d.js";
+            window.path_to_searchindex_js = "../searchindex-c0c95ef7.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-1a2fd7c8.js"></script>
+        <script src="../toc-1673633e.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -174,42 +174,36 @@
 
                 <div id="mdbook-content" class="content">
                     <main>
-                        <h1 id="audit-completeness-decision"><a class="header" href="#audit-completeness-decision">Audit Completeness Decision</a></h1>
-<h2 id="decision"><a class="header" href="#decision">Decision</a></h2>
-<p>The NEXUS-ZT Sentinel implementation coverage has been raised from the audited ~30% to the specified end state for all five explicitly authorized work areas (T1–T5) plus the continuation batch (G1–G6, RA-A101).</p>
-<h2 id="coverage-by-area"><a class="header" href="#coverage-by-area">Coverage by area</a></h2>
+                        <h1 id="audit-completeness"><a class="header" href="#audit-completeness">Audit Completeness</a></h1>
+<h2 id="coverage-by-area"><a class="header" href="#coverage-by-area">Coverage by Area</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Area</th><th>Status</th><th>Evidence</th></tr>
+<tr><th>Area</th><th>Coverage</th><th>Evidence</th></tr>
 </thead>
 <tbody>
-<tr><td>T1 Posture end-to-end</td><td>Complete</td><td>Commit 9bd8a46; signed receipt with seq/prevHash</td></tr>
-<tr><td>T2 Honest probes</td><td>Complete</td><td>Commit 4ca3266; T0 when no mechanism, fail closed</td></tr>
-<tr><td>T3 nx-assurance guarantees</td><td>Complete</td><td>Commit e11911c; Ed25519 override, k-of-n quorum, manifest, no_std</td></tr>
-<tr><td>T4 Formal verification</td><td>Complete</td><td>Commit 8a79da2; Kani verified in WSL2, proptest, CI vector step</td></tr>
-<tr><td>T5 xtask tck + arch</td><td>Complete</td><td>Commit 38f8fb5; real TCK runner, all arch gates</td></tr>
-<tr><td>G1 Agent version</td><td>Complete</td><td>Commit 08beaa4; agentVersion mandatory</td></tr>
-<tr><td>G2 Predecessor ref</td><td>Complete</td><td>Commit 8e50b77; respawn validated</td></tr>
-<tr><td>G3 Close record + anchor</td><td>Complete</td><td>Commit 40df9ba; SessionEnd with anchor</td></tr>
-<tr><td>G4 K2 custody + IPC</td><td>Complete</td><td>Commit 5502ecc; IpcChannel, setup_acl, verify_platform</td></tr>
-<tr><td>G6 CI mdbook + cross</td><td>Complete</td><td>Commit 33e71f7; CI jobs added</td></tr>
-<tr><td>G7 rustdoc</td><td>Complete</td><td>Commit 3572a59; zero warnings</td></tr>
-<tr><td>RA-A101 Arch assertion</td><td>Complete</td><td>Commit cdcf7b2; probe claims gate</td></tr>
+<tr><td>Receipt chain</td><td>Complete</td><td>recover_chains(), load_last_chains(), 18 frozen vectors</td></tr>
+<tr><td>Posture receipts</td><td>Complete</td><td>End-to-end: probe → signed receipt → persistence</td></tr>
+<tr><td>Kill switch</td><td>Partial</td><td>Monotonicity + fail-closed verified (Kani WSL2)</td></tr>
+<tr><td>Quorum</td><td>Complete</td><td>k-of-n Ed25519 aggregation, 7 tests</td></tr>
+<tr><td>Measurement</td><td>Complete</td><td>Manifest + verify_manifest fail-closed</td></tr>
+<tr><td>Fencing</td><td>Complete</td><td>claim_lease/fenced_append, ghost writer rejected</td></tr>
+<tr><td>Session close</td><td>Complete</td><td>SessionEnd + anchor_with_failover</td></tr>
+<tr><td>Architecture gates</td><td>Complete</td><td>no_std, acyclic, binary-linkage, BINSEC eligibility</td></tr>
+<tr><td>TCK runner</td><td>Complete</td><td>Rust port of run-acp-tck.ps1, lanes A/B/C</td></tr>
+<tr><td>CI parity</td><td>Partial</td><td>verify_acp_vectors.py in nightly; not in PR matrix</td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="honest-limitations"><a class="header" href="#honest-limitations">Honest limitations</a></h2>
+<h2 id="honest-limitations"><a class="header" href="#honest-limitations">Honest Limitations</a></h2>
 <ul>
-<li>E3 kernel drivers / EV certificate: deferred (external hardware/certificates required).</li>
-<li>I2/I3 isolation: deferred (hypervisor not available on all SKUs).</li>
-<li>A2/A3 hardware attestation: deferred (SEV-SNP/TPM2 required).</li>
-<li>K3 threshold/resharing: deferred (not in current scope).</li>
-<li>Kani proofs: CI-only on OpenCode (native immutable review transport unsupported).</li>
-<li><code>verify_platform</code> edition detection: honest about limitations on Windows/macOS.</li>
+<li>Kani proofs: Verified in WSL2 Kali (Kani 0.68.0 + CBMC 6.11.0), not on OpenCode</li>
+<li>BINSEC: 0.11.3 located at <code>/home/sonetech/.opam/default/bin/binsec</code>, not integrated in CI</li>
+<li>acp-tck: Live run passed (lanes A/B/C conformant), not run on OpenCode</li>
+<li>RDD native immutable review: Unavailable on OpenCode; recorded as unavailable</li>
 </ul>
-<h2 id="rdd"><a class="header" href="#rdd">RDD</a></h2>
-<p>Receipt-driven development is ON by default. Native immutable review transport is unavailable on OpenCode; recorded as unavailable, never converted into an artificial PASS.</p>
+<h2 id="rdd-status"><a class="header" href="#rdd-status">RDD Status</a></h2>
+<p>Receipt-driven development is ON (decided by default). Native immutable review transport unavailable on OpenCode; no artificial PASS; no mode toggle.</p>
 
                     </main>
 

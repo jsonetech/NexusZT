@@ -33,7 +33,4 @@ Portable logic in `nx-assurance::kill`:
 
 ## See Also
 
-* [Kill Switch](./kill-switch.md)
-* [Quorum](./quorum.md)
-* [Measurement Manifest](./measurement-manifest.md)
-* [No-Std Compliance](./no-std-compliance.md)
+* [Sentinel Assurance](../sentinel-assurance.md) — kill switch, quorum, measurement manifest, no_std compliance

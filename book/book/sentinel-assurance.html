@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-8e90b40d.js";
+            window.path_to_searchindex_js = "searchindex-c0c95ef7.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-1a2fd7c8.js"></script>
+        <script src="toc-1673633e.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -175,52 +175,52 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="sentinel-assurance"><a class="header" href="#sentinel-assurance">Sentinel Assurance</a></h1>
-<p>The assurance layer (<code>nx-assurance</code>) provides cryptographically verified guarantees for kill-switch override, threshold quorum, measurement manifest, and posture reconciliation.</p>
-<h2 id="signed-kill-override"><a class="header" href="#signed-kill-override">Signed kill override</a></h2>
-<p><code>SignedOverride</code> carries a signer identity (<code>SignerId = [u8; 32]</code>) and an Ed25519 signature over canonical bytes:</p>
-<pre><code>domain = "nexus-assurance/kill-override/v1\0"
-message = domain + current_u8 + target_u8 + reason_len_u32_LE + reason + signer_id
-</code></pre>
-<p>Rules:</p>
+<p>Sentinel assurance provides graduated guarantees across the four tier dimensions (E/I/A/K) with honest degradation.</p>
+<h2 id="kill-switch"><a class="header" href="#kill-switch">Kill Switch</a></h2>
+<p>The kill switch is portable logic in <code>nx-assurance::kill</code>:</p>
 <ul>
-<li>Override requires a verified Ed25519 signature.</li>
-<li>Empty signature or reason is rejected.</li>
-<li>Invalid signer key is rejected.</li>
-<li><code>target &gt;= current</code> is rejected (no silent de-escalation).</li>
-<li><code>permits_allow()</code> returns true only at <code>Operational</code> level.</li>
+<li>Monotonicity: <code>level(t+1) &gt;= level(t)</code> except signed override</li>
+<li><code>level &gt; 0</code> ⇒ never Allow</li>
+<li>Transition emits a K0 <code>mode_transition</code> receipt</li>
+<li>Actuators per platform: L0 throttle, L1 pause (set_pass_through_only), L2 quarantine, L3 freeze</li>
 </ul>
-<h2 id="threshold-quorum-k-of-n"><a class="header" href="#threshold-quorum-k-of-n">Threshold quorum (k-of-n)</a></h2>
-<p><code>QuorumPort</code> verifies k distinct valid Ed25519 signatures via k-of-n signature aggregation:</p>
+<h2 id="signed-override"><a class="header" href="#signed-override">Signed Override</a></h2>
 <ul>
-<li>No Shamir/Lagrange secret reconstruction (user-approved decision, documented at <code>quorum.rs:59-66</code>).</li>
-<li>Duplicate signer rejection via <code>BTreeSet</code>.</li>
-<li>Zero/insufficient threshold returns typed errors.</li>
-<li>Each share message is verified with <code>VerifyingKey::from_bytes</code> + <code>verify_strict</code>.</li>
+<li>Signer identity: <code>SignerId = [u8; 32]</code></li>
+<li>Canonical message: domain-separated <code>nexus-assurance/kill-override/v1\0</code> + current u8 + target u8 + reason length + reason + signer_id</li>
+<li><code>verify_strict</code> performs real Ed25519 verification</li>
+<li>Rejects: empty/forged/unsigned signatures, <code>target &gt;= current</code></li>
+<li><code>permits_allow()</code> only in Operational level</li>
 </ul>
-<h2 id="measurement-manifest"><a class="header" href="#measurement-manifest">Measurement manifest</a></h2>
-<p><code>Manifest</code> contains <code>ManifestEntry</code> records with canonical hash verification:</p>
+<h2 id="quorum-k-of-n"><a class="header" href="#quorum-k-of-n">Quorum (k-of-n)</a></h2>
 <ul>
-<li><code>canonical_bytes()</code> sorts entries by name, uses length-prefixed fields, fixed 32-byte digest.</li>
-<li><code>verify_manifest()</code> is fail-closed: rejects duplicate/empty names, count mismatch, digest mismatch.</li>
+<li><code>QuorumPort</code> trait with <code>verify_quorum</code></li>
+<li><code>Ed25519Quorum</code> verifies k distinct Ed25519 signatures via k-of-n aggregation</li>
+<li>Duplicate signer rejection via BTreeSet</li>
+<li><strong>Honest design</strong>: This is signature aggregation, NOT Shamir/Lagrange secret reconstruction (user-approved 2026-12-14)</li>
 </ul>
-<h2 id="no-std-compliance"><a class="header" href="#no-std-compliance">No-std compliance</a></h2>
-<p><code>nx-assurance</code> compiles as <code>#![no_std]</code> + <code>extern crate alloc</code>:</p>
+<h2 id="measurement-manifest"><a class="header" href="#measurement-manifest">Measurement Manifest</a></h2>
 <ul>
-<li><code>BTreeSet</code> replaces <code>HashSet</code>.</li>
-<li>No <code>std::</code> references in <code>src/*.rs</code> (except <code>extern crate std</code> under <code>#[cfg(test)]</code>).</li>
-<li>No <code>build.rs</code>, no proc-macro dependencies.</li>
-<li>Verified with <code>cargo check --no-default-features</code>.</li>
+<li><code>Manifest</code> struct with <code>ManifestEntry</code> items</li>
+<li><code>canonical_bytes</code>: sorted by name, length-prefixed fields, fixed 32-byte digest</li>
+<li><code>verify_manifest</code>: fail-closed (rejects duplicate/empty names, count mismatch, digest mismatch)</li>
+</ul>
+<h2 id="no-std-compliance"><a class="header" href="#no-std-compliance">No-Std Compliance</a></h2>
+<ul>
+<li><code>nx-assurance</code>: <code>#![no_std]</code> + <code>extern crate alloc</code>, no <code>std::</code> in production code</li>
+<li><code>nx-crypto-ct</code>: <code>#![no_std]</code> + <code>#![forbid(unsafe_code)]</code></li>
+<li>Verified via <code>xtask</code> architecture assertions (<code>assert_no_std</code>, <code>assert_no_std_paths</code>)</li>
 </ul>
 
                     </main>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="fail-closed-rules.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="acp-policy.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="kill-switch.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="api.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -230,11 +230,11 @@ message = domain + current_u8 + target_u8 + reason_len_u32_LE + reason + signer_
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="fail-closed-rules.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="acp-policy.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="kill-switch.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="api.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

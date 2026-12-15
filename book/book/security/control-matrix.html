@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-8e90b40d.js";
+            window.path_to_searchindex_js = "../searchindex-c0c95ef7.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-1a2fd7c8.js"></script>
+        <script src="../toc-1673633e.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -178,32 +178,39 @@
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Control</th><th>ID</th><th>Implemented</th><th>Tier</th><th>Notes</th></tr>
+<tr><th>Control ID</th><th>Implemented</th><th>Tier</th><th>Notes</th></tr>
 </thead>
 <tbody>
-<tr><td>Evidence chain (seq/prevHash)</td><td>L5</td><td>Yes</td><td>E1</td><td>17 frozen vectors verified</td></tr>
-<tr><td>Canonical strict serialization</td><td>L5</td><td>Yes</td><td>E1</td><td>Duplicate key/control char/float rejection</td></tr>
-<tr><td>Ed25519 signing</td><td>L5</td><td>Yes</td><td>E1</td><td>Domain-separated, verify_strict</td></tr>
-<tr><td>Kill switch monotonicity</td><td>L2</td><td>Partial</td><td>E1</td><td>Override verified; no freeze actuator yet</td></tr>
-<tr><td>CUSUM/EWMA anomaly</td><td>L2</td><td>Partial</td><td>E1</td><td>Pure math implemented</td></tr>
-<tr><td>TurnCounterStore / BudgetGuard</td><td>L2</td><td>Yes</td><td>E1</td><td>Real implementations</td></tr>
-<tr><td>Posture receipt</td><td>L6</td><td>Yes</td><td>E1</td><td>End-to-end wired (T1–T5)</td></tr>
-<tr><td>QuorumPort</td><td>L3</td><td>Partial</td><td>E1</td><td>k-of-n aggregation (no Lagrange)</td></tr>
-<tr><td>Measurement manifest</td><td>T3</td><td>Yes</td><td>E1</td><td>Fail-closed verification</td></tr>
-<tr><td>No-std (nx-assurance, nx-crypto-ct)</td><td>T3</td><td>Yes</td><td>E1</td><td>Verified via cargo check –no-default-features</td></tr>
-<tr><td>Kani proofs</td><td>T4</td><td>Yes</td><td>CI</td><td>Verified in WSL2 Kali (Kani 0.68.0)</td></tr>
-<tr><td>Proptest</td><td>T4</td><td>Yes</td><td>E1</td><td>8 properties passing</td></tr>
-<tr><td>xtask arch gates</td><td>T5</td><td>Yes</td><td>E1</td><td>All 8 assertions passing</td></tr>
-<tr><td>xtask tck real runner</td><td>T5</td><td>Yes</td><td>E1</td><td>Lanes A/B/C implemented</td></tr>
-<tr><td>Binary linkage P2-09</td><td>L5</td><td>Yes</td><td>E1</td><td>nexus-sentinel separated from network/secrets</td></tr>
-<tr><td>Fencing (G5)</td><td>L5</td><td>Yes</td><td>E1</td><td>FileReceiptSink append_fenced</td></tr>
-<tr><td>Predecessor ref (G2)</td><td>L5</td><td>Yes</td><td>E1</td><td>Respawn/restore validated</td></tr>
-<tr><td>Session close + anchor (G3)</td><td>L5</td><td>Yes</td><td>E1</td><td>SessionEndPayload with anchor</td></tr>
-<tr><td>Agent version (G1)</td><td>L5</td><td>Yes</td><td>E1</td><td>agentVersion mandatory in posture receipts</td></tr>
+<tr><td>Invariant layer</td><td>Yes</td><td>E1/I0/A1/K1</td><td>Portable, deterministic, verifiable</td></tr>
+<tr><td>Tier model E/I/A/K 0-3</td><td>Yes</td><td>0-3</td><td>probe() decides real tier</td></tr>
+<tr><td>Evidence chain (seq/prevHash)</td><td>Yes</td><td>L5</td><td>Hash-chained, Ed25519 signed</td></tr>
+<tr><td>Canonical serialization</td><td>Yes</td><td>L5</td><td>canonical_strict, duplicate/float/control char rejection</td></tr>
+<tr><td>Kill switch monotonic</td><td>Partial</td><td>L0-L3</td><td>Monotonicity OK; Freeze (L4) absent; override weak (signed override verified in T3)</td></tr>
+<tr><td>CUSUM/EWMA</td><td>Yes</td><td>Pure math</td><td>In anomaly.rs</td></tr>
+<tr><td>Quorum k-of-n</td><td>Yes</td><td>A2</td><td>Signature aggregation, no Shamir/Lagrange</td></tr>
+<tr><td>Measurement manifest</td><td>Yes</td><td>Fail-closed</td><td>canonical_bytes + verify_manifest</td></tr>
+<tr><td>No-std (nx-crypto-ct, nx-assurance)</td><td>Yes</td><td>#![no_std]</td><td>Verified by xtask gates</td></tr>
+<tr><td>Binary linkage P2-09</td><td>Yes</td><td>nexus-sentinel</td><td>No nexus-browser/network/secrets in sentinel closure</td></tr>
+<tr><td>Fencing (lease + append)</td><td>Yes</td><td>G5</td><td>claim_lease/fenced_append, ghost writer rejected</td></tr>
+<tr><td>Session close + anchor</td><td>Yes</td><td>G3</td><td>SessionEnd + anchor_with_failover</td></tr>
+<tr><td>Agent version on posture</td><td>Yes</td><td>G1</td><td>agentVersion mandatory in productive path</td></tr>
+<tr><td>Predecessor ref</td><td>Yes</td><td>G2</td><td>Produced + validated on respawn</td></tr>
+<tr><td>K2 custody IPC</td><td>Partial</td><td>G4</td><td>IpcChannel + ACL in nx-signer-service</td></tr>
+<tr><td>E2 native enforcement</td><td>Partial</td><td>S4</td><td>Honest T0 stubs, no real OS mechanism yet</td></tr>
+<tr><td>I2 isolation</td><td>Partial</td><td>S6</td><td>Not implemented</td></tr>
+<tr><td>A3 threshold</td><td>Deferred</td><td>S7</td><td>Lagrange reconstruction deferred</td></tr>
+<tr><td>E3 kernel enforcement</td><td>Deferred</td><td>S7</td><td>Opt-in, hardware-gated</td></tr>
 </tbody>
 </table>
 </div>
-<p>Deferred controls: E3 kernel drivers, I2/I3 isolation, A2/A3 attestation, K3 threshold/resharing, S7 opt-in.</p>
+<h2 id="honest-limitations"><a class="header" href="#honest-limitations">Honest Limitations</a></h2>
+<ul>
+<li>E2/E3: No real OS enforcement mechanism (stubs return T0 honestly)</li>
+<li>I2/I3: No VM/hardware isolation implemented</li>
+<li>A3: No threshold/Lagrange reconstruction (deferred to S7)</li>
+<li>Kill switch override: Actor excluded from signed message (documented)</li>
+<li>Quorum: Signature aggregation, not secret reconstruction</li>
+</ul>
 
                     </main>
 

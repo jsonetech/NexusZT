@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-8e90b40d.js";
+            window.path_to_searchindex_js = "../searchindex-c0c95ef7.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-1a2fd7c8.js"></script>
+        <script src="../toc-1673633e.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -175,12 +175,43 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="workspace-architecture"><a class="header" href="#workspace-architecture">Workspace Architecture</a></h1>
+<p>This diagram shows the high-level architecture of the NEXUS-ZT workspace.</p>
+<h2 id="layers"><a class="header" href="#layers">Layers</a></h2>
+<p><strong>Invariant Layer</strong> (portable, deterministic, verifiable):</p>
+<ul>
+<li><code>nexus-acp</code> — ACP policy + evidence chain (receipts, seq/prevHash, canonical_strict + Ed25519)</li>
+<li><code>nx-assurance</code> — Tiers E/I/A/K, kill switch, CUSUM/EWMA, quorum/measurement</li>
+<li><code>libs/nx-receipt-format</code> — Receipt schema (Posture, SessionEnd, PostureRef, PredecessorRef)</li>
+</ul>
+<p><strong>Mechanism Layer</strong> (platform-specific):</p>
+<ul>
+<li><code>nx-platform</code> — linux/windows/macos adapters, probe() per OS</li>
+<li><code>nx-runtime</code> — probe_runtime_posture, reconcile_posture, declared_base_posture, fail-closed actuators</li>
+</ul>
+<p><strong>Binaries</strong>:</p>
+<ul>
+<li><code>nexus-sentinel</code> — ACP/enforcement binary (P2-09: no network/secrets link)</li>
+<li><code>nexus-gateway</code> — Network/dashboard gateway (calls nexus-sentinel::run_*)</li>
+</ul>
+<p><strong>Custody (K)</strong>:</p>
+<ul>
+<li><code>nx-signer-service</code> — K2 custody, IpcChannel + ACL, setup_acl / verify_platform, sign_for_peer</li>
+</ul>
+<h2 id="dot-source"><a class="header" href="#dot-source">DOT Source</a></h2>
+<p>The diagram source is at <code>docs/diagrams/workspace-architecture.dot</code>.</p>
+<h2 id="diagrama"><a class="header" href="#diagrama">Diagrama</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="./images/workspace-architecture.png" alt="Workspace Architecture"><span class="img-wrapper"><img src="./images/workspace-architecture.png" alt="Workspace Architecture"></span></label></p>
+<h2 id="dot-source-1"><a class="header" href="#dot-source-1">DOT Source</a></h2>
+<p>The diagram source is at <code>docs/diagrams/workspace-architecture.dot</code>.</p>
+<p>Render with:</p>
+<pre><code class="language-bash">dot -Tpng docs/diagrams/workspace-architecture.dot -o workspace-architecture.png
+</code></pre>
 
                     </main>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="../specifications.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="../diagrams.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
@@ -194,7 +225,7 @@
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="../specifications.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="../diagrams.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 

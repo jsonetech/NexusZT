@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-8e90b40d.js";
+            window.path_to_searchindex_js = "../searchindex-c0c95ef7.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-1a2fd7c8.js"></script>
+        <script src="../toc-1673633e.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -175,16 +175,15 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="dependencies"><a class="header" href="#dependencies">Dependencies</a></h1>
-<h2 id="cargo-deny-configuration-denytoml"><a class="header" href="#cargo-deny-configuration-denytoml">Cargo deny configuration (<code>deny.toml</code>)</a></h2>
+<h2 id="denytoml"><a class="header" href="#denytoml">deny.toml</a></h2>
 <pre><code class="language-toml">[advisories]
 yanked = "warn"
 unmaintained = "workspace"
 unsound = "workspace"
 
-ignore = [
-  { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek via gotatun, exp 2027-03-31" },
-  { id = "RUSTSEC-2026-0459", reason = "rusqlite 0.31.0, exp 2027-03-31" },
-]
+# Ignored advisories (with expiration):
+# - RUSTSEC-2026-0620 (curve25519-dalek via gotatun, exp 2027-03-31)
+# - RUSTSEC-2026-0459 (rusqlite 0.31.0, exp 2027-03-31)
 
 [bans]
 multiple-versions = "warn"
@@ -200,32 +199,58 @@ unknown-git = "deny"
 allow-registry = ["crates.io-index"]
 allow-git = []
 </code></pre>
-<h2 id="key-dependencies-by-crate"><a class="header" href="#key-dependencies-by-crate">Key dependencies by crate</a></h2>
+<h2 id="key-dependencies-by-crate"><a class="header" href="#key-dependencies-by-crate">Key Dependencies by Crate</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Crate</th><th>Key deps</th><th>Notes</th></tr>
+<tr><th>Crate</th><th>Key Dependencies</th></tr>
 </thead>
 <tbody>
-<tr><td><code>nexus-acp</code></td><td>ed25519-dalek, serde, sha2, thiserror</td><td>No tokio/axum/sqlx (purity gate)</td></tr>
-<tr><td><code>nx-assurance</code></td><td>serde, thiserror, sha2, ed25519-dalek</td><td><code>#![no_std]</code>, default-features=false</td></tr>
-<tr><td><code>nx-crypto-ct</code></td><td>zeroize</td><td><code>#![no_std]</code>, <code>#![forbid(unsafe_code)]</code></td></tr>
-<tr><td><code>nx-platform</code></td><td>thiserror</td><td>E1/I0/A1/K1 stubs, honest T0</td></tr>
-<tr><td><code>nx-runtime</code></td><td>thiserror</td><td>Probe wiring, posture emission</td></tr>
-<tr><td><code>nexus-gateway</code></td><td>axum, tokio, tracing, nexus-sentinel</td><td>Delegates ACP to sentinel</td></tr>
-<tr><td><code>nexus-sentinel</code></td><td>nexus-acp, nexus-acp-nexus, nexus-acp-wire, nx-runtime</td><td>No network/secrets/browser</td></tr>
-<tr><td><code>nx-signer-service</code></td><td>nx-assurance (thiserror)</td><td>K2 custody, IPC</td></tr>
-<tr><td><code>libs/nx-receipt-format</code></td><td>serde, thiserror</td><td>No crate deps (isolation enforced)</td></tr>
-<tr><td><code>xtask</code></td><td>anyhow, clap, cargo_metadata, serde_json, sha2</td><td>Arch gates + TCK runner</td></tr>
+<tr><td>nexus-acp</td><td>ed25519-dalek, serde, sha2, thiserror</td></tr>
+<tr><td>nexus-acp-wire</td><td>nexus-acp, nexus-acp-nexus, tokio</td></tr>
+<tr><td>nexus-acp-nexus</td><td>nexus-acp, nexus-acp-wire, rusqlite, sha2</td></tr>
+<tr><td>nexus-agent</td><td>nexus-acp, nexus-core, nexus-secrets, serde_json, thiserror, tracing</td></tr>
+<tr><td>nexus-gateway</td><td>nexus-acp, nexus-acp-nexus, nexus-acp-wire, nexus-agent, nexus-sentinel, nexus-network, nexus-secrets, axum, tokio, tracing</td></tr>
+<tr><td>nexus-sentinel</td><td>nexus-acp, nexus-acp-nexus, nexus-acp-wire, nx-runtime, demand, serde_json, tokio, tracing</td></tr>
+<tr><td>nx-assurance</td><td>serde, thiserror, sha2, ed25519-dalek (#![no_std], alloc)</td></tr>
+<tr><td>nx-crypto-ct</td><td>zeroize (#![no_std], #![forbid(unsafe_code)])</td></tr>
+<tr><td>nx-platform</td><td>thiserror</td></tr>
+<tr><td>nx-runtime</td><td>thiserror</td></tr>
+<tr><td>nx-signer-service</td><td>nexus-acp, nexus-core, nexus-secrets, serde_json, thiserror, tracing</td></tr>
+<tr><td>xtask</td><td>anyhow, clap, cargo_metadata, serde_json, sha2, shell-words, clx, usage-rs</td></tr>
+<tr><td>nx-receipt-format</td><td>serde, thiserror</td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="workspace-isolation"><a class="header" href="#workspace-isolation">Workspace isolation</a></h2>
+<h2 id="workspace-isolation-rules"><a class="header" href="#workspace-isolation-rules">Workspace Isolation Rules</a></h2>
 <ul>
-<li><code>libs/nx-receipt-format</code> does not depend on any <code>crates/</code> crate (enforced by <code>xtask arch</code>).</li>
-<li><code>nexus-acp</code> has no tokio/axum/sqlx dependency (enforced by <code>xtask arch</code>).</li>
-<li><code>nexus-sentinel</code> has no <code>nexus-browser</code>/<code>nexus-network</code>/<code>nexus-secrets</code> dependency (P2-09 gate).</li>
+<li><code>libs/nx-receipt-format</code> does NOT depend on <code>crates/</code> (matklad isolation)</li>
+<li><code>nexus-acp</code> is pure (no axum/tower/sqlx/tokio)</li>
+<li><code>nx-sentinel</code> does not link <code>nexus-browser</code>/<code>nexus-network</code>/<code>nexus-secrets</code> (P2-09)</li>
+<li>BINSEC-eligible crates: no build.rs, no proc-macro</li>
 </ul>
+<h2 id="external-tooling-jdx-ecosystem"><a class="header" href="#external-tooling-jdx-ecosystem">External Tooling (jdx ecosystem)</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Tool</th><th>Purpose</th><th>Config</th></tr>
+</thead>
+<tbody>
+<tr><td>mise</td><td>Tool versions, env, task runner</td><td><code>mise.toml</code></td></tr>
+<tr><td>mr-boxington/mbx</td><td>Shared Cargo build cache</td><td><code>.worktrunk/config.toml</code></td></tr>
+<tr><td>gabarit</td><td>Coding-agent jigs + MCP</td><td><code>.gabarit/jigs/</code></td></tr>
+<tr><td>fnox</td><td>Encrypted/remote secret manager</td><td><code>fnox.toml</code></td></tr>
+<tr><td>packslip</td><td>Signed release manifest</td><td>CI job</td></tr>
+<tr><td>hk</td><td>Parallel linters/fixers</td><td><code>hk.pkl</code></td></tr>
+<tr><td>worktrunk</td><td>Parallel git worktrees</td><td><code>.worktrunk/config.toml</code></td></tr>
+<tr><td>pitchfork</td><td>Daemons with DX</td><td><code>pitchfork.toml</code></td></tr>
+<tr><td>communique</td><td>AI-generated release notes</td><td><code>communique.toml</code></td></tr>
+<tr><td>clx</td><td>CLI components (progress, OSC)</td><td>Workspace dep</td></tr>
+<tr><td>demand</td><td>Rust prompt library</td><td>Workspace dep (nexus-sentinel)</td></tr>
+<tr><td>usage</td><td>Portable KDL CLI spec</td><td><code>sentinel.usage.kdl</code></td></tr>
+</tbody>
+</table>
+</div>
 
                     </main>
 
@@ -235,7 +260,7 @@ allow-git = []
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="../api.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="../diagrams.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -249,7 +274,7 @@ allow-git = []
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="../api.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="../diagrams.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

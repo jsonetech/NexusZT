@@ -6,11 +6,11 @@ This section contains the architecture diagrams rendered from Graphviz DOT sourc
 
 | Diagram | Description | DOT Source |
 |---------|-------------|------------|
-| [Workspace Architecture](./workspace-architecture.md) | Invariant/mechanism layers, binaries, custody K2 | `docs/diagrams/workspace-architecture.dot` |
-| [Receipt Evidence Chain](./receipt-evidence-chain.md) | Hash-chained receipts, SessionClose + external anchor | `docs/diagrams/receipt-evidence-chain.dot` |
+| [Workspace Architecture](./diagrams/workspace-architecture.md) | Invariant/mechanism layers, binaries, custody K2 | `docs/diagrams/workspace-architecture.dot` |
+| [Receipt Evidence Chain](./diagrams/receipt-evidence-chain.md) | Hash-chained receipts, SessionClose + external anchor | `docs/diagrams/receipt-evidence-chain.dot` |
 | [Tiers Model](./tiers-model.md) | E/I/A/K 0-3 model with probe()/declared() rule | `docs/diagrams/tiers-model.dot` |
-| [Fencing & Lease](./fencing-lease.md) | Ghost-writer threat, lease + fencing (G5) | `docs/diagrams/fencing-lease.dot` |
-| [Packaging Split](./packaging-split.md) | nexus-gateway vs nexus-sentinel, P2-09 gate | `docs/diagrams/packaging-split.dot` |
+| [Fencing & Lease](./diagrams/fencing-lease.md) | Ghost-writer threat, lease + fencing (G5) | `docs/diagrams/fencing-lease.dot` |
+| [Packaging Split](./diagrams/packaging-split.md) | nexus-gateway vs nexus-sentinel, P2-09 gate | `docs/diagrams/packaging-split.dot` |
 
 ## Rendering
 

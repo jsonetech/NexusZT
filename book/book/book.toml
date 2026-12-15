@@ -1,5 +1,0 @@
-[book]
-title = "NEXUS-ZT Enterprise Documentation"
-description = "Production-grade documentation for the NEXUS-SENTINEL implementation of DEV-SPEC-00"
-language = "en"
-src = "."

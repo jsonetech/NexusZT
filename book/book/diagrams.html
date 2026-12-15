@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-8e90b40d.js";
+            window.path_to_searchindex_js = "searchindex-c0c95ef7.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-1a2fd7c8.js"></script>
+        <script src="toc-1673633e.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -174,17 +174,48 @@
 
                 <div id="mdbook-content" class="content">
                     <main>
-                        <h1 id="diagrams"><a class="header" href="#diagrams">Diagrams</a></h1>
+                        <h1 id="diagrams-graphviz"><a class="header" href="#diagrams-graphviz">Diagrams (Graphviz)</a></h1>
+<p>This section contains the architecture diagrams rendered from Graphviz DOT source files.</p>
+<h2 id="diagrams"><a class="header" href="#diagrams">Diagrams</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Diagram</th><th>Description</th><th>DOT Source</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="./diagrams/workspace-architecture.html">Workspace Architecture</a></td><td>Invariant/mechanism layers, binaries, custody K2</td><td><code>docs/diagrams/workspace-architecture.dot</code></td></tr>
+<tr><td><a href="./diagrams/receipt-evidence-chain.html">Receipt Evidence Chain</a></td><td>Hash-chained receipts, SessionClose + external anchor</td><td><code>docs/diagrams/receipt-evidence-chain.dot</code></td></tr>
+<tr><td><a href="./tiers-model.html">Tiers Model</a></td><td>E/I/A/K 0-3 model with probe()/declared() rule</td><td><code>docs/diagrams/tiers-model.dot</code></td></tr>
+<tr><td><a href="./diagrams/fencing-lease.html">Fencing &amp; Lease</a></td><td>Ghost-writer threat, lease + fencing (G5)</td><td><code>docs/diagrams/fencing-lease.dot</code></td></tr>
+<tr><td><a href="./diagrams/packaging-split.html">Packaging Split</a></td><td>nexus-gateway vs nexus-sentinel, P2-09 gate</td><td><code>docs/diagrams/packaging-split.dot</code></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="rendering"><a class="header" href="#rendering">Rendering</a></h2>
+<p>The DOT source files are in <code>docs/diagrams/</code>. Render them with Graphviz:</p>
+<pre><code class="language-bash">dot -Tpng docs/diagrams/workspace-architecture.dot -o workspace-architecture.png
+dot -Tsvg docs/diagrams/receipt-evidence-chain.dot -o receipt-evidence-chain.svg
+</code></pre>
+<p>See <a href="https://www.graphviz.org/doc/info/lang.html">Graphviz DOT language</a> for the full reference, including <a href="https://www.graphviz.org/doc/info/lang.html#subgraphs-and-clusters">subgraphs and clusters</a>.</p>
+<h2 id="gallery-references"><a class="header" href="#gallery-references">Gallery References</a></h2>
+<p>The diagrams follow patterns from the <a href="https://graphviz.org/Gallery/">Graphviz Gallery</a>:</p>
+<ul>
+<li><a href="https://graphviz.org/Gallery/directed/profile.html">Directed — profile</a></li>
+<li><a href="https://graphviz.org/Gallery/neato/softmaint.html">Neato — softmaint</a></li>
+<li><a href="https://graphviz.org/Gallery/directed/bazel.html">Directed — bazel</a></li>
+<li><a href="https://graphviz.org/Gallery/directed/cluster.html">Directed — cluster</a></li>
+<li><a href="https://graphviz.org/Gallery/directed/datastruct.html">Directed — datastruct</a></li>
+</ul>
 
                     </main>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="tiers-model.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="security/dependencies.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="acp-policy.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="diagrams/workspace-architecture.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -194,11 +225,11 @@
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="tiers-model.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="security/dependencies.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="acp-policy.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="diagrams/workspace-architecture.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

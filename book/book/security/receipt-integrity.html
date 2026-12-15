@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-8e90b40d.js";
+            window.path_to_searchindex_js = "../searchindex-c0c95ef7.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-1a2fd7c8.js"></script>
+        <script src="../toc-1673633e.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -175,26 +175,48 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="receipt-integrity"><a class="header" href="#receipt-integrity">Receipt Integrity</a></h1>
-<h2 id="evidence-chain"><a class="header" href="#evidence-chain">Evidence chain</a></h2>
-<p>Every signed receipt carries <code>seq</code> and <code>prevHash</code> forming a tamper-evident chain. <code>load_last_chains</code> reloads the chain from disk on restart. Chain recovery verifies monotonicity (<code>seq</code> non-decreasing per session) and <code>prevHash</code> continuity.</p>
-<h2 id="canonical-serialization"><a class="header" href="#canonical-serialization">Canonical serialization</a></h2>
-<p><code>canonical_strict</code> serialization:</p>
+<h2 id="evidence-chain"><a class="header" href="#evidence-chain">Evidence Chain</a></h2>
+<p>Receipts are hash-chained per session:</p>
 <ul>
-<li>Rejects duplicate keys (typed <code>DuplicateKey</code> error).</li>
-<li>Rejects control characters (typed <code>ControlCharError</code>).</li>
-<li>Rejects non-finite floats (<code>FloatForbidden</code>).</li>
-<li>Domain separation: <code>nexus-acp/receipt/v1.1\0</code> and <code>nexus-acp/receipt/v1.2\0</code>.</li>
+<li><code>seq</code> — monotonically increasing sequence number</li>
+<li><code>prevHash</code> — hash of the previous receipt (GENESIS for first)</li>
+<li><code>payload_sha256</code> — SHA-256 of receipt payload</li>
+<li>Ed25519 signature over canonical bytes</li>
 </ul>
-<h2 id="signature-verification"><a class="header" href="#signature-verification">Signature verification</a></h2>
+<p>Verified on startup via <code>recover_chains()</code>. Restored via <code>load_last_chains()</code>.</p>
+<h2 id="canonical-serialization"><a class="header" href="#canonical-serialization">Canonical Serialization</a></h2>
+<p>All receipts use <code>canonical_strict</code>:</p>
 <ul>
-<li>Ed25519 signatures verified via <code>verify_strict</code>.</li>
-<li>Domain-separated messages prevent cross-kind forgery.</li>
-<li><code>verify_receipt_trusted</code> closes the self-signed gap.</li>
+<li>Duplicate key rejection</li>
+<li>Float rejection at any depth</li>
+<li>Control character rejection</li>
+<li>Domain separation (v1.1 / v1.2)</li>
 </ul>
-<h2 id="predecessor-reference-g2"><a class="header" href="#predecessor-reference-g2">Predecessor reference (G2)</a></h2>
-<p><code>PredecessorRef { sessionId, lastSeq, terminalHash }</code> is attached before signing on respawn/restore paths. <code>validate_restore_predecessors</code> rejects missing, mismatched, or stray references as chain bifurcations (<code>ChainFork</code>).</p>
-<h2 id="session-close-g3"><a class="header" href="#session-close-g3">Session close (G3)</a></h2>
-<p><code>SessionEndPayload { record_count, session_hash, duration_ms, anchor: Option&lt;String&gt; }</code> is emitted at real session close. The <code>anchor</code> field carries the TSA-anchored root hash when an anchor provider succeeds; <code>Pending</code> when all providers fail. Truncation after close is detected by anchor mismatch.</p>
+<h2 id="signature-verification"><a class="header" href="#signature-verification">Signature Verification</a></h2>
+<ul>
+<li><code>verify_receipt_strict</code> — full signature verification</li>
+<li><code>verify_receipt_trusted</code> — closes self-signed gap</li>
+<li>Empty signatures rejected; forged signatures rejected</li>
+</ul>
+<h2 id="predecessor-ref-g2"><a class="header" href="#predecessor-ref-g2">Predecessor Ref (G2)</a></h2>
+<p><code>PredecessorRef { sessionId, lastSeq, terminalHash }</code>:</p>
+<ul>
+<li>Produced on respawn/restore from recovered chain state</li>
+<li>Validated by <code>validate_restore_predecessors</code> before chain continuation</li>
+<li>Missing/mismatch/stray → <code>ChainFork</code> error, fail closed</li>
+</ul>
+<h2 id="session-close--anchor-g3"><a class="header" href="#session-close--anchor-g3">Session Close + Anchor (G3)</a></h2>
+<ul>
+<li><code>SessionEnd</code> receipt with <code>anchor: Option&lt;String&gt;</code></li>
+<li>Anchor from <code>anchor_with_failover</code> (TSA RFC3161 / Merkle)</li>
+<li><code>Pending</code> when all providers fail (never unsigned local clock)</li>
+<li>Truncate/replay after close detected by anchor mismatch (<code>verify_close_anchor</code>)</li>
+</ul>
+<h2 id="see-also"><a class="header" href="#see-also">See Also</a></h2>
+<ul>
+<li><a href="../diagrams/receipt-evidence-chain.html">Evidence Chain</a></li>
+<li><a href="../diagrams/fencing-lease.html">Fencing &amp; Lease</a></li>
+</ul>
 
                     </main>
 

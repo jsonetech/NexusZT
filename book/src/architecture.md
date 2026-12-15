@@ -53,4 +53,4 @@ nexus-zt-rust/
 
 * [Diagrams](./diagrams.md)
 * [Tier Model](./tiers-model.md)
-* [Ports E/I/A/K](./ports-eiak.md)
+* [Tiers Model (E/I/A/K ports)](./tiers-model.md)

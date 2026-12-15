@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-8e90b40d.js";
+            window.path_to_searchindex_js = "searchindex-c0c95ef7.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-1a2fd7c8.js"></script>
+        <script src="toc-1673633e.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -175,52 +175,65 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="acp-policy"><a class="header" href="#acp-policy">ACP Policy</a></h1>
-<p>The NEXUS-ACP (Agent-Client Protocol) policy layer is the portable invariant of the Sentinel platform. It defines how receipts are emitted, signed, chained, and verified across all platform tiers.</p>
-<h2 id="receipt-kinds"><a class="header" href="#receipt-kinds">Receipt kinds</a></h2>
+<p>The ACP (Agent Control Policy) layer governs what actions an agent can take on which resources.</p>
+<h2 id="receipt-kinds"><a class="header" href="#receipt-kinds">Receipt Kinds</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Kind</th><th>Description</th><th>Status</th></tr>
+<tr><th>Kind</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Decision</code></td><td>ACP decision receipt</td><td>Implemented</td></tr>
-<tr><td><code>Observation</code></td><td>Observation receipt</td><td>Implemented</td></tr>
-<tr><td><code>AuditGap</code></td><td>Audit gap marker</td><td>Implemented</td></tr>
-<tr><td><code>Posture</code></td><td>Posture/tier probe receipt</td><td>Implemented (T1–T5 wiring)</td></tr>
-<tr><td><code>SessionEnd</code></td><td>Session close record with anchor</td><td>Implemented (G3)</td></tr>
+<tr><td><code>Decision</code></td><td>An access decision (Allow/Deny/Ask)</td></tr>
+<tr><td><code>Observation</code></td><td>An observed event or state</td></tr>
+<tr><td><code>AuditGap</code></td><td>A gap in the audit trail</td></tr>
+<tr><td><code>Posture</code></td><td>Posture probe result (e_tier, i_tier, a_tier, k_tier, platform, degraded, host_is_nested)</td></tr>
+<tr><td><code>SessionEnd</code></td><td>Session close record (record_count, session_hash, duration_ms, anchor)</td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="evidence-chain"><a class="header" href="#evidence-chain">Evidence chain</a></h2>
-<p>Every receipt carries <code>seq</code> and <code>prevHash</code> to form a tamper-evident chain. <code>load_last_chains</code> reloads the chain from disk on restart. <code>canonical_strict</code> serialization rejects duplicate keys, control characters, and non-finite floats. Ed25519 signatures provide domain-separated verification.</p>
-<h2 id="ports-eiak"><a class="header" href="#ports-eiak">Ports (E/I/A/K)</a></h2>
-<p>Six enforcement ports are defined in <code>nx-assurance/src/spi.rs</code>:</p>
+<h2 id="evidence-chain"><a class="header" href="#evidence-chain">Evidence Chain</a></h2>
+<p>Receipts are hash-chained per session: <code>seq</code>, <code>prevHash</code>, <code>payload_sha256</code>, Ed25519 signature. The chain is verified on startup via <code>recover_chains()</code>.</p>
+<h2 id="canonical-serialization"><a class="header" href="#canonical-serialization">Canonical Serialization</a></h2>
+<p>All receipts use <code>canonical_strict</code> serialization with:</p>
 <ul>
-<li><code>EnforcementPort</code> — declared / probe / apply / revoke</li>
-<li><code>IsolationPort</code> — declared / probe / spawn / freeze / destroy</li>
-<li><code>AttestationPort</code> — declared / measure / quote / verify</li>
-<li><code>KeyCustodyPort</code> — declared / wrap / sign / lock (no <code>read_key</code>)</li>
-<li><code>TimeSource</code> — monotonic_ns / wall_rfc3339 / skew_ms</li>
-<li><code>EntropySource</code> — fill</li>
+<li>Duplicate key rejection</li>
+<li>Float rejection at any depth</li>
+<li>Control character rejection</li>
+<li>Domain separation (v1.1 / v1.2)</li>
 </ul>
-<p><code>KeyCustodyPort</code> deliberately exposes only <code>sign</code>, never <code>read_key</code>. <code>wrap()</code> returns a <code>WrappedKey{key_id, tier, blob}</code>.</p>
-<h2 id="fail-closed-rules"><a class="header" href="#fail-closed-rules">Fail-closed rules</a></h2>
+<h2 id="ports-eiak"><a class="header" href="#ports-eiak">Ports E/I/A/K</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Port</th><th>Methods</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td><code>EnforcementPort</code></td><td>declared, probe, apply, revoke</td><td>Policy enforcement</td></tr>
+<tr><td><code>IsolationPort</code></td><td>declared, probe, spawn, freeze, destroy</td><td>Process/isolation</td></tr>
+<tr><td><code>AttestationPort</code></td><td>declared, measure, quote, verify</td><td>Attestation</td></tr>
+<tr><td><code>KeyCustodyPort</code></td><td>declared, wrap, sign, lock</td><td>Key custody (sign only, no read_key)</td></tr>
+<tr><td><code>TimeSource</code></td><td>monotonic_ns, wall_rfc3339, skew_ms</td><td>Time</td></tr>
+<tr><td><code>EntropySource</code></td><td>fill</td><td>Entropy</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="fail-closed-rules"><a class="header" href="#fail-closed-rules">Fail-Closed Rules</a></h2>
 <ul>
-<li><code>probe()</code> decides the real tier; <code>declared()</code> is aspiration.</li>
-<li>If <code>probe() &lt; declared()</code>, degrade honestly and record it.</li>
-<li>Absent mechanisms report <code>T0</code> and fail closed.</li>
-<li>Never claim a tier above the real mechanism.</li>
+<li>If <code>probe() &lt; declared()</code> → degrade, register, never lie</li>
+<li><code>level &gt; 0</code> ⇒ never Allow (kill switch)</li>
+<li>Kill switch monotonicity: <code>level(t+1) &gt;= level(t)</code> except signed override</li>
+<li>Override requires verified Ed25519 signature, <code>target &lt; current</code> for de-escalation</li>
 </ul>
 
                     </main>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="diagrams.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="tiers-model.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="receipt-kinds.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="sentinel-assurance.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -230,11 +243,11 @@
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="diagrams.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="tiers-model.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="receipt-kinds.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="sentinel-assurance.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

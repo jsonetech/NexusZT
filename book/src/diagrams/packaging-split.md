@@ -13,6 +13,10 @@ The original `nexus-gateway` linked all three (directly and transitively via `ne
 3. `nexus-gateway` now calls `nexus_sentinel::run_*` instead of duplicating ACP functions
 4. Retargeted the P2-09 arch gate to `nexus-sentinel`
 
+## Diagrama
+
+![Packaging Split](./images/packaging-split.png)
+
 ## DOT Source
 
 The diagram source is at `docs/diagrams/packaging-split.dot`.

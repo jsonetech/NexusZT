@@ -31,6 +31,6 @@ NEXUS-ZT can be self-hosted on Linux, Windows, and macOS.
 
 ## See Also
 
-* [Architecture Overview](./architecture.md)
+* [Architecture Overview](../architecture.md)
 * [Release](./release.md)
-* [Diagrams](./diagrams.md)
+* [Diagrams](../diagrams.md)

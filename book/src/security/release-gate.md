@@ -23,5 +23,5 @@ No tier is claimed above the real mechanism. `probe()` returns `T0` when no mech
 
 ## See Also
 
-* [Deployment](./operations/deployment.md)
+* [Deployment](../operations/deployment.md)
 * [Receipt Integrity](./receipt-integrity.md)

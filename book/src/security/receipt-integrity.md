@@ -40,5 +40,5 @@ All receipts use `canonical_strict`:
 
 ## See Also
 
-* [Evidence Chain](./diagrams/receipt-evidence-chain.md)
-* [Fencing & Lease](./diagrams/fencing-lease.md)
+* [Evidence Chain](../diagrams/receipt-evidence-chain.md)
+* [Fencing & Lease](../diagrams/fencing-lease.md)

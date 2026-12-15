@@ -20,6 +20,10 @@ When a session closes:
 3. If all anchor providers fail, `Pending` is recorded (never an unsigned local clock)
 4. Any attempt to truncate/replay after close fails closed if the anchor root doesn't match (`verify_close_anchor`)
 
+## Diagrama
+
+![Receipt Evidence Chain](./images/receipt-evidence-chain.png)
+
 ## DOT Source
 
 The diagram source is at `docs/diagrams/receipt-evidence-chain.dot`.

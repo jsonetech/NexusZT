@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-8e90b40d.js";
+            window.path_to_searchindex_js = "searchindex-c0c95ef7.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-1a2fd7c8.js"></script>
+        <script src="toc-1673633e.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -175,6 +175,86 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="workspace-layout"><a class="header" href="#workspace-layout">Workspace Layout</a></h1>
+<p>This document describes the physical organization of the <code>nexus-zt-rust</code> workspace.</p>
+<h2 id="root"><a class="header" href="#root">Root</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Path</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Cargo.toml</code></td><td>Workspace manifest; 22 crates + <code>libs/nx-receipt-format</code> + <code>xtask</code></td></tr>
+<tr><td><code>Cargo.lock</code></td><td>Locked dependency versions</td></tr>
+<tr><td><code>rust-toolchain.toml</code></td><td>Pinned Rust toolchain</td></tr>
+<tr><td><code>deny.toml</code></td><td>cargo-deny configuration (advisories, bans, licenses, sources)</td></tr>
+<tr><td><code>justfile</code></td><td>Common task shortcuts</td></tr>
+<tr><td><code>README.md</code></td><td>Project overview</td></tr>
+<tr><td><code>mise.toml</code></td><td>Tool versions (rust, cargo, cargo-deny, mdbook, cross) + tasks</td></tr>
+<tr><td><code>hk.pkl</code></td><td>Parallel lint/fix configuration</td></tr>
+<tr><td><code>pitchfork.toml</code></td><td>Local development daemons</td></tr>
+<tr><td><code>communique.toml</code></td><td>AI-generated release notes configuration</td></tr>
+<tr><td><code>fnox.toml</code></td><td>Encrypted/remote secret manager configuration</td></tr>
+<tr><td><code>.worktrunk/config.toml</code></td><td>Parallel git worktree management</td></tr>
+<tr><td><code>.gabarit/jigs/</code></td><td>Coding-agent jigs (verify-acp-vectors, xtask-arch, cargo-deny, workspace-tests)</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="crates"><a class="header" href="#crates"><code>crates/</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Crate</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td><code>nexus-acp</code></td><td>ACP policy + evidence chain (receipts, canonical_strict, Ed25519)</td></tr>
+<tr><td><code>nexus-acp-wire</code></td><td>PolicyGate + stdio proxy + agent</td></tr>
+<tr><td><code>nexus-acp-nexus</code></td><td>Receipt store + lease/fencing + signing key</td></tr>
+<tr><td><code>nexus-agent</code></td><td>Agent SDK + BudgetGuardView</td></tr>
+<tr><td><code>nexus-auth</code></td><td>Authentication</td></tr>
+<tr><td><code>nexus-browser</code></td><td>Browser automation</td></tr>
+<tr><td><code>nexus-context</code></td><td>Context management</td></tr>
+<tr><td><code>nexus-context-wasm</code></td><td>Context WASM bindings</td></tr>
+<tr><td><code>nexus-core</code></td><td>Core types + config</td></tr>
+<tr><td><code>nexus-crypto</code></td><td>Cryptography</td></tr>
+<tr><td><code>nexus-durable</code></td><td>Durable runtime</td></tr>
+<tr><td><code>nexus-gateway</code></td><td>Network/dashboard gateway</td></tr>
+<tr><td><code>nexus-network</code></td><td>Network stack</td></tr>
+<tr><td><code>nexus-providers</code></td><td>Providers</td></tr>
+<tr><td><code>nexus-secrets</code></td><td>Secret providers</td></tr>
+<tr><td><code>nexus-sentinel</code></td><td><strong>ACP/enforcement binary</strong> (P2-09: no network/secrets link)</td></tr>
+<tr><td><code>nx-assurance</code></td><td>Tiers E/I/A/K, kill switch, quorum, measurement (<strong>#![no_std]</strong>)</td></tr>
+<tr><td><code>nx-crypto-ct</code></td><td>Constant-time crypto (<strong>#![no_std]</strong>)</td></tr>
+<tr><td><code>nx-platform</code></td><td>OS-specific E/I/A/K adapters</td></tr>
+<tr><td><code>nx-runtime</code></td><td>probe_runtime_posture, reconcile_posture, fail-closed actuators</td></tr>
+<tr><td><code>nx-signer-service</code></td><td>K2 custody service (IPC + ACL)</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="libs"><a class="header" href="#libs"><code>libs/</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Crate</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td><code>nx-receipt-format</code></td><td>Receipt schema (Posture, SessionEnd, PostureRef, PredecessorRef)</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="xtask"><a class="header" href="#xtask"><code>xtask/</code></a></h2>
+<p>Architecture purity assertions (no_std, acyclic, binary-linkage, BINSEC eligibility, crate isolation) and the real Rust TCK runner.</p>
+<h2 id="book"><a class="header" href="#book"><code>book/</code></a></h2>
+<p>Enterprise documentation built with mdBook (see <code>book/book.toml</code> and <code>book/SUMMARY.md</code>).</p>
+<h2 id="docs"><a class="header" href="#docs"><code>docs/</code></a></h2>
+<p>Specifications (<code>NEW-DEV-SPEC-00.md</code>, <code>ARCHITECTURE.md</code>, <code>OLD-DEV-SPEC-01/02/03.md</code> marked obsolete) and Graphviz diagrams (<code>docs/diagrams/</code>).</p>
+<h2 id="odd"><a class="header" href="#odd"><code>odd/</code></a></h2>
+<p>ODD (Organic Driven Development) task tracking (<code>odd/tasks/dev-spec-00-completion.md</code>).</p>
+<h2 id="user-owned-not-touched"><a class="header" href="#user-owned-not-touched">User-Owned (NOT touched)</a></h2>
+<ul>
+<li><code>.codegraph/</code> — CodeGraph index</li>
+<li><code>tmp/</code> — Temporary artifacts</li>
+<li><code>docs/NVIDIA API Trial Terms of Service.pdf</code> — User-provided PDF</li>
+</ul>
 
                     </main>
 
