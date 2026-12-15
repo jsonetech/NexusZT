@@ -1,6 +1,6 @@
 #[allow(dead_code)]
-#[path = "../src/arch.rs"]
-mod arch;
+#[path = "../src/lib.rs"]
+mod xtask;
 
 use std::collections::BTreeMap;
 
@@ -23,7 +23,7 @@ fn closure_contains_a_direct_forbidden_dependency() {
         ("nexus-browser", &[]),
     ]);
 
-    let closure = arch::transitive_closure(&graph, "nexus-gateway").expect("closure");
+    let closure = xtask::arch::transitive_closure(&graph, "nexus-gateway").expect("closure");
     assert!(closure.contains("nexus-browser"));
 }
 
@@ -35,7 +35,7 @@ fn closure_contains_a_transitive_forbidden_dependency() {
         ("nexus-network", &[]),
     ]);
 
-    let closure = arch::transitive_closure(&graph, "nexus-gateway").expect("closure");
+    let closure = xtask::arch::transitive_closure(&graph, "nexus-gateway").expect("closure");
     assert!(closure.contains("ui"));
     assert!(closure.contains("nexus-network"));
     assert!(!closure.contains("nexus-gateway"));
@@ -45,7 +45,7 @@ fn closure_contains_a_transitive_forbidden_dependency() {
 fn closure_accepts_a_clean_gateway_graph() {
     let graph = graph(&[("nexus-gateway", &["nexus-acp"]), ("nexus-acp", &[])]);
 
-    let closure = arch::transitive_closure(&graph, "nexus-gateway").expect("closure");
+    let closure = xtask::arch::transitive_closure(&graph, "nexus-gateway").expect("closure");
     for forbidden in ["nexus-browser", "nexus-network", "nexus-secrets"] {
         assert!(!closure.contains(forbidden));
     }
@@ -55,7 +55,7 @@ fn closure_accepts_a_clean_gateway_graph() {
 fn closure_fails_closed_when_the_root_is_missing() {
     let graph = graph(&[("nexus-acp", &[])]);
 
-    let error = arch::transitive_closure(&graph, "nexus-gateway")
+    let error = xtask::arch::transitive_closure(&graph, "nexus-gateway")
         .expect_err("missing root should fail closed");
     assert!(error.to_string().contains("missing from dependency graph"));
 }

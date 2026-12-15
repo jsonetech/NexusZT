@@ -4,7 +4,10 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 
 mod arch;
+mod progress;
 mod tck;
+
+use crate::progress::{diagnostic, with_job, with_steps};
 
 #[derive(Parser)]
 #[command(name = "xtask", about = "NEXUS-ZT workspace tasks")]
@@ -46,7 +49,20 @@ enum Command {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
-        Command::Arch => arch::run_all(),
+        Command::Arch => with_steps(
+            "xtask arch",
+            &[
+                "assert_workspace_acyclic",
+                "assert_sentinel_binary_linkage",
+                "assert_no_deps (nexus-acp)",
+                "assert_libs_isolated",
+                "assert_single_platform_crate",
+                "assert_no_platform_mechanism_claims",
+                "assert_binsec_eligible (nx-crypto-ct)",
+                "assert_no_std (nx-crypto-ct, nx-assurance)",
+            ],
+            |_| arch::run_all(),
+        ),
         Command::Tck {
             lanes,
             agent,
@@ -55,16 +71,19 @@ fn main() -> Result<()> {
             out_dir,
             filter,
             cache_lane_a,
-        } => tck::run_tck(
-            &lanes,
-            &agent,
-            tck::TckOptions {
-                tck_tag,
-                auth_method,
-                out_dir,
-                filter,
-                cache_lane_a,
-            },
-        ),
+        } => with_job("xtask tck", || {
+            diagnostic("tck.cli", &format!("lanes={lanes} agent={agent}"));
+            tck::run_tck(
+                &lanes,
+                &agent,
+                tck::TckOptions {
+                    tck_tag,
+                    auth_method,
+                    out_dir,
+                    filter,
+                    cache_lane_a,
+                },
+            )
+        }),
     }
 }

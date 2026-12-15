@@ -7700,34 +7700,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "daf8dba3b7eb870caf1ddeed7bc9d2a049f3cfdfae7cb521b087cc33ae4c49da"
 
 [[package]]
-name = "usage-argv"
-version = "6.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95e0e816704b1c059bade81820deb21681403e303b7b1b43f7d103ccca52a561"
-
-[[package]]
-name = "usage-derive"
-version = "6.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9449158af608b02af78037717ff5e4a36a9f2c82dbadcff7e5fd2e2d84df959d"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
- "toml",
-]
-
-[[package]]
-name = "usage-rs"
-version = "6.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c296fe5806b82d0d80374bb56ccd31cd9fe5c49b4b0e5683de6231416bd976d"
-dependencies = [
- "usage-argv",
- "usage-derive",
-]
-
-[[package]]
 name = "utf-8"
 version = "0.7.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8394,10 +8366,10 @@ dependencies = [
  "cargo_metadata",
  "clap",
  "clx",
+ "console 0.15.11",
  "serde_json",
  "sha2 0.11.3",
  "shell-words",
- "usage-rs",
 ]
 
 [[package]]

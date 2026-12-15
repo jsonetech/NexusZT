@@ -1,6 +1,6 @@
 #[allow(dead_code)]
-#[path = "../src/arch.rs"]
-mod arch;
+#[path = "../src/lib.rs"]
+mod xtask;
 
 use std::path::PathBuf;
 
@@ -23,7 +23,7 @@ impl EnforcementPort for FakePlatform {
 "#,
     );
 
-    let error = arch::check_platform_probe_claims(&sources)
+    let error = xtask::arch::check_platform_probe_claims(&sources)
         .expect_err("hardcoded Tier::T2 probe() must be rejected");
     assert!(
         error.to_string().contains("Tier::T2/T3"),
@@ -43,7 +43,7 @@ impl EnforcementPort for FakePlatform {
 "#,
     );
 
-    let error = arch::check_platform_probe_claims(&sources)
+    let error = xtask::arch::check_platform_probe_claims(&sources)
         .expect_err("hardcoded Tier::T3 probe() must be rejected");
     assert!(
         error.to_string().contains("Tier::T2/T3"),
@@ -67,7 +67,7 @@ impl EnforcementPort for NativeE2Enforcer {
 "#,
     );
 
-    arch::check_platform_probe_claims(&sources).expect("Tier::T2 with real detection must pass");
+    xtask::arch::check_platform_probe_claims(&sources).expect("Tier::T2 with real detection must pass");
 }
 
 #[test]
@@ -86,7 +86,7 @@ impl EnforcementPort for ProtocolEnforcer {
 "#,
     );
 
-    arch::check_platform_probe_claims(&sources).expect("T0/T1 stub mode must pass (warning only)");
+    xtask::arch::check_platform_probe_claims(&sources).expect("T0/T1 stub mode must pass (warning only)");
 }
 
 #[test]
@@ -103,5 +103,5 @@ impl FakePlatform {
 "#,
     );
 
-    arch::check_platform_probe_claims(&sources).expect("source without probe() must pass");
+    xtask::arch::check_platform_probe_claims(&sources).expect("source without probe() must pass");
 }

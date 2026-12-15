@@ -121,10 +121,10 @@ prometheus = { version = "0.13", default-features = false }
 # jdx ecosystem tooling integration (authorized 2026-12-15).
 # clx: CLI components (progress jobs, OSC, styling, diagnostics JSONL) for xtask tck/arch output.
 clx = "1"
+# console: terminal detection (isatty, user_attended_stderr) used by progress module.
+console = "0.15"
 # demand: Rust prompt library (input/select/multiselect/confirm/dialog/spinner) for nexus-sentinel interactive mode.
 demand = "2"
-# usage-rs: portable KDL spec for CLI (derive parser, help, completions, docs, man pages, SDKs).
-usage-rs = "6"
 
 [profile.release]
 lto = "thin"

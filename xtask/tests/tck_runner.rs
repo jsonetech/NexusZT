@@ -1,12 +1,12 @@
-#[path = "../src/tck.rs"]
-mod tck;
+#[path = "../src/lib.rs"]
+mod xtask;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
-use tck::{
+use xtask::tck::{
     analyze_values, execute_lanes_with, lockfile_version, parse_lanes, CommandOutput, CommandSpec,
     Lane, TckOptions,
 };

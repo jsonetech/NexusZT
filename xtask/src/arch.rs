@@ -312,7 +312,9 @@ fn workspace_dependency_graph(meta: &Metadata) -> Result<BTreeMap<String, Vec<St
             format!("architecture violation: workspace package `{id}` missing from cargo metadata")
         })?;
         let node = nodes.get(id).with_context(|| {
-            format!("architecture violation: dependency graph node for `{id}` missing from cargo metadata")
+            format!(
+                "architecture violation: dependency graph node for `{id}` missing from cargo metadata"
+            )
         })?;
         let mut dependencies = Vec::new();
 

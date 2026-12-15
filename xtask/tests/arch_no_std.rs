@@ -1,8 +1,8 @@
 #[allow(dead_code)]
-#[path = "../src/arch.rs"]
-mod arch;
+#[path = "../src/lib.rs"]
+mod xtask;
 
-use arch::has_no_std_attribute;
+use xtask::arch::has_no_std_attribute;
 
 #[test]
 fn accepts_plain_no_std_attribute() {

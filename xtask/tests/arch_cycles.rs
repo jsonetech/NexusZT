@@ -1,6 +1,6 @@
 #[allow(dead_code)]
-#[path = "../src/arch.rs"]
-mod arch;
+#[path = "../src/lib.rs"]
+mod xtask;
 
 use std::collections::BTreeMap;
 
@@ -12,7 +12,7 @@ fn rejects_a_workspace_dependency_cycle() {
         ("gamma".to_owned(), vec!["alpha".to_owned()]),
     ]);
 
-    let error = arch::assert_acyclic(&graph).expect_err("cycle should be rejected");
+    let error = xtask::arch::assert_acyclic(&graph).expect_err("cycle should be rejected");
     assert!(
         error.to_string().contains("workspace dependency cycle"),
         "unexpected error: {error}"
@@ -27,5 +27,5 @@ fn accepts_an_acyclic_workspace_dependency_graph() {
         ("gamma".to_owned(), Vec::new()),
     ]);
 
-    arch::assert_acyclic(&graph).expect("acyclic graph should be accepted");
+    xtask::arch::assert_acyclic(&graph).expect("acyclic graph should be accepted");
 }

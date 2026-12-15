@@ -1,8 +1,8 @@
 #[allow(dead_code)]
-#[path = "../src/arch.rs"]
-mod arch;
+#[path = "../src/lib.rs"]
+mod xtask;
 
-use arch::has_std_path;
+use xtask::arch::has_std_path;
 
 #[test]
 fn rejects_a_real_std_path() {

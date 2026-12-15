@@ -112,6 +112,7 @@ pub fn run_tck(lanes: &str, agent_command: &str, options: TckOptions) -> Result<
         bail!("--agent must not be empty");
     }
     let work_dir = std::env::current_dir().context("failed to determine current directory")?;
+
     run_status(
         &CommandSpec {
             program: "cargo".to_owned(),
@@ -127,6 +128,7 @@ pub fn run_tck(lanes: &str, agent_command: &str, options: TckOptions) -> Result<
         },
         "failed to build nexus-acp-proxy",
     )?;
+
     run_status(
         &CommandSpec {
             program: "uv".to_owned(),
@@ -143,10 +145,17 @@ pub fn run_tck(lanes: &str, agent_command: &str, options: TckOptions) -> Result<
         },
         "failed to install acp-tck via uv",
     )?;
+
     let proxy_bin = work_dir
         .join("target")
         .join("release")
         .join(format!("nexus-acp-proxy{}", std::env::consts::EXE_SUFFIX));
+
+    let lane_names: Vec<&str> = lanes.iter().map(|l| l.name()).collect();
+    for lane_name in &lane_names {
+        println!("=== TCX Lane {lane_name} ===");
+    }
+
     execute_lanes_with(
         &lanes,
         agent_command,
@@ -160,7 +169,7 @@ pub fn run_tck(lanes: &str, agent_command: &str, options: TckOptions) -> Result<
 #[allow(dead_code)] // Used by the xtask binary; integration tests include this file as a module.
 fn run_status(spec: &CommandSpec, message: &str) -> Result<()> {
     let output = run_command(spec)?;
-    print_output("setup", &output);
+    print_lane_output("setup", &output);
     if output.code != 0 {
         bail!("{message} (exit {})", output.code);
     }
@@ -348,7 +357,7 @@ where
 
     let mut failed = Vec::new();
     for (lane, output) in &outcomes {
-        print_output(lane.name(), output);
+        print_lane_output(lane.name(), output);
         if output.code != 0 {
             failed.push(format!("{}(exit {})", lane.name(), output.code));
         }
@@ -373,8 +382,15 @@ where
     Ok(())
 }
 
-fn print_output(label: &str, output: &CommandOutput) {
-    println!("=== {label} (exit {}) ===", output.code);
+fn print_lane_output(label: &str, output: &CommandOutput) {
+    let status = if output.code == 0 { "PASS" } else { "FAIL" };
+    println!(
+        "{} Lane {} (exit {}) [{}]",
+        "=".repeat(10),
+        label,
+        output.code,
+        status
+    );
     if !output.stdout.trim().is_empty() {
         println!("{}", output.stdout.trim_end());
     }
