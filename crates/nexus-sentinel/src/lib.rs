@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
+use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
 
 /// Terminal Auth provisioning (`--setup`).
 ///
@@ -99,6 +99,7 @@ pub async fn run_acp_mode() -> Result<()> {
         );
     }
     let chains = recovery.chains;
+    let predecessors = recovery.predecessors;
 
     let gate = nexus_acp_wire::PolicyGate::try_new(
         std::env::var("NEXUS_ACP_TENANT").unwrap_or_else(|_| "default".to_owned()),
@@ -108,7 +109,8 @@ pub async fn run_acp_mode() -> Result<()> {
         Arc::new(nexus_acp_nexus::CryptoReceiptSigner::new(signer)),
         Arc::new(nexus_acp_nexus::FileReceiptSink::new(receipt_log_path)),
     )?
-    .with_initial_chains(chains);
+    .restore_with_predecessors(chains, predecessors)
+    .with_context(|| "cannot restore the receipt chain without a predecessor link")?;
 
     nexus_acp_wire::run_stdio_proxy(gate)
         .await
@@ -150,7 +152,7 @@ pub fn run_posture_mode() -> Result<()> {
     };
 
     let receipt_log_path = nexus_acp::hub::receipt_log_path(&state_dir);
-    let chains = nexus_acp::ReceiptStore::new(&receipt_log_path)
+    let recovery = nexus_acp::ReceiptStore::new(&receipt_log_path)
         .recover_chains()
         .with_context(|| {
             format!(
@@ -158,8 +160,7 @@ pub fn run_posture_mode() -> Result<()> {
                  or set NEXUS_ACP_RECEIPT_LOG to a new path, and start again",
                 receipt_log_path.display()
             )
-        })?
-        .chains;
+        })?;
     let gate = nexus_acp_wire::PolicyGate::try_new(
         std::env::var("NEXUS_ACP_TENANT").unwrap_or_else(|_| "default".to_owned()),
         Arc::new(nexus_acp_nexus::StaticBudgetView::default()),
@@ -168,7 +169,8 @@ pub fn run_posture_mode() -> Result<()> {
         Arc::new(nexus_acp_nexus::CryptoReceiptSigner::new(signer)),
         Arc::new(nexus_acp_nexus::FileReceiptSink::new(&receipt_log_path)),
     )?
-    .with_initial_chains(chains);
+    .restore_with_predecessors(recovery.chains, recovery.predecessors)
+    .with_context(|| "cannot restore the receipt chain without a predecessor link")?;
 
     let declared = nx_runtime::declared_base_posture();
     let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);

@@ -63,6 +63,54 @@ pub struct PostureRef {
     pub hash: String,
 }
 
+/// Signed link from the first receipt of a respawned chain to the terminal state
+/// of its predecessor. Omitted from canonical bytes when absent, so receipts that
+/// never crossed a process boundary keep their frozen byte shape.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PredecessorRef {
+    /// Session id of the predecessor chain.
+    pub session_id: String,
+    /// Last sequence number present in the predecessor chain.
+    pub last_seq: u64,
+    /// Recovered `payload_sha256` of the predecessor chain's terminal receipt.
+    pub terminal_hash: String,
+}
+
+impl PredecessorRef {
+    /// Builds the wire-shape JSON value embedded in a receipt payload.
+    #[must_use]
+    pub fn to_value(&self) -> Value {
+        serde_json::json!({
+            "sessionId": self.session_id,
+            "lastSeq": self.last_seq,
+            "terminalHash": self.terminal_hash,
+        })
+    }
+
+    /// Reads a predecessor reference from a receipt payload, if present.
+    #[must_use]
+    pub fn from_receipt(receipt: &Value) -> Option<Self> {
+        let link = receipt.get("predecessorRef")?;
+        let session_id = link["sessionId"].as_str()?;
+        let last_seq = link["lastSeq"].as_u64()?;
+        let terminal_hash = link["terminalHash"].as_str()?;
+        Some(Self {
+            session_id: session_id.to_owned(),
+            last_seq,
+            terminal_hash: terminal_hash.to_owned(),
+        })
+    }
+
+    /// Returns whether this reference matches a chain position exactly.
+    #[must_use]
+    pub fn matches_chain(&self, session_id: &str, next_seq: u64, terminal_hash: &str) -> bool {
+        self.session_id == session_id
+            && self.last_seq.saturating_add(1) == next_seq
+            && self.terminal_hash == terminal_hash
+    }
+}
+
 /// Who actually made the final decision returned on the wire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -100,6 +148,10 @@ pub enum ReceiptError {
     /// Ed25519 signature, schema, or hash verification failed.
     #[error("receipt verification failed: {0}")]
     VerificationFailed(String),
+    /// A respawn presented a missing or mismatched predecessor reference, or a
+    /// receipt regressed its sequence: continuing would fork the audit trail.
+    #[error("chain bifurcation detected: {0}")]
+    ChainFork(String),
     /// File I/O error.
     #[error("receipt store I/O error: {0}")]
     Io(#[from] std::io::Error),
@@ -956,6 +1008,9 @@ where
 pub struct ChainRecovery {
     /// Next `(seq, prevHash)` for every `sessionId` that has receipts.
     pub chains: BTreeMap<String, (u64, String)>,
+    /// Predecessor link built from the recovered terminal state of each session.
+    /// The restore path attaches this to the first receipt emitted after a respawn.
+    pub predecessors: BTreeMap<String, PredecessorRef>,
     /// 1-based numbers of the lines that were ignored because they are not receipts
     /// at all (typically a write torn by a crash or a full disk).
     pub skipped_lines: Vec<usize>,
@@ -1029,6 +1084,7 @@ impl ReceiptStore {
     /// Returns [`ReceiptError`] if reading fails or any receipt in the log is invalid.
     pub fn recover_chains(&self) -> Result<ChainRecovery, ReceiptError> {
         let mut recovery = ChainRecovery::default();
+        let mut next_seq: BTreeMap<String, u64> = BTreeMap::new();
         for_each_line(&self.path, |line_no, line| {
             let Ok(signed) = serde_json::from_str::<SignedReceipt>(line) else {
                 recovery.skipped_lines.push(line_no);
@@ -1042,7 +1098,21 @@ impl ReceiptStore {
                 .map_or(GENESIS_PREV_HASH, |(_, h)| h.as_str());
             verify_receipt_strict(&signed, Some(expected_prev))?;
 
+            let expected_seq = next_seq.get(sid).copied().unwrap_or(0);
             if let Some(seq) = signed.receipt["seq"].as_u64() {
+                if seq != expected_seq {
+                    return Err(ReceiptError::ChainFork(format!(
+                        "session {sid} receipt seq {seq} does not continue at {expected_seq}"
+                    )));
+                }
+                if let Some(predecessor) = PredecessorRef::from_receipt(&signed.receipt) {
+                    if !predecessor.matches_chain(sid, expected_seq, expected_prev) {
+                        return Err(ReceiptError::ChainFork(format!(
+                            "session {sid} predecessorRef does not match recovered chain state"
+                        )));
+                    }
+                }
+                next_seq.insert(sid.to_owned(), seq.saturating_add(1));
                 recovery.chains.insert(
                     sid.to_owned(),
                     (seq.saturating_add(1), signed.payload_sha256),
@@ -1050,6 +1120,20 @@ impl ReceiptStore {
             }
             Ok(())
         })?;
+        recovery.predecessors = recovery
+            .chains
+            .iter()
+            .map(|(sid, (next, terminal_hash))| {
+                (
+                    sid.clone(),
+                    PredecessorRef {
+                        session_id: sid.clone(),
+                        last_seq: next.saturating_sub(1),
+                        terminal_hash: terminal_hash.clone(),
+                    },
+                )
+            })
+            .collect();
         Ok(recovery)
     }
 
@@ -1061,6 +1145,44 @@ impl ReceiptStore {
     pub fn load_last_chains(&self) -> Result<BTreeMap<String, (u64, String)>, ReceiptError> {
         Ok(self.recover_chains()?.chains)
     }
+}
+
+/// Validates predecessor references presented at the restore boundary against the
+/// currently recovered chain state.
+///
+/// Every session that carries prior chain state must present a matching
+/// [`PredecessorRef`]. A missing reference means the respawn would silently
+/// restart at `seq == 0`; a mismatched reference means the chain would be
+/// bifurcated. Both fail closed with [`ReceiptError::ChainFork`].
+///
+/// # Errors
+///
+/// Returns [`ReceiptError::ChainFork`] when a reference is missing, names the
+/// wrong session, or disagrees with the recovered `lastSeq`/`terminalHash`.
+pub fn validate_restore_predecessors(
+    recovered: &BTreeMap<String, (u64, String)>,
+    presented: &BTreeMap<String, PredecessorRef>,
+) -> Result<(), ReceiptError> {
+    for (sid, (next_seq, terminal_hash)) in recovered {
+        let Some(reference) = presented.get(sid) else {
+            return Err(ReceiptError::ChainFork(format!(
+                "missing predecessorRef for respawned session {sid}"
+            )));
+        };
+        if !reference.matches_chain(sid, *next_seq, terminal_hash) {
+            return Err(ReceiptError::ChainFork(format!(
+                "predecessorRef for session {sid} does not match recovered chain state"
+            )));
+        }
+    }
+    for sid in presented.keys() {
+        if !recovered.contains_key(sid) {
+            return Err(ReceiptError::ChainFork(format!(
+                "predecessorRef for session {sid} has no recovered chain"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Encodes `bytes` as lowercase hexadecimal.

@@ -38,6 +38,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         );
     }
     let chains = recovery.chains;
+    let predecessors = recovery.predecessors;
 
     let gate = PolicyGate::try_new(
         "default",
@@ -47,6 +48,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         Arc::new(signer),
         Arc::new(FileReceiptSink::new(receipt_path)),
     )?
-    .with_initial_chains(chains);
+    .restore_with_predecessors(chains, predecessors)
+    .map_err(|err| {
+        format!("cannot restore the receipt chain: {err}. Starting at seq 0 would fork the audit trail.")
+    })?;
     run_stdio_proxy(gate).await
 }

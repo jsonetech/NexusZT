@@ -13,10 +13,11 @@ use agent_client_protocol::{
 };
 use nexus_acp::{
     build_posture, build_v1_1, build_v1_2, canonical, decide_elicitation, decide_with_context,
-    ed25519_kat, guard_links, sha256_hex, sign_with_spi, BudgetView, Clock, CompleteOnce,
-    DecidedBy, Decision, DecisionContext, DecisionRef, EpochGuard, Policy, PolicySource,
-    PostureBuildInput, PostureWithAgentVersion, ReceiptBuildInput, ReceiptKind, ReceiptSigner,
-    ReceiptSink, ReceiptV12BuildInput, Scope, SignedReceipt, TurnCounterStore, GENESIS_PREV_HASH,
+    ed25519_kat, guard_links, sha256_hex, sign_with_spi, validate_restore_predecessors, BudgetView,
+    Clock, CompleteOnce, DecidedBy, Decision, DecisionContext, DecisionRef, EpochGuard, Policy,
+    PolicySource, PostureBuildInput, PostureWithAgentVersion, PredecessorRef, ReceiptBuildInput,
+    ReceiptError, ReceiptKind, ReceiptSigner, ReceiptSink, ReceiptV12BuildInput, Scope,
+    SignedReceipt, TurnCounterStore, GENESIS_PREV_HASH,
 };
 use serde_json::{json, Value};
 
@@ -160,6 +161,9 @@ pub struct PolicyGate<B, C, P, S, K> {
     session_parents: Arc<Mutex<BTreeMap<String, String>>>,
     pending_decisions: Arc<Mutex<BTreeMap<String, ApprovedDecision>>>,
     gap_tracker: Arc<Mutex<BTreeMap<String, (u64, u64)>>>,
+    /// Predecessor link to attach to the first receipt emitted for each restored
+    /// session after a respawn. Removed once that receipt is durably appended.
+    pending_predecessors: Arc<Mutex<BTreeMap<String, PredecessorRef>>>,
 }
 
 impl<B, C, P, S, K> PolicyGate<B, C, P, S, K>
@@ -230,6 +234,7 @@ where
             session_parents: Arc::new(Mutex::new(BTreeMap::new())),
             pending_decisions: Arc::new(Mutex::new(BTreeMap::new())),
             gap_tracker: Arc::new(Mutex::new(BTreeMap::new())),
+            pending_predecessors: Arc::new(Mutex::new(BTreeMap::new())),
         })
     }
 
@@ -280,15 +285,86 @@ where
             .unwrap_or_else(|e| panic!("{e}"))
     }
 
-    /// Restores per-`sessionId` `(seq, prevHash)` state from disk on restart.
+    /// Restores per-`sessionId` `(seq, prevHash)` state from disk on restart and
+    /// derives the predecessor link carried by the first post-respawn receipt.
     #[must_use]
     pub fn with_initial_chains(self, initial: BTreeMap<String, (u64, String)>) -> Self {
-        if let Ok(mut chains) = self.chains.lock() {
-            for (sid, (seq, prev_hash)) in initial {
-                chains.insert(sid, ChainState { seq, prev_hash });
+        let predecessors: BTreeMap<String, PredecessorRef> = initial
+            .iter()
+            .map(|(sid, (next_seq, terminal_hash))| {
+                (
+                    sid.clone(),
+                    PredecessorRef {
+                        session_id: sid.clone(),
+                        last_seq: next_seq.saturating_sub(1),
+                        terminal_hash: terminal_hash.clone(),
+                    },
+                )
+            })
+            .collect();
+        self.apply_restore(initial, predecessors)
+    }
+
+    /// Restores chain state after validating presented predecessor references
+    /// against the recovered chains. This is the checked respawn entry point:
+    /// a missing or mismatched reference fails closed instead of silently
+    /// restarting the session at `seq == 0`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReceiptError::ChainFork`] when the presented references do not
+    /// match the recovered chain state.
+    pub fn restore_with_predecessors(
+        self,
+        recovered: BTreeMap<String, (u64, String)>,
+        presented: BTreeMap<String, PredecessorRef>,
+    ) -> Result<Self, ReceiptError> {
+        validate_restore_predecessors(&recovered, &presented)?;
+        Ok(self.apply_restore(recovered, presented))
+    }
+
+    fn apply_restore(
+        self,
+        chains: BTreeMap<String, (u64, String)>,
+        predecessors: BTreeMap<String, PredecessorRef>,
+    ) -> Self {
+        if let Ok(mut pending) = self.pending_predecessors.lock() {
+            *pending = predecessors;
+        }
+        if let Ok(mut restored) = self.chains.lock() {
+            for (sid, (seq, prev_hash)) in chains {
+                restored.insert(sid, ChainState { seq, prev_hash });
             }
         }
         self
+    }
+
+    /// Removes the pending predecessor link for `session_id` and attaches it to
+    /// the receipt payload before it is signed.
+    fn attach_pending_predecessor(
+        &self,
+        session_id: &str,
+        receipt: &mut Value,
+    ) -> Option<PredecessorRef> {
+        let predecessor = self
+            .pending_predecessors
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(session_id);
+        if let Some(ref link) = predecessor {
+            receipt["predecessorRef"] = link.to_value();
+        }
+        predecessor
+    }
+
+    /// Returns a predecessor link to the pending set after a failed emit so the
+    /// next attempt still links the respawned chain to its predecessor.
+    fn rollback_predecessor(&self, predecessor: Option<PredecessorRef>) {
+        if let Some(link) = predecessor {
+            if let Ok(mut pending) = self.pending_predecessors.lock() {
+                pending.entry(link.session_id.clone()).or_insert(link);
+            }
+        }
     }
 
     /// Live pass-through kill-switch for active sessions (does not kill the process).
@@ -338,7 +414,7 @@ where
             option_id: None,
             rule_id: "K0.mode_transition",
         };
-        let receipt = build_v1_1(&ReceiptBuildInput {
+        let mut receipt = build_v1_1(&ReceiptBuildInput {
             params: &params,
             verdict: &verdict,
             policy_hash: &eff_hash,
@@ -352,11 +428,23 @@ where
             breaker_open: self.breaker_open.load(Ordering::Acquire),
             redaction: "root-relative",
         });
-        let signed = sign_with_spi(self.signer.as_ref(), receipt).ok()?;
+        let predecessor = self.attach_pending_predecessor(session_id, &mut receipt);
+        let signed = match sign_with_spi(self.signer.as_ref(), receipt) {
+            Ok(signed) => signed,
+            Err(_) => {
+                self.rollback_predecessor(predecessor);
+                return None;
+            }
+        };
         let receipt_bytes = serde_json::to_vec(&signed).unwrap_or_default();
-        self.sink
+        if self
+            .sink
             .append(&receipt_bytes, signed.signature_hex.as_bytes())
-            .ok()?;
+            .is_err()
+        {
+            self.rollback_predecessor(predecessor);
+            return None;
+        }
         if let Ok(mut chains) = self.chains.lock() {
             if let Some(st) = chains.get_mut(session_id) {
                 st.seq = st.seq.saturating_add(1);
@@ -415,7 +503,7 @@ where
 
         let ts = self.clock.now_rfc3339();
         let kid = self.signer.kid();
-        let receipt = build_posture(&PostureWithAgentVersion {
+        let mut receipt = build_posture(&PostureWithAgentVersion {
             base: PostureBuildInput {
                 ts: &ts,
                 kid: &kid,
@@ -433,12 +521,23 @@ where
             },
             agent_version: input.agent_version,
         });
-        let signed = sign_with_spi(self.signer.as_ref(), receipt)
-            .map_err(|_| PostureEmitError::SignFailed)?;
+        let predecessor = self.attach_pending_predecessor(input.session_id, &mut receipt);
+        let signed = match sign_with_spi(self.signer.as_ref(), receipt) {
+            Ok(signed) => signed,
+            Err(_) => {
+                self.rollback_predecessor(predecessor);
+                return Err(PostureEmitError::SignFailed);
+            }
+        };
         let receipt_bytes = serde_json::to_vec(&signed).unwrap_or_default();
-        self.sink
+        if self
+            .sink
             .append(&receipt_bytes, signed.signature_hex.as_bytes())
-            .map_err(|_| PostureEmitError::SinkFailed)?;
+            .is_err()
+        {
+            self.rollback_predecessor(predecessor);
+            return Err(PostureEmitError::SinkFailed);
+        }
         if let Ok(mut chains) = self.chains.lock() {
             if let Some(st) = chains.get_mut(input.session_id) {
                 st.seq = st.seq.saturating_add(1);
@@ -683,7 +782,7 @@ where
                 option_id: None,
                 rule_id: "G1.audit_gap",
             };
-            let gap_receipt = build_v1_2(&ReceiptV12BuildInput {
+            let mut gap_receipt = build_v1_2(&ReceiptV12BuildInput {
                 base: ReceiptBuildInput {
                     params: &json!({ "sessionId": session_id }),
                     verdict: &gap_verdict,
@@ -707,6 +806,7 @@ where
                     "lostCount": lost_count,
                 })),
             });
+            let gap_predecessor = self.attach_pending_predecessor(session_id, &mut gap_receipt);
             match sign_with_spi(self.signer.as_ref(), gap_receipt) {
                 Ok(gap_signed) => {
                     let gap_bytes = serde_json::to_vec(&gap_signed).unwrap_or_default();
@@ -721,11 +821,15 @@ where
                                 st.prev_hash = gap_signed.payload_sha256;
                             }
                         }
-                    } else if let Ok(mut g) = self.gap_tracker.lock() {
-                        g.insert(session_id.to_owned(), (from_seq, lost_count));
+                    } else {
+                        self.rollback_predecessor(gap_predecessor);
+                        if let Ok(mut g) = self.gap_tracker.lock() {
+                            g.insert(session_id.to_owned(), (from_seq, lost_count));
+                        }
                     }
                 }
                 Err(err) => {
+                    self.rollback_predecessor(gap_predecessor);
                     if let Ok(mut g) = self.gap_tracker.lock() {
                         g.insert(session_id.to_owned(), (from_seq, lost_count));
                     }
@@ -757,7 +861,7 @@ where
         };
 
         let ts = self.clock.now_rfc3339();
-        let receipt = if is_observed_op && !pass_through {
+        let mut receipt = if is_observed_op && !pass_through {
             build_v1_2(&ReceiptV12BuildInput {
                 base: ReceiptBuildInput {
                     params,
@@ -795,9 +899,11 @@ where
             })
         };
 
+        let predecessor = self.attach_pending_predecessor(session_id, &mut receipt);
         let signed = match sign_with_spi(self.signer.as_ref(), receipt) {
             Ok(s) => s,
             Err(err) => {
+                self.rollback_predecessor(predecessor);
                 tracing::error!(error = %err, "S0.sign_failed; degrading decision to Ask");
                 return (
                     nexus_acp::Verdict {
@@ -813,6 +919,7 @@ where
         let receipt_bytes = serde_json::to_vec(&signed).unwrap_or_default();
         let sig_bytes = signed.signature_hex.as_bytes();
         if let Err(err) = self.sink.append(&receipt_bytes, sig_bytes) {
+            self.rollback_predecessor(predecessor);
             if is_observed_op && !pass_through {
                 if let Ok(mut g) = self.gap_tracker.lock() {
                     let entry = g.entry(session_id.to_owned()).or_insert((seq, 0));
@@ -990,6 +1097,7 @@ where
                     let session_parents = Arc::clone(&self.session_parents);
                     let pending_decisions = Arc::clone(&self.pending_decisions);
                     let gap_tracker = Arc::clone(&self.gap_tracker);
+                    let pending_predecessors = Arc::clone(&self.pending_predecessors);
 
                     let sent = cx
                         .prepare_request_to(Client, req)
@@ -1019,6 +1127,7 @@ where
                             session_parents,
                             pending_decisions,
                             gap_tracker,
+                            pending_predecessors,
                         };
                         let _ = shadow_gate
                             .evaluate_with_outcome_and_record(
