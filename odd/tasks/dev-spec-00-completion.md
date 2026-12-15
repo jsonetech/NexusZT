@@ -65,6 +65,36 @@ Full read/write inside `C:\Users\sonet\Documents\GitHub\nexus-zt-rust` for the f
 - `cargo check -p nx-assurance --no-default-features` (no_std proof)
 - native RDD `gentle-ai review assess` per work-unit commit
 
+## Continuation batch: remaining production wiring (authorized 2026-12-15)
+
+Acceptance means a production path plus a negative test, never merely the existence of a type. No task may claim completion while its negative path is untested or its platform limitation is hidden. Do not touch the user-owned `.codegraph/`, `tmp/`, or PDF files.
+
+- [ ] **G5 — production fencing.** Route `FileReceiptSink::append` through lease/fencing, with durable error semantics. Positive: append succeeds with a valid lease. Negative: a ghost writer using the real `FileReceiptSink` is rejected before it can append. Closes RA-A92 only when the production path is proven.
+- [ ] **G1 — posture agent version.** Add optional `agentVersion` to the receipt format (omitted when absent) but require it on production emission. Wire `PostureReceiptInput`, `build_posture`, and both emitters. Positive: production receipt contains it and all 18 golden vectors verify. Negative: production emission without a version fails explicitly.
+- [x] **G7 — rustdoc.** Disambiguated the links as `fn@encode`/`fn@decode` in `nexus-agent/src/toon.rs:89`. Independent verification: `cargo doc -p nexus-agent --no-deps` exited 0 with zero warnings (RA-A106).
+- [ ] **G2 — predecessor reference.** Produce `PredecessorRef {sessionId,lastSeq,terminalHash}` on respawn and validate it in the loader. Positive: a new chain links to its predecessor. Negative: respawn without a valid predecessor is rejected as a fork.
+- [ ] **G3 — close record and anchor.** Emit `SessionEndPayload` at real session close, with an anchor obtained through `anchor_with_failover`. Positive: verifiable non-None anchor. Negative: truncation after close is detected by anchor mismatch.
+- [ ] **G6 — one authoritative TCK runner.** Prefer removing the legacy PowerShell wrapper and updating CI to the Rust runner. If parity is retained instead, a deliberate divergence must fail the conformance check.
+- [ ] **G4 — K2 custody service and IPC.** Implement a `K2CustodyService` and an IPC-backed `KeyCustodyPort`; production proxy signing must leave the agent process. Positive: sign over IPC. Negative A4: the agent process cannot read the signer store because OS ACLs deny it. If this Windows session cannot create the required user/ACL, implement only what is verifiable and report the residual limit honestly; do not claim A4.
+- [ ] **RA-A101 — receipt-type census.** Extend `xtask arch` so every receipt type declared in `libs/nx-receipt-format` has at least one producer and one consumer under `crates/`. It must fail on the current unwired `PredecessorRef` and `SessionEndPayload` until G2/G3 land, and must have a negative fixture/test.
+
+### Continuation route declarations
+
+| Task | Route | Trigger evidence |
+|------|-------|-----------------|
+| G5 | delegated direct | Sink/lease/startup coordination plus adversarial tests |
+| G1 | delegated direct | Receipt schema, two emitters, vectors, and negative proof |
+| G7 | direct inline if isolated to two doc links; otherwise delegated | Mechanical documentation edit |
+| G2 | delegated direct | Producer/loader/respawn lifecycle across modules |
+| G3 | delegated direct | Session lifecycle, anchor providers, persistence, truncation tests |
+| G6 | delegated direct | Runner and CI workflow changes |
+| G4 | delegated direct | New service, IPC boundary, ACL setup, and platform verification |
+| RA-A101 | delegated direct | Architecture assertion and negative fixture |
+
+### Continuation verification requirements
+
+Every delegated task must report exact `<command>: <observed result>`, changed files, and residual limitations. A fresh worker independently spot-checks at least one reported command before each work-unit commit. RDD remains enabled by default; the known OpenCode native-review transport limitation is recorded as unavailable, never converted into an artificial PASS.
+
 ## Tasks
 
 ### T1 - Posture end-to-end wiring
