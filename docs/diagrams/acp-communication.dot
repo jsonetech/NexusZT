@@ -1,0 +1,70 @@
+digraph ACPCommunication {
+  rankdir=LR;
+  nodesep=0.3;
+  ranksep=0.7;
+  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=9];
+  edge [color="#5f6368", fontname="Helvetica", fontsize=8, labelangle=0];
+
+  subgraph cluster_terminal_agent {
+    label = "ACP Terminal Agent (nexus-sentinel acp-agent)";
+    style="rounded,filled";
+    fillcolor="#e3f2fd";
+    color="#1565c0";
+
+    agent [label="run_stdio_agent()\nstdio MCP handshake\ninitialize guard\nconditional terminal auth\nagentInfo\ncwd/session validation"];
+  }
+
+  subgraph cluster_proxy {
+    label = "PolicyGate Proxy (nexus-acp-wire)";
+    style="rounded,filled";
+    fillcolor="#f1f8e9";
+    color="#33691e";
+
+    proxy [label="run_stdio_proxy(gate)\nJSON-RPC 2.0 frames on stdout\nlogs on stderr"];
+    gate [label="PolicyGate state\nchains (BTreeMap)\nsession_parents\ngap_tracker\nemit_lock"];
+  }
+
+  subgraph cluster_conductor {
+    label = "ACP Conductor (acp-tck)";
+    style="rounded,filled";
+    fillcolor="#fff3e0";
+    color="#ef6c00";
+
+    conductor [label="agent-client-protocol-conductor\nagent <proxy> <AgentCommand>\nlanes A/B/C\n--report-json --startup-timeout 45\n--timeout 90 --test-timeout 300"];
+  }
+
+  subgraph cluster_receipt_store {
+    label = "Receipt Store (nexus-acp-nexus)";
+    style="rounded,filled";
+    fillcolor="#e8f5e9";
+    color="#2e7d32";
+
+    store [label="ReceiptStore\nrecover_chains()\nload_last_chains()\nsnapshot_chain()\nrestore_chain()\nFileReceiptSink (JSONL)"];
+  }
+
+  subgraph cluster_signing {
+    label = "Signing (nexus-acp-nexus)";
+    style="rounded,filled";
+    fillcolor="#e8f5e9";
+    color="#2e7d32";
+
+    signer [label="CryptoReceiptSigner\nload_or_create_signer()\nsign_with_spi()\nverify_receipt_strict()\nverify_receipt_trusted()"];
+    keys [label="signing_key.rs\nEd25519 keypair\n~/.nexus-zt/"];
+  }
+
+  /* Communication flow */
+  agent -> proxy [label="stdio JSON-RPC 2.0"];
+  proxy -> gate [label="uses"];
+  proxy -> store [label="append + recover"];
+  proxy -> signer [label="sign + verify"];
+  store -> keys [label="load/create"];
+  signer -> keys [label="uses"];
+
+  /* TCK */
+  conductor -> proxy [label="runs lanes A/B/C\nagainst proxy binary"];
+  conductor -> agent [label="or direct agent"];
+
+  /* xtask TCK runner */
+  xtask [label="xtask tck --agent\nreal Rust port\nof run-acp-tck.ps1"];
+  xtask -> conductor [label="drives"];
+}

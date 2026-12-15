@@ -1,0 +1,75 @@
+digraph ODDWorkflow {
+  rankdir=TB;
+  nodesep=0.3;
+  ranksep=0.6;
+  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=9];
+  edge [color="#5f6368", fontname="Helvetica", fontsize=8, labelangle=0];
+
+  subgraph cluster_steps {
+    label = "ODD Protocol Steps (mandatory, in order)";
+    style="rounded,filled";
+    fillcolor="#e8f5e9";
+    color="#2e7d32";
+
+    authorize [label="1. Authorize\n(read-only vs mutation)"];
+    explore [label="2. Explore\n(code + requirements)"];
+    resolve [label="3. Resolve uncertainty\n(research / user question)"];
+    classify [label="4. Classify\n(substantial vs small)"];
+    track [label="5. Track before first write\n(odd/tasks/<feature>.md + engram mirror)"];
+    implement [label="6. Implement task by task\n(direct / delegated / SDD)"];
+    close [label="7. Close\n(verified outcome + commit)"];
+  }
+
+  subgraph cluster_routes {
+    label = "Implementation Routes";
+    style="rounded,filled";
+    fillcolor="#e3f2fd";
+    color="#1565c0";
+
+    direct [label="Direct inline\n(1-3 files, mechanical)"];
+    delegated [label="Delegated direct\n(4+ files read / 2+ files write)"];
+    sdd [label="Optional SDD\n(explicit request or accepted proposal)"];
+  }
+
+  subgraph cluster_checks {
+    label = "Verification & Checks";
+    style="rounded,filled";
+    fillcolor="#fff3e0";
+    color="#ef6c00";
+
+    functional [label="Functional checks per task"];
+    tdd [label="TDD (RED → GREEN → REFACTOR)\nif strict_tdd: true"];
+    rdd [label="RDD (receipt-driven development)\ngentle-ai review assess\n(native review unavailable on opencode)"];
+    commit [label="Work-unit commit\n(Conventional Commit,\nno Co-Authored-By)"];
+  }
+
+  subgraph cluster_artifacts {
+    label = "Artifacts";
+    style="rounded,filled";
+    fillcolor="#f1f8e9";
+    color="#33691e";
+
+    task_file [label="odd/tasks/<feature-name>.md"];
+    engram [label="engram mirror:\nodd/<feature>/tasks"];
+    commit_hash [label="Commit identity\nrecorded in task file"];
+  }
+
+  /* Flow */
+  authorize -> explore -> resolve -> classify -> track -> implement -> close;
+
+  /* Routes branch from implement */
+  implement -> direct;
+  implement -> delegated;
+  implement -> sdd;
+
+  /* Checks */
+  implement -> functional;
+  functional -> tdd;
+  tdd -> rdd;
+  rdd -> commit;
+
+  /* Artifacts */
+  track -> task_file;
+  track -> engram;
+  commit -> commit_hash;
+}

@@ -1,0 +1,46 @@
+digraph FencingLease {
+  rankdir=LR;
+  nodesep=0.4;
+  ranksep=0.7;
+  node [shape=box, style="filled,rounded", fillcolor="#e8f0fe", color="#1a73e8", fontname="Helvetica", fontsize=10];
+  edge [color="#5f6368", fontname="Helvetica", fontsize=9, labelangle=0];
+
+  subgraph cluster_ghost_writer {
+    label = "Ghost-writer threat (RA-A92)";
+    style="rounded,filled";
+    fillcolor="#ffebee";
+    color="#b71c1c";
+
+    writer_A [label="Proxy-A (stale lease)"];
+    writer_B [label="Proxy-B (took lease takeover)"];
+  }
+
+  subgraph cluster_lease {
+    label = "Lease + fencing (G5, lease.rs)";
+    style="rounded,filled";
+    fillcolor="#f1f8e9";
+    color="#33691e";
+
+    claim [label="claim_lease(session_id, owner)\n→ generation g\nBusy if within TTL"];
+    append [label="fenced_append(session_id,\ngeneration, bytes)\nWHERE generation <= my_gen\n→ StaleGeneration if rejected"];
+    snapshot [label="snapshot_chain()\nrestore_chain()\nAND generation = ?4 guard"];
+  }
+
+  subgraph cluster_sink {
+    label = "FileReceiptSink (JSONL + seq/prevHash)";
+    style="rounded,filled";
+    fillcolor="#e3f2fd";
+    color="#1565c0";
+
+    append_line [label="append_line_durably()\nONLY write site,\nafter fence succeeds"];
+    rollback [label="rollback on write error\nno silent corruption"];
+  }
+
+  writer_A -> claim [label="gets lease gen=1"];
+  writer_B -> claim [label="takeover → gen=2, writer_A stale"];
+  writer_A -> append [label="gen=1 → StaleGeneration\nREJECTED before writing bytes"];
+  writer_B -> append [label="gen=2 → OK, writes receipt"];
+  append -> append_line [label="single write path"];
+  append_line -> rollback [label="on error"];
+  claim -> snapshot [style=dotted];
+}

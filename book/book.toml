@@ -1,10 +1,18 @@
-[book]
-title = "NEXUS-ZT Sentinel Documentation"
-authors = ["NEXUS-ZT Team"]
-description = "Enterprise documentation for the NEXUS-ZT Sentinel platform: architecture, ACP policy, sentinel assurance, operations, security, CI/tooling, and release."
+title = "NEXUS-ZT Enterprise Documentation"
+description = "Production-grade documentation for the NEXUS-SENTINEL implementation of DEV-SPEC-00"
+authors = ["NEXUS-ZT Engineering"]
 language = "en"
-src = "."
+src = "src"
+build = "book"
 
-[build]
-build-dir = "book"
-create-missing = false
+[book.theme]
+light = "default"
+dark = "default"
+
+[output.html]
+favicon = null
+google_analytics = null
+mathjax = null
+fragments = null
+print = false
+preferred_build = null

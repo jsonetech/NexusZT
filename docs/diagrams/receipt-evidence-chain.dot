@@ -1,0 +1,47 @@
+digraph ReceiptEvidenceChain {
+  rankdir=LR;
+  nodesep=0.4;
+  ranksep=0.7;
+  node [shape=box, style="filled,rounded", fillcolor="#e8f0fe", color="#1a73e8", fontname="Helvetica", fontsize=10];
+  edge [color="#5f6368", fontname="Helvetica", fontsize=9, labelangle=0];
+
+  subgraph cluster_session {
+    label = "Single session — hash-chained receipts";
+    style="rounded,filled";
+    fillcolor="#f1f8e9";
+    color="#33691e";
+
+    receipt_0 [label="Receipt n\nseq=0\nprevHash=GENESIS\npayload_sha256=H0\nsigned (Ed25519)"];
+    receipt_1 [label="Receipt n+1\nseq=1\nprevHash=H0\npayload_sha256=H1\nsigned (Ed25519)"];
+    receipt_2 [label="Receipt n+2\nseq=2\nprevHash=H1\npayload_sha256=H2\nsigned (Ed25519)"];
+    receipt_k [label="Receipt n+k\nseq=k\nprevHash=H{k-1}\npayload_sha256=Hk\nsigned (Ed25519)"];
+  }
+
+  subgraph cluster_close {
+    label = "Session close (G3)";
+    style="rounded,filled";
+    fillcolor="#fff3e0";
+    color="#e65100";
+
+    session_end [label="SessionEnd receipt\nrecord_count, session_hash,\nduration_ms, anchor\nsigned + hash-chained"];
+    anchor [label="External anchor\n(TSA RFC3161 / Merkle)\nanchor_with_failover\n→ Pending if all providers fail"];
+  }
+
+  subgraph cluster_validation {
+    label = "Validation / recovery";
+    style="rounded,filled";
+    fillcolor="#e3f2fd";
+    color="#1565c0";
+
+    recover [label="recover_chains()\nverify each receipt\nseq/prevHash monotonic\nreject ChainFork"];
+    load [label="load_last_chains()\n→ (seq+1, terminalHash) per session"];
+  }
+
+  receipt_0 -> receipt_1 [label="prevHash=H0"];
+  receipt_1 -> receipt_2 [label="prevHash=H1"];
+  receipt_2 -> receipt_k [label="prevHash=H{k-1}"];
+  receipt_k -> session_end [label="close session"];
+  session_end -> anchor [label="anchor = root hash"];
+  recover -> receipt_0 [style=dotted, label="verify on startup"];
+  load -> recover [style=dotted, label="bootstrap from"];
+}
