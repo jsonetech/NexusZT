@@ -40,7 +40,7 @@ pub fn run_acp_setup() -> Result<()> {
 /// The workspace roots of `NEXUS_ACP_ROOTS`: entries separated by `;` or `,`, trimmed, blank
 /// ones dropped. A value with no entries gives no roots at all, which fails closed: no path is
 /// inside the roots, so nothing that touches a path is allowed on that ground.
-fn parse_acp_roots(raw: &str) -> Vec<String> {
+pub fn parse_acp_roots(raw: &str) -> Vec<String> {
     raw.split([';', ','])
         .map(str::trim)
         .filter(|entry| !entry.is_empty())

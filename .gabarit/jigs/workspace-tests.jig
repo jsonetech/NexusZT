@@ -1,0 +1,7 @@
+#USAGE cargo test --workspace
+#GABARIT workspace-tests "Run the full workspace test suite and report pass/fail counts per crate."
+#ARG none
+#EXIT 0 = all tests pass; nonzero = test failure
+#OUTPUT per-crate test pass/fail counts
+
+cargo test --workspace

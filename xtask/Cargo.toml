@@ -12,3 +12,9 @@ cargo_metadata = "0.19"
 serde_json.workspace = true
 sha2.workspace = true
 shell-words = "1.1.1"
+
+# jdx ecosystem tooling integration (authorized 2026-12-15).
+# clx: CLI components (progress jobs, OSC, styling, diagnostics JSONL) for xtask tck/arch output.
+clx = { workspace = true }
+# usage-rs: portable KDL spec for CLI (derive parser, help, completions, docs, man pages, SDKs).
+usage-rs = { workspace = true }

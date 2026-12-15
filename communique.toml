@@ -1,0 +1,26 @@
+context = """
+nexus-zt-rust is a Rust workspace implementing the NEXUS-SENTINEL DEV-SPEC-00
+architecture: a portable invariant layer (ACP policy, evidence chain,
+canonical_strict + Ed25519, monotonic kill switch, CUSUM/EWMA) with
+platform-specific enforcement mechanisms (E/I/A/K tiers) across Linux,
+Windows, and macOS. Call out breaking changes, tier regressions, and
+migration steps clearly.
+"""
+
+system_extra = """
+Write in a direct, practical tone. Avoid marketing language.
+Prefix entries with the affected area: [sentinel], [gateway], [acp],
+[assurance], [platform], [ci], [docs].
+"""
+
+[defaults]
+model = "claude-opus-5-5"
+repo = "jsonetech/nexus-zt-rust"
+max_tokens = 16384
+
+[changelog]
+file = "CHANGELOG.md"
+unreleased_header = "## [Unreleased]"
+
+[github]
+release = true

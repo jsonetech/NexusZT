@@ -1,0 +1,19 @@
+[tools]
+rust = "stable"
+cargo = "stable"
+cargo-deny = "0.22"
+mdbook = "0.5"
+cross = "0.2"
+
+[tasks]
+test = "cargo test --workspace"
+clippy = "cargo clippy --workspace --all-targets -- -D warnings"
+check = "cargo check --workspace"
+fmt = "cargo fmt --check"
+arch = "cargo run -p xtask -- arch"
+tck-help = "cargo run -p xtask -- tck --help"
+deny = "cargo deny check"
+
+[env]
+CARGO_TERM_COLOR = "always"
+RUST_BACKTRACE = "1"

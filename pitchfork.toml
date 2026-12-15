@@ -1,0 +1,21 @@
+[daemons.acp-conductor]
+command = "cargo"
+args = ["run", "-p", "nexus-acp-nexus", "--bin", "nexus-acp-proxy"]
+port = 8080
+ready_cmd = "cargo run -p xtask -- arch"
+retry = 3
+
+[daemons.metrics-receiver]
+command = "cargo"
+args = ["run", "-p", "nexus-sentinel", "--", "verify"]
+port = 9090
+env = { NEXUS_METRICS_MODE = "standalone" }
+ready_http = "http://localhost:9090/metrics"
+file_watch = ["crates/nexus-sentinel/src"]
+
+[daemons.receipt-store-listener]
+command = "cargo"
+args = ["run", "-p", "nexus-sentinel", "--", "posture"]
+port = 9091
+env = { NEXUS_RECEIPT_STORE = "true" }
+ready_cmd = "cargo test -p nexus-sentinel"

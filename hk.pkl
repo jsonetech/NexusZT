@@ -1,0 +1,22 @@
+steps = [
+  "trailing_whitespace",
+  "newlines",
+  "oxfmt",
+  "cargo_fmt_check",
+  "cargo_clippy_check",
+]
+
+hooks = {
+  pre_commit = {
+    enabled = true,
+    steps = ["trailing_whitespace", "newlines", "cargo_fmt_check"],
+  }
+}
+
+[custom_steps.cargo_fmt_check]
+command = "cargo"
+args = ["fmt", "--check", "--all"]
+
+[custom_steps.cargo_clippy_check]
+command = "cargo"
+args = ["clippy", "--workspace", "--all-targets", "--", "-D warnings"]

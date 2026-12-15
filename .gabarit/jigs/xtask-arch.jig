@@ -1,0 +1,7 @@
+#USAGE cargo run -p xtask -- arch
+#GABARIT xtask-arch "Run xtask architecture purity assertions (no_std, acyclic, binary-linkage, BINSEC eligibility, crate isolation)."
+#ARG none
+#EXIT 0 = all purity assertions passed; nonzero = architecture violation
+#OUTPUT "xtask arch: all purity assertions passed"
+
+cargo run -p xtask -- arch

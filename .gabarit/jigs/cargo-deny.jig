@@ -1,0 +1,7 @@
+#USAGE cargo deny check
+#GABARIT cargo-deny "Run cargo-deny audits: advisories, sources, bans, licenses, and workspace dependency checks."
+#ARG none
+#EXIT 0 = all deny checks pass; nonzero = advisory, ban, or license violation
+#OUTPUT advisories/sources/bans/licenses summary
+
+cargo deny check
