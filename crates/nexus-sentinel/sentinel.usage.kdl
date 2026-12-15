@@ -1,0 +1,33 @@
+// Portable CLI specification for nexus-sentinel (usage-rs KDL spec).
+// Generated and maintained alongside the binary CLI. Use `usage lint`,
+// `usage generate completion`, `usage generate markdown`, and
+// `usage generate manpage` against this file.
+
+command nexus-sentinel {
+  description "NEXUS-SENTINEL: ACP policy gate and enforcement binary"
+  version "0.1.0"
+
+  subcommand setup {
+    description "Creates/loads the Ed25519 receipt signing keypair and default workspace root policy under ~/.nexus-zt/ without printing any secret material."
+  }
+
+  subcommand acp {
+    description "Runs the ACP Policy Gate Proxy over stdio (JSON-RPC 2.0 frames on stdout, logs on stderr)."
+  }
+
+  subcommand acp-agent {
+    description "Runs the standalone NEXUS-ZT ACP terminal agent over stdio."
+  }
+
+  subcommand posture {
+    description "Probes the runtime posture and emits a signed, hash-chained posture receipt."
+    option --interactive -i {
+      description "Run posture emission in interactive mode (demand prompts: Confirm/Input/Select)."
+      type boolean
+    }
+  }
+
+  subcommand verify {
+    description "Runs the boot-time Ed25519 known-answer test."
+  }
+}

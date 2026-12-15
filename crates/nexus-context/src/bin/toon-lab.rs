@@ -24,7 +24,7 @@ use std::process::ExitCode;
 use nexus_context::lab::{build_report, default_corpus, LabRegistry, PatternId, ToggleConfig};
 
 /// A global allocator that forwards to the system allocator and records every
-/// allocation through the library's safe [`CountingAllocator`] counters.
+/// allocation through the library's safe `CountingAllocator` counters.
 struct LabAllocator {
     inner: System,
     counters: nexus_context::lab::CountingAllocator,

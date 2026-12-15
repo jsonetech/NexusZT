@@ -1071,10 +1071,21 @@ impl ReceiptSink for FlakySink {
     fn append(&self, receipt_json: &[u8], _sig: &[u8]) -> Result<(), SinkError> {
         use std::sync::atomic::Ordering::SeqCst;
         std::thread::sleep(std::time::Duration::from_millis(5));
-        let rejected = self
-            .failures_left
-            .fetch_update(SeqCst, SeqCst, |left| left.checked_sub(1))
-            .is_ok();
+        let mut failures_left = self.failures_left.load(SeqCst);
+        let rejected = loop {
+            if failures_left == 0 {
+                break false;
+            }
+            match self.failures_left.compare_exchange(
+                failures_left,
+                failures_left - 1,
+                SeqCst,
+                SeqCst,
+            ) {
+                Ok(_) => break true,
+                Err(actual) => failures_left = actual,
+            }
+        };
         if rejected {
             return Err(SinkError("disk full".to_owned()));
         }

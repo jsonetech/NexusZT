@@ -38,6 +38,12 @@ pub enum ReceiptKind {
     Observation,
     /// Signed declaration of lost observation receipts due to sink overflow.
     AuditGap,
+    /// Honest, probed execution posture of the runtime (`E/I/A/K` tiers).
+    Posture,
+    /// Session close record (`record_count`, `session_hash`, `duration_ms`,
+    /// optional externally anchored root hash). Additive; does not alter the
+    /// canonical bytes of existing kinds.
+    SessionEnd,
 }
 
 /// Reference linking an observation receipt back to its authorizing decision.
@@ -48,6 +54,65 @@ pub struct DecisionRef {
     pub seq: u64,
     /// Canonical SHA-256 request hash of the authorizing decision receipt.
     pub request_hash: String,
+}
+
+/// Optional reference linking a decision or observation to the posture receipt under
+/// which it was taken. Absent means no posture was recorded, never `null`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PostureRef {
+    /// Sequence number of the referenced posture receipt in the same session chain.
+    pub seq: u64,
+    /// Canonical SHA-256 hex (`payload_sha256`) of the referenced posture receipt.
+    pub hash: String,
+}
+
+/// Signed link from the first receipt of a respawned chain to the terminal state
+/// of its predecessor. Omitted from canonical bytes when absent, so receipts that
+/// never crossed a process boundary keep their frozen byte shape.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PredecessorRef {
+    /// Session id of the predecessor chain.
+    pub session_id: String,
+    /// Last sequence number present in the predecessor chain.
+    pub last_seq: u64,
+    /// Recovered `payload_sha256` of the predecessor chain's terminal receipt.
+    pub terminal_hash: String,
+}
+
+impl PredecessorRef {
+    /// Builds the wire-shape JSON value embedded in a receipt payload.
+    #[must_use]
+    pub fn to_value(&self) -> Value {
+        serde_json::json!({
+            "sessionId": self.session_id,
+            "lastSeq": self.last_seq,
+            "terminalHash": self.terminal_hash,
+        })
+    }
+
+    /// Reads a predecessor reference from a receipt payload, if present.
+    #[must_use]
+    pub fn from_receipt(receipt: &Value) -> Option<Self> {
+        let link = receipt.get("predecessorRef")?;
+        let session_id = link["sessionId"].as_str()?;
+        let last_seq = link["lastSeq"].as_u64()?;
+        let terminal_hash = link["terminalHash"].as_str()?;
+        Some(Self {
+            session_id: session_id.to_owned(),
+            last_seq,
+            terminal_hash: terminal_hash.to_owned(),
+        })
+    }
+
+    /// Returns whether this reference matches a chain position exactly.
+    #[must_use]
+    pub fn matches_chain(&self, session_id: &str, next_seq: u64, terminal_hash: &str) -> bool {
+        self.session_id == session_id
+            && self.last_seq.saturating_add(1) == next_seq
+            && self.terminal_hash == terminal_hash
+    }
 }
 
 /// Who actually made the final decision returned on the wire.
@@ -87,6 +152,10 @@ pub enum ReceiptError {
     /// Ed25519 signature, schema, or hash verification failed.
     #[error("receipt verification failed: {0}")]
     VerificationFailed(String),
+    /// A respawn presented a missing or mismatched predecessor reference, or a
+    /// receipt regressed its sequence: continuing would fork the audit trail.
+    #[error("chain bifurcation detected: {0}")]
+    ChainFork(String),
     /// File I/O error.
     #[error("receipt store I/O error: {0}")]
     Io(#[from] std::io::Error),
@@ -345,8 +414,123 @@ pub struct ReceiptV12BuildInput<'a> {
     pub kind: ReceiptKind,
     /// Optional reference to the authorizing decision receipt (`seq`, `requestHash`).
     pub decision_ref: Option<&'a DecisionRef>,
+    /// Optional reference to the posture receipt this receipt was taken under.
+    /// Omitted from canonical bytes when `None` so the 17 frozen vectors stay identical.
+    pub posture_ref: Option<&'a PostureRef>,
     /// Optional gap metadata payload when `kind == ReceiptKind::AuditGap`.
     pub gap: Option<Value>,
+}
+
+/// Input parameters for constructing a v1.2 `ReceiptKind::Posture` receipt.
+///
+/// Posture receipts use the v1.2 version and domain (they are a kind, not a new
+/// version) but carry a distinct, domain-separated payload: the probed `E/I/A/K`
+/// tiers, platform, degradation flag, and optional probe evidence.
+pub struct PostureBuildInput<'a> {
+    /// RFC 3339 UTC timestamp from the injected clock.
+    pub ts: &'a str,
+    /// Signer `kid` (hex16).
+    pub kid: &'a str,
+    /// ACP session id owning this posture chain position.
+    pub session_id: &'a str,
+    /// Per-session sequence number.
+    pub seq: u64,
+    /// Canonical SHA-256 hex of the previous receipt (or [`GENESIS_PREV_HASH`]).
+    pub prev_hash: &'a str,
+    /// Verified enforcement tier (`0..=3`).
+    pub e_tier: u8,
+    /// Verified isolation tier (`0..=3`).
+    pub i_tier: u8,
+    /// Verified attestation tier (`0..=3`).
+    pub a_tier: u8,
+    /// Verified key-custody tier (`0..=3`).
+    pub k_tier: u8,
+    /// Platform identifier the probe ran on.
+    pub platform: &'a str,
+    /// `true` when declared posture was degraded to match the probe.
+    pub degraded: bool,
+    /// Present when the host is nested (WSL/VM); omitted when unknown.
+    pub host_is_nested: Option<bool>,
+    /// Optional fine-grained mechanism evidence.
+    pub probe_evidence: Option<&'a Value>,
+}
+
+/// Borrowed fields used by [`build_posture`] to produce a v1.2 posture payload.
+pub struct PosturePayloadFields<'a> {
+    /// RFC 3339 UTC timestamp.
+    pub ts: &'a str,
+    /// Signer `kid` (hex16).
+    pub kid: &'a str,
+    /// ACP session id owning this posture chain position.
+    pub session_id: &'a str,
+    /// Per-session sequence number.
+    pub seq: u64,
+    /// Canonical SHA-256 hex of the previous receipt.
+    pub prev_hash: &'a str,
+    /// Verified enforcement tier.
+    pub e_tier: u8,
+    /// Verified isolation tier.
+    pub i_tier: u8,
+    /// Verified attestation tier.
+    pub a_tier: u8,
+    /// Verified key-custody tier.
+    pub k_tier: u8,
+    /// Platform identifier.
+    pub platform: &'a str,
+    /// Whether declared posture was degraded.
+    pub degraded: bool,
+    /// Nested-host hint, when known.
+    pub host_is_nested: Option<bool>,
+    /// Optional fine-grained mechanism evidence.
+    pub probe_evidence: Option<&'a Value>,
+    /// Version of the emitting agent, when the source pins one.
+    pub agent_version: Option<&'a str>,
+}
+
+/// Source of fields for a v1.2 posture payload.
+///
+/// The frozen [`PostureBuildInput`] supplies no agent version so legacy vectors
+/// keep their bytes; the production wire input supplies a mandatory, non-empty one.
+pub trait PosturePayloadSource {
+    /// Borrows the fields for one posture receipt.
+    fn posture_fields(&self) -> PosturePayloadFields<'_>;
+}
+
+impl PosturePayloadSource for PostureBuildInput<'_> {
+    fn posture_fields(&self) -> PosturePayloadFields<'_> {
+        PosturePayloadFields {
+            ts: self.ts,
+            kid: self.kid,
+            session_id: self.session_id,
+            seq: self.seq,
+            prev_hash: self.prev_hash,
+            e_tier: self.e_tier,
+            i_tier: self.i_tier,
+            a_tier: self.a_tier,
+            k_tier: self.k_tier,
+            platform: self.platform,
+            degraded: self.degraded,
+            host_is_nested: self.host_is_nested,
+            probe_evidence: self.probe_evidence,
+            agent_version: None,
+        }
+    }
+}
+
+/// Production posture build input that pins an agent version in the receipt.
+pub struct PostureWithAgentVersion<'a> {
+    /// Base posture fields, including the chain position and clock/signer values.
+    pub base: PostureBuildInput<'a>,
+    /// Non-empty version of the emitting agent.
+    pub agent_version: &'a str,
+}
+
+impl PosturePayloadSource for PostureWithAgentVersion<'_> {
+    fn posture_fields(&self) -> PosturePayloadFields<'_> {
+        let mut fields = self.base.posture_fields();
+        fields.agent_version = Some(self.agent_version);
+        fields
+    }
 }
 
 /// Builds a v1.2 audit receipt JSON payload.
@@ -356,10 +540,17 @@ pub fn build_v1_2(input: &ReceiptV12BuildInput<'_>) -> Value {
         ReceiptKind::Decision => "decision",
         ReceiptKind::Observation => "observation",
         ReceiptKind::AuditGap => "audit_gap",
+        // `build_posture` is the real constructor. This arm only keeps the match
+        // exhaustive; the resulting envelope lacks tier fields and verification
+        // rejects it, so misuse fails closed.
+        ReceiptKind::Posture => "posture",
+        ReceiptKind::SessionEnd => "session_end",
     };
     let verdict_str = match input.kind {
         ReceiptKind::Observation => "observed",
         ReceiptKind::AuditGap => "gap",
+        ReceiptKind::Posture => "posture",
+        ReceiptKind::SessionEnd => "session_end",
         ReceiptKind::Decision => match input.base.verdict.decision {
             Decision::Allow => "allow",
             Decision::Deny => "deny",
@@ -406,8 +597,103 @@ pub fn build_v1_2(input: &ReceiptV12BuildInput<'_>) -> Value {
         "breakerOpen": input.base.breaker_open,
         "redaction": input.base.redaction,
     });
+    if let Some(posture) = input.posture_ref {
+        obj["postureRef"] = serde_json::json!({
+            "seq": posture.seq,
+            "hash": posture.hash,
+        });
+    }
     if let Some(gap_val) = &input.gap {
         obj["gap"] = gap_val.clone();
+    }
+    obj
+}
+
+/// Builds a v1.2 `posture` receipt JSON payload.
+///
+/// The envelope stays in the v1.2 domain so existing verification dispatches on
+/// `receipt["v"]` unchanged; the posture-specific fields use the snake_case shape
+/// shared with `nx-receipt-format::PosturePayload`. A source that pins an agent
+/// version adds `agentVersion`; sources without one keep the frozen byte shape.
+#[must_use]
+pub fn build_posture<T: PosturePayloadSource + ?Sized>(input: &T) -> Value {
+    let fields = input.posture_fields();
+    let mut obj = serde_json::json!({
+        "v": RECEIPT_VERSION_V1_2,
+        "kind": "posture",
+        "ts": fields.ts,
+        "kid": fields.kid,
+        "alg": "Ed25519",
+        "sessionId": fields.session_id,
+        "seq": fields.seq,
+        "prevHash": fields.prev_hash,
+        "e_tier": fields.e_tier,
+        "i_tier": fields.i_tier,
+        "a_tier": fields.a_tier,
+        "k_tier": fields.k_tier,
+        "platform": fields.platform,
+        "degraded": fields.degraded,
+    });
+    if let Some(nested) = fields.host_is_nested {
+        obj["host_is_nested"] = serde_json::json!(nested);
+    }
+    if let Some(evidence) = fields.probe_evidence {
+        obj["probe_evidence"] = evidence.clone();
+    }
+    if let Some(version) = fields.agent_version {
+        obj["agentVersion"] = serde_json::json!(version);
+    }
+    obj
+}
+
+/// Input parameters for constructing a v1.2 `ReceiptKind::SessionEnd` close
+/// receipt. The `anchor` carries the TSA-anchored root hash resolved externally
+/// via `anchor_with_failover` (`None` = `AnchorStatus::Pending`, never an
+/// unsigned local clock).
+pub struct SessionEndBuildInput<'a> {
+    /// RFC 3339 UTC timestamp from the injected clock.
+    pub ts: &'a str,
+    /// Signer `kid` (hex16).
+    pub kid: &'a str,
+    /// ACP session id owning this close chain position.
+    pub session_id: &'a str,
+    /// Per-session sequence number.
+    pub seq: u64,
+    /// Canonical SHA-256 hex of the previous receipt (or [`GENESIS_PREV_HASH`]).
+    pub prev_hash: &'a str,
+    /// Number of records in the session queue at close time.
+    pub record_count: u64,
+    /// Canonical SHA-256 hex over the session queue.
+    pub session_hash: &'a str,
+    /// Session lifetime in milliseconds.
+    pub duration_ms: u64,
+    /// TSA-anchored root hash, omitted when absent (`Pending`).
+    pub anchor: Option<&'a str>,
+}
+
+/// Builds a v1.2 `session_end` close receipt JSON payload.
+///
+/// The envelope stays in the v1.2 domain; the close-specific fields mirror
+/// `nx-receipt-format::SessionEndPayload` (`record_count`, `session_hash`,
+/// `duration_ms`, optional `anchor`). `anchor` is omitted from canonical bytes
+/// when `None` so a `Pending` close keeps a stable shape.
+#[must_use]
+pub fn build_session_end(input: &SessionEndBuildInput<'_>) -> Value {
+    let mut obj = serde_json::json!({
+        "v": RECEIPT_VERSION_V1_2,
+        "kind": "session_end",
+        "ts": input.ts,
+        "kid": input.kid,
+        "alg": "Ed25519",
+        "sessionId": input.session_id,
+        "seq": input.seq,
+        "prevHash": input.prev_hash,
+        "recordCount": input.record_count,
+        "sessionHash": input.session_hash,
+        "durationMs": input.duration_ms,
+    });
+    if let Some(anchor) = input.anchor {
+        obj["anchor"] = serde_json::json!(anchor);
     }
     obj
 }
@@ -486,6 +772,52 @@ pub fn sign_with_spi(
     })
 }
 
+/// Validates the posture-specific fields of a v1.2 posture receipt.
+fn verify_posture_shape(receipt: &Value) -> Result<(), ReceiptError> {
+    for field in ["e_tier", "i_tier", "a_tier", "k_tier"] {
+        match receipt[field].as_u64() {
+            Some(tier) if tier <= 3 => {}
+            _ => {
+                return Err(ReceiptError::VerificationFailed(format!(
+                    "posture {field} must be an integer tier in 0..=3"
+                )))
+            }
+        }
+    }
+    if receipt["platform"].as_str().is_none_or(str::is_empty) {
+        return Err(ReceiptError::VerificationFailed(
+            "posture receipt requires a non-empty platform".to_owned(),
+        ));
+    }
+    if !receipt["degraded"].is_boolean() {
+        return Err(ReceiptError::VerificationFailed(
+            "posture receipt requires a boolean degraded flag".to_owned(),
+        ));
+    }
+    if let Some(nested) = receipt.get("host_is_nested") {
+        if !nested.is_boolean() {
+            return Err(ReceiptError::VerificationFailed(
+                "posture host_is_nested must be a boolean when present".to_owned(),
+            ));
+        }
+    }
+    if let Some(evidence) = receipt.get("probe_evidence") {
+        if !evidence.is_object() {
+            return Err(ReceiptError::VerificationFailed(
+                "posture probe_evidence must be an object when present".to_owned(),
+            ));
+        }
+    }
+    if let Some(version) = receipt.get("agentVersion") {
+        if version.as_str().is_none_or(str::is_empty) {
+            return Err(ReceiptError::VerificationFailed(
+                "posture agentVersion must be a non-empty string when present".to_owned(),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Verifies a v1.1 [`SignedReceipt`] strictly (`verify_strict`, zero-float canonicalization,
 /// domain separation, `kid` match, `policyVerdict=="ask"` coherence, and optional `prevHash`).
 ///
@@ -505,7 +837,10 @@ pub fn verify_receipt_strict(
     let domain = domain_for_version(version)?;
     if version == Some(RECEIPT_VERSION_V1_2) {
         let kind = signed.receipt["kind"].as_str();
-        if !matches!(kind, Some("decision" | "observation" | "audit_gap")) {
+        if !matches!(
+            kind,
+            Some("decision" | "observation" | "audit_gap" | "posture" | "session_end")
+        ) {
             return Err(ReceiptError::VerificationFailed(
                 "invalid or missing v1.2 receipt kind".to_owned(),
             ));
@@ -521,6 +856,9 @@ pub fn verify_receipt_strict(
                     "v1.2 observation receipt must have finalOutcome.outcome=observed".to_owned(),
                 ));
             }
+        }
+        if kind == Some("posture") {
+            verify_posture_shape(&signed.receipt)?;
         }
     }
     if signed.alg != "Ed25519" || signed.receipt["alg"].as_str() != Some("Ed25519") {
@@ -728,6 +1066,9 @@ where
 pub struct ChainRecovery {
     /// Next `(seq, prevHash)` for every `sessionId` that has receipts.
     pub chains: BTreeMap<String, (u64, String)>,
+    /// Predecessor link built from the recovered terminal state of each session.
+    /// The restore path attaches this to the first receipt emitted after a respawn.
+    pub predecessors: BTreeMap<String, PredecessorRef>,
     /// 1-based numbers of the lines that were ignored because they are not receipts
     /// at all (typically a write torn by a crash or a full disk).
     pub skipped_lines: Vec<usize>,
@@ -801,6 +1142,7 @@ impl ReceiptStore {
     /// Returns [`ReceiptError`] if reading fails or any receipt in the log is invalid.
     pub fn recover_chains(&self) -> Result<ChainRecovery, ReceiptError> {
         let mut recovery = ChainRecovery::default();
+        let mut next_seq: BTreeMap<String, u64> = BTreeMap::new();
         for_each_line(&self.path, |line_no, line| {
             let Ok(signed) = serde_json::from_str::<SignedReceipt>(line) else {
                 recovery.skipped_lines.push(line_no);
@@ -814,7 +1156,21 @@ impl ReceiptStore {
                 .map_or(GENESIS_PREV_HASH, |(_, h)| h.as_str());
             verify_receipt_strict(&signed, Some(expected_prev))?;
 
+            let expected_seq = next_seq.get(sid).copied().unwrap_or(0);
             if let Some(seq) = signed.receipt["seq"].as_u64() {
+                if seq != expected_seq {
+                    return Err(ReceiptError::ChainFork(format!(
+                        "session {sid} receipt seq {seq} does not continue at {expected_seq}"
+                    )));
+                }
+                if let Some(predecessor) = PredecessorRef::from_receipt(&signed.receipt) {
+                    if !predecessor.matches_chain(sid, expected_seq, expected_prev) {
+                        return Err(ReceiptError::ChainFork(format!(
+                            "session {sid} predecessorRef does not match recovered chain state"
+                        )));
+                    }
+                }
+                next_seq.insert(sid.to_owned(), seq.saturating_add(1));
                 recovery.chains.insert(
                     sid.to_owned(),
                     (seq.saturating_add(1), signed.payload_sha256),
@@ -822,6 +1178,20 @@ impl ReceiptStore {
             }
             Ok(())
         })?;
+        recovery.predecessors = recovery
+            .chains
+            .iter()
+            .map(|(sid, (next, terminal_hash))| {
+                (
+                    sid.clone(),
+                    PredecessorRef {
+                        session_id: sid.clone(),
+                        last_seq: next.saturating_sub(1),
+                        terminal_hash: terminal_hash.clone(),
+                    },
+                )
+            })
+            .collect();
         Ok(recovery)
     }
 
@@ -833,6 +1203,44 @@ impl ReceiptStore {
     pub fn load_last_chains(&self) -> Result<BTreeMap<String, (u64, String)>, ReceiptError> {
         Ok(self.recover_chains()?.chains)
     }
+}
+
+/// Validates predecessor references presented at the restore boundary against the
+/// currently recovered chain state.
+///
+/// Every session that carries prior chain state must present a matching
+/// [`PredecessorRef`]. A missing reference means the respawn would silently
+/// restart at `seq == 0`; a mismatched reference means the chain would be
+/// bifurcated. Both fail closed with [`ReceiptError::ChainFork`].
+///
+/// # Errors
+///
+/// Returns [`ReceiptError::ChainFork`] when a reference is missing, names the
+/// wrong session, or disagrees with the recovered `lastSeq`/`terminalHash`.
+pub fn validate_restore_predecessors(
+    recovered: &BTreeMap<String, (u64, String)>,
+    presented: &BTreeMap<String, PredecessorRef>,
+) -> Result<(), ReceiptError> {
+    for (sid, (next_seq, terminal_hash)) in recovered {
+        let Some(reference) = presented.get(sid) else {
+            return Err(ReceiptError::ChainFork(format!(
+                "missing predecessorRef for respawned session {sid}"
+            )));
+        };
+        if !reference.matches_chain(sid, *next_seq, terminal_hash) {
+            return Err(ReceiptError::ChainFork(format!(
+                "predecessorRef for session {sid} does not match recovered chain state"
+            )));
+        }
+    }
+    for sid in presented.keys() {
+        if !recovered.contains_key(sid) {
+            return Err(ReceiptError::ChainFork(format!(
+                "predecessorRef for session {sid} has no recovered chain"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Encodes `bytes` as lowercase hexadecimal.
@@ -873,5 +1281,45 @@ fn hex_nibble(b: u8) -> Result<u8, ReceiptError> {
         _ => Err(ReceiptError::InvalidHex(format!(
             "invalid hex byte 0x{b:02x}"
         ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn legacy_input() -> PostureBuildInput<'static> {
+        PostureBuildInput {
+            ts: "2026-12-15T00:00:00Z",
+            kid: "0123456789abcdef",
+            session_id: "sess",
+            seq: 0,
+            prev_hash: GENESIS_PREV_HASH,
+            e_tier: 1,
+            i_tier: 0,
+            a_tier: 1,
+            k_tier: 1,
+            platform: "linux-x86_64",
+            degraded: false,
+            host_is_nested: None,
+            probe_evidence: None,
+        }
+    }
+
+    #[test]
+    fn build_posture_omits_agent_version_for_legacy_input() {
+        let receipt = build_posture(&legacy_input());
+        assert!(receipt.get("agentVersion").is_none());
+    }
+
+    #[test]
+    fn build_posture_includes_agent_version_from_production_source() {
+        let receipt = build_posture(&PostureWithAgentVersion {
+            base: legacy_input(),
+            agent_version: "nexus-sentinel/0.1.0",
+        });
+        assert_eq!(receipt["agentVersion"], "nexus-sentinel/0.1.0");
+        assert_eq!(receipt["kind"], "posture");
+        assert_eq!(receipt["v"], RECEIPT_VERSION_V1_2);
     }
 }

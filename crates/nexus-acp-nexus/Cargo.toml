@@ -8,7 +8,6 @@ description = "NEXUS adapters for nexus-acp SPI ports (BudgetGuardView, CryptoRe
 [dependencies]
 nexus-acp = { path = "../nexus-acp" }
 nexus-acp-wire = { path = "../nexus-acp-wire" }
-nexus-agent = { path = "../nexus-agent" }
 nexus-crypto = { path = "../nexus-crypto" }
 rusqlite = { workspace = true }
 sha2 = { workspace = true }

@@ -1,0 +1,55 @@
+digraph PackagingSplit {
+  rankdir=TB;
+  nodesep=0.4;
+  ranksep=0.6;
+  node [shape=box, style="filled,rounded", fillcolor="#e8f0fe", color="#1a73e8", fontname="Helvetica", fontsize=10];
+  edge [color="#5f6368", fontname="Helvetica", fontsize=9, labelangle=0];
+
+  subgraph cluster_gateway {
+    label = "nexus-gateway (network/dashboard)";
+    style="rounded,filled";
+    fillcolor="#fff3e0";
+    color="#e65100";
+
+    gw_main [label="main.rs\nAxum bootstrap\nWindows service\nHTTP routes"];
+    gw_sentinel [label="calls nexus_sentinel::run_*\n(for ACP/enforcement)"];
+    gw_network [label="nexus-network\n(WebSocket, CDP, fetch)"];
+    gw_secrets [label="nexus-secrets\n(StaticSecretProvider,\nBasilSecretProvider)"];
+  }
+
+  subgraph cluster_sentinel {
+    label = "nexus-sentinel (ACP/enforcement)";
+    style="rounded,filled";
+    fillcolor="#f1f8e9";
+    color="#33691e";
+
+    sentinel_main [label="main.rs\n--setup / acp / acp-agent /\nposture [--interactive] / verify"];
+    acp_setup [label="run_acp_setup()\nEd25519 keypair + root policy"];
+    acp_mode [label="run_acp_mode()\nstdio proxy + receipt chain"];
+    acp_agent [label="run_acp_agent_mode()\nterminal agent"];
+    posture [label="run_posture_mode()\nsigned hash-chained receipt"];
+    verify [label="run_verify_mode()\nEd25519 KAT"];
+  }
+
+  subgraph cluster_gate {
+    label = "Architecture gate P2-09 (xtask arch)";
+    style="rounded,filled";
+    fillcolor="#e3f2fd";
+    color="#1565c0";
+
+    gate [label="assert_sentinel_binary_linkage()\ntransitive_closure(nexus-sentinel)\nmust NOT contain\nnexus-browser / nexus-network / nexus-secrets"];
+  }
+
+  gw_main -> gw_sentinel [label="consume"];
+  gw_main -> gw_network [label="links"];
+  gw_main -> gw_secrets [label="links (direct + via nexus-agent)"];
+  sentinel_main -> acp_setup;
+  sentinel_main -> acp_mode;
+  sentinel_main -> acp_agent;
+  sentinel_main -> posture;
+  sentinel_main -> verify;
+  sentinel_main -| gate [label="verified clean"];
+  gw_network -| gate [style=dashed, label="NOT in sentinel closure"];
+  gw_secrets -| gate [style=dashed, label="NOT in sentinel closure"];
+  acp_mode -> nexus_acp_wire [label="PolicyGate + receipt sink", style=dotted];
+}

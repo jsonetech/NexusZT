@@ -6,7 +6,7 @@
 //! (SCM) in addition to the `main` console entry point.
 //!
 //! The service entry point ([`run`]) hands control to the SCM dispatcher, which
-//! invokes [`service_main`] on a background thread. That thread registers a
+//! invokes `service_main` on a background thread. That thread registers a
 //! control handler, reports a *pending* start, and starts the gateway on a Tokio
 //! runtime. The service reports `Running` only once the gateway has bound its
 //! listener. If the gateway fails to start, crashes, or ends without being
@@ -22,7 +22,7 @@
 //! translates between those and the Windows API.
 //!
 //! No production path in this module unwraps, expects, or panics: every fallible
-//! operation is mapped to a typed [`ServiceError`] and logged.
+//! operation is mapped to a typed `ServiceError` and logged.
 
 use std::ffi::OsString;
 use std::sync::mpsc;

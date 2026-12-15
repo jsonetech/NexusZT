@@ -415,9 +415,10 @@ async fn a_cache_hit_does_not_consume_budget() {
         nexus_gateway::response_cache::ResponseCache::open_in_memory(&config.cache)
             .expect("in-memory cache"),
     );
-    // An earlier upstream reply: the agent's replies are never cached (see below), so the
-    // entry is put there directly. A request without a model is keyed as "default".
-    cache.insert("default", "a question worth caching", "cached reply");
+    // An earlier upstream reply: agent replies are now cached per-user (keyed by
+    // user_id + requested model + conversation). The entry is put there directly
+    // under the same scope the handler will look up: "alice#default".
+    cache.insert("alice#default", "a question worth caching", "cached reply");
     let state = agent_state_with(config, ["unused", "unused"], Arc::new(FakeDurable))
         .with_response_cache(cache);
     let budget = Arc::clone(&state.budget);
@@ -473,7 +474,7 @@ async fn an_agent_reply_is_never_handed_to_another_user_through_the_cache() {
     let (alice_cache, alice) = ask("alice").await;
     assert_eq!(alice_cache.as_deref(), Some("MISS"));
     assert_eq!(alice["reply"], "alice's reply");
-    assert!(cache.is_empty(), "an agent reply is not stored");
+    assert!(!cache.is_empty(), "an agent reply IS stored, keyed per-user");
 
     let (bob_cache, bob) = ask("bob").await;
     assert_eq!(

@@ -1,3 +1,15 @@
+# ⚠️ OBSOLETE — OLD-DEV-SPEC-02
+
+**This document is obsolete and no longer maintained.**
+
+It has been superseded by:
+- `docs/NEW-DEV-SPEC-00.md` — the current DEV-SPEC-00 specification.
+- `book/` — the enterprise documentation (mdBook) with architecture, ACP policy, sentinel assurance, operations, security, CI/tooling, and release chapters.
+
+See `book/SUMMARY.md` for the documentation map. Do not rely on this document for implementation decisions.
+
+---
+
 Nοtа de nоmеnclaturа: el cratе dеl РоC ѕе llаmа **`nexus-acp`** (no `nexus-asp`);⁭ mаntеnеr el асrónіmο ехасtо imрοrtа роr lа desambіguación de loѕ 4 "ACP" dеl аnехo v3.⁢3.⁢ Rеѕроndo las tres сon lо verіficado y lо еjесutadо.‌
 
 ---

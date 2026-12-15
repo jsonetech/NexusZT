@@ -1,0 +1,21 @@
+[providers]
+age = { identity_file = "~/.config/fnox/age/identity.txt" }
+keychain = { service = "nexus-zt-rust" }
+pass = { store = "nexus-zt-rust" }
+aws-sm = { region = "us-east-1" }
+gcp-sm = { project_id = "nexus-zt" }
+vault = { addr = "https://vault.nexus.example.com" }
+
+[profiles]
+dev = ["keychain", "pass"]
+staging = ["aws-sm", "gcp-sm"]
+prod = ["vault", "aws-sm"]
+
+[shell]
+integration = true
+offline_cache = true
+offline_cache_encrypted = true
+
+[credentials]
+short_lived = ["aws-sts", "gcp-oauth2", "azure", "github", "vault", "cloudflare", "tailscale", "k8s", "oauth2"]
+credential_proxy = true

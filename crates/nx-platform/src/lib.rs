@@ -5,7 +5,44 @@ use nx_assurance::spi::{
     EnforceError, EnforcementPort, EntropyError, EntropySource, PolicyDecision, ProbeError, Scope,
     Tier, TimeSource,
 };
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use thiserror::Error;
+
+/// Typed, fail-closed failure for enforcement actuators whose required
+/// mechanism is not actually wired in this process.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum EnforcementError {
+    #[error("unsupported enforcement mechanism '{mechanism}' at tier {tier:?}")]
+    Unsupported { tier: Tier, mechanism: &'static str },
+}
+
+impl From<EnforcementError> for EnforceError {
+    /// Maps the typed error onto the assurance SPI error while keeping an
+    /// explicit "unsupported" reason so callers can fail closed.
+    fn from(err: EnforcementError) -> Self {
+        match err {
+            EnforcementError::Unsupported { .. } => EnforceError::Failed {
+                reason: "unsupported enforcement mechanism (fail closed)",
+            },
+        }
+    }
+}
+
+/// Process-wide signal that a real policy-enforcement mechanism is wired.
+///
+/// Absent by default: probes fail closed at `T0` until a host that has actually
+/// connected a policy engine asserts the signal.
+static POLICY_ENFORCEMENT_CAPABILITY: AtomicBool = AtomicBool::new(false);
+
+/// Asserts or clears the policy-enforcement capability for this process.
+///
+/// Call with `true` only after a real policy engine is connected and its
+/// decisions are observably enforced at the protocol boundary. Passing `false`
+/// removes the signal so probes and actuators fail closed again.
+pub fn set_policy_enforcement_capability(enabled: bool) {
+    POLICY_ENFORCEMENT_CAPABILITY.store(enabled, Ordering::Release);
+}
 
 /// Portable monotonic + wall clock backed by `std::time`.
 pub struct StdTimeSource {
@@ -92,18 +129,43 @@ pub struct ProtocolEnforcer;
 
 impl EnforcementPort for ProtocolEnforcer {
     fn declared(&self) -> Tier {
+        // Aspirational only: what the deployment intends to reach.
         Tier::T1
     }
 
     fn probe(&self) -> Result<Tier, ProbeError> {
-        Ok(Tier::T1)
+        // T1 is reported only when a real, wired policy-enforcement capability
+        // is observable; without that signal the probe fails closed at T0.
+        if POLICY_ENFORCEMENT_CAPABILITY.load(Ordering::Acquire) {
+            Ok(Tier::T1)
+        } else {
+            Ok(Tier::T0)
+        }
     }
 
     fn apply(&self, _d: &PolicyDecision) -> Result<(), EnforceError> {
+        if !POLICY_ENFORCEMENT_CAPABILITY.load(Ordering::Acquire) {
+            return Err(EnforcementError::Unsupported {
+                tier: Tier::T0,
+                mechanism: "protocol-enforcement",
+            }
+            .into());
+        }
+        // With a wired policy engine the decision is enforced at the protocol
+        // boundary by the caller; this adapter has no separate actuator, so
+        // acknowledging the decision is the minimal honest operation.
         Ok(())
     }
 
     fn revoke(&self, _scope: &Scope) -> Result<(), EnforceError> {
+        if !POLICY_ENFORCEMENT_CAPABILITY.load(Ordering::Acquire) {
+            return Err(EnforcementError::Unsupported {
+                tier: Tier::T0,
+                mechanism: "protocol-enforcement",
+            }
+            .into());
+        }
+        // Scope revocation is likewise performed by the wired protocol gate.
         Ok(())
     }
 }
@@ -118,4 +180,90 @@ pub fn detect_nested_host() -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    // Serializes tests that mutate the process-wide capability signal.
+    static CAPABILITY_LOCK: Mutex<()> = Mutex::new(());
+
+    fn clear_capability() {
+        set_policy_enforcement_capability(false);
+    }
+
+    #[test]
+    fn protocol_declared_stays_aspirational_t1() {
+        assert_eq!(ProtocolEnforcer.declared(), Tier::T1);
+    }
+
+    #[test]
+    fn protocol_probe_reports_t0_without_a_wired_capability() {
+        let _guard = CAPABILITY_LOCK.lock().unwrap();
+        clear_capability();
+        let probed = ProtocolEnforcer.probe().expect("probe must not fail");
+        assert_eq!(probed, Tier::T0);
+    }
+
+    #[test]
+    fn protocol_probe_derives_t1_from_a_wired_capability() {
+        let _guard = CAPABILITY_LOCK.lock().unwrap();
+        set_policy_enforcement_capability(true);
+        let probed = ProtocolEnforcer.probe().expect("probe must not fail");
+        assert_eq!(probed, Tier::T1);
+        clear_capability();
+    }
+
+    #[test]
+    fn protocol_apply_fails_closed_without_a_wired_capability() {
+        let _guard = CAPABILITY_LOCK.lock().unwrap();
+        clear_capability();
+        let decision = PolicyDecision {
+            allow: true,
+            rule_id: "test-rule".to_owned(),
+        };
+        let err = ProtocolEnforcer.apply(&decision).unwrap_err();
+        assert!(matches!(err, EnforceError::Failed { reason } if reason.contains("unsupported")));
+    }
+
+    #[test]
+    fn protocol_revoke_fails_closed_without_a_wired_capability() {
+        let _guard = CAPABILITY_LOCK.lock().unwrap();
+        clear_capability();
+        let scope = Scope {
+            session_id: "test-session".to_owned(),
+        };
+        let err = ProtocolEnforcer.revoke(&scope).unwrap_err();
+        assert!(matches!(err, EnforceError::Failed { reason } if reason.contains("unsupported")));
+    }
+
+    #[test]
+    fn protocol_actuators_succeed_only_with_a_wired_capability() {
+        let _guard = CAPABILITY_LOCK.lock().unwrap();
+        set_policy_enforcement_capability(true);
+        let decision = PolicyDecision {
+            allow: true,
+            rule_id: "test-rule".to_owned(),
+        };
+        let scope = Scope {
+            session_id: "test-session".to_owned(),
+        };
+        assert!(ProtocolEnforcer.apply(&decision).is_ok());
+        assert!(ProtocolEnforcer.revoke(&scope).is_ok());
+        clear_capability();
+    }
+
+    #[test]
+    fn enforcement_error_is_typed_and_carries_a_clear_message() {
+        let err = EnforcementError::Unsupported {
+            tier: Tier::T0,
+            mechanism: "protocol-enforcement",
+        };
+        assert_eq!(
+            err.to_string(),
+            "unsupported enforcement mechanism 'protocol-enforcement' at tier T0"
+        );
+    }
 }

@@ -4,6 +4,77 @@
 
 ---
 
+## Implementation & Verification Status — 2026-12-15
+
+This section records the **evidence-backed implementation state**, not the aspirational design. It describes what is implemented, verified, validated, and operative today, and explicitly separates deferred mechanisms. Delivery references: approved issue **#21**, PR **#22**, and code commit **`4550540`**.
+
+### Delivered work units and observed results
+
+| Work unit | Implemented and operative behavior | Verification obtained |
+|---|---|---|
+| **T1 — Posture evidence end-to-end** | `probe_runtime_posture` reconciles declared vs. probed posture; a signed `Posture` receipt is emitted and persisted in the evidence log with `seq`/`prevHash`. The HTTP `GET /admin/acp/posture` endpoint remains read-only; signed emission is performed by the CLI/runtime path. | `nexus-runtime`: 6 tests PASS; `nexus-gateway --lib`: 100 tests PASS; frozen vectors: 13 v1.1 + 5 v1.2 verified (the fifth v1.2 vector is additive posture evidence; the original four remain byte-for-byte intact). |
+| **T2 — Honest probes and fail-closed actuators** | `ProtocolEnforcer::probe()` derives T1 only from an explicit capability signal; `NativeE2Enforcer::probe()` reads the real Linux `Seccomp:` mode and otherwise reports T0. `apply`/`revoke` return typed `EnforcementError::Unsupported` instead of pretending success. | `nx-platform` + `nx-runtime`: 17 tests PASS across 6 binaries, including declared-vs-probed degradation. Clippy with `-D warnings`: PASS. |
+| **T3 — `nx-assurance` hardening** | Real Ed25519 `SignedOverride` verification with signer identity and canonical domain-separated bytes; rejection of unsigned/forged overrides and of `target >= current`. `QuorumPort` performs **k-of-n Ed25519 signature aggregation** with distinct-signer enforcement. `measurement` has canonical manifests and fail-closed verification. Crate is `#![no_std]` + `alloc`. | `nx-assurance`: 31 tests PASS; `cargo check -p nx-assurance --no-default-features`: PASS; clippy: PASS. **User-approved design note:** quorum is k-of-n aggregation, not Shamir/Lagrange secret reconstruction. |
+| **T4 — Formal/property verification and CI vectors** | Kani proofs for kill monotonicity/fail-closed behavior and posture reconciliation; proptest for CUSUM/EWMA and canonicalization; `verify_acp_vectors.py` added to the 3-OS PR CI matrix; pre-existing `cfg(kani)` and deprecated `fetch_update` warnings fixed. | `nx-assurance`: 31 PASS; `nexus-acp`: 81 PASS (including 3 property tests); `nexus-acp-wire`: 24 PASS at that checkpoint. **Kani was actually executed in WSL2 Kali** (Kani 0.68.0 + CBMC 6.11.0): 2 `nx-assurance` harnesses + 1 `nexus-acp` harness VERIFIED, 0 failures. |
+| **T5 — Architecture gates and real TCK runner** | `xtask arch` enforces acyclic workspace dependencies, crate-root `no_std`, production `std::` scanning, fail-closed dependency closures, and P2-09 binary linkage. `xtask tck` is a real Rust port of the PowerShell conductor with lanes A/B/C, process execution, report parsing, regression diffing, and non-zero failure exits. | `xtask`: 24 tests PASS (17 architecture + 7 TCK). `cargo run -p xtask -- arch`: PASS. `cargo clippy -p xtask --all-targets -- -D warnings`: PASS. |
+| **Packaging refactor (user-approved)** | ACP/enforcement is separated into **`nexus-sentinel`**; `nexus-gateway` keeps the network/dashboard host and delegates ACP subcommands to `nexus_sentinel`. `BudgetGuardView` moved to `nexus-agent`, removing the `nexus-acp-nexus -> nexus-agent -> nexus-secrets` dependency path from the sentinel binary. | `nexus-sentinel`: 4 tests PASS; `nexus-agent`: 65 PASS; `nexus-acp-nexus`: 9 PASS; `nexus-gateway`: 100 PASS. The sentinel dependency closure contains no `nexus-browser`, `nexus-network`, or `nexus-secrets`. |
+| **Live ACP conformance fixes** | `nexus-sentinel acp-agent` now returns `agentInfo`, advertises terminal auth only when the client declares that capability, validates `cwd`, tracks real sessions, rejects unknown sessions with `-32002`, rejects pre-initialize requests with `-32600`, and performs a real stdio MCP `initialize`/`initialized` handshake. Lane A tokenizes the agent command correctly for `acp-tck`. | Full live `acp-tck` 0.5.0 run against `target/release/nexus-sentinel.exe acp-agent`: **exit 0**, all lanes conformant, zero failures, no B→C regressions. Detailed tier counts below. |
+
+### Phase-by-phase status (S0–S7)
+
+| Phase | Status | Evidence and operative result |
+|---|---|---|
+| **S0 — Architecture decisions** | **DELIVERED** | The packaging, binary-linkage, `no_std`, and quorum decisions are implemented and recorded. The user explicitly approved the packaging split and k-of-n quorum design. `xtask arch` passes. |
+| **S1 — Pure `nx-assurance`** | **DELIVERED** | SPI tiers/ports, CUSUM/EWMA, kill override verification, k-of-n quorum, measurement manifests, posture reconciliation, and `no_std` are implemented. 31 tests plus 2 executed Kani harnesses pass. |
+| **S2 — Baseline platform/runtime posture** | **DELIVERED WITH HONEST DEGRADATION** | Probes no longer claim unsupported tiers. Real Linux seccomp probing exists; unsupported enforcement fails closed. 17 tests pass. This does **not** claim native E2/I2/A2/K2 mechanisms. |
+| **S3 — Posture receipt** | **DELIVERED** | Signed posture receipts are wired end-to-end and chained in the persistent log. 100 gateway tests and 18 frozen vectors (13 + 5) pass. |
+| **S4 — Native E2 enforcement** | **DEFERRED / NOT CLAIMED** | AppContainer+Job, full seccomp+Landlock, and macOS Sandbox enforcement are not implemented. The current behavior is honest probing plus fail-closed `Unsupported`, not a false E2 claim. |
+| **S5 — Hardware A2/K2** | **DEFERRED / NOT CLAIMED** | SEV-SNP/TPM2/Secure Enclave attestation and TPM/HSM/SE key custody are not implemented. No hardware-backed tier is advertised. |
+| **S6 — I2 isolation** | **DEFERRED / NOT CLAIMED** | KVM/Hyper-V/Virtualization.framework isolation is not implemented; isolation remains honestly degraded. |
+| **S7 — E3/A3 and threshold cryptography** | **PARTIAL ONLY** | k-of-n Ed25519 quorum verification is implemented and tested. Kernel E3, hardware A3, and Shamir/Lagrange secret reconstruction remain deferred. |
+
+### Live ACP TCK result (final run)
+
+Command shape:
+
+```text
+cargo run -p xtask -- tck --agent "C:/.../target/release/nexus-sentinel.exe acp-agent"
+```
+
+Observed result on Windows with `acp-tck` 0.5.0:
+
+| Lane | Verdict | MANDATORY | ADVISORY | INFORMATIONAL | CAPABILITY |
+|---|---|---|---|---|---|
+| **A — direct agent** | `conformant=true` | 36 PASS / 0 FAIL | 17 PASS / 0 FAIL | 4 PASS / 0 FAIL | 53 SKIPPED |
+| **B — conductor, no policy proxy** | `conformant=true` | 36 PASS / 0 FAIL | 17 PASS / 0 FAIL | 4 PASS / 0 FAIL | 53 SKIPPED |
+| **C — conductor + policy proxy** | `conformant=true` | 36 PASS / 0 FAIL | 17 PASS / 0 FAIL | 4 PASS / 0 FAIL | 53 SKIPPED |
+
+Additional observed facts: **61 passed / 89 skipped per lane**, **exit 0**, and **no B→C regressions** (`skipped B=77 C=77`). Reports are written to `target/tck-reports/`; the full log is `target/tck-live.log`.
+
+### Operative entry points
+
+```text
+cargo run -p nexus-sentinel -- --setup
+cargo run -p nexus-sentinel -- posture
+cargo run -p nexus-sentinel -- verify
+cargo run -p nexus-sentinel -- acp-agent
+cargo run -p xtask -- arch
+cargo run -p xtask -- tck --agent "<agent-command>"
+scripts/run-acp-tck.ps1 -AgentCommand "<agent-command>"   # thin wrapper over xtask tck
+```
+
+`nexus-gateway` retains the network/dashboard service and delegates the ACP setup/proxy/agent/posture/verify subcommands to `nexus-sentinel`.
+
+### Verification and delivery boundaries (explicit, non-claims)
+
+- Native E2/E3 drivers, hardware A2/A3, K2 custody, and I2/I3 isolation are **not** presented as implemented.
+- The quorum implementation is signature aggregation, not secret-sharing reconstruction.
+- The MCP implementation performs the real stdio initialization handshake; it does not claim a full MCP tool-execution framework.
+- RDD native immutable review is **UNAVAILABLE on OpenCode**; no artificial review PASS was recorded and the mode was not toggled.
+- No push/merge approval is implied by this status section. The implementation is delivered through PR **#22**; `tmp/Atelier-Digital` was separately pushed to `main` as **`3d69daa`** at the user's explicit request and is not part of the DEV-SPEC implementation.
+
+---
+
 ## 0. Εl рrіnсіріo que lо rеѕuеlvе
 
 ```

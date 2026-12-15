@@ -85,7 +85,7 @@ fn native_root_store() -> Result<RootCertStore, CryptoError> {
 /// using the portable `aws-lc-rs` provider.
 ///
 /// The returned configuration trusts the platform-native root certificates (see
-/// [`native_root_store`]); it never ships an empty root store or hardcoded
+/// `native_root_store`); it never ships an empty root store or hardcoded
 /// certificate bytes.
 ///
 /// # Errors
@@ -101,7 +101,7 @@ pub fn build_pqc_client_config() -> Result<ClientConfig, CryptoError> {
 /// using the supplied `provider`.
 ///
 /// The returned configuration trusts the platform-native root certificates (see
-/// [`native_root_store`]); it never ships an empty root store or hardcoded
+/// `native_root_store`); it never ships an empty root store or hardcoded
 /// certificate bytes.
 ///
 /// # Errors

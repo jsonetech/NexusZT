@@ -13,5 +13,5 @@ pub use clock::{format_rfc3339_utc, SystemClock};
 pub use mcp_stdio_shim::{translate_mcp_line, McpShimError};
 pub use proxy::{
     forward_to_successor, run_stdio_agent, run_stdio_proxy, GateInitError, PolicyGate,
-    StaticPolicySource,
+    PostureReceiptInput, StaticPolicySource,
 };

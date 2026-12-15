@@ -19,12 +19,14 @@ pub use policy::{
     DecisionContext, Policy, PolicyProfile, Verdict, SPEC_TOOL_KINDS,
 };
 pub use receipt::{
-    append_line_durably, build_v1_1, build_v1_2, canonical, canonical_strict, canonical_strict_str,
-    compute_kid, decode_hex, domain_separated_bytes, ed25519_kat, encode_hex, is_signed_by,
-    sha256_hex, sign_with_spi, verify_receipt_strict, verify_receipt_trusted, ChainRecovery,
-    DecidedBy, DecisionRef, ReceiptBuildInput, ReceiptError, ReceiptKind, ReceiptStore,
-    ReceiptV12BuildInput, SignedReceipt, GENESIS_PREV_HASH, RECEIPT_DOMAIN, RECEIPT_DOMAIN_V1_2,
-    RECEIPT_VERSION, RECEIPT_VERSION_V1_2,
+    append_line_durably, build_posture, build_session_end, build_v1_1, build_v1_2, canonical,
+    canonical_strict, canonical_strict_str, compute_kid, decode_hex, domain_separated_bytes,
+    ed25519_kat, encode_hex, is_signed_by, sha256_hex, sign_with_spi,
+    validate_restore_predecessors, verify_receipt_strict, verify_receipt_trusted, ChainRecovery,
+    DecidedBy, DecisionRef, PostureBuildInput, PosturePayloadFields, PosturePayloadSource,
+    PostureRef, PostureWithAgentVersion, PredecessorRef, ReceiptBuildInput, ReceiptError,
+    ReceiptKind, ReceiptStore, ReceiptV12BuildInput, SessionEndBuildInput, SignedReceipt,
+    GENESIS_PREV_HASH, RECEIPT_DOMAIN, RECEIPT_DOMAIN_V1_2, RECEIPT_VERSION, RECEIPT_VERSION_V1_2,
 };
 pub use spi::{
     BudgetState, BudgetView, Clock, CompleteOnce, EpochGuard, PolicySource, ReceiptSigner,

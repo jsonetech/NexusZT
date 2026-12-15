@@ -1,0 +1,10 @@
+# rustfmt configuration for NEXUS-ZT Sentinel
+# Only stable options (compatible with rustc 1.100.1 stable toolchain).
+
+edition = "2021"
+max_width = 100
+newline_style = "Unix"
+hard_tabs = false
+tab_spaces = 4
+reorder_imports = true
+reorder_modules = true

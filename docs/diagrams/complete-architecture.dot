@@ -1,0 +1,146 @@
+digraph CompleteArchitecture {
+  rankdir=TB;
+  nodesep=0.3;
+  ranksep=0.5;
+  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=9];
+  edge [color="#5f6368", fontname="Helvetica", fontsize=8];
+
+  /* ===== LAYER 0: WORKSPACE ROOT ===== */
+  subgraph cluster_root {
+    label = "Workspace Root: nexus-zt-rust";
+    style="rounded,filled";
+    fillcolor="#fafafa";
+    color="#333333";
+
+    root_cargo [label="Cargo.toml\n(workspace manifest,\n22 crates + xtask)", shape=note, fillcolor="#e1f5fe"];
+    root_lock [label="Cargo.lock\n(locked versions)", shape=note, fillcolor="#e1f5fe"];
+    root_toolchain [label="rust-toolchain.toml\n(pinned toolchain)", shape=note, fillcolor="#e1f5fe"];
+    root_deny [label="deny.toml\n(cargo-deny config)", shape=note, fillcolor="#e1f5fe"];
+    root_readme [label="README.md", shape=note, fillcolor="#e1f5fe"];
+    root_justfile [label="justfile", shape=note, fillcolor="#e1f5fe"];
+    root_mise [label="mise.toml\n(tool versions + tasks)", shape=note, fillcolor="#e1f5fe"];
+    root_hk [label="hk.pkl\n(parallel linters)", shape=note, fillcolor="#e1f5fe"];
+    root_pitchfork [label="pitchfork.toml\n(daemons)", shape=note, fillcolor="#e1f5fe"];
+    root_communique [label="communique.toml\n(release notes)", shape=note, fillcolor="#e1f5fe"];
+    root_fnox [label="fnox.toml\n(secrets manager)", shape=note, fillcolor="#e1f5fe"];
+    root_worktrunk [label=".worktrunk/config.toml", shape=note, fillcolor="#e1f5fe"];
+    root_gabarit [label=".gabarit/jigs/\n(coding-agent jigs)", shape=note, fillcolor="#e1f5fe"];
+    root_book [label="book/\n(mdBook docs)", shape=note, fillcolor="#e1f5fe"];
+    root_odd [label="odd/\n(ODD task tracking)", shape=note, fillcolor="#e1f5fe"];
+    root_docs [label="docs/\n(specs + diagrams)", shape=note, fillcolor="#e1f5fe"];
+    root_xtask [label="xtask/\n(arch gates + TCK)", shape=note, fillcolor="#e1f5fe"];
+  }
+
+  /* ===== LAYER 1: CRATES ===== */
+  subgraph cluster_crates {
+    label = "crates/ (23 crates)";
+    style="rounded,filled";
+    fillcolor="#e8f5e9";
+    color="#2e7d32";
+
+    /* Core */
+    nexus_core [label="nexus-core\n(core types + config)"];
+    nexus_acp [label="nexus-acp\n(ACP policy + evidence chain)"];
+    nexus_acp_wire [label="nexus-acp-wire\n(PolicyGate + stdio proxy)"];
+    nexus_acp_nexus [label="nexus-acp-nexus\n(receipt store + lease/fencing)"];
+    nexus_agent [label="nexus-agent\n(Agent SDK + BudgetGuardView)"];
+    nexus_auth [label="nexus-auth\n(authentication)"];
+    nexus_durable [label="nexus-durable\n(durable runtime)"];
+    nexus_crypto [label="nexus-crypto\n(cryptography)"];
+
+    /* Gateway & Sentinel */
+    nexus_gateway [label="nexus-gateway\n(network/dashboard gateway)"];
+    nexus_sentinel [label="nexus-sentinel\n(ACP/enforcement binary\nP2-09: no net/sec)", style="filled,bold", fillcolor="#c8e6c9"];
+
+    /* Network & Secrets */
+    nexus_network [label="nexus-network\n(network stack)"];
+    nexus_secrets [label="nexus-secrets\n(secret providers)"];
+    nexus_providers [label="nexus-providers\n(providers)"];
+    nexus_browser [label="nexus-browser\n(browser automation)"];
+    nexus_context [label="nexus-context\n(context management)"];
+    nexus_context_wasm [label="nexus-context-wasm\n(context WASM)"];
+
+    /* NX crates */
+    nx_assurance [label="nx-assurance\n(tiers, kill, quorum,\nmeasurement, #![no_std])", style="filled,bold", fillcolor="#c8e6c9"];
+    nx_crypto_ct [label="nx-crypto-ct\n(const-time crypto,\n#![no_std], forbid(unsafe))", style="filled,bold", fillcolor="#c8e6c9"];
+    nx_platform [label="nx-platform\n(OS adapters E/I/A/K)"];
+    nx_runtime [label="nx-runtime\n(probe/reconcile posture,\nfail-closed actuators)"];
+    nx_signer_service [label="nx-signer-service\n(K2 custody, IPC + ACL)"];
+    nx_receipt_format [label="libs/nx-receipt-format\n(receipt schema)", style="filled,bold", fillcolor="#c8e6c9"];
+  }
+
+  /* ===== LAYER 2: XTASK ===== */
+  subgraph cluster_xtask {
+    label = "xtask/";
+    style="rounded,filled";
+    fillcolor="#fff3e0";
+    color="#ef6c00";
+
+    xtask_arch [label="xtask/src/arch.rs\n(arch purity assertions:\nno_std, acyclic, binary-linkage,\nBINSEC, crate isolation)"];
+    xtask_tck [label="xtask/src/tck.rs\n(real Rust TCK runner\nlanes A/B/C)"];
+    xtask_main [label="xtask/src/main.rs\n(CLI: arch, tck)"];
+  }
+
+  /* ===== ROOT CONNECTIONS ===== */
+  root_cargo -> nexus_core;
+  root_cargo -> nexus_acp;
+  root_cargo -> nexus_gateway;
+  root_cargo -> nexus_sentinel;
+  root_cargo -> nx_assurance;
+  root_cargo -> nx_receipt_format;
+  root_cargo -> xtask_arch;
+  root_cargo -> root_book;
+  root_cargo -> root_odd;
+  root_cargo -> root_docs;
+  root_cargo -> root_mise;
+  root_cargo -> root_hk;
+
+  /* ===== CORE CRATE CONNECTIONS ===== */
+  nexus_core -> nexus_acp;
+  nexus_core -> nexus_agent;
+  nexus_core -> nexus_durable;
+  nexus_core -> nexus_crypto;
+
+  /* ===== ACP CHAIN ===== */
+  nexus_acp -> nexus_acp_wire [label="defines PolicyGate"];
+  nexus_acp -> nexus_acp_nexus [label="defines ReceiptStore"];
+  nexus_acp_wire -> nexus_acp_nexus [label="uses ReceiptStore + signer"];
+  nexus_acp_nexus -> nexus_agent [label="BudgetGuardView (moved)"];
+  nexus_agent -> nexus_secrets [label="depends on"];
+
+  /* ===== SENTINEL ===== */
+  nexus_sentinel -> nexus_acp [label="uses"];
+  nexus_sentinel -> nexus_acp_wire [label="uses PolicyGate"];
+  nexus_sentinel -> nexus_acp_nexus [label="uses receipt store"];
+  nexus_sentinel -> nx_runtime [label="uses posture runtime"];
+  nexus_sentinel -> nx_receipt_format [label="uses receipt schema"];
+
+  /* ===== GATEWAY ===== */
+  nexus_gateway -> nexus_sentinel [label="calls run_* (no secrets link)"];
+  nexus_gateway -> nexus_network [label="links"];
+  nexus_gateway -> nexus_secrets [label="links (direct + via agent)"];
+  nexus_gateway -> nexus_agent [label="uses"];
+  nexus_gateway -> nexus_context [label="uses"];
+  nexus_gateway -> nexus_browser [label="links"];
+  nexus_gateway -> nexus_providers [label="uses"];
+
+  /* ===== NX ASSURANCE CHAIN ===== */
+  nx_assurance -> nx_platform [label="drives enforcement"];
+  nx_assurance -> nx_runtime [label="feeds tiers"];
+  nx_assurance -> nx_receipt_format [label="emits posture receipts"];
+  nx_platform -> nx_runtime [label="adapters provide probe()"];
+  nx_runtime -> nexus_sentinel [label="emit_posture_receipt"];
+
+  /* ===== CRYPTO & CUSTODY ===== */
+  nx_crypto_ct -> nx_assurance [label="provides ct_eq, SecretKeyBytes"];
+  nx_signer_service -> nx_assurance [label="KeyCustodyPort impl"];
+  nx_signer_service -> nexus_secrets [label="depends on"];
+
+  /* ===== XTASK GATES ===== */
+  xtask_arch -> nexus_acp [label="asserts purity (no axum/tokio/sqlx)"];
+  xtask_arch -> nx_receipt_format [label="asserts libs isolated"];
+  xtask_arch -> nx_crypto_ct [label="asserts #![no_std]"];
+  xtask_arch -> nx_assurance [label="asserts #![no_std]"];
+  xtask_arch -> nexus_sentinel [label="assert_binary_linkage (P2-09)"];
+  xtask_tck -> nexus_sentinel [label="runs lanes A/B/C against proxy"];
+}

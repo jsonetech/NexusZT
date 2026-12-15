@@ -1,0 +1,7 @@
+#USAGE python scripts/verify_acp_vectors.py
+#GABARIT verify-acp-vectors "Verify frozen ACP receipt vectors (13 v1.1 + 5 v1.2) with canonical serialization, Ed25519 signatures, and cross-domain rejection."
+#ARG none
+#EXIT 0 = all vectors verified; nonzero = mismatch or missing vector
+#OUTPUT human-readable summary of verified vector counts per version
+
+python scripts/verify_acp_vectors.py

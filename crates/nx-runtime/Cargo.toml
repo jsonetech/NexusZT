@@ -8,4 +8,7 @@ publish = false
 [dependencies]
 nx-assurance = { path = "../nx-assurance" }
 nx-platform = { path = "../nx-platform" }
+nexus-acp = { path = "../nexus-acp" }
+nexus-acp-wire = { path = "../nexus-acp-wire" }
+serde_json = { workspace = true }
 thiserror = { workspace = true }

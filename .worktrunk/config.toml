@@ -1,0 +1,14 @@
+[worktrees]
+cache_target = true
+cache_node_modules = true
+copy_on_write = true
+
+[aliases]
+main-sentinel = "feat/dev-spec-00-completion"
+
+[hooks]
+create = ["cargo check --workspace"]
+pre_merge = ["cargo test --workspace", "cargo clippy --workspace --all-targets -- -D warnings"]
+
+[defaults]
+branch_prefix = "feat/"

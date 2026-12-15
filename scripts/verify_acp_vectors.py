@@ -73,12 +73,20 @@ def verify_fixture(fixture_path: pathlib.Path, expected_version: str, expected_c
 
         if expected_version == "1.2":
             kind = receipt.get("kind")
-            assert kind in ("decision", "observation", "audit_gap"), f"invalid v1.2 kind: {kind}"
+            assert kind in ("decision", "observation", "audit_gap", "posture"), f"invalid v1.2 kind: {kind}"
             if kind == "observation":
                 assert receipt.get("decidedBy") == "agent", "observation must have decidedBy=agent"
                 assert receipt.get("finalOutcome", {}).get("outcome") == "observed"
             if kind == "audit_gap":
                 assert receipt.get("gap", {}).get("lostCount", 0) > 0, "audit_gap lostCount must be > 0"
+            if kind == "posture":
+                for tier_field in ("e_tier", "i_tier", "a_tier", "k_tier"):
+                    tier = receipt.get(tier_field)
+                    assert isinstance(tier, int) and 0 <= tier <= 3, f"invalid posture {tier_field}: {tier}"
+                assert isinstance(receipt.get("platform"), str) and receipt["platform"], "posture needs platform"
+                assert isinstance(receipt.get("degraded"), bool), "posture needs boolean degraded"
+                if "probe_evidence" in receipt:
+                    assert isinstance(receipt["probe_evidence"], dict), "probe_evidence must be an object"
 
         pk_bytes = bytes.fromhex(item["publicKeyHex"])
         expected_kid = hashlib.sha256(pk_bytes).hexdigest()[:16]
@@ -110,7 +118,7 @@ def main() -> int:
     print(f"Verified {len(v1_1_vecs)} frozen v1.1 vectors ({mode}).")
 
     if v1_2_path.exists():
-        v1_2_vecs = verify_fixture(v1_2_path, "1.2", 4, Ed25519PublicKey)
+        v1_2_vecs = verify_fixture(v1_2_path, "1.2", 5, Ed25519PublicKey)
         # Negative cross-domain check: v1.2 signature MUST fail under v1.1 domain.
         if Ed25519PublicKey is not None:
             sample = v1_2_vecs[0]

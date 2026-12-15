@@ -1,0 +1,56 @@
+digraph WorkspaceArchitecture {
+  rankdir=LR;
+  nodesep=0.5;
+  ranksep=0.8;
+  node [shape=box, style="filled,rounded", fillcolor="#e8f0fe", color="#1a73e8", fontname="Helvetica", fontsize=10];
+  edge [color="#5f6368", fontname="Helvetica", fontsize=9];
+
+  subgraph cluster_invariant {
+    label = "Invariant layer (portable, deterministic, verifiable)";
+    style="rounded,filled";
+    fillcolor="#f1f8e9";
+    color="#33691e";
+
+    nexus_acp [label="nexus-acp\npolicy + evidence chain\nreceipts (seq/prevHash)\ncanonical_strict + Ed25519"];
+    nx_assurance [label="nx-assurance\ntiers E/I/A/K\nkill switch\nCUSUM/EWMA\nquorum/measurement"];
+    nx_receipt_format [label="libs/nx-receipt-format\nreceipt schema\nPosture, SessionEnd\nPostureRef, PredecessorRef"];
+  }
+
+  subgraph cluster_mechanism {
+    label = "Mechanism layer (platform-specific)";
+    style="rounded,filled";
+    fillcolor="#fff3e0";
+    color="#e65100";
+
+    nx_platform [label="nx-platform\nlinux/windows/macos\nE/I/A/K adapters\nprobe() per OS"];
+    nx_runtime [label="nx-runtime\nprobe_runtime_posture\nreconcile_posture\ndeclared_base_posture\nfail-closed actuators"];
+  }
+
+  subgraph cluster_binary {
+    label = "Binaries";
+    style="rounded,filled";
+    fillcolor="#e3f2fd";
+    color="#1565c0";
+
+    nexus_sentinel [label="nexus-sentinel\nACP/enforcement binary\n(P2-09: no network/secrets)\n--setup / acp / acp-agent /\nposture / verify"];
+    nexus_gateway [label="nexus-gateway\nnetwork/dashboard gateway\nAxum HTTP + WebSocket\ncalls nexus-sentinel::run_*"];
+  }
+
+  subgraph cluster_signer {
+    label = "Custody (K)";
+    style="rounded,filled";
+    fillcolor="#fce4ec";
+    color="#c2185b";
+
+    nx_signer [label="nx-signer-service\nK2 custody\nIpcChannel + ACL\nsetup_acl / verify_platform\nsign_for_peer"];
+  }
+
+  nexus_acp -> nx_receipt_format [label="defines receipt kinds"];
+  nexus_acp -> nx_assurance [label="consumes tiers"];
+  nx_assurance -> nx_platform [label="drives enforcement"];
+  nx_platform -> nx_runtime [label="adapters feed"];
+  nx_runtime -> nexus_sentinel [label="emits receipts"];
+  nx_runtime -> nexus_gateway [label="exposes via /admin/acp/posture"];
+  nx_signer -> nx_assurance [label="KeyCustodyPort\nwrap/sign/lock"];
+  nexus_sentinel -> nexus_gateway [style=dashed, label="consume run_* (no secrets link)"];
+}

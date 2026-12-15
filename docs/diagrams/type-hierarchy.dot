@@ -1,0 +1,103 @@
+digraph TypeHierarchy {
+  rankdir=TB;
+  nodesep=0.3;
+  ranksep=0.5;
+  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=9];
+  edge [color="#5f6368", fontname="Helvetica", fontsize=8, labelangle=0];
+
+  subgraph cluster_receipt {
+    label = "Receipt Types (libs/nx-receipt-format)";
+    style="rounded,filled";
+    fillcolor="#e8f5e9";
+    color="#2e7d32";
+
+    receipt_kind [label="ReceiptKind\n{Decision, Observation,\nAuditGap, Posture, SessionEnd}"];
+    receipt_version [label="ReceiptVersion\n{V1_1, V1_2}"];
+    posture_ref [label="PostureRef\n{seq, hash}"];
+    predecessor_ref [label="PredecessorRef\n{sessionId, lastSeq, terminalHash}"];
+    posture_payload [label="PosturePayload\n{e_tier, i_tier, a_tier,\nk_tier, platform, degraded,\nhost_is_nested}"];
+    session_end_payload [label="SessionEndPayload\n{record_count, session_hash,\nduration_ms, anchor: Option<String>}"];
+    probe_evidence [label="ProbeEvidence\n{landlock_abi, appcontainer,\nkvm, tpm2, se: Option<String>}"];
+  }
+
+  subgraph cluster_tier {
+    label = "Tier Types (nx-assurance/src/spi.rs)";
+    style="rounded,filled";
+    fillcolor="#e3f2fd";
+    color="#1565c0";
+
+    tier [label="Tier\n{T0=0, T1=1, T2=2, T3=3}\nderives Ord"];
+    posture [label="Posture\n{enforce, isolation,\nattest, custody: Tier}"];
+  }
+
+  subgraph cluster_ports {
+    label = "Port Traits (nx-assurance/src/spi.rs)";
+    style="rounded,filled";
+    fillcolor="#f1f8e9";
+    color="#33691e";
+
+    enforcement [label="EnforcementPort\n{declared, probe, apply, revoke}"];
+    isolation [label="IsolationPort\n{declared, probe, spawn, freeze, destroy}"];
+    attestation [label="AttestationPort\n{declared, measure, quote, verify}"];
+    key_custody [label="KeyCustodyPort\n{declared, wrap, sign, lock}\n(sign only, NO read_key)"];
+    time_source [label="TimeSource\n{monotonic_ns, wall_rfc3339, skew_ms}"];
+    entropy [label="EntropySource\n{fill}"];
+  }
+
+  subgraph cluster_kill {
+    label = "Kill Types (nx-assurance/src/kill.rs)";
+    style="rounded,filled";
+    fillcolor="#ffebee";
+    color="#b71c1c";
+
+    kill_level [label="KillLevel\n{Operational=0, Throttled=1,\nPassThrough=2, Quarantined=3}"];
+    signer_id [label="SignerId = [u8; 32]"];
+    override [label="SignedOverride\n{signature, reason,\ntarget, signer_id}"];
+  }
+
+  subgraph cluster_proxy {
+    label = "Proxy Types (nexus-acp-wire/src/proxy.rs)";
+    style="rounded,filled";
+    fillcolor="#e3f2fd";
+    color="#1565c0";
+
+    policy_gate [label="PolicyGate\n{chains, session_parents,\ngap_tracker, emit_lock}"];
+    chain_state [label="ChainState\n{seq, prev_hash}"];
+    chain_recovery [label="ChainRecovery\n{chains, predecessors:\nBTreeMap<String, PredecessorRef>}"];
+    verdict [label="Verdict\n{option_id: Option<String>,\ndecision, ...}"];
+  }
+
+  subgraph cluster_errors {
+    label = "Error Types";
+    style="rounded,filled";
+    fillcolor="#fff3e0";
+    color="#ef6c00";
+
+    receipt_error [label="ReceiptError\n{FloatForbidden, DuplicateKey,\nInvalidHex, InvalidLength,\nVerificationFailed, Io, Json,\nChainFork(String)}"];
+    sink_error [label="SinkError\n{fenced, lease, io, json}"];
+    lease_error [label="LeaseError\n{StaleGeneration, Busy,\nInvalidGeneration}"];
+    posture_error [label="PostureEmitError\n{EmptyAgentVersion,\nSessionClosed, ...}"];
+  }
+
+  /* Type relationships */
+  receipt_kind -> posture_payload;
+  receipt_kind -> session_end_payload;
+  posture_ref -> receipt_kind;
+  predecessor_ref -> receipt_kind;
+
+  tier -> posture;
+
+  enforcement -> posture;
+  isolation -> posture;
+  attestation -> posture;
+  key_custody -> posture;
+
+  kill_level -> override;
+  signer_id -> override;
+
+  policy_gate -> chain_state;
+  chain_recovery -> chain_state;
+  verdict -> policy_gate;
+
+  receipt_error -> predecessor_ref [style=dotted, label="ChainFork references"];
+}

@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/nexus-core",
     "crates/nexus-gateway",
+    "crates/nexus-sentinel",
     "crates/nexus-secrets",
     "crates/nexus-crypto",
     "crates/nexus-agent",
@@ -66,6 +67,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 thiserror = "2"
 anyhow = "1"
+zeroize = "1"
 async-trait = "0.1"
 futures = "0.3"
 
@@ -115,6 +117,14 @@ tokenizers = "0.21"
 # pulls in protobuf 2.x (RUSTSEC-2024-0437: a crash through unbounded recursion when parsing
 # untrusted protobuf) for the protobuf wire format, and nothing here uses that format.
 prometheus = { version = "0.13", default-features = false }
+
+# jdx ecosystem tooling integration (authorized 2026-12-15).
+# clx: CLI components (progress jobs, OSC, styling, diagnostics JSONL) for xtask tck/arch output.
+clx = "1"
+# console: terminal detection (isatty, user_attended_stderr) used by progress module.
+console = "0.15"
+# demand: Rust prompt library (input/select/multiselect/confirm/dialog/spinner) for nexus-sentinel interactive mode.
+demand = "2"
 
 [profile.release]
 lto = "thin"

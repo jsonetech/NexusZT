@@ -422,15 +422,18 @@ pub async fn acp_correlation_handler(
 }
 
 /// `GET /admin/acp/posture` — returns verified `(E, I, A, K)` posture from `nx_runtime`.
+///
+/// This endpoint is read-only: it returns the probe/reconcile result and emits no
+/// receipt, so polling cannot duplicate evidence or break HTTP idempotency. The
+/// signed posture receipt is emitted by the CLI `posture` subcommand and by
+/// `nx_runtime::emit_posture_receipt`. Only probed tiers are reported; no
+/// capability that was not probed is claimed here.
 pub async fn acp_posture_handler() -> Json<Value> {
-    let declared = nx_assurance::spi::Posture {
-        enforce: nx_assurance::spi::Tier::T1,
-        isolation: nx_assurance::spi::Tier::T0,
-        attest: nx_assurance::spi::Tier::T1,
-        custody: nx_assurance::spi::Tier::T1,
-    };
-    let report = nx_runtime::probe_runtime_posture(declared);
-    Json(serde_json::to_value(&report).unwrap_or_else(|_| json!({ "error": "serialization_failed" })))
+    let report = nx_runtime::probe_runtime_posture(nx_runtime::declared_base_posture());
+    Json(
+        serde_json::to_value(&report)
+            .unwrap_or_else(|_| json!({ "error": "serialization_failed" })),
+    )
 }
 
 /// `GET /admin/acp/review/queue` — returns pending `EvidenceView` items without agent recommendations.
@@ -482,7 +485,10 @@ pub struct ReviewDecideBody {
 
 /// `POST /admin/acp/review/decide` — submits forced-choice `ReviewChoice` and verifies MOR 5th criterion.
 pub async fn acp_review_decide_handler(Json(body): Json<ReviewDecideBody>) -> Json<Value> {
-    let allowed = matches!(body.choice, nx_assurance::review::ReviewChoice::Approve { .. });
+    let allowed = matches!(
+        body.choice,
+        nx_assurance::review::ReviewChoice::Approve { .. }
+    );
     let mor_honored = nx_assurance::review::verify_fifth_mor_criterion(&body.choice, allowed);
     Json(json!({
         "id": body.id,
@@ -584,5 +590,15 @@ mod receipt_trust_tests {
         );
         assert_eq!(trusted_kid(&Ok(None)), None);
         assert_eq!(trusted_kid(&Err("x".to_owned())), None);
+    }
+
+    #[tokio::test]
+    async fn posture_endpoint_matches_the_shared_declared_base_probe() {
+        let Json(reported) = acp_posture_handler().await;
+        let expected = serde_json::to_value(nx_runtime::probe_runtime_posture(
+            nx_runtime::declared_base_posture(),
+        ))
+        .unwrap();
+        assert_eq!(reported, expected);
     }
 }

@@ -12,11 +12,13 @@ use agent_client_protocol::{
     HandleDispatchFrom, Handled, Proxy, Stdio, UntypedMessage,
 };
 use nexus_acp::{
-    build_v1_1, build_v1_2, canonical, decide_elicitation, decide_with_context, ed25519_kat,
-    guard_links, sha256_hex, sign_with_spi, BudgetView, Clock, CompleteOnce, DecidedBy, Decision,
-    DecisionContext, DecisionRef, EpochGuard, Policy, PolicySource, ReceiptBuildInput, ReceiptKind,
-    ReceiptSigner, ReceiptSink, ReceiptV12BuildInput, Scope, SignedReceipt, TurnCounterStore,
-    GENESIS_PREV_HASH,
+    build_posture, build_session_end, build_v1_1, build_v1_2, canonical, decide_elicitation,
+    decide_with_context, ed25519_kat, guard_links, sha256_hex, sign_with_spi,
+    validate_restore_predecessors, BudgetView, Clock, CompleteOnce, DecidedBy, Decision,
+    DecisionContext, DecisionRef, EpochGuard, Policy, PolicySource, PostureBuildInput,
+    PostureWithAgentVersion, PredecessorRef, ReceiptBuildInput, ReceiptError, ReceiptKind,
+    ReceiptSigner, ReceiptSink, ReceiptV12BuildInput, Scope, SessionEndBuildInput, SignedReceipt,
+    TurnCounterStore, GENESIS_PREV_HASH,
 };
 use serde_json::{json, Value};
 
@@ -64,6 +66,112 @@ struct ChainState {
     prev_hash: String,
 }
 
+/// Production input for [`PolicyGate::emit_posture_receipt`].
+///
+/// `agent_version` is mandatory: the struct cannot be built without it, and the
+/// emitter additionally rejects an empty value with [`PostureEmitError`].
+#[derive(Debug, Clone, Copy)]
+pub struct PostureReceiptInput<'a> {
+    /// Session id whose chain receives the posture receipt.
+    pub session_id: &'a str,
+    /// Verified enforcement tier (`0..=3`).
+    pub e_tier: u8,
+    /// Verified isolation tier (`0..=3`).
+    pub i_tier: u8,
+    /// Verified attestation tier (`0..=3`).
+    pub a_tier: u8,
+    /// Verified key-custody tier (`0..=3`).
+    pub k_tier: u8,
+    /// Platform identifier the probe ran on.
+    pub platform: &'a str,
+    /// `true` when declared posture was degraded to match the probe.
+    pub degraded: bool,
+    /// Present when the host is nested; omitted when unknown.
+    pub host_is_nested: Option<bool>,
+    /// Optional fine-grained mechanism evidence.
+    pub probe_evidence: Option<&'a Value>,
+    /// Non-empty version of the emitting agent, pinned into the signed receipt.
+    pub agent_version: &'a str,
+}
+
+/// Production input for [`PolicyGate::emit_session_end_receipt`].
+///
+/// `anchor` is resolved externally via `anchor_with_failover` (`Some(root)` when
+/// a TSA provider succeeded = `AnchorStatus::Anchored`, `None` when all providers
+/// failed = `AnchorStatus::Pending`). The proxy never fabricates an unsigned
+/// local-clock anchor.
+#[derive(Debug, Clone, Copy)]
+pub struct SessionEndReceiptInput<'a> {
+    /// Session id whose chain receives the close receipt.
+    pub session_id: &'a str,
+    /// Number of records in the session queue at close time.
+    pub record_count: u64,
+    /// Canonical SHA-256 hex over the session queue.
+    pub session_hash: &'a str,
+    /// Session lifetime in milliseconds.
+    pub duration_ms: u64,
+    /// TSA-anchored root hash, or `None` when all anchor providers failed.
+    pub anchor: Option<&'a str>,
+}
+
+/// Failure modes of the production posture emitter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PostureEmitError {
+    /// The mandatory agent version was empty or whitespace-only.
+    EmptyAgentVersion,
+    /// Receipt signing failed.
+    SignFailed,
+    /// Durable sink append failed.
+    SinkFailed,
+    /// The session already has a close record: emitting another receipt for it
+    /// would truncate/replay a closed queue, so it is rejected fail-closed.
+    SessionClosed,
+}
+
+impl std::fmt::Display for PostureEmitError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::EmptyAgentVersion => write!(f, "agent version is required for posture receipts"),
+            Self::SignFailed => write!(f, "posture receipt could not be signed"),
+            Self::SinkFailed => write!(f, "posture receipt could not be persisted"),
+            Self::SessionClosed => {
+                write!(f, "posture receipt rejected: session already closed")
+            }
+        }
+    }
+}
+
+impl std::error::Error for PostureEmitError {}
+
+/// Failure modes of the production session-close emitter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SessionEndEmitError {
+    /// Receipt signing failed.
+    SignFailed,
+    /// Durable sink append failed.
+    SinkFailed,
+    /// A close record already exists for this session: truncate/replay is
+    /// rejected fail-closed.
+    SessionAlreadyClosed,
+}
+
+impl std::fmt::Display for SessionEndEmitError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SignFailed => write!(f, "session end receipt could not be signed"),
+            Self::SinkFailed => write!(f, "session end receipt could not be persisted"),
+            Self::SessionAlreadyClosed => {
+                write!(
+                    f,
+                    "session already has a close record; truncate/replay rejected"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for SessionEndEmitError {}
+
 #[derive(Debug, Clone)]
 struct ApprovedDecision {
     seq: u64,
@@ -109,6 +217,13 @@ pub struct PolicyGate<B, C, P, S, K> {
     session_parents: Arc<Mutex<BTreeMap<String, String>>>,
     pending_decisions: Arc<Mutex<BTreeMap<String, ApprovedDecision>>>,
     gap_tracker: Arc<Mutex<BTreeMap<String, (u64, u64)>>>,
+    /// Predecessor link to attach to the first receipt emitted for each restored
+    /// session after a respawn. Removed once that receipt is durably appended.
+    pending_predecessors: Arc<Mutex<BTreeMap<String, PredecessorRef>>>,
+    /// Recorded close anchors per session (`session_id` -> TSA-anchored root hash).
+    /// Present only after a `SessionEnd` was emitted and anchored; used to fail
+    /// closed any later truncate/replay of the session queue.
+    session_close_anchors: Arc<Mutex<BTreeMap<String, String>>>,
 }
 
 impl<B, C, P, S, K> PolicyGate<B, C, P, S, K>
@@ -179,6 +294,8 @@ where
             session_parents: Arc::new(Mutex::new(BTreeMap::new())),
             pending_decisions: Arc::new(Mutex::new(BTreeMap::new())),
             gap_tracker: Arc::new(Mutex::new(BTreeMap::new())),
+            pending_predecessors: Arc::new(Mutex::new(BTreeMap::new())),
+            session_close_anchors: Arc::new(Mutex::new(BTreeMap::new())),
         })
     }
 
@@ -229,15 +346,86 @@ where
             .unwrap_or_else(|e| panic!("{e}"))
     }
 
-    /// Restores per-`sessionId` `(seq, prevHash)` state from disk on restart.
+    /// Restores per-`sessionId` `(seq, prevHash)` state from disk on restart and
+    /// derives the predecessor link carried by the first post-respawn receipt.
     #[must_use]
     pub fn with_initial_chains(self, initial: BTreeMap<String, (u64, String)>) -> Self {
-        if let Ok(mut chains) = self.chains.lock() {
-            for (sid, (seq, prev_hash)) in initial {
-                chains.insert(sid, ChainState { seq, prev_hash });
+        let predecessors: BTreeMap<String, PredecessorRef> = initial
+            .iter()
+            .map(|(sid, (next_seq, terminal_hash))| {
+                (
+                    sid.clone(),
+                    PredecessorRef {
+                        session_id: sid.clone(),
+                        last_seq: next_seq.saturating_sub(1),
+                        terminal_hash: terminal_hash.clone(),
+                    },
+                )
+            })
+            .collect();
+        self.apply_restore(initial, predecessors)
+    }
+
+    /// Restores chain state after validating presented predecessor references
+    /// against the recovered chains. This is the checked respawn entry point:
+    /// a missing or mismatched reference fails closed instead of silently
+    /// restarting the session at `seq == 0`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReceiptError::ChainFork`] when the presented references do not
+    /// match the recovered chain state.
+    pub fn restore_with_predecessors(
+        self,
+        recovered: BTreeMap<String, (u64, String)>,
+        presented: BTreeMap<String, PredecessorRef>,
+    ) -> Result<Self, ReceiptError> {
+        validate_restore_predecessors(&recovered, &presented)?;
+        Ok(self.apply_restore(recovered, presented))
+    }
+
+    fn apply_restore(
+        self,
+        chains: BTreeMap<String, (u64, String)>,
+        predecessors: BTreeMap<String, PredecessorRef>,
+    ) -> Self {
+        if let Ok(mut pending) = self.pending_predecessors.lock() {
+            *pending = predecessors;
+        }
+        if let Ok(mut restored) = self.chains.lock() {
+            for (sid, (seq, prev_hash)) in chains {
+                restored.insert(sid, ChainState { seq, prev_hash });
             }
         }
         self
+    }
+
+    /// Removes the pending predecessor link for `session_id` and attaches it to
+    /// the receipt payload before it is signed.
+    fn attach_pending_predecessor(
+        &self,
+        session_id: &str,
+        receipt: &mut Value,
+    ) -> Option<PredecessorRef> {
+        let predecessor = self
+            .pending_predecessors
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(session_id);
+        if let Some(ref link) = predecessor {
+            receipt["predecessorRef"] = link.to_value();
+        }
+        predecessor
+    }
+
+    /// Returns a predecessor link to the pending set after a failed emit so the
+    /// next attempt still links the respawned chain to its predecessor.
+    fn rollback_predecessor(&self, predecessor: Option<PredecessorRef>) {
+        if let Some(link) = predecessor {
+            if let Ok(mut pending) = self.pending_predecessors.lock() {
+                pending.entry(link.session_id.clone()).or_insert(link);
+            }
+        }
     }
 
     /// Live pass-through kill-switch for active sessions (does not kill the process).
@@ -287,7 +475,7 @@ where
             option_id: None,
             rule_id: "K0.mode_transition",
         };
-        let receipt = build_v1_1(&ReceiptBuildInput {
+        let mut receipt = build_v1_1(&ReceiptBuildInput {
             params: &params,
             verdict: &verdict,
             policy_hash: &eff_hash,
@@ -301,11 +489,23 @@ where
             breaker_open: self.breaker_open.load(Ordering::Acquire),
             redaction: "root-relative",
         });
-        let signed = sign_with_spi(self.signer.as_ref(), receipt).ok()?;
+        let predecessor = self.attach_pending_predecessor(session_id, &mut receipt);
+        let signed = match sign_with_spi(self.signer.as_ref(), receipt) {
+            Ok(signed) => signed,
+            Err(_) => {
+                self.rollback_predecessor(predecessor);
+                return None;
+            }
+        };
         let receipt_bytes = serde_json::to_vec(&signed).unwrap_or_default();
-        self.sink
+        if self
+            .sink
             .append(&receipt_bytes, signed.signature_hex.as_bytes())
-            .ok()?;
+            .is_err()
+        {
+            self.rollback_predecessor(predecessor);
+            return None;
+        }
         if let Ok(mut chains) = self.chains.lock() {
             if let Some(st) = chains.get_mut(session_id) {
                 st.seq = st.seq.saturating_add(1);
@@ -323,6 +523,221 @@ where
             "basePolicyHash": base_hash,
             "mode": "pass_through_only"
         })))
+    }
+
+    /// Emits a signed `posture` receipt at the current chain position and appends
+    /// it durably to the configured sink. The agent version is mandatory: an
+    /// empty value fails closed before any chain position is consumed.
+    ///
+    /// Uses the same `emit_lock`/`ChainState` path as the K0 mode-transition
+    /// receipt, so concurrent evaluations cannot reuse its `seq`/`prevHash`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PostureEmitError`] when the agent version is empty, signing fails,
+    /// or the sink rejects the append. In every failure case the chain position is
+    /// left untouched so a retry does not fork the log.
+    pub fn emit_posture_receipt(
+        &self,
+        input: PostureReceiptInput<'_>,
+    ) -> Result<SignedReceipt, PostureEmitError> {
+        if input.agent_version.trim().is_empty() {
+            return Err(PostureEmitError::EmptyAgentVersion);
+        }
+        let _chain_turn = self
+            .emit_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Fail closed: a session that already has a close record cannot be
+        // replayed by emitting another receipt for it.
+        if self
+            .session_close_anchors
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains_key(input.session_id)
+        {
+            return Err(PostureEmitError::SessionClosed);
+        }
+        let (seq, prev_hash) = {
+            let mut chains = self
+                .chains
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let st = chains
+                .entry(input.session_id.to_owned())
+                .or_insert_with(|| ChainState {
+                    seq: 0,
+                    prev_hash: GENESIS_PREV_HASH.to_owned(),
+                });
+            (st.seq, st.prev_hash.clone())
+        };
+
+        let ts = self.clock.now_rfc3339();
+        let kid = self.signer.kid();
+        let mut receipt = build_posture(&PostureWithAgentVersion {
+            base: PostureBuildInput {
+                ts: &ts,
+                kid: &kid,
+                session_id: input.session_id,
+                seq,
+                prev_hash: &prev_hash,
+                e_tier: input.e_tier,
+                i_tier: input.i_tier,
+                a_tier: input.a_tier,
+                k_tier: input.k_tier,
+                platform: input.platform,
+                degraded: input.degraded,
+                host_is_nested: input.host_is_nested,
+                probe_evidence: input.probe_evidence,
+            },
+            agent_version: input.agent_version,
+        });
+        let predecessor = self.attach_pending_predecessor(input.session_id, &mut receipt);
+        let signed = match sign_with_spi(self.signer.as_ref(), receipt) {
+            Ok(signed) => signed,
+            Err(_) => {
+                self.rollback_predecessor(predecessor);
+                return Err(PostureEmitError::SignFailed);
+            }
+        };
+        let receipt_bytes = serde_json::to_vec(&signed).unwrap_or_default();
+        if self
+            .sink
+            .append(&receipt_bytes, signed.signature_hex.as_bytes())
+            .is_err()
+        {
+            self.rollback_predecessor(predecessor);
+            return Err(PostureEmitError::SinkFailed);
+        }
+        if let Ok(mut chains) = self.chains.lock() {
+            if let Some(st) = chains.get_mut(input.session_id) {
+                st.seq = st.seq.saturating_add(1);
+                st.prev_hash = signed.payload_sha256.clone();
+            }
+        }
+        Ok(signed)
+    }
+
+    /// Emits a signed `session_end` close receipt at the current chain position and
+    /// appends it durably to the configured sink.
+    ///
+    /// Follows the same `emit_lock`/`ChainState`/`sink append with rollback/chain
+    /// advance only on success` discipline as `emit_posture_receipt`.
+    ///
+    /// `input.anchor` carries the TSA-anchored root hash resolved externally via
+    /// `anchor_with_failover` (`Some` = `Anchored`, `None` = `Pending`). When a
+    /// provider succeeded, the anchor root is recorded so any later truncate/replay
+    /// of this session queue can be checked against it and rejected fail-closed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionEndEmitError`] when signing fails, the sink rejects the
+    /// append, or a close record already exists for this session. In every failure
+    /// case the chain position is left untouched.
+    pub fn emit_session_end_receipt(
+        &self,
+        input: SessionEndReceiptInput<'_>,
+    ) -> Result<SignedReceipt, SessionEndEmitError> {
+        let _chain_turn = self
+            .emit_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+        // Fail closed: a session that already has a close record cannot be
+        // truncated/replayed by emitting another receipt for it.
+        if self
+            .session_close_anchors
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains_key(input.session_id)
+        {
+            return Err(SessionEndEmitError::SessionAlreadyClosed);
+        }
+
+        let (seq, prev_hash) = {
+            let mut chains = self
+                .chains
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let st = chains
+                .entry(input.session_id.to_owned())
+                .or_insert_with(|| ChainState {
+                    seq: 0,
+                    prev_hash: GENESIS_PREV_HASH.to_owned(),
+                });
+            (st.seq, st.prev_hash.clone())
+        };
+
+        let ts = self.clock.now_rfc3339();
+        let kid = self.signer.kid();
+        let mut receipt = build_session_end(&SessionEndBuildInput {
+            ts: &ts,
+            kid: &kid,
+            session_id: input.session_id,
+            seq,
+            prev_hash: &prev_hash,
+            record_count: input.record_count,
+            session_hash: input.session_hash,
+            duration_ms: input.duration_ms,
+            anchor: input.anchor,
+        });
+        let predecessor = self.attach_pending_predecessor(input.session_id, &mut receipt);
+        let signed = match sign_with_spi(self.signer.as_ref(), receipt) {
+            Ok(signed) => signed,
+            Err(_) => {
+                self.rollback_predecessor(predecessor);
+                return Err(SessionEndEmitError::SignFailed);
+            }
+        };
+        let receipt_bytes = serde_json::to_vec(&signed).unwrap_or_default();
+        if self
+            .sink
+            .append(&receipt_bytes, signed.signature_hex.as_bytes())
+            .is_err()
+        {
+            self.rollback_predecessor(predecessor);
+            return Err(SessionEndEmitError::SinkFailed);
+        }
+        // Record the close anchor before advancing the chain. A close without a
+        // recorded anchor cannot later be verified against truncation/replay.
+        if let Some(anchor) = input.anchor {
+            if let Ok(mut anchors) = self.session_close_anchors.lock() {
+                anchors.insert(input.session_id.to_owned(), anchor.to_owned());
+            }
+        }
+        if let Ok(mut chains) = self.chains.lock() {
+            if let Some(st) = chains.get_mut(input.session_id) {
+                st.seq = st.seq.saturating_add(1);
+                st.prev_hash = signed.payload_sha256.clone();
+            }
+        }
+        Ok(signed)
+    }
+
+    /// Returns the recorded close anchor for `session_id`, if it was anchored at
+    /// close time. `None` when the session is open or closed `Pending`.
+    #[must_use]
+    pub fn session_close_anchor(&self, session_id: &str) -> Option<String> {
+        self.session_close_anchors
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(session_id)
+            .cloned()
+    }
+
+    /// Verifies `root` against the recorded close anchor for `session_id`. Fails
+    /// closed when no close record exists or the root does not match, which is the
+    /// enforcement point for truncate/replay of a closed session queue.
+    pub fn verify_close_anchor(
+        &self,
+        session_id: &str,
+        root: &str,
+    ) -> Result<(), SessionEndEmitError> {
+        let recorded = self.session_close_anchor(session_id);
+        match recorded {
+            Some(ref recorded_root) if recorded_root == root => Ok(()),
+            _ => Err(SessionEndEmitError::SessionAlreadyClosed),
+        }
     }
 
     /// Marks the upstream circuit breaker state (`true` -> fail-closed `Ask` `R0.breaker_open`).
@@ -366,6 +781,24 @@ where
         let cancelled = self.turn_cancelled.load(Ordering::Acquire);
         let session_id = params["sessionId"].as_str().unwrap_or("default");
         let turn = self.turn_id.lock().map_or(0, |g| *g);
+
+        // Fail closed: once a session has a close record, its queue must not be
+        // replayed by recording another decision/observation receipt for it.
+        if self
+            .session_close_anchors
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains_key(session_id)
+        {
+            return (
+                nexus_acp::Verdict {
+                    decision: Decision::Ask,
+                    option_id: None,
+                    rule_id: "S2.session_closed",
+                },
+                None,
+            );
+        }
 
         let budget_state = self
             .budget_view
@@ -560,7 +993,7 @@ where
                 option_id: None,
                 rule_id: "G1.audit_gap",
             };
-            let gap_receipt = build_v1_2(&ReceiptV12BuildInput {
+            let mut gap_receipt = build_v1_2(&ReceiptV12BuildInput {
                 base: ReceiptBuildInput {
                     params: &json!({ "sessionId": session_id }),
                     verdict: &gap_verdict,
@@ -577,12 +1010,14 @@ where
                 },
                 kind: ReceiptKind::AuditGap,
                 decision_ref: None,
+                posture_ref: None,
                 gap: Some(json!({
                     "fromSeq": from_seq,
                     "toSeq": from_seq.saturating_add(lost_count.saturating_sub(1)),
                     "lostCount": lost_count,
                 })),
             });
+            let gap_predecessor = self.attach_pending_predecessor(session_id, &mut gap_receipt);
             match sign_with_spi(self.signer.as_ref(), gap_receipt) {
                 Ok(gap_signed) => {
                     let gap_bytes = serde_json::to_vec(&gap_signed).unwrap_or_default();
@@ -597,11 +1032,15 @@ where
                                 st.prev_hash = gap_signed.payload_sha256;
                             }
                         }
-                    } else if let Ok(mut g) = self.gap_tracker.lock() {
-                        g.insert(session_id.to_owned(), (from_seq, lost_count));
+                    } else {
+                        self.rollback_predecessor(gap_predecessor);
+                        if let Ok(mut g) = self.gap_tracker.lock() {
+                            g.insert(session_id.to_owned(), (from_seq, lost_count));
+                        }
                     }
                 }
                 Err(err) => {
+                    self.rollback_predecessor(gap_predecessor);
                     if let Ok(mut g) = self.gap_tracker.lock() {
                         g.insert(session_id.to_owned(), (from_seq, lost_count));
                     }
@@ -633,7 +1072,7 @@ where
         };
 
         let ts = self.clock.now_rfc3339();
-        let receipt = if is_observed_op && !pass_through {
+        let mut receipt = if is_observed_op && !pass_through {
             build_v1_2(&ReceiptV12BuildInput {
                 base: ReceiptBuildInput {
                     params,
@@ -651,6 +1090,7 @@ where
                 },
                 kind: ReceiptKind::Observation,
                 decision_ref: decision_ref.as_ref(),
+                posture_ref: None,
                 gap: None,
             })
         } else {
@@ -670,9 +1110,11 @@ where
             })
         };
 
+        let predecessor = self.attach_pending_predecessor(session_id, &mut receipt);
         let signed = match sign_with_spi(self.signer.as_ref(), receipt) {
             Ok(s) => s,
             Err(err) => {
+                self.rollback_predecessor(predecessor);
                 tracing::error!(error = %err, "S0.sign_failed; degrading decision to Ask");
                 return (
                     nexus_acp::Verdict {
@@ -688,6 +1130,7 @@ where
         let receipt_bytes = serde_json::to_vec(&signed).unwrap_or_default();
         let sig_bytes = signed.signature_hex.as_bytes();
         if let Err(err) = self.sink.append(&receipt_bytes, sig_bytes) {
+            self.rollback_predecessor(predecessor);
             if is_observed_op && !pass_through {
                 if let Ok(mut g) = self.gap_tracker.lock() {
                     let entry = g.entry(session_id.to_owned()).or_insert((seq, 0));
@@ -865,6 +1308,8 @@ where
                     let session_parents = Arc::clone(&self.session_parents);
                     let pending_decisions = Arc::clone(&self.pending_decisions);
                     let gap_tracker = Arc::clone(&self.gap_tracker);
+                    let pending_predecessors = Arc::clone(&self.pending_predecessors);
+                    let session_close_anchors = Arc::clone(&self.session_close_anchors);
 
                     let sent = cx
                         .prepare_request_to(Client, req)
@@ -894,6 +1339,8 @@ where
                             session_parents,
                             pending_decisions,
                             gap_tracker,
+                            pending_predecessors,
+                            session_close_anchors,
                         };
                         let _ = shadow_gate
                             .evaluate_with_outcome_and_record(
@@ -973,10 +1420,92 @@ where
     Ok(())
 }
 
-/// Runs the standalone NEXUS-ZT ACP terminal agent over stdio (`nexus-gateway acp-agent`).
+fn initialize_auth_methods(params: &Value) -> Value {
+    let terminal_capable = params
+        .pointer("/clientCapabilities/auth/terminal")
+        .is_some_and(Value::is_object);
+    if terminal_capable {
+        json!([{
+            "id": "nexus-setup",
+            "name": "NEXUS Terminal Setup",
+            "description": "Provision local Ed25519 receipt signing key and workspace policy",
+            "type": "terminal",
+            "args": ["--setup"]
+        }])
+    } else {
+        json!([])
+    }
+}
+
+async fn launch_mcp_servers(
+    params: &Value,
+    cwd: &str,
+) -> Result<Vec<tokio::process::Child>, Box<dyn std::error::Error + Send + Sync>> {
+    use std::process::Stdio as ProcessStdio;
+    use tokio::io::AsyncWriteExt;
+
+    let Some(servers) = params.get("mcpServers").and_then(Value::as_array) else {
+        return Ok(Vec::new());
+    };
+    let mut children = Vec::new();
+    for server in servers {
+        let Some(command) = server.get("command").and_then(Value::as_str) else {
+            continue;
+        };
+        let mut process = tokio::process::Command::new(command);
+        if let Some(args) = server.get("args").and_then(Value::as_array) {
+            process.args(args.iter().filter_map(Value::as_str));
+        }
+        if let Some(env) = server.get("env").and_then(Value::as_array) {
+            for entry in env {
+                if let (Some(name), Some(value)) = (
+                    entry.get("name").and_then(Value::as_str),
+                    entry.get("value").and_then(Value::as_str),
+                ) {
+                    process.env(name, value);
+                }
+            }
+        }
+        process
+            .current_dir(cwd)
+            .stdin(ProcessStdio::piped())
+            .stdout(ProcessStdio::piped())
+            .stderr(ProcessStdio::null());
+        let mut child = process.spawn()?;
+        if let Some(stdin) = child.stdin.as_mut() {
+            let initialize = json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {"name": "nexus-sentinel", "version": env!("CARGO_PKG_VERSION")}
+                }
+            });
+            stdin
+                .write_all(format!("{initialize}\n").as_bytes())
+                .await?;
+            let initialized = json!({
+                "jsonrpc": "2.0",
+                "method": "notifications/initialized",
+                "params": {}
+            });
+            stdin
+                .write_all(format!("{initialized}\n").as_bytes())
+                .await?;
+            stdin.flush().await?;
+        }
+        children.push(child);
+    }
+    Ok(children)
+}
+
+/// Runs the standalone NEXUS-ZT ACP terminal agent over stdio (`nexus-sentinel acp-agent`).
 ///
-/// Advertises `terminal` authentication (`--setup`) in `initialize` so the ACP
-/// Registry preflight (`verify_agents.py --auth-check`) succeeds.
+/// Advertises `terminal` authentication (`--setup`) only when the client declares
+/// `clientCapabilities.auth.terminal`, creates real session IDs, rejects unknown
+/// sessions, and starts the stdio MCP servers supplied by `session/new`.
 ///
 /// # Errors
 ///
@@ -985,13 +1514,29 @@ pub async fn run_stdio_agent() -> Result<(), Box<dyn std::error::Error + Send + 
     use std::sync::atomic::AtomicU64;
 
     let next_id = Arc::new(AtomicU64::new(1));
+    let initialized = Arc::new(AtomicBool::new(false));
+    let sessions = Arc::new(Mutex::new(HashSet::new()));
+    let mcp_children = Arc::new(Mutex::new(Vec::new()));
     Agent
         .v1()
         .on_receive_request(
-            async move |req: UntypedMessage, responder, _cx| match req.method() {
+            async move |req: UntypedMessage, responder, _cx| {
+                if req.method() != "initialize" && !initialized.load(Ordering::Relaxed) {
+                    responder.respond_with_error(
+                        agent_client_protocol::Error::invalid_request()
+                            .data(json!({"reason": "initialize must be the first request"})),
+                    )?;
+                    return Ok(Handled::Yes);
+                }
+                match req.method() {
                 "initialize" => {
+                    initialized.store(true, Ordering::Relaxed);
                     responder.respond(json!({
                         "protocolVersion": 1,
+                        "agentInfo": {
+                            "name": "nexus-sentinel",
+                            "version": env!("CARGO_PKG_VERSION")
+                        },
                         "agentCapabilities": {
                             "loadSession": false,
                             "promptCapabilities": {
@@ -1000,24 +1545,57 @@ pub async fn run_stdio_agent() -> Result<(), Box<dyn std::error::Error + Send + 
                                 "audio": false
                             }
                         },
-                        "authMethods": [
-                            {
-                                "id": "nexus-setup",
-                                "name": "NEXUS Terminal Setup",
-                                "description": "Provision local Ed25519 receipt signing key and workspace policy",
-                                "type": "terminal",
-                                "args": ["--setup"]
-                            }
-                        ]
+                        "authMethods": initialize_auth_methods(req.params())
                     }))?;
                     Ok(Handled::Yes)
                 }
                 "session/new" => {
+                    let Some(cwd) = req.params().get("cwd").and_then(Value::as_str) else {
+                        responder.respond_with_error(
+                            agent_client_protocol::Error::invalid_params()
+                                .data(json!({"field": "cwd", "reason": "missing required cwd"})),
+                        )?;
+                        return Ok(Handled::Yes);
+                    };
+                    if cwd.is_empty() {
+                        responder.respond_with_error(
+                            agent_client_protocol::Error::invalid_params()
+                                .data(json!({"field": "cwd", "reason": "cwd must not be empty"})),
+                        )?;
+                        return Ok(Handled::Yes);
+                    }
+                    match launch_mcp_servers(req.params(), cwd).await {
+                        Ok(mut spawned) => {
+                            mcp_children.lock().unwrap().append(&mut spawned);
+                        }
+                        Err(error) => {
+                            responder.respond_with_error(
+                                agent_client_protocol::Error::internal_error().data(
+                                    json!({"reason": format!("failed to start MCP server: {error}")}),
+                                ),
+                            )?;
+                            return Ok(Handled::Yes);
+                        }
+                    }
                     let id = next_id.fetch_add(1, Ordering::Relaxed);
-                    responder.respond(json!({ "sessionId": format!("nexus-sess-{id}") }))?;
+                    let session_id = format!("nexus-sess-{id}");
+                    sessions.lock().unwrap().insert(session_id.clone());
+                    responder.respond(json!({ "sessionId": session_id }))?;
                     Ok(Handled::Yes)
                 }
                 "session/prompt" => {
+                    let session_id = req
+                        .params()
+                        .get("sessionId")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    if !sessions.lock().unwrap().contains(session_id) {
+                        responder.respond_with_error(
+                            agent_client_protocol::Error::new(-32002, "session not found")
+                                .data(json!({"sessionId": session_id})),
+                        )?;
+                        return Ok(Handled::Yes);
+                    }
                     responder.respond(json!({ "stopReason": "end_turn" }))?;
                     Ok(Handled::Yes)
                 }
@@ -1025,10 +1603,401 @@ pub async fn run_stdio_agent() -> Result<(), Box<dyn std::error::Error + Send + 
                     message: (req, responder),
                     retry: false,
                 }),
+                }
             },
             agent_client_protocol::on_receive_request!(),
         )
         .connect_to(Stdio::new())
         .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terminal_auth_methods_require_client_capability() {
+        assert_eq!(
+            initialize_auth_methods(&json!({"clientCapabilities": {}})),
+            json!([])
+        );
+        let methods =
+            initialize_auth_methods(&json!({"clientCapabilities": {"auth": {"terminal": {}}}}));
+        assert_eq!(methods[0]["type"], "terminal");
+    }
+    use ed25519_dalek::Signer as _;
+    use nexus_acp::{
+        append_line_durably, compute_kid, verify_receipt_strict, BudgetState, Policy, ReceiptStore,
+        Scope, SignError, SinkError,
+    };
+    use std::path::PathBuf;
+
+    struct FixedClock;
+
+    impl Clock for FixedClock {
+        fn now_rfc3339(&self) -> String {
+            "2026-12-14T00:00:00Z".to_owned()
+        }
+    }
+
+    struct NoBudget;
+
+    impl BudgetView for NoBudget {
+        async fn snapshot(&self, _scope: Scope<'_>) -> BudgetState {
+            BudgetState::Unavailable
+        }
+    }
+
+    struct TestPolicy;
+
+    impl PolicySource for TestPolicy {
+        fn snapshot(&self) -> Option<(Arc<Policy>, String)> {
+            Some((Arc::new(Policy::with_roots(vec![])), "00".to_owned()))
+        }
+    }
+
+    struct TestSigner {
+        key: ed25519_dalek::SigningKey,
+        kid: String,
+    }
+
+    impl ReceiptSigner for TestSigner {
+        fn kid(&self) -> String {
+            self.kid.clone()
+        }
+        fn public_key_bytes(&self) -> [u8; 32] {
+            self.key.verifying_key().to_bytes()
+        }
+        fn sign(&self, payload: &[u8]) -> Result<Vec<u8>, SignError> {
+            Ok(self.key.sign(payload).to_bytes().to_vec())
+        }
+    }
+
+    struct RecordingSink {
+        lines: Mutex<Vec<Vec<u8>>>,
+    }
+
+    impl ReceiptSink for RecordingSink {
+        fn append(&self, receipt_json: &[u8], _sig: &[u8]) -> Result<(), SinkError> {
+            self.lines
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(receipt_json.to_vec());
+            Ok(())
+        }
+    }
+
+    struct FileSink {
+        path: PathBuf,
+    }
+
+    impl ReceiptSink for FileSink {
+        fn append(&self, receipt_json: &[u8], _sig: &[u8]) -> Result<(), SinkError> {
+            append_line_durably(&self.path, receipt_json).map_err(|e| SinkError(e.to_string()))
+        }
+    }
+
+    fn gate_with_sink(
+        sink: Arc<RecordingSink>,
+    ) -> PolicyGate<NoBudget, FixedClock, TestPolicy, TestSigner, RecordingSink> {
+        let key = ed25519_dalek::SigningKey::from_bytes(&[13u8; 32]);
+        let kid = compute_kid(&key.verifying_key().to_bytes());
+        PolicyGate::new(
+            "tenant",
+            Arc::new(NoBudget),
+            Arc::new(FixedClock),
+            Arc::new(TestPolicy),
+            Arc::new(TestSigner { key, kid }),
+            sink,
+        )
+    }
+
+    fn gate_with_file_sink(
+        path: PathBuf,
+    ) -> PolicyGate<NoBudget, FixedClock, TestPolicy, TestSigner, FileSink> {
+        let key = ed25519_dalek::SigningKey::from_bytes(&[13u8; 32]);
+        let kid = compute_kid(&key.verifying_key().to_bytes());
+        PolicyGate::new(
+            "tenant",
+            Arc::new(NoBudget),
+            Arc::new(FixedClock),
+            Arc::new(TestPolicy),
+            Arc::new(TestSigner { key, kid }),
+            Arc::new(FileSink { path }),
+        )
+    }
+
+    #[test]
+    fn posture_receipt_is_signed_appended_and_chained() {
+        let sink = Arc::new(RecordingSink {
+            lines: Mutex::new(Vec::new()),
+        });
+        let gate = gate_with_sink(Arc::clone(&sink));
+        let evidence = json!({ "tpm2": true });
+
+        let first = gate
+            .emit_posture_receipt(PostureReceiptInput {
+                session_id: "sess-posture",
+                e_tier: 1,
+                i_tier: 0,
+                a_tier: 1,
+                k_tier: 1,
+                platform: "windows-x86_64",
+                degraded: true,
+                host_is_nested: Some(false),
+                probe_evidence: Some(&evidence),
+                agent_version: "nexus-sentinel/0.1.0",
+            })
+            .expect("first posture receipt");
+        assert_eq!(first.receipt["kind"], "posture");
+        assert_eq!(first.receipt["v"], "1.2");
+        assert_eq!(first.receipt["agentVersion"], "nexus-sentinel/0.1.0");
+        assert_eq!(first.receipt["seq"], 0);
+        assert_eq!(first.receipt["prevHash"], GENESIS_PREV_HASH);
+        verify_receipt_strict(&first, Some(GENESIS_PREV_HASH)).unwrap();
+        assert_eq!(sink.lines.lock().unwrap().len(), 1);
+
+        let second = gate
+            .emit_posture_receipt(PostureReceiptInput {
+                session_id: "sess-posture",
+                e_tier: 1,
+                i_tier: 0,
+                a_tier: 2,
+                k_tier: 1,
+                platform: "windows-x86_64",
+                degraded: false,
+                host_is_nested: None,
+                probe_evidence: None,
+                agent_version: "nexus-sentinel/0.1.0",
+            })
+            .expect("second posture receipt");
+        assert_eq!(second.receipt["seq"], 1);
+        assert_eq!(second.receipt["agentVersion"], "nexus-sentinel/0.1.0");
+        assert_eq!(second.receipt["prevHash"], first.payload_sha256);
+        assert!(second.receipt.get("host_is_nested").is_none());
+        assert!(second.receipt.get("probe_evidence").is_none());
+        verify_receipt_strict(&second, Some(&first.payload_sha256)).unwrap();
+        assert_eq!(sink.lines.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn emitted_posture_receipt_is_reloadable_from_the_evidence_log() {
+        let dir = std::env::temp_dir().join(format!("nexus-posture-reload-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let log = dir.join("receipts.jsonl");
+        let gate = gate_with_file_sink(log.clone());
+
+        let signed = gate
+            .emit_posture_receipt(PostureReceiptInput {
+                session_id: "sess-reload",
+                e_tier: 1,
+                i_tier: 0,
+                a_tier: 1,
+                k_tier: 1,
+                platform: "linux-x86_64",
+                degraded: false,
+                host_is_nested: None,
+                probe_evidence: None,
+                agent_version: "nexus-sentinel/0.1.0",
+            })
+            .expect("posture receipt persisted");
+
+        let chains = ReceiptStore::new(&log).load_last_chains().unwrap();
+        assert_eq!(
+            chains.get("sess-reload"),
+            Some(&(1, signed.payload_sha256.clone()))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn posture_emitter_fails_closed_on_empty_agent_version() {
+        let sink = Arc::new(RecordingSink {
+            lines: Mutex::new(Vec::new()),
+        });
+        let gate = gate_with_sink(Arc::clone(&sink));
+
+        let err = gate
+            .emit_posture_receipt(PostureReceiptInput {
+                session_id: "sess-empty-version",
+                e_tier: 1,
+                i_tier: 0,
+                a_tier: 1,
+                k_tier: 1,
+                platform: "windows-x86_64",
+                degraded: false,
+                host_is_nested: None,
+                probe_evidence: None,
+                agent_version: "",
+            })
+            .unwrap_err();
+        assert_eq!(err, PostureEmitError::EmptyAgentVersion);
+        assert!(
+            sink.lines.lock().unwrap().is_empty(),
+            "nothing must be persisted"
+        );
+
+        // The rejected emission must not consume a chain position.
+        let signed = gate
+            .emit_posture_receipt(PostureReceiptInput {
+                session_id: "sess-empty-version",
+                e_tier: 1,
+                i_tier: 0,
+                a_tier: 1,
+                k_tier: 1,
+                platform: "windows-x86_64",
+                degraded: false,
+                host_is_nested: None,
+                probe_evidence: None,
+                agent_version: "nexus-sentinel/0.1.0",
+            })
+            .expect("valid version emits after a rejected one");
+        assert_eq!(signed.receipt["seq"], 0);
+        assert_eq!(signed.receipt["prevHash"], GENESIS_PREV_HASH);
+    }
+
+    #[test]
+    fn session_end_receipt_is_signed_appended_and_chained() {
+        let sink = Arc::new(RecordingSink {
+            lines: Mutex::new(Vec::new()),
+        });
+        let gate = gate_with_sink(Arc::clone(&sink));
+        let anchor_root = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+        let first = gate
+            .emit_session_end_receipt(SessionEndReceiptInput {
+                session_id: "sess-close",
+                record_count: 5,
+                session_hash: "aaaabbbbccccdddd",
+                duration_ms: 1234,
+                anchor: Some(anchor_root),
+            })
+            .expect("first session end receipt");
+        assert_eq!(first.receipt["kind"], "session_end");
+        assert_eq!(first.receipt["v"], "1.2");
+        assert_eq!(first.receipt["anchor"], anchor_root);
+        assert_eq!(first.receipt["recordCount"], 5);
+        assert_eq!(first.receipt["sessionHash"], "aaaabbbbccccdddd");
+        assert_eq!(first.receipt["durationMs"], 1234);
+        assert_eq!(first.receipt["seq"], 0);
+        assert_eq!(first.receipt["prevHash"], GENESIS_PREV_HASH);
+        verify_receipt_strict(&first, Some(GENESIS_PREV_HASH)).unwrap();
+        assert_eq!(sink.lines.lock().unwrap().len(), 1);
+        // The close anchor is recorded for fail-closed enforcement.
+        assert_eq!(
+            gate.session_close_anchor("sess-close"),
+            Some(anchor_root.to_owned())
+        );
+
+        let second = gate
+            .emit_session_end_receipt(SessionEndReceiptInput {
+                session_id: "sess-close",
+                record_count: 5,
+                session_hash: "aaaabbbbccccdddd",
+                duration_ms: 1234,
+                anchor: Some(anchor_root),
+            })
+            .unwrap_err();
+        assert_eq!(second, SessionEndEmitError::SessionAlreadyClosed);
+        assert_eq!(sink.lines.lock().unwrap().len(), 1);
+        // The rejected re-close must not consume a chain position.
+        let posture_err = gate
+            .emit_posture_receipt(PostureReceiptInput {
+                session_id: "sess-close",
+                e_tier: 1,
+                i_tier: 0,
+                a_tier: 1,
+                k_tier: 1,
+                platform: "windows-x86_64",
+                degraded: false,
+                host_is_nested: None,
+                probe_evidence: None,
+                agent_version: "nexus-sentinel/0.1.0",
+            })
+            .unwrap_err();
+        assert_eq!(posture_err, PostureEmitError::SessionClosed);
+    }
+
+    #[test]
+    fn session_end_anchor_pending_records_no_anchor_claim() {
+        let sink = Arc::new(RecordingSink {
+            lines: Mutex::new(Vec::new()),
+        });
+        let gate = gate_with_sink(Arc::clone(&sink));
+
+        // All anchor providers failed: AnchorStatus::Pending -> no anchor claim,
+        // never an unsigned local clock.
+        let signed = gate
+            .emit_session_end_receipt(SessionEndReceiptInput {
+                session_id: "sess-pending",
+                record_count: 3,
+                session_hash: "1111222233334444",
+                duration_ms: 567,
+                anchor: None,
+            })
+            .expect("pending session end receipt");
+        assert_eq!(signed.receipt["kind"], "session_end");
+        // `anchor` is omitted entirely when all providers failed (Pending).
+        assert!(signed.receipt.get("anchor").is_none());
+        verify_receipt_strict(&signed, Some(GENESIS_PREV_HASH)).unwrap();
+        // Nothing recorded: a Pending close leaves no anchor to mismatch against.
+        assert!(gate.session_close_anchor("sess-pending").is_none());
+        assert_eq!(sink.lines.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn session_end_close_anchor_mismatch_fails_closed() {
+        let sink = Arc::new(RecordingSink {
+            lines: Mutex::new(Vec::new()),
+        });
+        let gate = gate_with_sink(Arc::clone(&sink));
+        let recorded_root = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+        gate.emit_session_end_receipt(SessionEndReceiptInput {
+            session_id: "sess-mismatch",
+            record_count: 1,
+            session_hash: "hhhh",
+            duration_ms: 10,
+            anchor: Some(recorded_root),
+        })
+        .expect("session end receipt");
+
+        // A replay/truncation attempt presenting a different root must fail closed.
+        let err = gate.verify_close_anchor("sess-mismatch", "deadbeefdeadbeef");
+        assert!(matches!(
+            err,
+            Err(SessionEndEmitError::SessionAlreadyClosed)
+        ));
+        // The recorded root itself verifies.
+        assert!(gate
+            .verify_close_anchor("sess-mismatch", recorded_root)
+            .is_ok());
+    }
+
+    #[test]
+    fn session_end_close_receipt_is_reloadable_via_load_last_chains() {
+        let dir =
+            std::env::temp_dir().join(format!("nexus-session-end-reload-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let log = dir.join("receipts.jsonl");
+        let gate = gate_with_file_sink(log.clone());
+
+        let signed = gate
+            .emit_session_end_receipt(SessionEndReceiptInput {
+                session_id: "sess-reload-close",
+                record_count: 7,
+                session_hash: "rrrrsssstttt",
+                duration_ms: 999,
+                anchor: Some("ccccddddeeeeffff"),
+            })
+            .expect("session end receipt persisted");
+
+        let chains = ReceiptStore::new(&log).load_last_chains().unwrap();
+        assert_eq!(
+            chains.get("sess-reload-close"),
+            Some(&(1, signed.payload_sha256.clone()))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

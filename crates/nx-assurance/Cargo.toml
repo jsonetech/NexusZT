@@ -6,6 +6,20 @@ license = "MIT"
 publish = false
 
 [dependencies]
-serde = { workspace = true }
-thiserror = { workspace = true }
-sha2 = { workspace = true }
+# Declared directly (not via workspace inheritance) because Cargo ignores
+# `default-features = false` on inherited deps under edition 2021. The versions
+# below are already resolved in Cargo.lock, so no new dependency is introduced.
+# no_std: keep only alloc-backed support, never the `std` feature.
+serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
+thiserror = { version = "2", default-features = false }
+sha2 = { version = "0.11", default-features = false }
+# ed25519-dalek 3.x is no_std by construction (it has no `std` feature).
+# `default-features = false` drops the precomputed-table fast path and zeroize
+# integration without affecting sign/verify or `verify_strict`.
+ed25519-dalek = { version = "3", default-features = false }
+
+[dev-dependencies]
+proptest = "1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

@@ -86,7 +86,7 @@ impl ToonContextFormatter {
 
     /// Format `value`, emitting TOON only when it round-trips exactly.
     ///
-    /// The value is encoded with [`encode`], decoded back with [`decode`], and
+    /// The value is encoded with [`fn@encode`], decoded back with [`fn@decode`], and
     /// compared to the original. When the two are equal the TOON text is
     /// returned with [`Representation::Toon`]; otherwise the original value is
     /// serialized as compact JSON with [`Representation::Json`].

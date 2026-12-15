@@ -1,0 +1,83 @@
+digraph CIPipeline {
+  rankdir=TB;
+  nodesep=0.3;
+  ranksep=0.6;
+  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=9];
+  edge [color="#5f6368", fontname="Helvetica", fontsize=8, labelangle=0];
+
+  subgraph cluster_trigger {
+    label = "Triggers";
+    style="rounded,filled";
+    fillcolor="#fafafa";
+    color="#333333";
+
+    push [label="push to main"];
+    pr [label="pull request"];
+    tag [label="tag push (v*)"];
+    dispatch [label="workflow_dispatch"];
+  }
+
+  subgraph cluster_jobs {
+    label = "CI Jobs (.github/workflows/ci.yml)";
+    style="rounded,filled";
+    fillcolor="#e8f5e9";
+    color="#2e7d32";
+
+    fmt [label="fmt\n(cargo fmt --all --check)"];
+    clippy [label="clippy\n(-D warnings)"];
+    test [label="test\n(cargo test --workspace --locked)"];
+    ui [label="UI tests\n(node --test)"];
+    wasm [label="WASM module\n(build + shape check)"];
+    deny [label="deny\n(cargo-deny: bans/sources)"];
+    smoke [label="smoke-boot\n(boot shipped configs)"];
+    mdbook [label="mdBook\n(build book/)"];
+    cross [label="cross-check\n(cross compile targets)"];
+    mbx [label="mbx-cache\n(shared Cargo cache)"];
+    packslip [label="packslip-publish\n(signed release manifest)"];
+    communique [label="communique-release-notes\n(AI release notes)"];
+  }
+
+  subgraph cluster_conditions {
+    label = "Conditions";
+    style="rounded,filled";
+    fillcolor="#e3f2fd";
+    color="#1565c0";
+
+    on_tag [label="on: tags\n(if: startsWith(github.ref, 'refs/tags/'))"];
+    on_push [label="on: push + PR"];
+    needs_test [label="needs: [test, clippy]"];
+  }
+
+  /* Trigger → jobs */
+  push -> fmt;
+  push -> clippy;
+  push -> test;
+  push -> ui;
+  push -> wasm;
+  push -> deny;
+  push -> smoke;
+  push -> mdbook;
+  push -> cross;
+  push -> mbx;
+
+  pr -> fmt;
+  pr -> clippy;
+  pr -> test;
+  pr -> ui;
+  pr -> wasm;
+  pr -> deny;
+  pr -> smoke;
+  pr -> mdbook;
+  pr -> cross;
+  pr -> mbx;
+
+  /* Tag-only jobs */
+  tag -> on_tag;
+  on_tag -> packslip;
+  on_tag -> communique;
+
+  /* Dependencies */
+  test -> needs_test;
+  clippy -> needs_test;
+  needs_test -> packslip;
+}
