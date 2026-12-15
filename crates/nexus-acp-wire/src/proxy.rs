@@ -12,12 +12,13 @@ use agent_client_protocol::{
     HandleDispatchFrom, Handled, Proxy, Stdio, UntypedMessage,
 };
 use nexus_acp::{
-    build_posture, build_v1_1, build_v1_2, canonical, decide_elicitation, decide_with_context,
-    ed25519_kat, guard_links, sha256_hex, sign_with_spi, validate_restore_predecessors, BudgetView,
-    Clock, CompleteOnce, DecidedBy, Decision, DecisionContext, DecisionRef, EpochGuard, Policy,
-    PolicySource, PostureBuildInput, PostureWithAgentVersion, PredecessorRef, ReceiptBuildInput,
-    ReceiptError, ReceiptKind, ReceiptSigner, ReceiptSink, ReceiptV12BuildInput, Scope,
-    SignedReceipt, TurnCounterStore, GENESIS_PREV_HASH,
+    build_posture, build_session_end, build_v1_1, build_v1_2, canonical, decide_elicitation,
+    decide_with_context, ed25519_kat, guard_links, sha256_hex, sign_with_spi,
+    validate_restore_predecessors, BudgetView, Clock, CompleteOnce, DecidedBy, Decision,
+    DecisionContext, DecisionRef, EpochGuard, Policy, PolicySource, PostureBuildInput,
+    PostureWithAgentVersion, PredecessorRef, ReceiptBuildInput, ReceiptError, ReceiptKind,
+    ReceiptSigner, ReceiptSink, ReceiptV12BuildInput, Scope, SessionEndBuildInput, SignedReceipt,
+    TurnCounterStore, GENESIS_PREV_HASH,
 };
 use serde_json::{json, Value};
 
@@ -93,6 +94,26 @@ pub struct PostureReceiptInput<'a> {
     pub agent_version: &'a str,
 }
 
+/// Production input for [`PolicyGate::emit_session_end_receipt`].
+///
+/// `anchor` is resolved externally via `anchor_with_failover` (`Some(root)` when
+/// a TSA provider succeeded = `AnchorStatus::Anchored`, `None` when all providers
+/// failed = `AnchorStatus::Pending`). The proxy never fabricates an unsigned
+/// local-clock anchor.
+#[derive(Debug, Clone, Copy)]
+pub struct SessionEndReceiptInput<'a> {
+    /// Session id whose chain receives the close receipt.
+    pub session_id: &'a str,
+    /// Number of records in the session queue at close time.
+    pub record_count: u64,
+    /// Canonical SHA-256 hex over the session queue.
+    pub session_hash: &'a str,
+    /// Session lifetime in milliseconds.
+    pub duration_ms: u64,
+    /// TSA-anchored root hash, or `None` when all anchor providers failed.
+    pub anchor: Option<&'a str>,
+}
+
 /// Failure modes of the production posture emitter.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PostureEmitError {
@@ -102,6 +123,9 @@ pub enum PostureEmitError {
     SignFailed,
     /// Durable sink append failed.
     SinkFailed,
+    /// The session already has a close record: emitting another receipt for it
+    /// would truncate/replay a closed queue, so it is rejected fail-closed.
+    SessionClosed,
 }
 
 impl std::fmt::Display for PostureEmitError {
@@ -110,11 +134,43 @@ impl std::fmt::Display for PostureEmitError {
             Self::EmptyAgentVersion => write!(f, "agent version is required for posture receipts"),
             Self::SignFailed => write!(f, "posture receipt could not be signed"),
             Self::SinkFailed => write!(f, "posture receipt could not be persisted"),
+            Self::SessionClosed => {
+                write!(f, "posture receipt rejected: session already closed")
+            }
         }
     }
 }
 
 impl std::error::Error for PostureEmitError {}
+
+/// Failure modes of the production session-close emitter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SessionEndEmitError {
+    /// Receipt signing failed.
+    SignFailed,
+    /// Durable sink append failed.
+    SinkFailed,
+    /// A close record already exists for this session: truncate/replay is
+    /// rejected fail-closed.
+    SessionAlreadyClosed,
+}
+
+impl std::fmt::Display for SessionEndEmitError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SignFailed => write!(f, "session end receipt could not be signed"),
+            Self::SinkFailed => write!(f, "session end receipt could not be persisted"),
+            Self::SessionAlreadyClosed => {
+                write!(
+                    f,
+                    "session already has a close record; truncate/replay rejected"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for SessionEndEmitError {}
 
 #[derive(Debug, Clone)]
 struct ApprovedDecision {
@@ -164,6 +220,10 @@ pub struct PolicyGate<B, C, P, S, K> {
     /// Predecessor link to attach to the first receipt emitted for each restored
     /// session after a respawn. Removed once that receipt is durably appended.
     pending_predecessors: Arc<Mutex<BTreeMap<String, PredecessorRef>>>,
+    /// Recorded close anchors per session (`session_id` -> TSA-anchored root hash).
+    /// Present only after a `SessionEnd` was emitted and anchored; used to fail
+    /// closed any later truncate/replay of the session queue.
+    session_close_anchors: Arc<Mutex<BTreeMap<String, String>>>,
 }
 
 impl<B, C, P, S, K> PolicyGate<B, C, P, S, K>
@@ -235,6 +295,7 @@ where
             pending_decisions: Arc::new(Mutex::new(BTreeMap::new())),
             gap_tracker: Arc::new(Mutex::new(BTreeMap::new())),
             pending_predecessors: Arc::new(Mutex::new(BTreeMap::new())),
+            session_close_anchors: Arc::new(Mutex::new(BTreeMap::new())),
         })
     }
 
@@ -487,6 +548,16 @@ where
             .emit_lock
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Fail closed: a session that already has a close record cannot be
+        // replayed by emitting another receipt for it.
+        if self
+            .session_close_anchors
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains_key(input.session_id)
+        {
+            return Err(PostureEmitError::SessionClosed);
+        }
         let (seq, prev_hash) = {
             let mut chains = self
                 .chains
@@ -547,6 +618,128 @@ where
         Ok(signed)
     }
 
+    /// Emits a signed `session_end` close receipt at the current chain position and
+    /// appends it durably to the configured sink.
+    ///
+    /// Follows the same `emit_lock`/`ChainState`/`sink append with rollback/chain
+    /// advance only on success` discipline as [`emit_posture_receipt`].
+    ///
+    /// `input.anchor` carries the TSA-anchored root hash resolved externally via
+    /// `anchor_with_failover` (`Some` = `Anchored`, `None` = `Pending`). When a
+    /// provider succeeded, the anchor root is recorded so any later truncate/replay
+    /// of this session queue can be checked against it and rejected fail-closed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionEndEmitError`] when signing fails, the sink rejects the
+    /// append, or a close record already exists for this session. In every failure
+    /// case the chain position is left untouched.
+    pub fn emit_session_end_receipt(
+        &self,
+        input: SessionEndReceiptInput<'_>,
+    ) -> Result<SignedReceipt, SessionEndEmitError> {
+        let _chain_turn = self
+            .emit_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+        // Fail closed: a session that already has a close record cannot be
+        // truncated/replayed by emitting another receipt for it.
+        if self
+            .session_close_anchors
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains_key(input.session_id)
+        {
+            return Err(SessionEndEmitError::SessionAlreadyClosed);
+        }
+
+        let (seq, prev_hash) = {
+            let mut chains = self
+                .chains
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let st = chains
+                .entry(input.session_id.to_owned())
+                .or_insert_with(|| ChainState {
+                    seq: 0,
+                    prev_hash: GENESIS_PREV_HASH.to_owned(),
+                });
+            (st.seq, st.prev_hash.clone())
+        };
+
+        let ts = self.clock.now_rfc3339();
+        let kid = self.signer.kid();
+        let mut receipt = build_session_end(&SessionEndBuildInput {
+            ts: &ts,
+            kid: &kid,
+            session_id: input.session_id,
+            seq,
+            prev_hash: &prev_hash,
+            record_count: input.record_count,
+            session_hash: input.session_hash,
+            duration_ms: input.duration_ms,
+            anchor: input.anchor,
+        });
+        let predecessor = self.attach_pending_predecessor(input.session_id, &mut receipt);
+        let signed = match sign_with_spi(self.signer.as_ref(), receipt) {
+            Ok(signed) => signed,
+            Err(_) => {
+                self.rollback_predecessor(predecessor);
+                return Err(SessionEndEmitError::SignFailed);
+            }
+        };
+        let receipt_bytes = serde_json::to_vec(&signed).unwrap_or_default();
+        if self
+            .sink
+            .append(&receipt_bytes, signed.signature_hex.as_bytes())
+            .is_err()
+        {
+            self.rollback_predecessor(predecessor);
+            return Err(SessionEndEmitError::SinkFailed);
+        }
+        // Record the close anchor before advancing the chain. A close without a
+        // recorded anchor cannot later be verified against truncation/replay.
+        if let Some(anchor) = input.anchor {
+            if let Ok(mut anchors) = self.session_close_anchors.lock() {
+                anchors.insert(input.session_id.to_owned(), anchor.to_owned());
+            }
+        }
+        if let Ok(mut chains) = self.chains.lock() {
+            if let Some(st) = chains.get_mut(input.session_id) {
+                st.seq = st.seq.saturating_add(1);
+                st.prev_hash = signed.payload_sha256.clone();
+            }
+        }
+        Ok(signed)
+    }
+
+    /// Returns the recorded close anchor for `session_id`, if it was anchored at
+    /// close time. `None` when the session is open or closed `Pending`.
+    #[must_use]
+    pub fn session_close_anchor(&self, session_id: &str) -> Option<String> {
+        self.session_close_anchors
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(session_id)
+            .cloned()
+    }
+
+    /// Verifies `root` against the recorded close anchor for `session_id`. Fails
+    /// closed when no close record exists or the root does not match, which is the
+    /// enforcement point for truncate/replay of a closed session queue.
+    pub fn verify_close_anchor(
+        &self,
+        session_id: &str,
+        root: &str,
+    ) -> Result<(), SessionEndEmitError> {
+        let recorded = self.session_close_anchor(session_id);
+        match recorded {
+            Some(ref recorded_root) if recorded_root == root => Ok(()),
+            _ => Err(SessionEndEmitError::SessionAlreadyClosed),
+        }
+    }
+
     /// Marks the upstream circuit breaker state (`true` -> fail-closed `Ask` `R0.breaker_open`).
     pub fn set_breaker_open(&self, open: bool) {
         self.breaker_open.store(open, Ordering::Release);
@@ -588,6 +781,24 @@ where
         let cancelled = self.turn_cancelled.load(Ordering::Acquire);
         let session_id = params["sessionId"].as_str().unwrap_or("default");
         let turn = self.turn_id.lock().map_or(0, |g| *g);
+
+        // Fail closed: once a session has a close record, its queue must not be
+        // replayed by recording another decision/observation receipt for it.
+        if self
+            .session_close_anchors
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains_key(session_id)
+        {
+            return (
+                nexus_acp::Verdict {
+                    decision: Decision::Ask,
+                    option_id: None,
+                    rule_id: "S2.session_closed",
+                },
+                None,
+            );
+        }
 
         let budget_state = self
             .budget_view
@@ -1098,6 +1309,7 @@ where
                     let pending_decisions = Arc::clone(&self.pending_decisions);
                     let gap_tracker = Arc::clone(&self.gap_tracker);
                     let pending_predecessors = Arc::clone(&self.pending_predecessors);
+                    let session_close_anchors = Arc::clone(&self.session_close_anchors);
 
                     let sent = cx
                         .prepare_request_to(Client, req)
@@ -1128,6 +1340,7 @@ where
                             pending_decisions,
                             gap_tracker,
                             pending_predecessors,
+                            session_close_anchors,
                         };
                         let _ = shadow_gate
                             .evaluate_with_outcome_and_record(
@@ -1642,5 +1855,149 @@ mod tests {
             .expect("valid version emits after a rejected one");
         assert_eq!(signed.receipt["seq"], 0);
         assert_eq!(signed.receipt["prevHash"], GENESIS_PREV_HASH);
+    }
+
+    #[test]
+    fn session_end_receipt_is_signed_appended_and_chained() {
+        let sink = Arc::new(RecordingSink {
+            lines: Mutex::new(Vec::new()),
+        });
+        let gate = gate_with_sink(Arc::clone(&sink));
+        let anchor_root = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+        let first = gate
+            .emit_session_end_receipt(SessionEndReceiptInput {
+                session_id: "sess-close",
+                record_count: 5,
+                session_hash: "aaaabbbbccccdddd",
+                duration_ms: 1234,
+                anchor: Some(anchor_root),
+            })
+            .expect("first session end receipt");
+        assert_eq!(first.receipt["kind"], "session_end");
+        assert_eq!(first.receipt["v"], "1.2");
+        assert_eq!(first.receipt["anchor"], anchor_root);
+        assert_eq!(first.receipt["recordCount"], 5);
+        assert_eq!(first.receipt["sessionHash"], "aaaabbbbccccdddd");
+        assert_eq!(first.receipt["durationMs"], 1234);
+        assert_eq!(first.receipt["seq"], 0);
+        assert_eq!(first.receipt["prevHash"], GENESIS_PREV_HASH);
+        verify_receipt_strict(&first, Some(GENESIS_PREV_HASH)).unwrap();
+        assert_eq!(sink.lines.lock().unwrap().len(), 1);
+        // The close anchor is recorded for fail-closed enforcement.
+        assert_eq!(
+            gate.session_close_anchor("sess-close"),
+            Some(anchor_root.to_owned())
+        );
+
+        let second = gate
+            .emit_session_end_receipt(SessionEndReceiptInput {
+                session_id: "sess-close",
+                record_count: 5,
+                session_hash: "aaaabbbbccccdddd",
+                duration_ms: 1234,
+                anchor: Some(anchor_root),
+            })
+            .unwrap_err();
+        assert_eq!(second, SessionEndEmitError::SessionAlreadyClosed);
+        assert_eq!(sink.lines.lock().unwrap().len(), 1);
+        // The rejected re-close must not consume a chain position.
+        let posture_err = gate
+            .emit_posture_receipt(PostureReceiptInput {
+                session_id: "sess-close",
+                e_tier: 1,
+                i_tier: 0,
+                a_tier: 1,
+                k_tier: 1,
+                platform: "windows-x86_64",
+                degraded: false,
+                host_is_nested: None,
+                probe_evidence: None,
+                agent_version: "nexus-sentinel/0.1.0",
+            })
+            .unwrap_err();
+        assert_eq!(posture_err, PostureEmitError::SessionClosed);
+    }
+
+    #[test]
+    fn session_end_anchor_pending_records_no_anchor_claim() {
+        let sink = Arc::new(RecordingSink {
+            lines: Mutex::new(Vec::new()),
+        });
+        let gate = gate_with_sink(Arc::clone(&sink));
+
+        // All anchor providers failed: AnchorStatus::Pending -> no anchor claim,
+        // never an unsigned local clock.
+        let signed = gate
+            .emit_session_end_receipt(SessionEndReceiptInput {
+                session_id: "sess-pending",
+                record_count: 3,
+                session_hash: "1111222233334444",
+                duration_ms: 567,
+                anchor: None,
+            })
+            .expect("pending session end receipt");
+        assert_eq!(signed.receipt["kind"], "session_end");
+        // `anchor` is omitted entirely when all providers failed (Pending).
+        assert!(signed.receipt.get("anchor").is_none());
+        verify_receipt_strict(&signed, Some(GENESIS_PREV_HASH)).unwrap();
+        // Nothing recorded: a Pending close leaves no anchor to mismatch against.
+        assert!(gate.session_close_anchor("sess-pending").is_none());
+        assert_eq!(sink.lines.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn session_end_close_anchor_mismatch_fails_closed() {
+        let sink = Arc::new(RecordingSink {
+            lines: Mutex::new(Vec::new()),
+        });
+        let gate = gate_with_sink(Arc::clone(&sink));
+        let recorded_root = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+        gate.emit_session_end_receipt(SessionEndReceiptInput {
+            session_id: "sess-mismatch",
+            record_count: 1,
+            session_hash: "hhhh",
+            duration_ms: 10,
+            anchor: Some(recorded_root),
+        })
+        .expect("session end receipt");
+
+        // A replay/truncation attempt presenting a different root must fail closed.
+        let err = gate.verify_close_anchor("sess-mismatch", "deadbeefdeadbeef");
+        assert!(matches!(
+            err,
+            Err(SessionEndEmitError::SessionAlreadyClosed)
+        ));
+        // The recorded root itself verifies.
+        assert!(gate
+            .verify_close_anchor("sess-mismatch", recorded_root)
+            .is_ok());
+    }
+
+    #[test]
+    fn session_end_close_receipt_is_reloadable_via_load_last_chains() {
+        let dir =
+            std::env::temp_dir().join(format!("nexus-session-end-reload-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let log = dir.join("receipts.jsonl");
+        let gate = gate_with_file_sink(log.clone());
+
+        let signed = gate
+            .emit_session_end_receipt(SessionEndReceiptInput {
+                session_id: "sess-reload-close",
+                record_count: 7,
+                session_hash: "rrrrsssstttt",
+                duration_ms: 999,
+                anchor: Some("ccccddddeeeeffff"),
+            })
+            .expect("session end receipt persisted");
+
+        let chains = ReceiptStore::new(&log).load_last_chains().unwrap();
+        assert_eq!(
+            chains.get("sess-reload-close"),
+            Some(&(1, signed.payload_sha256.clone()))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

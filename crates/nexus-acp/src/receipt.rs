@@ -40,6 +40,10 @@ pub enum ReceiptKind {
     AuditGap,
     /// Honest, probed execution posture of the runtime (`E/I/A/K` tiers).
     Posture,
+    /// Session close record (`record_count`, `session_hash`, `duration_ms`,
+    /// optional externally anchored root hash). Additive; does not alter the
+    /// canonical bytes of existing kinds.
+    SessionEnd,
 }
 
 /// Reference linking an observation receipt back to its authorizing decision.
@@ -540,11 +544,13 @@ pub fn build_v1_2(input: &ReceiptV12BuildInput<'_>) -> Value {
         // exhaustive; the resulting envelope lacks tier fields and verification
         // rejects it, so misuse fails closed.
         ReceiptKind::Posture => "posture",
+        ReceiptKind::SessionEnd => "session_end",
     };
     let verdict_str = match input.kind {
         ReceiptKind::Observation => "observed",
         ReceiptKind::AuditGap => "gap",
         ReceiptKind::Posture => "posture",
+        ReceiptKind::SessionEnd => "session_end",
         ReceiptKind::Decision => match input.base.verdict.decision {
             Decision::Allow => "allow",
             Decision::Deny => "deny",
@@ -636,6 +642,58 @@ pub fn build_posture<T: PosturePayloadSource + ?Sized>(input: &T) -> Value {
     }
     if let Some(version) = fields.agent_version {
         obj["agentVersion"] = serde_json::json!(version);
+    }
+    obj
+}
+
+/// Input parameters for constructing a v1.2 `ReceiptKind::SessionEnd` close
+/// receipt. The `anchor` carries the TSA-anchored root hash resolved externally
+/// via `anchor_with_failover` (`None` = `AnchorStatus::Pending`, never an
+/// unsigned local clock).
+pub struct SessionEndBuildInput<'a> {
+    /// RFC 3339 UTC timestamp from the injected clock.
+    pub ts: &'a str,
+    /// Signer `kid` (hex16).
+    pub kid: &'a str,
+    /// ACP session id owning this close chain position.
+    pub session_id: &'a str,
+    /// Per-session sequence number.
+    pub seq: u64,
+    /// Canonical SHA-256 hex of the previous receipt (or [`GENESIS_PREV_HASH`]).
+    pub prev_hash: &'a str,
+    /// Number of records in the session queue at close time.
+    pub record_count: u64,
+    /// Canonical SHA-256 hex over the session queue.
+    pub session_hash: &'a str,
+    /// Session lifetime in milliseconds.
+    pub duration_ms: u64,
+    /// TSA-anchored root hash, omitted when absent (`Pending`).
+    pub anchor: Option<&'a str>,
+}
+
+/// Builds a v1.2 `session_end` close receipt JSON payload.
+///
+/// The envelope stays in the v1.2 domain; the close-specific fields mirror
+/// `nx-receipt-format::SessionEndPayload` (`record_count`, `session_hash`,
+/// `duration_ms`, optional `anchor`). `anchor` is omitted from canonical bytes
+/// when `None` so a `Pending` close keeps a stable shape.
+#[must_use]
+pub fn build_session_end(input: &SessionEndBuildInput<'_>) -> Value {
+    let mut obj = serde_json::json!({
+        "v": RECEIPT_VERSION_V1_2,
+        "kind": "session_end",
+        "ts": input.ts,
+        "kid": input.kid,
+        "alg": "Ed25519",
+        "sessionId": input.session_id,
+        "seq": input.seq,
+        "prevHash": input.prev_hash,
+        "recordCount": input.record_count,
+        "sessionHash": input.session_hash,
+        "durationMs": input.duration_ms,
+    });
+    if let Some(anchor) = input.anchor {
+        obj["anchor"] = serde_json::json!(anchor);
     }
     obj
 }
@@ -781,7 +839,7 @@ pub fn verify_receipt_strict(
         let kind = signed.receipt["kind"].as_str();
         if !matches!(
             kind,
-            Some("decision" | "observation" | "audit_gap" | "posture")
+            Some("decision" | "observation" | "audit_gap" | "posture" | "session_end")
         ) {
             return Err(ReceiptError::VerificationFailed(
                 "invalid or missing v1.2 receipt kind".to_owned(),

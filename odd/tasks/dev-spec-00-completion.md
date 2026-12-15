@@ -78,6 +78,38 @@ Acceptance means a production path plus a negative test, never merely the existe
 - [ ] **G4 — K2 custody service and IPC.** Implement a `K2CustodyService` and an IPC-backed `KeyCustodyPort`; production proxy signing must leave the agent process. Positive: sign over IPC. Negative A4: the agent process cannot read the signer store because OS ACLs deny it. If this Windows session cannot create the required user/ACL, implement only what is verifiable and report the residual limit honestly; do not claim A4.
 - [ ] **RA-A101 — receipt-type census.** Extend `xtask arch` so every receipt type declared in `libs/nx-receipt-format` has at least one producer and one consumer under `crates/`. It must fail on the current unwired `PredecessorRef` and `SessionEndPayload` until G2/G3 land, and must have a negative fixture/test.
 
+## Tooling and enterprise documentation batch (authorized 2026-12-15)
+
+User intent: execute G3, then implement and execute the listed tools, and after all implementations correct and update every repository documentation file, restructure the documentation to enterprise grade, remove obsolete documentation or files, and complete the official documentation to production/release level. No push, PR, or merge is authorized.
+
+### Acceptance gates
+- G3 remains governed by the gate above: a production close record with a verifiable non-None anchor plus a negative truncation test. A struct alone does not pass.
+- Tooling must be installed or adopted where useful, wired into the repository, and exercised with real commands. Report honestly if a tool cannot be installed or executed in this environment; never fabricate a successful run.
+- `log`: structured logging is already present via `tracing`; assess and document the relationship, and add the `log` bridge only if it materially improves the product. Do not add a second logging facade without a concrete consumer.
+- `cargo-edit`: install/adopt for dependency changes; demonstrate `cargo add`/`cargo set-version` on a real, reviewable change or show the dry-run command and why no change was needed.
+- `cargo-deny`: `deny.toml` already exists; run the audit/advisories/licences/bans checks and fix actionable findings within scope.
+- `rustdoc`: all public crates must build documentation with `-D warnings`; G7 already cleared `nexus-agent`, and the remaining crates must be checked.
+- `mdBook`: create or restructure a production `book/` with `book.toml`, `SUMMARY.md`, architecture, operations, security, ACP, sentinel, and release chapters; build it with `mdbook build`.
+- `cross`: verify the CI target matrix and use `cross` where a cross-compiled target is genuinely required; report unsupported targets instead of pretending they pass.
+- `rust-analyzer`: add or align `.rustfmt.toml`/`rust-analyzer.toml` and workspace configuration so the documented developer workflow is reproducible; do not require unstable rustfmt options unless the pinned toolchain supports them.
+- Syn/quote and rustfmt reference material pasted by the user is input for decisions, NOT a mandate to add procedural macros or unstable rustfmt settings. Only use it where the repo has a real need.
+
+### Documentation scope
+- Inventory all current docs, identify obsolete/duplicated files, and propose removals or redirects before deleting anything outside generated outputs.
+- Produce a single coherent documentation map: README, architecture, ACP policy, sentinel assurance, operations/deployment, security, CI/tooling, release/versioning, and API/rustdoc entry points.
+- Keep generated docs (`target/`, and the user's untracked `.codegraph/`, PDF, and `tmp/`) untouched.
+
+### Route declarations
+| Task | Route | Trigger evidence |
+|------|-------|-----------------|
+| New tooling inventory | delegated explore | 4+ docs/config/CI files must be mapped before writes |
+| Tooling integration | delegated direct | Multiple config, CI, and source files with real command verification |
+| Enterprise documentation rewrite | delegated direct | Many interlinked docs with architecture/product decisions |
+| G3 + remaining wiring | delegated direct | Production lifecycle and adversarial tests |
+
+### Verification requirements
+Every task reports exact `<command>: <observed result>`, changed files, and residual limitations. A fresh worker spot-checks at least one reported command before each work-unit commit. RDD remains enabled; the known OpenCode native-review transport limitation is recorded as unavailable, never converted into an artificial PASS.
+
 ### Continuation route declarations
 
 | Task | Route | Trigger evidence |
@@ -148,6 +180,15 @@ Route: direct inline per explicit user override ("Ejecuta todo lo restante pendi
 | T3 | complete | e11911c | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
 | T4 | complete | 8a79da2 | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
 | T5 | complete | T5a-1: 6d01cf7; T5a-2a: 3abbd10; T5a-2b: 8e73e22; T5a-3: eba2c61; T5b: 38f8fb5 | unavailable (native transport unsupported on opencode; no artificial PASS) |
+| G3 | complete (commit pending) | - | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
+
+### G3 - Session close record + external anchor
+Route: delegated direct. Trigger: touches 4+ files (proxy.rs, receipt.rs, anchor.rs, nx-receipt-format) plus persistence and truncation tests.
+- [x] G3.1 Add `SessionEnd` to `ReceiptKind` in `nexus-acp/src/receipt.rs` aligned with `SessionEndPayload` in `libs/nx-receipt-format/src/lib.rs:85-91` (record_count, session_hash, duration_ms, anchor: Option<String>), canonical and domain-separated.
+- [x] G3.2 Add `emit_session_end_receipt` to `ProxyGate` in `crates/nexus-acp-wire/src/proxy.rs` following the `emit_posture_receipt` pattern: seq/prevHash chain, Ed25519 signing, sink append with rollback on failure, chain advance only on success.
+- [x] G3.3 Wire `anchor_with_failover` from `crates/nexus-acp-nexus/src/anchor.rs:47` into the close record: the `anchor` field of `SessionEndPayload` carries the TSA-anchored root hash when an anchor provider succeeds; `Pending` when all providers fail (never an unsigned local clock).
+- [x] G3.4 Close-gate enforcement: after `SessionEnd` is emitted and anchored, any attempt to truncate/replay the session queue fails closed if the anchor root does not match the recorded close anchor (verify_close_anchor).
+- [x] G3.5 Tests: positive close+anchor flow, anchor-mismatch fail-closed on truncate/replay, all-providers-fail → Pending with no anchor claim, reloadable via `load_last_chains`; work-unit commit pending.
 
 ## Verification evidence
 
@@ -220,6 +261,12 @@ Independent spot-check (fresh general worker with shell, all exit 0): `cargo tes
 - Rewrote `scripts/run-acp-tck.ps1` as a thin wrapper over `cargo run -p xtask -- tck`, preserving its existing parameter contract so nightly CI uses the Rust runner.
 - Verification: `cargo fmt --check -p xtask` PASS; `cargo test -p xtask` PASS (24 tests: 17 architecture + 7 TCK); `cargo clippy -p xtask --all-targets -- -D warnings` PASS; `cargo run -p xtask -- arch` PASS; `cargo run -p xtask -- tck --help` PASS. The 7 TCK tests cover lane parsing, lockfile versions, missing/mismatched versions, regressions, skip growth, fake-executor A/B/C command specs, nonzero-lane failure, and fail-closed regression reporting.
 - Follow-up live verification (2026-12-15): the real `acp-tck` 0.5.0 suite ran against `target/release/nexus-sentinel.exe acp-agent` on Windows. Initial failures were fixed in `nexus-acp-wire` (conditional terminal auth, `agentInfo`, cwd/session validation, initialize guard, stdio MCP handshake) and `xtask` Lane A now tokenizes the agent command for the suite's `shlex.join` round-trip. Final result: exit 0; lanes A/B/C all `conformant=true` with MANDATORY 36 PASS / 0 FAIL, ADVISORY 17 PASS / 0 FAIL, INFORMATIONAL 4 PASS / 0 FAIL, CAPABILITY 53 SKIPPED; no B->C regressions. Full evidence: `target/tck-live.log` and `target/tck-reports/`. `tmp/` remains user-owned and untouched/untracked.
+
+### G3 (writer-reported PASS + independent spot-check ALL PASS; commit pending)
+
+Writer-reported PASS: `cargo test -p nexus-acp -p nexus-acp-wire` → nexus-acp 80 passed / 0 failed, nexus-acp-wire 33 passed / 0 failed (total 113 passed / 0 failed); `cargo check -p nexus-acp-wire` exit 0; `cargo fmt --check -p nexus-acp-wire -p nexus-acp` exit 0; `cargo clippy -p nexus-acp-wire -p nexus-acp --all-targets -- -D warnings` exit 0. Code claims confirmed by path:line: `ReceiptKind::SessionEnd` at `receipt.rs:46`; `emit_session_end_receipt()` at `proxy.rs:637`; `session_close_anchors` field `:226`, init `:298`, accessor `:721`, enforcement `verify_close_anchor()` `:731`; double-close `SessionAlreadyClosed` `:654`; post-close posture replay `PostureEmitError::SessionClosed` `:554`; tests `:1869`, `:1894`, `:1932`, `:1957`, `:1987`. Scope clean: only `crates/nexus-acp-wire/src/proxy.rs`, `crates/nexus-acp/src/lib.rs`, `crates/nexus-acp/src/receipt.rs`; no `Cargo.lock`, no golden-vector regressions, no other crates touched.
+
+Independent spot-check (fresh general worker with shell, all exit 0): same test/check/fmt/clippy results as writer; path:line claims confirmed verbatim. Verdict: ALL PASS.
 
 ## Next step
 
