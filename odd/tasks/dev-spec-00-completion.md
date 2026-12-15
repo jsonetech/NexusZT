@@ -180,7 +180,7 @@ Route: direct inline per explicit user override ("Ejecuta todo lo restante pendi
 | T3 | complete | e11911c | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
 | T4 | complete | 8a79da2 | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
 | T5 | complete | T5a-1: 6d01cf7; T5a-2a: 3abbd10; T5a-2b: 8e73e22; T5a-3: eba2c61; T5b: 38f8fb5 | unavailable (native transport unsupported on opencode; no artificial PASS) |
-| G3 | complete (commit pending) | - | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
+| G3 | complete | 40df9ba | unavailable (native transport unsupported on opencode; review_due=true/high_risk, no artificial PASS) |
 
 ### G3 - Session close record + external anchor
 Route: delegated direct. Trigger: touches 4+ files (proxy.rs, receipt.rs, anchor.rs, nx-receipt-format) plus persistence and truncation tests.
@@ -188,7 +188,7 @@ Route: delegated direct. Trigger: touches 4+ files (proxy.rs, receipt.rs, anchor
 - [x] G3.2 Add `emit_session_end_receipt` to `ProxyGate` in `crates/nexus-acp-wire/src/proxy.rs` following the `emit_posture_receipt` pattern: seq/prevHash chain, Ed25519 signing, sink append with rollback on failure, chain advance only on success.
 - [x] G3.3 Wire `anchor_with_failover` from `crates/nexus-acp-nexus/src/anchor.rs:47` into the close record: the `anchor` field of `SessionEndPayload` carries the TSA-anchored root hash when an anchor provider succeeds; `Pending` when all providers fail (never an unsigned local clock).
 - [x] G3.4 Close-gate enforcement: after `SessionEnd` is emitted and anchored, any attempt to truncate/replay the session queue fails closed if the anchor root does not match the recorded close anchor (verify_close_anchor).
-- [x] G3.5 Tests: positive close+anchor flow, anchor-mismatch fail-closed on truncate/replay, all-providers-fail → Pending with no anchor claim, reloadable via `load_last_chains`; work-unit commit pending.
+- [x] G3.5 Tests: positive close+anchor flow, anchor-mismatch fail-closed on truncate/replay, all-providers-fail → Pending with no anchor claim, reloadable via `load_last_chains`; work-unit commit 40df9ba.
 
 ## Verification evidence
 
@@ -270,7 +270,7 @@ Independent spot-check (fresh general worker with shell, all exit 0): same test/
 
 ## Next step
 
-Continuation batch: G7 (3572a59), G5 (2b3ee22) and G1 (08beaa4) are complete and committed. G2 predecessor-reference wiring is complete with independent spot-check ALL PASS and is awaiting its work-unit commit. Next delegated task is G3 (close record with external anchor). T1 is complete and committed (9bd8a46). T2 is complete and committed (4ca3266). T3 is complete and committed (e11911c). T4 is complete and committed (8a79da2), and its Kani proofs were subsequently executed and VERIFIED in WSL2 Kali. T5a-1 (assert_acyclic) is committed as 6d01cf7, T5a-2a (crate-root no_std) as 3abbd10, T5a-2b (production std:: lexical scan) as 8e73e22, T5a-3 (binary linkage, fail-closed bypass removal, and the user-approved nexus-sentinel packaging split) as eba2c61, and T5b (real Rust TCK runner plus the PowerShell-to-Rust wrapper) as 38f8fb5. All five requested implementation areas are complete on this feature branch, and the follow-up live ACP TCK run is also green: exit 0, all three lanes conformant, zero failures, no B->C regressions. Remaining follow-ups are delivery decisions only: push/PR policy and the user-requested direct-to-main commit of tmp/. RDD native immutable review remains UNAVAILABLE on opencode; no artificial PASS and no mode toggle.
+Continuation batch: G7 (3572a59), G5 (2b3ee22), G1 (08beaa4) and G2 (8e50b77) and G3 (40df9ba) are complete and committed. All five T-areas (T1-T5) are complete and committed. Pending delegated tasks: G6, G4, RA-A101, then the user-authorized tools/documentation batch (7 tools + enterprise docs restructure). T1 is complete and committed (9bd8a46). T2 is complete and committed (4ca3266). T3 is complete and committed (e11911c). T4 is complete and committed (8a79da2), and its Kani proofs were subsequently executed and VERIFIED in WSL2 Kali. T5a-1 (assert_acyclic) is committed as 6d01cf7, T5a-2a (crate-root no_std) as 3abbd10, T5a-2b (production std:: lexical scan) as 8e73e22, T5a-3 (binary linkage, fail-closed bypass removal, and the user-approved nexus-sentinel packaging split) as eba2c61, and T5b (real Rust TCK runner plus the PowerShell-to-Rust wrapper) as 38f8fb5. All five requested implementation areas are complete on this feature branch, and the follow-up live ACP TCK run is also green: exit 0, all three lanes conformant, zero failures, no B->C regressions. Remaining follow-ups are delivery decisions only: push/PR policy and the user-requested direct-to-main commit of tmp/. RDD native immutable review remains UNAVAILABLE on opencode; no artificial PASS and no mode toggle.
 
 ## Route declarations
 
