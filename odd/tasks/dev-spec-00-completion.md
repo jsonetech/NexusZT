@@ -185,7 +185,7 @@ Independent spot-check (fresh general worker with shell, all exit 0): `cargo tes
 
 ## Next step
 
-T1 is complete and committed (9bd8a46). T2 is complete and committed (4ca3266). T3 is complete and committed (e11911c). T4 is complete and committed (8a79da2), and its Kani proofs were subsequently executed and VERIFIED in WSL2 Kali. T5a-1 (assert_acyclic) is committed as 6d01cf7, T5a-2a (crate-root no_std) as 3abbd10, and T5a-2b (production std:: lexical scan) as 8e73e22. T5a-3 (binary linkage, fail-closed bypass removal, and the user-approved nexus-sentinel packaging split) is verified inline ALL PASS and ready to commit. Next is T5b (real Rust TCK runner), inline per explicit user instruction. RDD native immutable review remains UNAVAILABLE on opencode; no artificial PASS and no mode toggle.
+T1 is complete and committed (9bd8a46). T2 is complete and committed (4ca3266). T3 is complete and committed (e11911c). T4 is complete and committed (8a79da2), and its Kani proofs were subsequently executed and VERIFIED in WSL2 Kali. T5a-1 (assert_acyclic) is committed as 6d01cf7, T5a-2a (crate-root no_std) as 3abbd10, T5a-2b (production std:: lexical scan) as 8e73e22, and T5a-3 (binary linkage, fail-closed bypass removal, and the user-approved nexus-sentinel packaging split) as eba2c61. T5b (real Rust TCK runner plus the PowerShell-to-Rust wrapper) is verified inline ALL PASS and ready to commit; this is the final task in the requested scope. RDD native immutable review remains UNAVAILABLE on opencode; no artificial PASS and no mode toggle.
 
 ## Route declarations
 
