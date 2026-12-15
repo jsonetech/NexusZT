@@ -53,3 +53,11 @@ audit:
 # Run the gateway on config/nexus-zt.toml, or the file in NEXUS_ZT_CONFIG; it needs NEXUS_ZT_TOKEN set.
 run:
     cargo run -p nexus-gateway --bin nexus-gateway
+
+# Documentation consistency: broken links, missing book chapters, AGENTS.md drift (needs bash).
+docs-check:
+    bash scripts/docs/check-docs-sync.sh
+
+# Build the mdBook from its source root (needs mdbook).
+docs-build:
+    cd book && mdbook build
