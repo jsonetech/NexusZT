@@ -9,4 +9,4 @@ publish = false
 kat = []
 
 [dependencies]
-zeroize = { version = "1.8", default-features = false }
+zeroize = { workspace = true, default-features = false }

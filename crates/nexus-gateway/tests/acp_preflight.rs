@@ -24,7 +24,7 @@ fn acp_agent_initialize_advertises_terminal_or_agent_auth_method() {
             "method": "initialize",
             "params": {
                 "protocolVersion": 1,
-                "clientCapabilities": {},
+                "clientCapabilities": { "auth": { "terminal": {} } },
                 "clientInfo": { "name": "registry-preflight", "version": "0.1.0" }
             }
         });
