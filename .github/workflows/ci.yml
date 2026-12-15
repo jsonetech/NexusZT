@@ -187,3 +187,89 @@ jobs:
 
       - name: Boot every shipped config
         run: scripts/ci/smoke-boot.sh target/debug/nexus-gateway
+
+  # mdBook build of the enterprise documentation (book/). Skips gracefully when
+  # book.toml is absent so the job never fails for a missing docs tree.
+  mdbook:
+    name: mdBook build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The toolchain (and cargo) comes from rust-toolchain.toml.
+      - name: Install the pinned Rust toolchain
+        shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Install mdBook from crates.io
+        shell: bash
+        run: cargo install mdbook
+
+      - name: Build the book (or skip when book.toml is absent)
+        shell: bash
+        run: |
+          if [ -f book/book.toml ]; then
+            ( cd book && mdbook build )
+          else
+            echo "no book.toml found, mdBook build skipped"
+            exit 0
+          fi
+
+  # Cross compilation check: best-effort. Reports which candidate targets were
+  # attempted and which failed or are unsupported. Never fails the workflow when
+  # cross is unavailable or a target cannot be checked.
+  cross-check:
+    name: Cross compilation check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The toolchain (and cargo) comes from rust-toolchain.toml.
+      - name: Install the pinned Rust toolchain
+        shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Attempt to install cross
+        id: cross-install
+        shell: bash
+        run: |
+          if cargo install cross 2>/tmp/cross-install.err; then
+            echo "cross_available=true" >> $GITHUB_OUTPUT
+            echo "cross installed successfully"
+          else
+            echo "cross_available=false" >> $GITHUB_OUTPUT
+            echo "cross could not be installed:"; cat /tmp/cross-install.err
+          fi
+
+      - name: Run cross check for candidate targets
+        if: steps.cross-install.outputs.cross_available == 'true'
+        shell: bash
+        run: |
+          targets="x86_64-pc-windows-gnu aarch64-unknown-linux-gnu"
+          echo "Cross check candidate targets: $targets"
+          for target in $targets; do
+            echo "=== Target: $target ==="
+            if cross check --target "$target" 2>/tmp/cross-check-$target.err; then
+              echo "cross check OK for $target"
+            else
+              echo "cross check FAILED or target $target not supported:"
+              cat /tmp/cross-check-$target.err
+            fi
+          done
+          exit 0
+
+      - name: Report cross availability summary
+        shell: bash
+        run: |
+          if [ "${{ steps.cross-install.outputs.cross_available }}" = "true" ]; then
+            echo "cross: available; candidate targets checked above (see per-target results)."
+          else
+            echo "cross: NOT available (could not be installed). Skipping cross compilation check."
+          fi
+          echo "cross-check job completes with exit 0 (best-effort, non-blocking)."
