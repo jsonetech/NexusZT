@@ -1,0 +1,76 @@
+/* pagination.css — where a page may break, and where it must never break.
+   Layer: print | Deps: page.css
+   Chromium honours break-* and orphans/widows; it does not honour margin boxes.
+   Every rule here is a constraint on content, never an ornament. */
+@layer print {
+  @media print {
+    :where(p, li, dd, blockquote) { orphans: 3; widows: 3; }
+
+    /* A heading is never the last line of a page. */
+    :where(h1, h2, h3, h4, h5, h6, caption, figcaption, summary, legend) {
+      break-after: avoid-page;
+      break-inside: avoid-page;
+    }
+
+    :where(h1, h2) { break-before: auto; }
+    :where([data-section-start], section[data-new-page]) { break-before: page; }
+    :where([data-section-start]:first-of-type) { break-before: auto; }
+
+    /* Atomic content: splitting any of these destroys the meaning. */
+    :where(figure, table, pre, blockquote, img, svg, video, math,
+           [data-component="kpi"], [data-component="stat"], [data-component="callout"],
+           [data-component="quote"], [data-component="signature"], [data-component="totals"],
+           [data-primitive="frame"]) {
+      break-inside: avoid-page;
+    }
+
+    /* Tables repeat their head and keep rows whole; a total row never floats
+       onto a page of its own. */
+    :where(thead) { display: table-header-group; }
+    :where(tfoot) { display: table-footer-group; }
+    :where(tr, th, td) { break-inside: avoid-page; }
+    :where(tbody tr:last-child) { break-after: avoid-page; }
+    :where(table[data-allow-split] tr) { break-inside: auto; }
+
+    :where(ul, ol, dl) { break-inside: auto; }
+    :where(li) { break-inside: avoid-page; }
+
+    /* Multi-column and tall flex containers fragment unpredictably in Chromium;
+       linearise them so the reading order is the DOM order. */
+    :where([data-primitive="sidebar"], [data-primitive="switcher"], [data-primitive="reel"]) {
+      display: block;
+    }
+    :where([data-primitive="sidebar"] > *, [data-primitive="switcher"] > *, [data-primitive="reel"] > *) {
+      inline-size: auto;
+      margin-block-end: 6pt;
+      break-inside: avoid-page;
+    }
+
+    :where([data-primitive="grid-auto"]) { display: block; }
+    :where([data-primitive="grid-auto"] > *) { margin-block-end: 6pt; break-inside: avoid-page; }
+    :where([data-primitive="grid-auto"][data-print-grid]) {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6pt;
+    }
+
+    :where([data-primitive="stack"]) { display: block; }
+    :where([data-primitive="stack"] > *) { margin-block-end: 6pt; }
+    :where([data-primitive="cluster"]) { display: block; }
+    :where([data-primitive="cluster"] > *) { display: inline-block; margin-inline-end: 6pt; }
+
+    /* A rule that continues across a fragment must be redrawn on each piece.
+       The prefix is still required by Chromium for this property. */
+    :where(blockquote, [data-component="callout"], mark, code) {
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+    }
+
+    :where([data-pagebreak]) { break-after: page; }
+    :where([data-pagebreak="before"]) { break-before: page; break-after: auto; }
+    :where([data-pagebreak="avoid"]) { break-inside: avoid-page; }
+
+    /* Empty structural nodes must not emit a blank sheet. */
+    :where(section:empty, div:empty:not([data-keep-empty]), p:empty) { display: none; }
+  }
+}

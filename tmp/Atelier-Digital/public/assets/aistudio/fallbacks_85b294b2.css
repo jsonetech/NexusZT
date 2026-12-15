@@ -1,0 +1,113 @@
+/* fallbacks.css — degrade screen-only effects and rescue high-ink themes.
+   Layer: print (last) | Deps: page.css, pagination.css, 01-tokens/sys.base.css
+   Two responsibilities:
+   1. Strip everything Chromium rasterises badly or that costs ink for nothing.
+   2. Apply a verified light palette to themes the manifest marks as high ink
+      coverage, so a dark editorial theme still produces a readable sheet without
+      every theme having to author its own print block.
+   The exporter sets data-ink-coverage from themes.manifest.json (print.inkCoverage). */
+@layer print {
+  @media print {
+    *, *::before, *::after {
+      animation: none;
+      transition: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      filter: none;
+      mix-blend-mode: normal;
+      box-shadow: none;
+      text-shadow: none;
+      will-change: auto;
+      content-visibility: visible;
+      contain: none;
+      transform: none;
+      perspective: none;
+    }
+
+    /* Sticky and fixed elements either repeat on every sheet or vanish; the
+       running header/footer is the exporter's job, not the DOM's. */
+    :where(.u-sticky, [data-sticky], [data-fixed], header[data-fixed], footer[data-fixed]) {
+      position: static;
+      inset: auto;
+    }
+
+    :where(html) { scroll-behavior: auto; overflow: visible; }
+    :where([data-primitive="reel"], .u-scroll-x, .u-scroll-y, pre) {
+      overflow: visible;
+      inline-size: auto;
+      max-block-size: none;
+    }
+    :where(pre) { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+    :where(details) { border: 0.4pt solid var(--sys-border); }
+    :where(details:not([open]) > *:not(summary)) { display: block; }
+    :where(summary) { list-style: none; }
+    :where(summary::marker) { content: ""; }
+
+    /* Backgrounds that carry meaning must be printed; Chromium drops them by
+       default. Both spellings are needed across Chromium versions. */
+    :where(th, mark, [data-component="badge"], [data-component="callout"],
+           [data-component="stamp"], [data-print-background], .u-print-exact) {
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+
+    /* Elevation is replaced by a rule: same separation, no ink wash. */
+    :where([data-component="card"], details[open], dialog) {
+      border: 0.4pt solid var(--sys-border);
+      background-color: var(--sys-surface);
+    }
+
+    :where(img, svg, video) { max-inline-size: 100%; break-inside: avoid-page; }
+    :where(video) { display: none; }
+    :where(canvas) { max-inline-size: 100%; }
+
+    /* High-ink themes: swap to the verified light substrate. Only surface/ink
+       roles are touched, so accent identity and typography survive. */
+    :where([data-ink-coverage="high"]) {
+      --sys-surface: var(--ref-neutral-000);
+      --sys-surface-raised: var(--ref-neutral-000);
+      --sys-surface-sunken: var(--ref-neutral-050);
+      --sys-surface-inverse: var(--ref-neutral-900);
+      --sys-on-surface: var(--ref-ink-900);
+      --sys-on-surface-muted: var(--ref-neutral-700);
+      --sys-on-surface-subtle: var(--ref-neutral-600);
+      --sys-on-inverse: var(--ref-paper-200);
+      --sys-border: var(--ref-neutral-300);
+      --sys-border-subtle: var(--ref-neutral-200);
+      --sys-border-strong: var(--ref-neutral-400);
+      --sys-accent: var(--ref-indigo-600);
+      --sys-accent-text: var(--ref-indigo-600);
+      --sys-on-accent: var(--ref-neutral-000);
+      --sys-danger-text: var(--ref-vermilion-500);
+      --sys-info-text: var(--ref-ultramarine-500);
+      --sys-link: var(--ref-ultramarine-500);
+      --sys-selection-bg: var(--ref-paper-200);
+      --sys-selection-fg: var(--ref-ink-900);
+      background-color: var(--sys-surface);
+      color: var(--sys-on-surface);
+    }
+
+    /* Medium coverage keeps its palette but loses full-bleed decorative fills. */
+    :where([data-ink-coverage="medium"] [data-decorative-fill]) {
+      background-image: none;
+      background-color: transparent;
+    }
+
+    :where([data-decorative], [data-screen-texture], [data-grain], [data-noise]) {
+      display: none;
+    }
+
+    /* Redaction bars must stay opaque in print, and the hidden text must not
+       become selectable in the exported PDF. */
+    :where([data-redacted]) {
+      background-color: var(--ref-neutral-1000);
+      color: transparent;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+      user-select: none;
+    }
+
+    :where(.u-print-grayscale) { filter: grayscale(1); }
+  }
+}

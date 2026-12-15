@@ -1,0 +1,127 @@
+/* vertical-cjk.css — structural pattern for style 132 (CONFUCIAN ANALECTS).
+   Layer: patterns (+ print) | Deps: 04-components/_tones.css
+   Verticality is hierarchy, not decoration: columns run top-to-bottom and are
+   ordered right-to-left, which is what writing-mode: vertical-rl produces
+   natively. Every inline axis therefore becomes physical-vertical, so spacing
+   uses logical properties throughout — a margin-inline here moves the column
+   sideways, a margin-block moves it down the page.
+   The Latin translation stays horizontal beside it: two reading directions on
+   one sheet, each with its own family, never mixed inside a single column. */
+@layer patterns {
+  [data-pattern="vertical-cjk"] {
+    --analect-gap: calc(var(--sys-space-unit) * 8);
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: var(--analect-gap);
+    align-items: start;
+    padding: calc(var(--sys-space-unit) * 10);
+    background-color: var(--sys-surface);
+    border: 1px solid var(--sys-border-subtle);
+  }
+
+  [data-pattern="vertical-cjk"] > [data-part="scroll"] {
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    block-size: min(72vh, 34rem);
+    max-inline-size: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    font-family: var(--sys-font-display);
+    font-size: calc(var(--sys-text-size-base) * 1.25);
+    line-height: 2.1;
+    letter-spacing: 0.08em;
+    color: var(--sys-on-surface);
+    scrollbar-color: var(--sys-border-strong) var(--sys-surface-sunken);
+    scrollbar-width: thin;
+  }
+  [data-pattern="vertical-cjk"] > [data-part="scroll"] p {
+    margin-block: 0;
+    margin-inline: 0 var(--analect-gap);
+    max-inline-size: none;
+    text-align: start;
+  }
+
+  [data-pattern="vertical-cjk"] [data-part="analect"] {
+    display: block;
+    margin-inline: 0 var(--analect-gap);
+    padding-inline-start: calc(var(--sys-space-unit) * 3);
+    border-inline-start: 1px solid var(--sys-border-subtle);
+  }
+  [data-pattern="vertical-cjk"] [data-part="number"] {
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * 0.75);
+    color: var(--sys-accent-text);
+    text-combine-upright: all;
+  }
+
+  [data-pattern="vertical-cjk"] [data-part="seal"] {
+    display: inline-grid;
+    place-items: center;
+    inline-size: calc(var(--sys-space-unit) * 8);
+    block-size: calc(var(--sys-space-unit) * 8);
+    background-color: var(--sys-danger);
+    color: var(--sys-on-danger);
+    font-family: var(--sys-font-display);
+    font-size: calc(var(--sys-text-size-base) * 0.875);
+    text-orientation: upright;
+    border-radius: var(--sys-radius-base);
+  }
+
+  [data-pattern="vertical-cjk"] > [data-part="translation"] {
+    writing-mode: horizontal-tb;
+    font-family: var(--sys-font-text);
+    font-size: var(--sys-text-size-base);
+    line-height: var(--sys-leading-airy, 1.8);
+    color: var(--sys-on-surface-muted);
+    max-inline-size: var(--sys-measure);
+    padding-inline-start: var(--analect-gap);
+    border-inline-start: 1px solid var(--sys-border);
+  }
+  [data-pattern="vertical-cjk"] > [data-part="translation"] [data-part="ref"] {
+    display: block;
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * 0.75);
+    color: var(--sys-accent-text);
+    margin-block-end: calc(var(--sys-space-unit) * 1);
+  }
+
+  @supports not (writing-mode: vertical-rl) {
+    [data-pattern="vertical-cjk"] > [data-part="scroll"] {
+      writing-mode: horizontal-tb;
+      block-size: auto;
+      overflow: visible;
+      line-height: var(--sys-leading-airy, 1.8);
+    }
+    [data-pattern="vertical-cjk"] [data-part="analect"] {
+      margin-inline: 0;
+      margin-block-end: var(--analect-gap);
+      padding-inline-start: calc(var(--sys-space-unit) * 3);
+    }
+  }
+
+  @container doc (max-width: 48rem) {
+    [data-pattern="vertical-cjk"] { grid-template-columns: 1fr; }
+    [data-pattern="vertical-cjk"] > [data-part="scroll"] { block-size: min(56vh, 26rem); }
+    [data-pattern="vertical-cjk"] > [data-part="translation"] {
+      padding-inline-start: 0;
+      border-inline-start: 0;
+      border-block-start: 1px solid var(--sys-border);
+      padding-block-start: var(--analect-gap);
+    }
+  }
+}
+
+@layer print {
+  @media print {
+    [data-pattern="vertical-cjk"] { padding: 0; border: 0; gap: 6mm; break-inside: avoid-page; }
+    [data-pattern="vertical-cjk"] > [data-part="scroll"] {
+      block-size: 190mm;
+      overflow: visible;
+      font-size: 13pt;
+      line-height: 2;
+    }
+    [data-pattern="vertical-cjk"] [data-part="analect"] { break-inside: avoid; border-inline-start-width: 0.3pt; }
+    [data-pattern="vertical-cjk"] [data-part="seal"] { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    [data-pattern="vertical-cjk"] > [data-part="translation"] { font-size: 10pt; border-inline-start-width: 0.3pt; }
+  }
+}

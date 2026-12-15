@@ -1,0 +1,43 @@
+/* reset.css — structural normalisation, no opinions about appearance.
+   Layer: reset | Deps: core.entry.css
+   Scope: box model, default margins, media, form inheritance, long-content safety. */
+@layer reset {
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+  body, h1, h2, h3, h4, h5, h6, p, figure, blockquote, dl, dd, ol, ul, pre, table {
+    margin: 0;
+  }
+
+  ol, ul { padding-inline-start: 0; }
+  li { list-style-position: outside; }
+
+  /* Long unbroken strings (URLs, IDs, genomic sequences) must never overflow a page. */
+  body { overflow-wrap: break-word; }
+
+  h1, h2, h3, h4, h5, h6 { font-size: inherit; font-weight: inherit; }
+
+  img, picture, video, canvas, svg { display: block; max-inline-size: 100%; }
+  img, video { block-size: auto; }
+
+  /* SVG must inherit colour so icon sets stay theme-driven. */
+  svg { fill: currentColor; }
+  svg[fill="none"] { fill: none; }
+
+  input, button, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }
+  button { background: none; border: 0; padding: 0; cursor: pointer; }
+  textarea { resize: vertical; }
+
+  table { border-collapse: collapse; border-spacing: 0; }
+
+  hr { border: 0; border-block-start: 1px solid; }
+
+  /* Anchor targets must not hide under running headers when navigated from the TOC. */
+  :target { scroll-margin-block-start: 2rlh; }
+
+  /* Fallback for browsers without rlh: a fixed, generous offset. */
+  @supports not (scroll-margin-block-start: 2rlh) {
+    :target { scroll-margin-block-start: 3rem; }
+  }
+}

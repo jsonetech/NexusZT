@@ -1,0 +1,44 @@
+/* 083.css — NEO-CLASSICAL. The authority of Rome and Greece, revived.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Marble, cream and aged gold. The gold rule is ornament (2.16:1 on marble);
+   crimson carries any accent that must be read. Roman capitals get the wide
+   tracking, and the formal margins are part of the ceremony, not whitespace. */
+@layer themes {
+  [data-theme="083"] {
+    --sys-surface: var(--ref-paper-050);
+    --sys-surface-raised: var(--ref-neutral-000);
+    --sys-surface-sunken: var(--ref-paper-200);
+    --sys-surface-inverse: var(--ref-ink-800);
+    --sys-on-surface: var(--ref-ink-900);
+    --sys-on-surface-muted: var(--ref-neutral-700);
+    --sys-on-surface-subtle: var(--ref-neutral-600);
+    --sys-on-inverse: var(--ref-paper-200);
+    --sys-border: var(--ref-neutral-300);
+    --sys-border-subtle: var(--ref-neutral-200);
+    --sys-border-strong: var(--ref-neutral-500);
+    --sys-accent: var(--ref-crimson-700);
+    --sys-accent-text: var(--ref-crimson-700);
+    --sys-accent-ornament: var(--ref-gold-600);
+    --sys-on-accent: var(--ref-neutral-000);
+    --sys-danger-text: var(--ref-crimson-700);
+    --sys-info-text: var(--ref-ultramarine-500);
+    --sys-link: var(--ref-crimson-700);
+    --sys-focus-ring: var(--ref-crimson-700);
+    --sys-selection-bg: var(--ref-paper-200);
+    --sys-selection-fg: var(--ref-ink-900);
+    --sys-font-display: var(--ref-font-roman);
+    --sys-font-text: var(--ref-font-oldstyle);
+    --sys-font-ui: var(--ref-font-ui);
+    --sys-font-mono: var(--ref-font-mono);
+    --sys-text-scale: 1.333;
+    --sys-tracking-display: var(--ref-tracking-wide);
+    --sys-tracking-label: var(--ref-tracking-label);
+    --sys-leading-body: var(--ref-leading-body);
+    --sys-measure: var(--ref-measure-narrow);
+    --sys-radius-base: var(--ref-radius-none);
+    --sys-radius-lg: var(--ref-radius-none);
+    --sys-elevation-1: var(--ref-elev-1);
+    --sys-paper-margin-inline: 28mm;
+    --sys-ink-coverage: low;
+  }
+}

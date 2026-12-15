@@ -1,0 +1,36 @@
+/* 021.css — 3D ISOMETRIC. Depth without perspective; the world as a model.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Tokens stay flat and neutral: the three tonal faces of every solid belong to
+   the isometric pattern, which is registered in the contract allowlist. Elevation
+   is off because isometric shadows are hard and directional, not diffuse. */
+@layer themes {
+  [data-theme="021"] {
+    --sys-surface: var(--ref-neutral-100);
+    --sys-surface-raised: var(--ref-neutral-000);
+    --sys-surface-sunken: var(--ref-neutral-200);
+    --sys-surface-inverse: var(--ref-neutral-900);
+    --sys-on-surface: var(--ref-ink-900);
+    --sys-on-surface-muted: var(--ref-neutral-700);
+    --sys-on-surface-subtle: var(--ref-neutral-600);
+    --sys-on-inverse: var(--ref-neutral-100);
+    --sys-border: var(--ref-neutral-300);
+    --sys-border-subtle: var(--ref-neutral-200);
+    --sys-border-strong: var(--ref-neutral-500);
+    --sys-accent: var(--ref-ultramarine-500);
+    --sys-accent-text: var(--ref-ultramarine-500);
+    --sys-accent-ornament: var(--ref-cyan-400);
+    --sys-on-accent: var(--ref-neutral-000);
+    --sys-focus-ring: var(--ref-ultramarine-500);
+    --sys-selection-bg: var(--ref-neutral-200);
+    --sys-selection-fg: var(--ref-ink-900);
+    --sys-font-display: var(--ref-font-geo);
+    --sys-font-text: var(--ref-font-ui);
+    --sys-font-mono: var(--ref-font-mono);
+    --sys-text-scale: 1.25;
+    --sys-radius-base: var(--ref-radius-sm);
+    --sys-radius-lg: var(--ref-radius-md);
+    --sys-elevation-1: var(--ref-elev-0);
+    --sys-elevation-2: var(--ref-elev-0);
+    --sys-ink-coverage: low;
+  }
+}

@@ -1,0 +1,95 @@
+/* chessboard.css — structural pattern for style 109 (CHESS ENDGAME NOTATION).
+   Layer: patterns (+ print) | Deps: 04-components/_tones.css
+   The board IS the grid: eight files, eight ranks, coordinates on the edges.
+   Notation sits beside it in fixed columns so a move can be read against the
+   position without hunting. Key squares are marked with a ring as well as a
+   fill, because a colour-only highlight disappears in greyscale. */
+@layer patterns {
+  [data-pattern="chessboard"] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: calc(var(--sys-space-unit) * 6);
+    align-items: start;
+    padding: calc(var(--sys-space-unit) * 6);
+    background-color: var(--sys-surface);
+    border: 1px solid var(--sys-border-strong);
+    border-radius: var(--sys-radius-base);
+  }
+
+  [data-pattern="chessboard"] > [data-part="board"] {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    inline-size: min(100%, 26rem);
+    aspect-ratio: 1;
+    border: 2px solid var(--sys-border-strong);
+  }
+  [data-pattern="chessboard"] [data-part="square"] {
+    position: relative;
+    display: grid;
+    place-items: center;
+    background-color: var(--sys-surface-raised);
+    color: var(--sys-on-surface);
+    font-family: var(--sys-font-ui);
+    font-size: clamp(0.875rem, 2.4cqi, 1.5rem);
+    line-height: 1;
+  }
+  [data-pattern="chessboard"] [data-part="square"][data-shade="dark"] {
+    background-color: var(--sys-surface-sunken);
+  }
+  [data-pattern="chessboard"] [data-part="square"][data-key] {
+    box-shadow: inset 0 0 0 3px var(--sys-accent);
+  }
+  [data-pattern="chessboard"] [data-part="square"][data-key]::after {
+    content: "";
+    position: absolute;
+    inset: 22%;
+    border: 1px solid var(--sys-accent-text);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  [data-pattern="chessboard"] [data-part="square"][data-piece="gold"] { color: var(--sys-accent-text); }
+  [data-pattern="chessboard"] [data-part="square"][data-piece="ink"] { color: var(--sys-on-surface); }
+
+  [data-pattern="chessboard"] > [data-part="notation"] {
+    display: grid;
+    grid-template-columns: 4ch 1fr 1fr;
+    gap: calc(var(--sys-space-unit) * 1) calc(var(--sys-space-unit) * 3);
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * 0.875);
+    font-variant-numeric: tabular-nums;
+    color: var(--sys-on-surface);
+    min-inline-size: 0;
+  }
+  [data-pattern="chessboard"] [data-part="move-no"] { color: var(--sys-on-surface-subtle); text-align: end; }
+  [data-pattern="chessboard"] [data-part="move"][data-critical] {
+    color: var(--sys-danger-text);
+    font-weight: 700;
+  }
+  [data-pattern="chessboard"] [data-part="eval"] {
+    grid-column: 1 / -1;
+    margin-block-start: calc(var(--sys-space-unit) * 3);
+    padding-block-start: calc(var(--sys-space-unit) * 2);
+    border-block-start: 1px solid var(--sys-border);
+    font-family: var(--sys-font-ui);
+    font-size: calc(var(--sys-text-size-base) * 0.8125);
+    color: var(--sys-on-surface-muted);
+  }
+
+  @container doc (max-width: 44rem) {
+    [data-pattern="chessboard"] { grid-template-columns: 1fr; }
+    [data-pattern="chessboard"] > [data-part="board"] { margin-inline: auto; }
+  }
+}
+
+@layer print {
+  @media print {
+    [data-pattern="chessboard"] { padding: 5mm; border-width: 0.4pt; break-inside: avoid-page; }
+    [data-pattern="chessboard"] > [data-part="board"] { inline-size: 90mm; border-width: 0.8pt; }
+    [data-pattern="chessboard"] [data-part="square"][data-shade="dark"],
+    [data-pattern="chessboard"] [data-part="square"][data-key] {
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+    [data-pattern="chessboard"] > [data-part="notation"] { font-size: 8.5pt; }
+  }
+}

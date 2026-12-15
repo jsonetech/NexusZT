@@ -1,0 +1,39 @@
+/* 062.css — GOLDEN HOUR. Sunset light as an emotional filter.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Amber measured 1.71:1 on this cream and is ornament only; the text accent is
+   warm umber. Shadows are tinted with clay rather than grey — a neutral shadow
+   on a warm sheet reads as dirt, which is the guide's own anti-pattern. */
+@layer themes {
+  [data-theme="062"] {
+    --sys-surface: var(--ref-paper-050);
+    --sys-surface-raised: var(--ref-neutral-000);
+    --sys-surface-sunken: var(--ref-paper-100);
+    --sys-surface-inverse: var(--ref-ink-800);
+    --sys-on-surface: var(--ref-ink-900);
+    --sys-on-surface-muted: var(--ref-neutral-700);
+    --sys-on-surface-subtle: var(--ref-neutral-600);
+    --sys-on-inverse: var(--ref-paper-050);
+    --sys-border: var(--ref-stone-400);
+    --sys-border-subtle: var(--ref-neutral-300);
+    --sys-border-strong: var(--ref-neutral-500);
+    --sys-accent: var(--ref-amber-500);
+    --sys-accent-text: var(--ref-ink-600);
+    --sys-accent-ornament: var(--ref-amber-500);
+    --sys-on-accent: var(--ref-neutral-1000);
+    --sys-warning-ornament: var(--ref-amber-400);
+    --sys-info-text: var(--ref-ultramarine-500);
+    --sys-link: var(--ref-ink-600);
+    --sys-focus-ring: var(--ref-ink-600);
+    --sys-selection-bg: var(--ref-paper-200);
+    --sys-selection-fg: var(--ref-ink-900);
+    --sys-font-display: var(--ref-font-geo);
+    --sys-font-text: var(--ref-font-text);
+    --sys-text-scale: 1.333;
+    --sys-leading-body: var(--ref-leading-body);
+    --sys-radius-base: var(--ref-radius-md);
+    --sys-radius-lg: var(--ref-radius-lg);
+    --sys-elevation-1: 0 4px 16px var(--ref-stone-400);
+    --sys-elevation-2: 0 8px 28px var(--ref-stone-400);
+    --sys-ink-coverage: low;
+  }
+}

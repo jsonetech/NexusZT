@@ -1,0 +1,44 @@
+/* 071.css — ARCHIVAL. The memory of paper: vellum, umber ink, catalogue order.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Everything is monospaced because a catalogue card is a record, not prose.
+   The ink ramp runs umber → warm brown → neutral so marginalia never reads
+   stronger than the entry itself, and labels get the widest tracking we own. */
+@layer themes {
+  [data-theme="071"] {
+    --sys-surface: var(--ref-paper-200);
+    --sys-surface-raised: var(--ref-paper-050);
+    --sys-surface-sunken: var(--ref-paper-300);
+    --sys-surface-inverse: var(--ref-ink-800);
+    --sys-on-surface: var(--ref-ink-700);
+    --sys-on-surface-muted: var(--ref-ink-600);
+    --sys-on-surface-subtle: var(--ref-neutral-600);
+    --sys-on-inverse: var(--ref-paper-200);
+    --sys-border: var(--ref-stone-400);
+    --sys-border-subtle: var(--ref-neutral-300);
+    --sys-border-strong: var(--ref-neutral-500);
+    --sys-accent: var(--ref-crimson-700);
+    --sys-accent-text: var(--ref-crimson-700);
+    --sys-accent-ornament: var(--ref-sepia-500);
+    --sys-on-accent: var(--ref-neutral-000);
+    --sys-danger-text: var(--ref-crimson-700);
+    --sys-info-text: var(--ref-ultramarine-500);
+    --sys-link: var(--ref-crimson-700);
+    --sys-focus-ring: var(--ref-crimson-700);
+    --sys-selection-bg: var(--ref-paper-400);
+    --sys-selection-fg: var(--ref-ink-700);
+    --sys-font-display: var(--ref-font-oldstyle);
+    --sys-font-text: var(--ref-font-mono);
+    --sys-font-ui: var(--ref-font-mono);
+    --sys-font-mono: var(--ref-font-mono);
+    --sys-text-size-base: var(--ref-size-xs);
+    --sys-text-scale: 1.25;
+    --sys-tracking-label: var(--ref-tracking-label);
+    --sys-leading-body: var(--ref-leading-body);
+    --sys-measure: var(--ref-measure-narrow);
+    --sys-radius-base: var(--ref-radius-none);
+    --sys-radius-lg: var(--ref-radius-none);
+    --sys-elevation-1: var(--ref-elev-0);
+    --sys-elevation-2: var(--ref-elev-0);
+    --sys-ink-coverage: low;
+  }
+}

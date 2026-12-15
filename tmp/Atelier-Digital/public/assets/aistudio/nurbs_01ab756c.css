@@ -1,0 +1,87 @@
+/* nurbs.css — structural pattern for styles 144 and 175 (PARAMETRIC SURFACES).
+   Layer: patterns (+ print) | Deps: 04-components/_tones.css
+   This is an analysis in progress, not a finished render: the wireframe stays
+   visible and the curvature isolines are overlaid on it. Sign is encoded twice —
+   hue and dash pattern — so positive Gaussian curvature (domes, tension) is
+   distinguishable from negative (saddles, valleys) without relying on colour.
+   Control points are shown because the form is an equation, not a shape. */
+@layer patterns {
+  [data-pattern="nurbs"] {
+    position: relative;
+    display: grid;
+    gap: calc(var(--sys-space-unit) * 4);
+    padding: calc(var(--sys-space-unit) * 6);
+    background-color: var(--sys-surface);
+    border: 1px solid var(--sys-border);
+    border-radius: var(--sys-radius-base);
+    isolation: isolate;
+  }
+
+  [data-pattern="nurbs"] > [data-part="viewport"] { inline-size: 100%; aspect-ratio: 16 / 10; }
+  [data-pattern="nurbs"] svg { inline-size: 100%; block-size: 100%; overflow: visible; }
+
+  [data-pattern="nurbs"] [data-part="wireframe"] {
+    fill: none;
+    stroke: var(--sys-on-surface-subtle);
+    stroke-width: 0.5;
+    opacity: 0.55;
+  }
+  [data-pattern="nurbs"] [data-part="surface"] {
+    fill: var(--sys-surface-sunken);
+    stroke: var(--sys-border-strong);
+    stroke-width: 1;
+    opacity: 0.9;
+  }
+  [data-pattern="nurbs"] [data-isoline] { fill: none; stroke-width: 1.5; }
+  [data-pattern="nurbs"] [data-isoline="positive"] { stroke: var(--sys-danger); }
+  [data-pattern="nurbs"] [data-isoline="negative"] { stroke: var(--sys-info-text); stroke-dasharray: 8 4; }
+  [data-pattern="nurbs"] [data-isoline="zero"] { stroke: var(--sys-success-ornament); stroke-dasharray: 2 4; }
+  [data-pattern="nurbs"] [data-part="control-point"] { fill: var(--sys-accent-text); }
+  [data-pattern="nurbs"] [data-part="hull"] { fill: none; stroke: var(--sys-accent-ornament); stroke-width: 0.75; stroke-dasharray: 4 3; }
+  [data-pattern="nurbs"] [data-part="load-path"] { fill: none; stroke: var(--sys-warning-ornament); stroke-width: 2; }
+  [data-pattern="nurbs"] [data-part="dimension"] {
+    fill: var(--sys-on-surface-muted);
+    font-family: var(--sys-font-mono);
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  [data-pattern="nurbs"] > [data-part="parameters"] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(16ch, 100%), 1fr));
+    gap: calc(var(--sys-space-unit) * 3);
+    padding-block-start: calc(var(--sys-space-unit) * 3);
+    border-block-start: 1px solid var(--sys-border);
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * 0.8125);
+    font-variant-numeric: tabular-nums;
+    color: var(--sys-on-surface);
+  }
+  [data-pattern="nurbs"] > [data-part="parameters"] [data-part="param"] {
+    display: block;
+    font-family: var(--sys-font-ui);
+    font-size: calc(var(--sys-text-size-base) * 0.6875);
+    letter-spacing: var(--sys-tracking-label);
+    text-transform: uppercase;
+    color: var(--sys-on-surface-subtle);
+  }
+
+  [data-pattern="nurbs"] > [data-part="curvature-key"] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--sys-space-unit) * 2) calc(var(--sys-space-unit) * 5);
+    font-family: var(--sys-font-ui);
+    font-size: calc(var(--sys-text-size-base) * 0.8125);
+    color: var(--sys-on-surface-muted);
+  }
+}
+
+@layer print {
+  @media print {
+    [data-pattern="nurbs"] { padding: 5mm; border-width: 0.4pt; break-inside: avoid-page; }
+    [data-pattern="nurbs"] [data-part="wireframe"] { opacity: 0.8; stroke-width: 0.3pt; }
+    [data-pattern="nurbs"] [data-isoline] { stroke-width: 0.6pt; }
+    [data-pattern="nurbs"] [data-part="control-point"] { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    [data-pattern="nurbs"] > [data-part="parameters"] { font-size: 8pt; border-block-start-width: 0.4pt; }
+  }
+}

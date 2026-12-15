@@ -1,0 +1,158 @@
+/* a11y.css — focus, assistive visibility, target size and user-preference guards.
+   Layer: base (+ utilities) | Deps: 01-tokens/sys.base.css
+   The preference guards are emitted into the utilities layer on purpose: cascade
+   layers are ordered, so a later layer beats components and themes regardless of
+   specificity. That is how this file wins without a single !important.
+   Only the sanctioned sr-only / print visibility utilities use !important. */
+@layer base {
+  /* Fallback for engines without :focus-visible — never leave focus invisible. */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus {
+    outline: var(--sys-focus-ring-width) solid var(--sys-focus-ring);
+    outline-offset: var(--sys-focus-ring-offset);
+    border-radius: var(--sys-radius-base);
+  }
+
+  @supports selector(:focus-visible) {
+    :where(a, button, input, select, textarea, summary, [tabindex]):focus { outline: none; }
+    :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+      outline: var(--sys-focus-ring-width) solid var(--sys-focus-ring);
+      outline-offset: var(--sys-focus-ring-offset);
+      border-radius: var(--sys-radius-base);
+      scroll-margin-block: calc(var(--sys-space-unit) * 12);
+    }
+  }
+
+  /* WCAG 2.5.8: 24x24 minimum target. Inline prose links are exempt by the
+     criterion itself, so the rule is scoped to actual controls. */
+  :where(button, summary, select, input:not([type="hidden"]), [role="button"], [role="tab"], [data-control]) {
+    min-block-size: 24px;
+    min-inline-size: 24px;
+  }
+
+  :where(input[type="checkbox"], input[type="radio"]) {
+    inline-size: 20px;
+    block-size: 20px;
+    margin: 2px;
+  }
+
+  :where([aria-busy="true"]) { cursor: progress; }
+  :where([aria-disabled="true"], [disabled]) { cursor: not-allowed; }
+  :where([hidden]) { display: none; }
+
+  :where(:target) {
+    scroll-margin-block-start: calc(var(--sys-space-unit) * 16);
+    animation: a11y-target-pulse var(--ref-duration-slow) var(--ref-ease-out) 1;
+  }
+
+  @keyframes a11y-target-pulse {
+    from { background-color: var(--sys-selection-bg); }
+    to   { background-color: transparent; }
+  }
+
+  :where(.u-skip-link) {
+    position: absolute;
+    inset-inline-start: calc(var(--sys-space-unit) * 2);
+    inset-block-start: calc(var(--sys-space-unit) * 2);
+    z-index: var(--ref-z-toast);
+    padding: calc(var(--sys-space-unit) * 2) calc(var(--sys-space-unit) * 4);
+    background-color: var(--sys-surface-inverse);
+    color: var(--sys-on-inverse);
+    border-radius: var(--sys-radius-base);
+    font-family: var(--sys-font-ui);
+    font-weight: 600;
+    text-decoration: none;
+    transform: translateY(-200%);
+    transition: transform var(--ref-duration-fast) var(--ref-ease-out);
+  }
+
+  :where(.u-skip-link:focus, .u-skip-link:focus-visible) { transform: translateY(0); }
+}
+
+@layer utilities {
+  /* Sanctioned !important (#1): assistive visibility must survive any theme. */
+  .u-sr-only {
+    position: absolute !important;
+    inline-size: 1px !important;
+    block-size: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+  }
+
+  .u-sr-only-focusable:focus,
+  .u-sr-only-focusable:focus-visible {
+    position: static !important;
+    inline-size: auto !important;
+    block-size: auto !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    clip-path: none !important;
+    white-space: normal !important;
+  }
+
+  .u-not-sr {
+    position: static !important;
+    inline-size: auto !important;
+    block-size: auto !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    clip-path: none !important;
+    white-space: normal !important;
+  }
+
+  /* Motion is opt-out at the highest non-print layer: any component animation
+     declared earlier is overridden here without escalating specificity. */
+  @media (prefers-reduced-motion: reduce) {
+    :where(:root, [data-theme]) { --sys-motion-duration: 0ms; }
+
+    *, *::before, *::after {
+      animation-duration: 1ms;
+      animation-delay: 0ms;
+      animation-iteration-count: 1;
+      transition-duration: 1ms;
+      transition-delay: 0ms;
+      scroll-behavior: auto;
+    }
+
+    :where(html) { scroll-behavior: auto; }
+    :where(.u-skip-link) { transition: none; transform: translateY(0); }
+  }
+
+  @media (prefers-contrast: more) {
+    :where(:root, [data-theme]) {
+      --sys-border: var(--sys-border-strong);
+      --sys-border-subtle: var(--sys-border-strong);
+      --sys-on-surface-muted: var(--sys-on-surface);
+      --sys-on-surface-subtle: var(--sys-on-surface);
+      --sys-focus-ring-width: 3px;
+    }
+    :where(a) { text-decoration-thickness: 2px; }
+    :where(th, td) { border-block-end-width: 2px; }
+  }
+
+  /* Windows High Contrast: hand control back to the system palette, keep every
+     boundary as a real border, and never rely on background alone. */
+  @media (forced-colors: active) {
+    *, *::before, *::after {
+      forced-color-adjust: auto;
+      box-shadow: none;
+      text-shadow: none;
+    }
+
+    :where(a) { color: LinkText; text-decoration-line: underline; }
+    :where(a:visited) { color: VisitedText; }
+    :where(button, input, select, textarea, [role="button"], [data-control]) {
+      border: 1px solid ButtonText;
+      background-color: ButtonFace;
+      color: ButtonText;
+    }
+    :where(details, fieldset, table, th, td, hr, blockquote) { border-color: CanvasText; }
+    :where(mark) { background-color: Highlight; color: HighlightText; forced-color-adjust: none; }
+    :where(:focus-visible) { outline: 3px solid Highlight; outline-offset: 2px; forced-color-adjust: none; }
+    :where([aria-disabled="true"], [disabled]) { border-color: GrayText; color: GrayText; }
+    :where(svg) { fill: currentColor; stroke: currentColor; }
+  }
+}

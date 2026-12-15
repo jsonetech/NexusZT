@@ -1,0 +1,89 @@
+/* mycelial.css — structural pattern for style 123 (MYCORRHIZAL NETWORK).
+   Layer: patterns (+ print) | Deps: 04-components/_tones.css
+   Decentralised by definition: there is no root node, only hyphae that branch
+   and anastomose between host plants. Transfer direction is shown by the dash
+   pattern, not by colour alone, so a carbon-for-phosphorus exchange still reads
+   when the sheet is printed in one ink.
+   Growth is seeded content; two exports of the same plot show the same network. */
+@layer patterns {
+  [data-pattern="mycelial"] {
+    position: relative;
+    display: grid;
+    gap: calc(var(--sys-space-unit) * 4);
+    padding: calc(var(--sys-space-unit) * 6);
+    background-color: var(--sys-surface);
+    border: 1px solid var(--sys-border);
+    border-radius: var(--sys-radius-lg);
+    isolation: isolate;
+  }
+
+  [data-pattern="mycelial"] > [data-part="plot"] { inline-size: 100%; aspect-ratio: 3 / 2; }
+  [data-pattern="mycelial"] svg { inline-size: 100%; block-size: 100%; overflow: visible; }
+
+  [data-pattern="mycelial"] [data-part="hypha"] {
+    fill: none;
+    stroke: var(--sys-on-surface-muted);
+    stroke-width: 0.75;
+    stroke-linecap: round;
+    opacity: 0.65;
+  }
+  [data-pattern="mycelial"] [data-part="hypha"][data-order="1"] { stroke-width: 2; opacity: 0.9; stroke: var(--sys-accent-text); }
+  [data-pattern="mycelial"] [data-part="hypha"][data-order="3"] { stroke-width: 0.4; opacity: 0.4; }
+  [data-pattern="mycelial"] [data-part="hypha"][data-flow="to-host"] { stroke-dasharray: 6 4; }
+  [data-pattern="mycelial"] [data-part="hypha"][data-flow="to-fungus"] { stroke-dasharray: 2 4; }
+
+  [data-pattern="mycelial"] [data-part="host"] {
+    fill: var(--sys-success-ornament);
+    stroke: var(--sys-surface);
+    stroke-width: 2;
+  }
+  [data-pattern="mycelial"] [data-part="host"][data-role="hub"] { fill: var(--sys-accent); }
+  [data-pattern="mycelial"] [data-part="node"] {
+    fill: var(--sys-warning-ornament);
+    stroke: var(--sys-surface);
+    stroke-width: 1;
+  }
+  [data-pattern="mycelial"] [data-part="spore"] { fill: var(--sys-accent-ornament); opacity: 0.7; }
+
+  [data-pattern="mycelial"] [data-part="tag"] {
+    fill: var(--sys-on-surface);
+    font-family: var(--sys-font-ui);
+    font-size: 10px;
+  }
+  [data-pattern="mycelial"] [data-part="flux"] {
+    fill: var(--sys-on-surface-subtle);
+    font-family: var(--sys-font-mono);
+    font-size: 9px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  [data-pattern="mycelial"] > [data-part="balance"] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(16ch, 100%), 1fr));
+    gap: calc(var(--sys-space-unit) * 3);
+    padding-block-start: calc(var(--sys-space-unit) * 3);
+    border-block-start: 1px solid var(--sys-border);
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * 0.8125);
+    font-variant-numeric: tabular-nums;
+    color: var(--sys-on-surface);
+  }
+  [data-pattern="mycelial"] > [data-part="balance"] [data-part="term"] {
+    display: block;
+    font-family: var(--sys-font-ui);
+    font-size: calc(var(--sys-text-size-base) * 0.6875);
+    letter-spacing: var(--sys-tracking-label);
+    text-transform: uppercase;
+    color: var(--sys-on-surface-subtle);
+  }
+}
+
+@layer print {
+  @media print {
+    [data-pattern="mycelial"] { padding: 5mm; border-width: 0.4pt; break-inside: avoid-page; }
+    [data-pattern="mycelial"] [data-part="hypha"] { opacity: 0.8; }
+    [data-pattern="mycelial"] [data-part="host"],
+    [data-pattern="mycelial"] [data-part="node"] { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    [data-pattern="mycelial"] > [data-part="balance"] { font-size: 8pt; border-block-start-width: 0.4pt; }
+  }
+}

@@ -1,0 +1,44 @@
+/* 149.css — CELESTIAL CHART. Navigation by stars, drawn as an instrument.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Sibling of 090 but nautical: 090 is the observatory atlas, 149 is the
+   navigator's working chart, so brass and constellation gold lead and the
+   coordinate cyan is subordinate. Star white is off-white; gold clears AA on
+   the night navy and can name a constellation as well as draw its lines. */
+@layer themes {
+  [data-theme="149"] {
+    --sys-surface: light-dark(var(--ref-paper-200), var(--ref-night-800));
+    --sys-surface-raised: light-dark(var(--ref-paper-050), var(--ref-night-800));
+    --sys-surface-sunken: light-dark(var(--ref-paper-300), var(--ref-void-990));
+    --sys-surface-inverse: light-dark(var(--ref-night-800), var(--ref-paper-200));
+    --sys-on-surface: light-dark(var(--ref-ink-800), var(--ref-starlight-100));
+    --sys-on-surface-muted: light-dark(var(--ref-ink-700), var(--ref-neutral-300));
+    --sys-on-surface-subtle: light-dark(var(--ref-ink-600), var(--ref-neutral-400));
+    --sys-on-inverse: light-dark(var(--ref-starlight-100), var(--ref-ink-800));
+    --sys-border: light-dark(var(--ref-gold-600), var(--ref-neutral-600));
+    --sys-border-subtle: light-dark(var(--ref-neutral-300), var(--ref-neutral-700));
+    --sys-border-strong: light-dark(var(--ref-neutral-500), var(--ref-neutral-400));
+    --sys-accent: light-dark(var(--ref-crimson-700), var(--ref-gold-500));
+    --sys-accent-text: light-dark(var(--ref-crimson-700), var(--ref-gold-500));
+    --sys-accent-ornament: light-dark(var(--ref-gold-600), var(--ref-cyan-300));
+    --sys-on-accent: light-dark(var(--ref-neutral-000), var(--ref-neutral-1000));
+    --sys-danger-text: light-dark(var(--ref-vermilion-500), var(--ref-red-500));
+    --sys-info-text: light-dark(var(--ref-ultramarine-500), var(--ref-cyan-300));
+    --sys-link: light-dark(var(--ref-crimson-700), var(--ref-gold-500));
+    --sys-focus-ring: light-dark(var(--ref-crimson-700), var(--ref-gold-500));
+    --sys-selection-bg: light-dark(var(--ref-paper-400), var(--ref-void-990));
+    --sys-selection-fg: light-dark(var(--ref-ink-800), var(--ref-starlight-100));
+    --sys-font-display: var(--ref-font-roman);
+    --sys-font-text: var(--ref-font-mono);
+    --sys-font-ui: var(--ref-font-mono);
+    --sys-font-mono: var(--ref-font-mono);
+    --sys-text-scale: 1.333;
+    --sys-tracking-display: var(--ref-tracking-label);
+    --sys-leading-body: var(--ref-leading-snug);
+    --sys-measure: var(--ref-measure-wide);
+    --sys-radius-base: var(--ref-radius-none);
+    --sys-radius-lg: var(--ref-radius-none);
+    --sys-elevation-1: var(--ref-elev-0);
+    --sys-elevation-2: var(--ref-elev-0);
+    --sys-ink-coverage: medium;
+  }
+}

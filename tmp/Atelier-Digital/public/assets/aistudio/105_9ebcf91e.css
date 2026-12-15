@@ -1,0 +1,41 @@
+/* 105.css — CONCERT HALL ACOUSTIC. Wood as instrument, geometry as sound.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Warm lamp gold measures 1.41:1 on birch and is ornament only; felt charcoal
+   carries the body at 9.2:1. The undulating panels are a composition concern —
+   the tokens fix the wood, the felt and the warm light they are bathed in. */
+@layer themes {
+  [data-theme="105"] {
+    --sys-surface: var(--ref-paper-400);
+    --sys-surface-raised: var(--ref-paper-300);
+    --sys-surface-sunken: var(--ref-paper-400);
+    --sys-surface-inverse: var(--ref-neutral-700);
+    --sys-on-surface: var(--ref-neutral-700);
+    --sys-on-surface-muted: var(--ref-ink-600);
+    --sys-on-surface-subtle: var(--ref-neutral-600);
+    --sys-on-inverse: var(--ref-paper-300);
+    --sys-border: var(--ref-stone-400);
+    --sys-border-subtle: var(--ref-neutral-300);
+    --sys-border-strong: var(--ref-neutral-500);
+    --sys-accent: var(--ref-crimson-700);
+    --sys-accent-text: var(--ref-crimson-700);
+    --sys-accent-ornament: var(--ref-gold-500);
+    --sys-on-accent: var(--ref-neutral-000);
+    --sys-danger-text: var(--ref-crimson-700);
+    --sys-info-text: var(--ref-ultramarine-500);
+    --sys-link: var(--ref-crimson-700);
+    --sys-focus-ring: var(--ref-crimson-700);
+    --sys-selection-bg: var(--ref-paper-200);
+    --sys-selection-fg: var(--ref-neutral-700);
+    --sys-font-display: var(--ref-font-roman);
+    --sys-font-text: var(--ref-font-ui);
+    --sys-font-ui: var(--ref-font-ui);
+    --sys-text-scale: 1.333;
+    --sys-tracking-display: var(--ref-tracking-wide);
+    --sys-leading-body: var(--ref-leading-body);
+    --sys-radius-base: var(--ref-radius-lg);
+    --sys-radius-lg: var(--ref-radius-xl);
+    --sys-elevation-1: var(--ref-elev-1);
+    --sys-elevation-2: 0 8px 28px var(--ref-stone-400);
+    --sys-ink-coverage: medium;
+  }
+}

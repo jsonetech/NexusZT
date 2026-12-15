@@ -1,0 +1,187 @@
+/* typography.css — modular scale, vertical rhythm, editorial micro-typography.
+   Layer: base | Deps: 01-tokens/{ref,sys.base,cmp}.css
+   Specificity: selectors are wrapped in :where() so components, patterns, themes
+   and utilities override without escalating specificity or using !important.
+   Scale: derived from --sys-text-scale at use time, so a theme that changes the
+   ratio rescales the whole hierarchy coherently instead of patching six sizes.
+   hyphens requires a correct lang attribute on the document root. */
+@layer base {
+  :where(html) {
+    font-family: var(--sys-font-text);
+    font-size: var(--sys-text-size-base);
+    line-height: var(--sys-leading-body);
+    font-kerning: normal;
+    font-optical-sizing: auto;
+    font-variant-ligatures: common-ligatures contextual;
+    text-rendering: optimizeLegibility;
+    hanging-punctuation: none;
+  }
+
+  :where(body) {
+    font-family: var(--sys-font-text);
+    font-size: var(--sys-text-size-base);
+    line-height: var(--sys-leading-body);
+    color: var(--sys-on-surface);
+    background-color: var(--sys-surface);
+    font-variant-numeric: oldstyle-nums proportional-nums;
+    hyphens: auto;
+    hyphenate-limit-chars: 6 3 2;
+  }
+
+  :where(h1, h2, h3, h4, h5, h6) {
+    font-family: var(--sys-font-display);
+    font-weight: 600;
+    line-height: var(--sys-leading-tight);
+    letter-spacing: var(--sys-tracking-display);
+    color: var(--sys-on-surface);
+    hyphens: none;
+    font-variant-numeric: lining-nums;
+    margin-block: calc(var(--sys-space-unit) * 8) calc(var(--sys-space-unit) * 3);
+    break-after: avoid-page;
+  }
+
+  :where(:is(body, article, section, main, header, div) > :is(h1, h2, h3, h4, h5, h6):first-child) {
+    margin-block-start: 0;
+  }
+
+  /* Fallback size first, fluid size second: browsers without clamp() keep the
+     modular value instead of dropping the declaration. */
+  :where(h1) {
+    font-size: calc(var(--sys-text-size-base) * var(--sys-text-scale) * var(--sys-text-scale) * var(--sys-text-scale));
+    font-size: clamp(
+      calc(var(--sys-text-size-base) * var(--sys-text-scale) * var(--sys-text-scale)),
+      4.2vw,
+      calc(var(--sys-text-size-base) * var(--sys-text-scale) * var(--sys-text-scale) * var(--sys-text-scale) * var(--sys-text-scale))
+    );
+    font-weight: 700;
+  }
+
+  :where(h2) {
+    font-size: calc(var(--sys-text-size-base) * var(--sys-text-scale) * var(--sys-text-scale));
+    font-size: clamp(
+      calc(var(--sys-text-size-base) * var(--sys-text-scale)),
+      3vw,
+      calc(var(--sys-text-size-base) * var(--sys-text-scale) * var(--sys-text-scale) * var(--sys-text-scale))
+    );
+  }
+
+  :where(h3) { font-size: calc(var(--sys-text-size-base) * var(--sys-text-scale)); }
+  :where(h4) { font-size: var(--sys-text-size-base); font-weight: 700; }
+
+  :where(h5) {
+    font-size: calc(var(--sys-text-size-base) / var(--sys-text-scale));
+    font-weight: 700;
+    letter-spacing: var(--ref-tracking-normal);
+  }
+
+  :where(h6) {
+    font-size: calc(var(--sys-text-size-base) / var(--sys-text-scale));
+    font-family: var(--sys-font-ui);
+    font-weight: 600;
+    letter-spacing: var(--sys-tracking-label);
+    text-transform: uppercase;
+    color: var(--sys-on-surface-muted);
+  }
+
+  /* Measure is an editorial default, not a layout constraint: .u-measure-none
+     releases it when a paragraph must fill a wide grid track. */
+  :where(p, li, dt, dd, blockquote) {
+    max-inline-size: var(--sys-measure);
+  }
+
+  :where(p) {
+    margin-block: 0 calc(var(--sys-space-unit) * 4);
+    orphans: 3;
+    widows: 3;
+  }
+
+  :where(p:last-child) { margin-block-end: 0; }
+
+  :where(strong, b) { font-weight: 700; }
+  :where(em, i, cite, dfn, var) { font-style: italic; }
+  :where(dfn) { font-style: italic; font-weight: 600; }
+
+  :where(small) {
+    font-size: var(--ref-size-xs);
+    color: var(--sys-on-surface-subtle);
+  }
+
+  :where(.u-lead) {
+    font-size: calc(var(--sys-text-size-base) * var(--sys-text-scale));
+    line-height: var(--ref-leading-snug);
+    color: var(--sys-on-surface-muted);
+    font-weight: 400;
+  }
+
+  :where(.u-display) {
+    font-family: var(--sys-font-display);
+    font-size: calc(var(--sys-text-size-base) * var(--sys-text-scale) * var(--sys-text-scale) * var(--sys-text-scale) * var(--sys-text-scale));
+    font-size: clamp(
+      calc(var(--sys-text-size-base) * var(--sys-text-scale) * var(--sys-text-scale)),
+      7vw,
+      calc(var(--sys-text-size-base) * var(--sys-text-scale) * var(--sys-text-scale) * var(--sys-text-scale) * var(--sys-text-scale) * var(--sys-text-scale))
+    );
+    line-height: var(--ref-leading-tight);
+    letter-spacing: var(--sys-tracking-display);
+    font-weight: 700;
+    margin-block: 0 calc(var(--sys-space-unit) * 5);
+  }
+
+  :where(.u-label) {
+    font-family: var(--sys-font-ui);
+    font-size: var(--ref-size-2xs);
+    font-weight: 600;
+    letter-spacing: var(--sys-tracking-label);
+    text-transform: uppercase;
+    color: var(--sys-on-surface-subtle);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  /* Optical refinements are progressive: unsupported engines simply keep the
+     default wrapping, which is already correct. */
+  @supports (text-wrap: balance) {
+    :where(h1, h2, h3, h4, .u-display, .u-lead) { text-wrap: balance; }
+  }
+
+  @supports (text-wrap: pretty) {
+    :where(p, li, dd, figcaption, blockquote) { text-wrap: pretty; }
+  }
+
+  @supports (hanging-punctuation: first) {
+    :where(blockquote, .u-hanging) { hanging-punctuation: first last; }
+  }
+
+  /* Drop cap: initial-letter where available, a floated glyph everywhere else. */
+  :where(.u-dropcap > p:first-of-type::first-letter) {
+    float: inline-start;
+    font-family: var(--sys-font-display);
+    font-size: calc(var(--sys-text-size-base) * var(--sys-text-scale) * var(--sys-text-scale) * var(--sys-text-scale));
+    line-height: 0.85;
+    font-weight: 700;
+    color: var(--sys-accent-text);
+    margin-inline-end: calc(var(--sys-space-unit) * 2);
+    margin-block-start: calc(var(--sys-space-unit) * 1);
+  }
+
+  @supports (initial-letter: 3) {
+    :where(.u-dropcap > p:first-of-type::first-letter) {
+      float: none;
+      initial-letter: 3 2;
+      margin-block-start: 0;
+    }
+  }
+
+  /* Scripts whose shaping must not be altered by Latin typographic defaults. */
+  :where(:lang(ar), :lang(he), :lang(fa), :lang(ur)) {
+    font-family: var(--ref-font-nastaliq);
+    letter-spacing: normal;
+    hyphens: none;
+    font-variant-ligatures: normal;
+  }
+
+  :where(:lang(he)) { font-family: var(--ref-font-hebrew); }
+  :where(:lang(ja)) { font-family: var(--ref-font-jp); hanging-punctuation: none; }
+  :where(:lang(zh)) { font-family: var(--ref-font-sc); letter-spacing: normal; }
+  :where(:lang(sa), :lang(hi)) { font-family: var(--ref-font-devanagari); }
+  :where(:lang(run)) { font-family: var(--ref-font-runic); }
+}

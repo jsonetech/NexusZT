@@ -1,0 +1,161 @@
+/* forms.css — document fields, invoice arithmetic and wet-signature rules.
+   Layer: components (+ print) | Deps: _tones.css
+   These are real controls: the checkbox is a native input, the field is a native
+   label/input pair, and the totals are a definition list. Nothing here depends on
+   script to be operable or to print correctly. */
+@layer components {
+  [data-component="field"] { display: flex; flex-direction: column; gap: calc(var(--sys-space-unit) * 1); margin-block-end: calc(var(--sys-space-unit) * 4); }
+  [data-component="field"] [data-part="label"] {
+    font-family: var(--sys-font-ui);
+    font-size: calc(var(--sys-text-size-base) * 0.8125);
+    font-weight: 600;
+    color: var(--sys-on-surface);
+  }
+  [data-component="field"] [data-part="required"] { color: var(--sys-danger-text); margin-inline-start: 2px; }
+  [data-component="field"] [data-part="hint"] {
+    font-family: var(--sys-font-ui);
+    font-size: calc(var(--sys-text-size-base) * 0.75);
+    color: var(--sys-on-surface-subtle);
+  }
+  [data-component="field"] [data-part="error"] {
+    display: none;
+    font-family: var(--sys-font-ui);
+    font-size: calc(var(--sys-text-size-base) * 0.75);
+    font-weight: 600;
+    color: var(--cmp-field-invalid);
+  }
+  [data-component="field"][data-invalid] [data-part="error"] { display: block; }
+  [data-component="field"][data-invalid] :is(input, select, textarea) { border-color: var(--cmp-field-invalid); border-inline-start-width: 3px; }
+  [data-component="field"][data-variant="inline"] {
+    display: grid;
+    grid-template-columns: minmax(10ch, auto) 1fr;
+    align-items: baseline;
+    gap: calc(var(--sys-space-unit) * 3);
+  }
+  [data-component="field"][data-variant="inline"] [data-part="hint"] { grid-column: 2; }
+
+  [data-component="checkbox-print"] {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: calc(var(--sys-space-unit) * 2);
+    align-items: start;
+    font-family: var(--sys-font-ui);
+    font-size: calc(var(--sys-text-size-base) * 0.9375);
+    padding-block: calc(var(--sys-space-unit) * 1);
+    cursor: pointer;
+  }
+  [data-component="checkbox-print"] input[type="checkbox"] {
+    appearance: none;
+    inline-size: calc(var(--sys-space-unit) * 5);
+    block-size: calc(var(--sys-space-unit) * 5);
+    margin: 0;
+    border: 1.5px solid var(--sys-border-strong);
+    border-radius: var(--sys-radius-base);
+    background-color: var(--sys-surface);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  [data-component="checkbox-print"] input[type="checkbox"]::after {
+    content: "✓";
+    font-family: var(--sys-font-ui);
+    font-weight: 700;
+    font-size: calc(var(--sys-text-size-base) * 0.8125);
+    line-height: 1;
+    color: var(--sys-on-accent);
+    opacity: 0;
+  }
+  [data-component="checkbox-print"] input[type="checkbox"]:checked {
+    background-color: var(--sys-accent);
+    border-color: var(--sys-accent);
+  }
+  [data-component="checkbox-print"] input[type="checkbox"]:checked::after { opacity: 1; }
+
+  [data-component="invoice-lines"] { margin-block: calc(var(--sys-space-unit) * 5); }
+  [data-component="invoice-lines"] table { margin-block: 0; }
+  [data-component="invoice-lines"] [data-part="description"] { inline-size: 50%; }
+  [data-component="invoice-lines"] [data-part="description"] [data-part="note"] {
+    display: block;
+    font-size: calc(var(--sys-text-size-base) * 0.8125);
+    color: var(--sys-on-surface-subtle);
+  }
+  [data-component="invoice-lines"] :is([data-part="qty"], [data-part="unit"], [data-part="amount"]) {
+    text-align: end;
+    font-family: var(--sys-font-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  [data-component="invoice-lines"] [data-part="qty"] { inline-size: 8ch; }
+  [data-component="invoice-lines"] [data-part="unit"],
+  [data-component="invoice-lines"] [data-part="amount"] { inline-size: 14ch; }
+
+  [data-component="totals"] {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: calc(var(--sys-space-unit) * 1) calc(var(--sys-space-unit) * 6);
+    margin-block: calc(var(--sys-space-unit) * 4);
+    margin-inline-start: auto;
+    inline-size: min(100%, 40ch);
+    font-family: var(--sys-font-ui);
+  }
+  [data-component="totals"] dt {
+    margin: 0;
+    font-weight: 400;
+    color: var(--sys-on-surface-muted);
+    padding-block: calc(var(--sys-space-unit) * 1);
+  }
+  [data-component="totals"] dd {
+    margin: 0;
+    padding-block: calc(var(--sys-space-unit) * 1);
+    text-align: end;
+    font-family: var(--sys-font-mono);
+    font-variant-numeric: tabular-nums;
+    border: 0;
+    color: var(--sys-on-surface);
+  }
+  [data-component="totals"] [data-part="grand"] {
+    font-weight: 700;
+    font-size: calc(var(--sys-text-size-base) * var(--sys-text-scale));
+    color: var(--sys-on-surface);
+    border-block-start: 2px solid var(--cmp-table-total-rule);
+    padding-block-start: calc(var(--sys-space-unit) * 2);
+  }
+
+  [data-component="signature-line"] {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--sys-space-unit) * 1);
+    inline-size: min(100%, 32ch);
+    margin-block-start: calc(var(--sys-space-unit) * 10);
+  }
+  [data-component="signature-line"] [data-part="space"] { block-size: calc(var(--sys-space-unit) * 10); }
+  [data-component="signature-line"] [data-part="rule"] { border-block-start: 1px dashed var(--cmp-signature-rule); }
+  [data-component="signature-line"] [data-part="label"] {
+    font-family: var(--sys-font-ui);
+    font-size: calc(var(--sys-text-size-base) * 0.75);
+    letter-spacing: var(--sys-tracking-label);
+    text-transform: uppercase;
+    color: var(--sys-on-surface-subtle);
+  }
+}
+
+@layer print {
+  @media print {
+    [data-component="field"] :is(input, select, textarea) {
+      border: 0;
+      border-block-end: 0.6pt solid var(--sys-border-strong);
+      border-radius: 0;
+      background: none;
+      padding-inline: 0;
+    }
+    [data-component="field"] [data-part="error"] { display: none; }
+    [data-component="checkbox-print"] input[type="checkbox"] { border-width: 0.8pt; }
+    [data-component="checkbox-print"] input[type="checkbox"]:checked { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    [data-component="invoice-lines"] [data-part="qty"],
+    [data-component="invoice-lines"] [data-part="unit"],
+    [data-component="invoice-lines"] [data-part="amount"] { font-size: 9.5pt; }
+    [data-component="totals"] { break-inside: avoid-page; }
+    [data-component="totals"] [data-part="grand"] { border-block-start-width: 0.8pt; }
+    [data-component="signature-line"] { break-inside: avoid-page; }
+  }
+}

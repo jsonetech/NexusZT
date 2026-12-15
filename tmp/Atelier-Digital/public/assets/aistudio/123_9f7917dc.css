@@ -1,0 +1,44 @@
+/* 123.css — MYCORRHIZAL NETWORK. Distributed intelligence of the forest floor.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   The substrate is a deep forest green, not a neutral black: the network is
+   soil, not space. Frost white reads at 17.0:1 on it and cyan carries the flux
+   labels. Transfer direction is encoded in the dash pattern as well as hue, so
+   the carbon-for-phosphorus balance survives a greyscale print. */
+@layer themes {
+  [data-theme="123"] {
+    --sys-surface: light-dark(var(--ref-paper-050), var(--ref-green-800));
+    --sys-surface-raised: light-dark(var(--ref-neutral-000), var(--ref-ink-700));
+    --sys-surface-sunken: light-dark(var(--ref-paper-100), var(--ref-neutral-950));
+    --sys-surface-inverse: light-dark(var(--ref-green-800), var(--ref-paper-200));
+    --sys-on-surface: light-dark(var(--ref-ink-900), var(--ref-frost-050));
+    --sys-on-surface-muted: light-dark(var(--ref-neutral-700), var(--ref-neutral-300));
+    --sys-on-surface-subtle: light-dark(var(--ref-neutral-600), var(--ref-neutral-400));
+    --sys-on-inverse: light-dark(var(--ref-frost-050), var(--ref-ink-900));
+    --sys-border: light-dark(var(--ref-neutral-300), var(--ref-neutral-600));
+    --sys-border-subtle: light-dark(var(--ref-neutral-200), var(--ref-neutral-700));
+    --sys-border-strong: light-dark(var(--ref-neutral-500), var(--ref-neutral-400));
+    --sys-accent: light-dark(var(--ref-green-800), var(--ref-cyan-400));
+    --sys-accent-text: light-dark(var(--ref-green-800), var(--ref-cyan-300));
+    --sys-accent-ornament: light-dark(var(--ref-amber-500), var(--ref-amber-500));
+    --sys-on-accent: light-dark(var(--ref-neutral-000), var(--ref-neutral-1000));
+    --sys-success: light-dark(var(--ref-green-800), var(--ref-teal-500));
+    --sys-success-ornament: light-dark(var(--ref-green-600), var(--ref-teal-500));
+    --sys-warning-ornament: light-dark(var(--ref-amber-500), var(--ref-amber-400));
+    --sys-danger-text: light-dark(var(--ref-crimson-700), var(--ref-red-500));
+    --sys-info-text: light-dark(var(--ref-ultramarine-500), var(--ref-cyan-300));
+    --sys-link: light-dark(var(--ref-green-800), var(--ref-cyan-300));
+    --sys-focus-ring: light-dark(var(--ref-green-800), var(--ref-cyan-300));
+    --sys-selection-bg: light-dark(var(--ref-paper-200), var(--ref-neutral-700));
+    --sys-selection-fg: light-dark(var(--ref-ink-900), var(--ref-frost-050));
+    --sys-font-display: var(--ref-font-ui);
+    --sys-font-text: var(--ref-font-ui);
+    --sys-font-mono: var(--ref-font-mono);
+    --sys-text-scale: 1.333;
+    --sys-leading-body: var(--ref-leading-body);
+    --sys-measure: var(--ref-measure-base);
+    --sys-radius-base: var(--ref-radius-md);
+    --sys-radius-lg: var(--ref-radius-lg);
+    --sys-elevation-1: 0 0 10px var(--ref-teal-500);
+    --sys-ink-coverage: medium;
+  }
+}

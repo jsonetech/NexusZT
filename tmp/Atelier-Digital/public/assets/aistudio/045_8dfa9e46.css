@@ -1,0 +1,39 @@
+/* 045.css — CARTOGRAPHIC. Territory as canvas.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Terracotta border ink measured 4.16:1 on this paper, just under AA, so the
+   accent role passes to crimson and terracotta survives as the contour ornament.
+   The map itself is the grid; the theme only fixes ink, paper and scale. */
+@layer themes {
+  [data-theme="045"] {
+    --sys-surface: var(--ref-paper-300);
+    --sys-surface-raised: var(--ref-paper-200);
+    --sys-surface-sunken: var(--ref-paper-400);
+    --sys-surface-inverse: var(--ref-ink-800);
+    --sys-on-surface: var(--ref-ink-700);
+    --sys-on-surface-muted: var(--ref-ink-600);
+    --sys-on-surface-subtle: var(--ref-neutral-600);
+    --sys-on-inverse: var(--ref-paper-300);
+    --sys-border: var(--ref-stone-400);
+    --sys-border-subtle: var(--ref-neutral-300);
+    --sys-border-strong: var(--ref-neutral-500);
+    --sys-accent: var(--ref-crimson-700);
+    --sys-accent-text: var(--ref-crimson-700);
+    --sys-accent-ornament: var(--ref-gold-500);
+    --sys-on-accent: var(--ref-neutral-000);
+    --sys-info-text: var(--ref-ultramarine-500);
+    --sys-link: var(--ref-ultramarine-500);
+    --sys-focus-ring: var(--ref-crimson-700);
+    --sys-selection-bg: var(--ref-paper-400);
+    --sys-selection-fg: var(--ref-ink-700);
+    --sys-font-display: var(--ref-font-oldstyle);
+    --sys-font-text: var(--ref-font-oldstyle);
+    --sys-font-mono: var(--ref-font-mono);
+    --sys-leading-body: var(--ref-leading-snug);
+    --sys-measure: var(--ref-measure-wide);
+    --sys-radius-base: var(--ref-radius-none);
+    --sys-radius-lg: var(--ref-radius-none);
+    --sys-elevation-1: var(--ref-elev-0);
+    --sys-elevation-2: var(--ref-elev-0);
+    --sys-ink-coverage: medium;
+  }
+}

@@ -1,0 +1,42 @@
+/* 111.css — MEMENTO MORI VANITAS. The fleetingness of power, honestly staged.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Candle gold clears AA on both burgundy and shadow black, so it can carry a
+   Latin inscription as well as a flame. Bone ivory is the light, never white:
+   a vanitas lit by a flat white loses the chiaroscuro that makes it a reflection
+   rather than a decoration. */
+@layer themes {
+  [data-theme="111"] {
+    --sys-surface: light-dark(var(--ref-paper-200), var(--ref-neutral-950));
+    --sys-surface-raised: light-dark(var(--ref-paper-050), var(--ref-neutral-900));
+    --sys-surface-sunken: light-dark(var(--ref-paper-300), var(--ref-neutral-1000));
+    --sys-surface-inverse: light-dark(var(--ref-neutral-950), var(--ref-paper-200));
+    --sys-on-surface: light-dark(var(--ref-ink-800), var(--ref-paper-200));
+    --sys-on-surface-muted: light-dark(var(--ref-ink-700), var(--ref-paper-300));
+    --sys-on-surface-subtle: light-dark(var(--ref-ink-600), var(--ref-stone-400));
+    --sys-on-inverse: light-dark(var(--ref-paper-200), var(--ref-ink-800));
+    --sys-border: light-dark(var(--ref-gold-600), var(--ref-neutral-700));
+    --sys-border-subtle: light-dark(var(--ref-neutral-300), var(--ref-neutral-800));
+    --sys-border-strong: light-dark(var(--ref-neutral-500), var(--ref-neutral-400));
+    --sys-accent: light-dark(var(--ref-crimson-700), var(--ref-gold-500));
+    --sys-accent-text: light-dark(var(--ref-crimson-700), var(--ref-gold-500));
+    --sys-accent-ornament: light-dark(var(--ref-gold-600), var(--ref-gold-600));
+    --sys-on-accent: light-dark(var(--ref-neutral-000), var(--ref-neutral-1000));
+    --sys-success-ornament: light-dark(var(--ref-green-800), var(--ref-green-800));
+    --sys-danger-text: light-dark(var(--ref-vermilion-500), var(--ref-red-500));
+    --sys-info-text: light-dark(var(--ref-ultramarine-500), var(--ref-cyan-300));
+    --sys-link: light-dark(var(--ref-crimson-700), var(--ref-gold-500));
+    --sys-focus-ring: light-dark(var(--ref-crimson-700), var(--ref-gold-500));
+    --sys-selection-bg: light-dark(var(--ref-paper-300), var(--ref-neutral-700));
+    --sys-selection-fg: light-dark(var(--ref-ink-800), var(--ref-paper-200));
+    --sys-font-display: var(--ref-font-display);
+    --sys-font-text: var(--ref-font-oldstyle);
+    --sys-font-ui: var(--ref-font-ui);
+    --sys-text-scale: 1.414;
+    --sys-leading-body: var(--ref-leading-body);
+    --sys-measure: var(--ref-measure-narrow);
+    --sys-radius-base: var(--ref-radius-none);
+    --sys-radius-lg: var(--ref-radius-none);
+    --sys-elevation-2: 0 20px 40px var(--ref-neutral-1000);
+    --sys-ink-coverage: medium;
+  }
+}

@@ -1,0 +1,58 @@
+/* 167.css — BYZANTINE MOSAIC CODEX. Bloque autoridad (167–184).
+   Generado por scripts/generar-temas-autoridad.mjs desde la ficha del estilo:
+   la paleta es la declarada en la guía maestra v2 y los roles se asignan por
+   luminancia. Sin literales: todo apunta a la capa ref.
+   Contraste de cuerpo medido: 17.4:1 · acento de texto: 11.85:1. */
+@layer themes {
+  [data-theme="167"] {
+    --sys-surface: var(--ref-neutral-000);
+    --sys-surface-raised: var(--ref-neutral-000);
+    --sys-surface-sunken: var(--ref-aut-167-34);
+    --sys-surface-inverse: var(--ref-ink-900);
+
+    --sys-on-surface: var(--ref-ink-900);
+    --sys-on-surface-muted: var(--ref-neutral-700);
+    --sys-on-surface-subtle: var(--ref-neutral-600);
+    --sys-on-inverse: var(--ref-neutral-000);
+
+    --sys-border: var(--ref-aut-167-35);
+    --sys-border-subtle: var(--ref-starlight-100);
+    --sys-border-strong: var(--ref-aut-167-36);
+
+    --sys-accent: var(--ref-aut-167-37);
+    --sys-accent-text: var(--ref-aut-167-37);
+    --sys-accent-ornament: var(--ref-aut-167-37);
+    --sys-on-accent: var(--ref-ink-900);
+
+    --sys-danger: var(--ref-wax-500);
+    --sys-danger-text: var(--ref-crimson-700);
+    --sys-info: var(--ref-ultramarine-500);
+    --sys-info-text: var(--ref-ultramarine-500);
+    --sys-link: var(--ref-ultramarine-500);
+    --sys-link-visited: var(--ref-crimson-700);
+    --sys-focus-ring: var(--ref-aut-167-37);
+
+    --sys-selection-bg: var(--ref-aut-167-35);
+    --sys-selection-fg: var(--ref-ink-900);
+
+    --sys-font-display: var(--ref-font-display);
+    --sys-font-text: var(--ref-font-text);
+    --sys-font-ui: var(--ref-font-ui);
+    --sys-font-mono: var(--ref-font-mono);
+
+    --sys-text-scale: 1.2;
+    --sys-leading-body: var(--ref-leading-body);
+    --sys-tracking-display: var(--ref-tracking-tight);
+    --sys-measure: var(--ref-measure-base);
+
+    --sys-space-unit: var(--ref-space-1);
+    --sys-radius-base: var(--ref-radius-sm);
+    --sys-radius-lg: var(--ref-radius-xl);
+    --sys-elevation-1: var(--ref-elev-1);
+    --sys-elevation-2: var(--ref-elev-2);
+
+    --sys-paper-margin-block: 18mm;
+    --sys-paper-margin-inline: 18mm;
+    --sys-ink-coverage: low;
+  }
+}

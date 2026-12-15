@@ -1,0 +1,47 @@
+/* 138.css — SEISMIC STRATIGRAPHIC. The earth read as a book of layers.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Base of the seismic family (171 is the commercial section variant). Gas cyan
+   measures 1.21:1 on limestone cream and is therefore a fluid ornament only;
+   oil black carries the body at 14.2:1 and crimson marks the fault. The light
+   branch is the interpretation workstation; the dark branch is the section
+   itself, where amplitude colour has to survive against black. */
+@layer themes {
+  [data-theme="138"] {
+    --sys-surface: light-dark(var(--ref-paper-200), var(--ref-neutral-900));
+    --sys-surface-raised: light-dark(var(--ref-paper-050), var(--ref-neutral-800));
+    --sys-surface-sunken: light-dark(var(--ref-paper-300), var(--ref-neutral-950));
+    --sys-surface-inverse: light-dark(var(--ref-neutral-900), var(--ref-paper-200));
+    --sys-on-surface: light-dark(var(--ref-ink-900), var(--ref-starlight-100));
+    --sys-on-surface-muted: light-dark(var(--ref-neutral-700), var(--ref-neutral-300));
+    --sys-on-surface-subtle: light-dark(var(--ref-neutral-600), var(--ref-neutral-400));
+    --sys-on-inverse: light-dark(var(--ref-paper-200), var(--ref-ink-900));
+    --sys-border: light-dark(var(--ref-stone-400), var(--ref-neutral-700));
+    --sys-border-subtle: light-dark(var(--ref-neutral-300), var(--ref-neutral-800));
+    --sys-border-strong: light-dark(var(--ref-neutral-500), var(--ref-neutral-400));
+    --sys-accent: light-dark(var(--ref-crimson-700), var(--ref-amber-400));
+    --sys-accent-text: light-dark(var(--ref-crimson-700), var(--ref-amber-400));
+    --sys-accent-ornament: light-dark(var(--ref-stone-400), var(--ref-cyan-500));
+    --sys-on-accent: light-dark(var(--ref-neutral-000), var(--ref-neutral-1000));
+    --sys-danger: light-dark(var(--ref-crimson-700), var(--ref-red-500));
+    --sys-danger-text: light-dark(var(--ref-crimson-700), var(--ref-red-500));
+    --sys-info: light-dark(var(--ref-ultramarine-500), var(--ref-cyan-400));
+    --sys-info-text: light-dark(var(--ref-ultramarine-500), var(--ref-cyan-300));
+    --sys-link: light-dark(var(--ref-crimson-700), var(--ref-amber-400));
+    --sys-focus-ring: light-dark(var(--ref-crimson-700), var(--ref-amber-400));
+    --sys-selection-bg: light-dark(var(--ref-paper-400), var(--ref-neutral-700));
+    --sys-selection-fg: light-dark(var(--ref-ink-900), var(--ref-starlight-100));
+    --sys-font-display: var(--ref-font-condensed);
+    --sys-font-text: var(--ref-font-mono);
+    --sys-font-ui: var(--ref-font-condensed);
+    --sys-font-mono: var(--ref-font-mono);
+    --sys-text-size-base: var(--ref-size-xs);
+    --sys-text-scale: 1.333;
+    --sys-leading-body: var(--ref-leading-snug);
+    --sys-measure: var(--ref-measure-wide);
+    --sys-radius-base: var(--ref-radius-none);
+    --sys-radius-lg: var(--ref-radius-none);
+    --sys-elevation-1: var(--ref-elev-0);
+    --sys-elevation-2: var(--ref-elev-1);
+    --sys-ink-coverage: medium;
+  }
+}

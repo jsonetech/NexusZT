@@ -1,0 +1,126 @@
+/* telemetry.css — structural pattern for style 160 (GRAND PRIX TELEMETRY).
+   Layer: patterns (+ print) | Deps: 04-components/_tones.css
+   The circuit map is the coordinate system for every other channel: sector
+   boundaries on the track align with the same boundaries on the speed, throttle
+   and gear traces beneath it. If they drift apart the lap is unreadable, so the
+   map and the traces share one grid and one horizontal scale.
+   Sector state is written as S1/S2/S3 plus a time, never colour alone — purple
+   for a session-best is a convention, not a message a colour-blind engineer can
+   rely on. Traces are seeded content: two exports of the same lap are identical. */
+@layer patterns {
+  [data-pattern="telemetry"] {
+    --sector-1: var(--sys-danger);
+    --sector-2: var(--sys-warning-ornament);
+    --sector-3: var(--sys-success-ornament);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: calc(var(--sys-space-unit) * 6);
+    padding: calc(var(--sys-space-unit) * 6);
+    background-color: var(--sys-surface);
+    border: 1px solid var(--sys-border-strong);
+    border-radius: var(--sys-radius-base);
+    isolation: isolate;
+  }
+
+  [data-pattern="telemetry"] > [data-part="circuit"] { display: grid; gap: calc(var(--sys-space-unit) * 3); align-content: start; }
+  [data-pattern="telemetry"] svg { inline-size: 100%; block-size: auto; overflow: visible; }
+
+  [data-pattern="telemetry"] [data-part="track-outline"] {
+    fill: none;
+    stroke: var(--sys-on-surface-subtle);
+    stroke-width: 8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.35;
+  }
+  [data-pattern="telemetry"] [data-sector] {
+    fill: none;
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  [data-pattern="telemetry"] [data-sector="1"] { stroke: var(--sector-1); }
+  [data-pattern="telemetry"] [data-sector="2"] { stroke: var(--sector-2); }
+  [data-pattern="telemetry"] [data-sector="3"] { stroke: var(--sector-3); }
+  [data-pattern="telemetry"] [data-part="start-finish"] { stroke: var(--sys-on-surface); stroke-width: 2; }
+  [data-pattern="telemetry"] [data-part="speed-trap"] { fill: var(--sys-accent-text); }
+  [data-pattern="telemetry"] [data-part="corner-label"] {
+    fill: var(--sys-on-surface-muted);
+    font-family: var(--sys-font-mono);
+    font-size: 9px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  [data-pattern="telemetry"] > [data-part="channels"] {
+    display: grid;
+    gap: calc(var(--sys-space-unit) * 3);
+    align-content: start;
+    min-inline-size: 0;
+  }
+  [data-pattern="telemetry"] [data-part="channel"] {
+    display: grid;
+    grid-template-columns: 8ch minmax(0, 1fr) auto;
+    align-items: center;
+    gap: calc(var(--sys-space-unit) * 2);
+  }
+  [data-pattern="telemetry"] [data-part="channel-name"] {
+    font-family: var(--sys-font-ui);
+    font-size: calc(var(--sys-text-size-base) * 0.6875);
+    font-weight: 600;
+    letter-spacing: var(--sys-tracking-label);
+    text-transform: uppercase;
+    color: var(--sys-on-surface-subtle);
+  }
+  [data-pattern="telemetry"] [data-part="channel-value"] {
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * 0.875);
+    font-variant-numeric: tabular-nums;
+    color: var(--sys-on-surface);
+    text-align: end;
+  }
+  [data-pattern="telemetry"] [data-trace] { fill: none; stroke: var(--sys-accent-text); stroke-width: 1.5; }
+  [data-pattern="telemetry"] [data-trace="throttle"] { stroke: var(--sys-success-ornament); }
+  [data-pattern="telemetry"] [data-trace="brake"] { stroke: var(--sys-danger); }
+  [data-pattern="telemetry"] [data-trace="gear"] { stroke: var(--sys-warning-ornament); stroke-width: 1; }
+  [data-pattern="telemetry"] [data-trace="delta"] { stroke: var(--sys-accent-ornament); stroke-dasharray: 5 3; }
+  [data-pattern="telemetry"] [data-part="channel-grid"] { stroke: var(--sys-border-subtle); stroke-width: 0.5; }
+  [data-pattern="telemetry"] [data-part="sector-divider"] { stroke: var(--sys-border-strong); stroke-width: 1; stroke-dasharray: 4 3; }
+
+  [data-pattern="telemetry"] > [data-part="lap"] {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(14ch, 100%), 1fr));
+    gap: calc(var(--sys-space-unit) * 3);
+    padding-block-start: calc(var(--sys-space-unit) * 3);
+    border-block-start: 1px solid var(--sys-border);
+  }
+  [data-pattern="telemetry"] [data-part="split"] { display: grid; gap: 0; }
+  [data-pattern="telemetry"] [data-part="split-term"] {
+    font-family: var(--sys-font-ui);
+    font-size: calc(var(--sys-text-size-base) * 0.6875);
+    font-weight: 600;
+    letter-spacing: var(--sys-tracking-label);
+    text-transform: uppercase;
+    color: var(--sys-on-surface-subtle);
+  }
+  [data-pattern="telemetry"] [data-part="split-time"] {
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * var(--sys-text-scale));
+    font-variant-numeric: lining-nums tabular-nums;
+    color: var(--sys-on-surface);
+  }
+  [data-pattern="telemetry"] [data-part="split"][data-state="best"] [data-part="split-time"] { color: var(--sys-accent-ornament); }
+  [data-pattern="telemetry"] [data-part="split"][data-state="personal"] [data-part="split-time"] { color: var(--sys-success-text); }
+  [data-pattern="telemetry"] [data-part="split"][data-state="best"] [data-part="split-term"]::after { content: " ★"; }
+}
+
+@layer print {
+  @media print {
+    [data-pattern="telemetry"] { padding: 5mm; border-width: 0.4pt; gap: 5mm; break-inside: avoid-page; }
+    [data-pattern="telemetry"] [data-part="track-outline"] { stroke-width: 5; opacity: 0.5; }
+    [data-pattern="telemetry"] [data-sector] { stroke-width: 2.5; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    [data-pattern="telemetry"] [data-trace] { stroke-width: 0.6pt; }
+    [data-pattern="telemetry"] [data-part="split-time"] { font-size: 13pt; }
+    [data-pattern="telemetry"] > [data-part="lap"] { border-block-start-width: 0.4pt; }
+  }
+}

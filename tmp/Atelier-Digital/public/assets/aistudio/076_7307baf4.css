@@ -1,0 +1,41 @@
+/* 076.css — NAUTICAL. Navigation as language: compasses, ropes, signal flags.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Body ink is the navy itself, not neutral black — the maritime cast is the
+   identity. The three ink steps are ordered by luminance so the ramp stays
+   monotonic on white, off-white and mist. Brass is a rule, never a paragraph. */
+@layer themes {
+  [data-theme="076"] {
+    --sys-surface: var(--ref-neutral-000);
+    --sys-surface-raised: var(--ref-neutral-050);
+    --sys-surface-sunken: var(--ref-neutral-100);
+    --sys-surface-inverse: var(--ref-ultramarine-500);
+    --sys-on-surface: var(--ref-ultramarine-500);
+    --sys-on-surface-muted: var(--ref-neutral-600);
+    --sys-on-surface-subtle: var(--ref-neutral-500);
+    --sys-on-inverse: var(--ref-neutral-000);
+    --sys-border: var(--ref-neutral-300);
+    --sys-border-subtle: var(--ref-neutral-200);
+    --sys-border-strong: var(--ref-neutral-500);
+    --sys-accent: var(--ref-vermilion-500);
+    --sys-accent-text: var(--ref-vermilion-500);
+    --sys-accent-ornament: var(--ref-gold-600);
+    --sys-on-accent: var(--ref-neutral-000);
+    --sys-danger-text: var(--ref-crimson-700);
+    --sys-info-text: var(--ref-ultramarine-500);
+    --sys-link: var(--ref-vermilion-500);
+    --sys-focus-ring: var(--ref-ultramarine-500);
+    --sys-selection-bg: var(--ref-neutral-200);
+    --sys-selection-fg: var(--ref-ultramarine-500);
+    --sys-font-display: var(--ref-font-condensed);
+    --sys-font-text: var(--ref-font-oldstyle);
+    --sys-font-ui: var(--ref-font-ui);
+    --sys-font-mono: var(--ref-font-mono);
+    --sys-text-scale: 1.333;
+    --sys-tracking-display: var(--ref-tracking-wide);
+    --sys-leading-body: var(--ref-leading-body);
+    --sys-radius-base: var(--ref-radius-sm);
+    --sys-radius-lg: var(--ref-radius-sm);
+    --sys-elevation-1: var(--ref-elev-1);
+    --sys-ink-coverage: low;
+  }
+}
