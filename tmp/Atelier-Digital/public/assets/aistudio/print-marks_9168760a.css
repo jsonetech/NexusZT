@@ -1,0 +1,117 @@
+/* print-marks.css — structural pattern for style 056 (PRINT PROCESS).
+   Layer: patterns (+ print) | Deps: 04-components/_tones.css
+   The vocabulary of the press is the content: registration targets, a colour
+   bar, crop marks and a halftone field. The four process inks are mapped to
+   semantic roles (accent = C, accent-ornament = M, warning-ornament = Y,
+   on-surface = K) so the bar re-inks with the theme instead of hard-coding CMYK.
+   Unlike other patterns, these marks survive print: they are the subject. */
+@layer patterns {
+  [data-pattern="print-marks"] {
+    --mark-ink: var(--sys-on-surface);
+    --mark-size: calc(var(--sys-space-unit) * 6);
+    position: relative;
+    padding: calc(var(--sys-space-unit) * 10);
+    background-color: var(--sys-surface);
+    isolation: isolate;
+  }
+  [data-pattern="print-marks"] > [data-part="sheet"] { position: relative; z-index: 1; }
+
+  [data-pattern="print-marks"] [data-part="registration"] {
+    position: absolute;
+    inline-size: var(--mark-size);
+    block-size: var(--mark-size);
+    border: 1px solid var(--mark-ink);
+    border-radius: 50%;
+    opacity: 0.75;
+  }
+  [data-pattern="print-marks"] [data-part="registration"]::before,
+  [data-pattern="print-marks"] [data-part="registration"]::after {
+    content: "";
+    position: absolute;
+    background-color: var(--mark-ink);
+  }
+  [data-pattern="print-marks"] [data-part="registration"]::before {
+    inset-inline-start: 50%;
+    inset-block-start: -50%;
+    inline-size: 1px;
+    block-size: 200%;
+    translate: -50% 0;
+  }
+  [data-pattern="print-marks"] [data-part="registration"]::after {
+    inset-block-start: 50%;
+    inset-inline-start: -50%;
+    block-size: 1px;
+    inline-size: 200%;
+    translate: 0 -50%;
+  }
+  [data-pattern="print-marks"] [data-part="registration"][data-corner="tl"] { inset-block-start: 0; inset-inline-start: 0; }
+  [data-pattern="print-marks"] [data-part="registration"][data-corner="tr"] { inset-block-start: 0; inset-inline-end: 0; }
+  [data-pattern="print-marks"] [data-part="registration"][data-corner="bl"] { inset-block-end: 0; inset-inline-start: 0; }
+  [data-pattern="print-marks"] [data-part="registration"][data-corner="br"] { inset-block-end: 0; inset-inline-end: 0; }
+
+  [data-pattern="print-marks"] [data-part="color-bar"] {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    inline-size: min(100%, calc(var(--sys-space-unit) * 60));
+    block-size: calc(var(--sys-space-unit) * 4);
+    border: 1px solid var(--mark-ink);
+    margin-block-start: calc(var(--sys-space-unit) * 6);
+  }
+  [data-pattern="print-marks"] [data-part="color-bar"] > [data-ink] { flex: 1; }
+  [data-pattern="print-marks"] [data-ink="c"] { background-color: var(--sys-accent); }
+  [data-pattern="print-marks"] [data-ink="m"] { background-color: var(--sys-accent-ornament); }
+  [data-pattern="print-marks"] [data-ink="y"] { background-color: var(--sys-warning-ornament); }
+  [data-pattern="print-marks"] [data-ink="k"] { background-color: var(--sys-on-surface); }
+  [data-pattern="print-marks"] [data-ink="overprint"] {
+    background-color: var(--sys-accent);
+    background-image: linear-gradient(var(--sys-accent-ornament), var(--sys-accent-ornament));
+    background-blend-mode: multiply;
+  }
+
+  [data-pattern="print-marks"] [data-part="crop"] {
+    position: absolute;
+    inset: calc(var(--sys-space-unit) * 4);
+    pointer-events: none;
+    border: 0 solid var(--mark-ink);
+  }
+  [data-pattern="print-marks"] [data-part="crop"]::before,
+  [data-pattern="print-marks"] [data-part="crop"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-block-start: 1px solid var(--mark-ink);
+    border-block-end: 1px solid var(--mark-ink);
+    clip-path: polygon(0 0, 12% 0, 12% 100%, 0 100%, 0 0, 88% 0, 100% 0, 100% 100%, 88% 100%, 88% 0);
+  }
+  [data-pattern="print-marks"] [data-part="crop"]::after { rotate: 90deg; }
+
+  [data-pattern="print-marks"] [data-part="halftone"] {
+    background-image: radial-gradient(var(--sys-on-surface) 1.2px, transparent 1.8px);
+    background-size: 5px 5px;
+    opacity: 0.22;
+    padding: calc(var(--sys-space-unit) * 6);
+  }
+  [data-pattern="print-marks"] [data-part="slug"] {
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * 0.6875);
+    letter-spacing: var(--sys-tracking-label);
+    text-transform: uppercase;
+    color: var(--sys-on-surface-subtle);
+    margin-block-start: calc(var(--sys-space-unit) * 2);
+  }
+}
+
+@layer print {
+  @media print {
+    [data-pattern="print-marks"] {
+      padding: 10mm;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+      break-inside: avoid-page;
+    }
+    [data-pattern="print-marks"] [data-part="color-bar"] { block-size: 4mm; border-width: 0.4pt; }
+    [data-pattern="print-marks"] [data-part="registration"] { opacity: 1; border-width: 0.4pt; }
+    [data-pattern="print-marks"] [data-part="halftone"] { opacity: 0.3; }
+  }
+}

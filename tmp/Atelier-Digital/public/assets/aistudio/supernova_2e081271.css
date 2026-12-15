@@ -1,0 +1,91 @@
+/* supernova.css — structural pattern for styles 141 and 172 (SUPERNOVA REMNANT).
+   Layer: patterns (+ print) | Deps: 04-components/_tones.css
+   The pulsar is the origin and the shock front is the outer boundary: everything
+   between them is ejecta, ordered by element. False colour follows the Chandra
+   convention, so each shell is labelled with its species and energy — the image
+   is a measurement, not an explosion illustration.
+   Expansion is screen-only; the printed remnant is a fixed frame. */
+@layer patterns {
+  [data-pattern="supernova"] {
+    --remnant-size: min(100%, 38rem);
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: var(--remnant-size);
+    aspect-ratio: 1;
+    margin-inline: auto;
+    background-color: var(--sys-surface);
+    border: 1px solid var(--sys-border);
+    border-radius: 50%;
+    isolation: isolate;
+    overflow: hidden;
+  }
+
+  [data-pattern="supernova"] > [data-part="shell"] {
+    position: absolute;
+    inline-size: var(--shell-diameter, 88%);
+    aspect-ratio: 1;
+    border: 1px solid var(--sys-accent-text);
+    border-radius: 50%;
+    opacity: 0.55;
+    pointer-events: none;
+  }
+  [data-pattern="supernova"] > [data-part="shell"][data-element="silicon"] { --shell-diameter: 88%; border-color: var(--sys-danger); }
+  [data-pattern="supernova"] > [data-part="shell"][data-element="sulfur"] { --shell-diameter: 68%; border-color: var(--sys-warning-ornament); }
+  [data-pattern="supernova"] > [data-part="shell"][data-element="calcium"] { --shell-diameter: 48%; border-color: var(--sys-success-ornament); }
+  [data-pattern="supernova"] > [data-part="shell"][data-element="iron"] { --shell-diameter: 30%; border-color: var(--sys-info); }
+  [data-pattern="supernova"] > [data-part="shell"][data-expanding] { animation: supernova-expand 9s ease-out infinite; }
+  @keyframes supernova-expand {
+    from { scale: 0.94; opacity: 0.75; }
+    to { scale: 1.06; opacity: 0.2; }
+  }
+
+  [data-pattern="supernova"] > [data-part="canvas"] { position: relative; z-index: 1; inline-size: 100%; block-size: 100%; }
+  [data-pattern="supernova"] svg { inline-size: 100%; block-size: 100%; overflow: visible; }
+  [data-pattern="supernova"] [data-filament] { fill: none; stroke: var(--sys-accent-ornament); stroke-width: 1; opacity: 0.7; stroke-linecap: round; }
+  [data-pattern="supernova"] [data-ejecta] { fill: var(--sys-warning-ornament); }
+  [data-pattern="supernova"] [data-part="pulsar"] { fill: var(--sys-on-surface); }
+
+  [data-pattern="supernova"] > [data-part="core-label"] {
+    position: absolute;
+    z-index: 2;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    translate: -50% calc(-50% + var(--sys-space-unit) * 6);
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * 0.6875);
+    letter-spacing: var(--sys-tracking-label);
+    text-transform: uppercase;
+    color: var(--sys-accent-text);
+    text-align: center;
+    pointer-events: none;
+  }
+
+  [data-pattern="supernova"] + [data-part="element-key"] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(14ch, 100%), 1fr));
+    gap: calc(var(--sys-space-unit) * 3);
+    margin-block-start: calc(var(--sys-space-unit) * 5);
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * 0.75);
+    font-variant-numeric: tabular-nums;
+    color: var(--sys-on-surface-muted);
+  }
+  [data-pattern="supernova"] + [data-part="element-key"] [data-part="species"] {
+    display: block;
+    font-family: var(--sys-font-ui);
+    font-size: calc(var(--sys-text-size-base) * 0.6875);
+    letter-spacing: var(--sys-tracking-label);
+    text-transform: uppercase;
+    color: var(--sys-accent-text);
+  }
+}
+
+@layer print {
+  @media print {
+    [data-pattern="supernova"] { --remnant-size: 150mm; border-width: 0.4pt; break-inside: avoid-page; }
+    [data-pattern="supernova"] > [data-part="shell"] { animation: none; opacity: 0.85; border-width: 0.5pt; }
+    [data-pattern="supernova"] [data-filament] { stroke-width: 0.4pt; opacity: 0.9; }
+    [data-pattern="supernova"] [data-ejecta] { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  }
+}

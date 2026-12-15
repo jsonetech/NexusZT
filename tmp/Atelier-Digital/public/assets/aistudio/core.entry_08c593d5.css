@@ -1,0 +1,5 @@
+/* core.entry.css — cascade layer order for the entire system.
+   Layer: declaration only | Deps: none
+   The build concatenates this entry + partials in a fixed order. Runtime @import is
+   forbidden: it serialises network requests and breaks PDF render determinism. */
+@layer reset, tokens, base, layout, components, patterns, themes, utilities, print;

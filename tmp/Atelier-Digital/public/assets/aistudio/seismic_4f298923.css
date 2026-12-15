@@ -1,0 +1,100 @@
+/* seismic.css — structural pattern for styles 138 and 171 (STRATIGRAPHY).
+   Layer: patterns (+ print) | Deps: 04-components/_tones.css
+   Depth runs down, time runs across: that orientation is the whole reading, so
+   the depth axis is pinned to the inline-start edge and travels with the section
+   when it scrolls. Amplitude uses the diverging blue–white–red convention and
+   every horizon is named in the legend, because a colour-only amplitude scale
+   is unreadable to a colour-blind interpreter and useless in greyscale. */
+@layer patterns {
+  [data-pattern="seismic"] {
+    --trace-gap: calc(var(--sys-space-unit) * 2);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 calc(var(--sys-space-unit) * 3);
+    padding: calc(var(--sys-space-unit) * 5);
+    background-color: var(--sys-surface);
+    border: 1px solid var(--sys-border);
+    border-radius: var(--sys-radius-base);
+    isolation: isolate;
+  }
+
+  [data-pattern="seismic"] > [data-part="depth-axis"] {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding-block: calc(var(--sys-space-unit) * 2);
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * 0.6875);
+    font-variant-numeric: tabular-nums;
+    color: var(--sys-on-surface-subtle);
+    border-inline-end: 1px solid var(--sys-border-strong);
+    padding-inline-end: calc(var(--sys-space-unit) * 2);
+  }
+
+  [data-pattern="seismic"] > [data-part="section"] {
+    position: relative;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-color: var(--sys-border-strong) var(--sys-surface-sunken);
+    scrollbar-width: thin;
+    min-inline-size: 0;
+  }
+  [data-pattern="seismic"] svg { display: block; block-size: auto; min-inline-size: 100%; }
+
+  [data-pattern="seismic"] [data-stratum] { stroke: none; opacity: 0.55; }
+  [data-pattern="seismic"] [data-stratum="sandstone"] { fill: var(--sys-accent-ornament); }
+  [data-pattern="seismic"] [data-stratum="shale"] { fill: var(--sys-on-surface-subtle); }
+  [data-pattern="seismic"] [data-stratum="limestone"] { fill: var(--sys-surface-sunken); }
+  [data-pattern="seismic"] [data-stratum="reservoir"] { fill: var(--sys-info); opacity: 0.4; }
+
+  [data-pattern="seismic"] [data-horizon] { fill: none; stroke: var(--sys-on-surface); stroke-width: 1.5; }
+  [data-pattern="seismic"] [data-horizon="top"] { stroke: var(--sys-accent-text); }
+  [data-pattern="seismic"] [data-horizon="base"] { stroke: var(--sys-danger); stroke-dasharray: 7 3; }
+  [data-pattern="seismic"] [data-fault] { fill: none; stroke: var(--sys-danger); stroke-width: 2; }
+  [data-pattern="seismic"] [data-trace] { fill: none; stroke: var(--sys-on-surface-muted); stroke-width: 0.5; opacity: 0.6; }
+
+  [data-pattern="seismic"] [data-part="annotation"] {
+    fill: var(--sys-on-surface);
+    font-family: var(--sys-font-ui);
+    font-size: 10px;
+  }
+
+  [data-pattern="seismic"] > [data-part="amplitude-scale"] {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--sys-space-unit) * 3);
+    margin-block-start: calc(var(--sys-space-unit) * 4);
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * 0.6875);
+    font-variant-numeric: tabular-nums;
+    color: var(--sys-on-surface-muted);
+  }
+  [data-pattern="seismic"] > [data-part="amplitude-scale"] [data-part="ramp"] {
+    flex: 1;
+    block-size: calc(var(--sys-space-unit) * 3);
+    border: 1px solid var(--sys-border-strong);
+    background-image: linear-gradient(90deg, var(--sys-info), var(--sys-surface-raised), var(--sys-danger));
+  }
+
+  [data-pattern="seismic"] > [data-part="legend"] {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--sys-space-unit) * 2) calc(var(--sys-space-unit) * 5);
+    margin-block-start: calc(var(--sys-space-unit) * 3);
+    font-family: var(--sys-font-ui);
+    font-size: calc(var(--sys-text-size-base) * 0.8125);
+    color: var(--sys-on-surface-muted);
+  }
+}
+
+@layer print {
+  @media print {
+    [data-pattern="seismic"] { padding: 5mm; border-width: 0.4pt; break-inside: avoid-page; }
+    [data-pattern="seismic"] > [data-part="section"] { overflow: visible; }
+    [data-pattern="seismic"] [data-stratum] { opacity: 0.7; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    [data-pattern="seismic"] [data-horizon], [data-pattern="seismic"] [data-fault] { stroke-width: 0.6pt; }
+    [data-pattern="seismic"] > [data-part="amplitude-scale"] [data-part="ramp"] { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  }
+}

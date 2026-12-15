@@ -1,0 +1,49 @@
+/* 153.css — STOCK TICKER TAPE. The market as a continuous strip of paper.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Ticker green measures 1.15:1 on this paper — the worst critical pair in the
+   Fase 1 audit — so direction moves to forest green for gains and crimson for
+   losses, both above AA, and the neon originals survive only as lamp ornaments
+   on the console branch. The arrow glyph carries direction independently. */
+@layer themes {
+  [data-theme="153"] {
+    --sys-surface: light-dark(var(--ref-paper-200), var(--ref-neutral-900));
+    --sys-surface-raised: light-dark(var(--ref-paper-050), var(--ref-neutral-800));
+    --sys-surface-sunken: light-dark(var(--ref-paper-300), var(--ref-neutral-950));
+    --sys-surface-inverse: light-dark(var(--ref-neutral-900), var(--ref-paper-200));
+    --sys-on-surface: light-dark(var(--ref-ink-900), var(--ref-starlight-100));
+    --sys-on-surface-muted: light-dark(var(--ref-neutral-700), var(--ref-neutral-300));
+    --sys-on-surface-subtle: light-dark(var(--ref-neutral-600), var(--ref-neutral-400));
+    --sys-on-inverse: light-dark(var(--ref-paper-200), var(--ref-ink-900));
+    --sys-border: light-dark(var(--ref-neutral-400), var(--ref-neutral-700));
+    --sys-border-subtle: light-dark(var(--ref-neutral-300), var(--ref-neutral-800));
+    --sys-border-strong: light-dark(var(--ref-neutral-500), var(--ref-neutral-400));
+    --sys-accent: light-dark(var(--ref-ink-900), var(--ref-amber-400));
+    --sys-accent-text: light-dark(var(--ref-ink-900), var(--ref-amber-400));
+    --sys-accent-ornament: light-dark(var(--ref-neutral-400), var(--ref-neutral-400));
+    --sys-on-accent: light-dark(var(--ref-neutral-000), var(--ref-neutral-1000));
+    --sys-success: light-dark(var(--ref-green-800), var(--ref-teal-500));
+    --sys-success-text: light-dark(var(--ref-green-800), var(--ref-teal-500));
+    --sys-success-ornament: light-dark(var(--ref-green-600), var(--ref-teal-500));
+    --sys-danger: light-dark(var(--ref-crimson-700), var(--ref-red-500));
+    --sys-danger-text: light-dark(var(--ref-crimson-700), var(--ref-red-500));
+    --sys-info-text: light-dark(var(--ref-ultramarine-500), var(--ref-cyan-300));
+    --sys-link: light-dark(var(--ref-ink-900), var(--ref-amber-400));
+    --sys-focus-ring: light-dark(var(--ref-ink-900), var(--ref-amber-400));
+    --sys-selection-bg: light-dark(var(--ref-paper-400), var(--ref-neutral-700));
+    --sys-selection-fg: light-dark(var(--ref-ink-900), var(--ref-starlight-100));
+    --sys-font-display: var(--ref-font-condensed);
+    --sys-font-text: var(--ref-font-mono);
+    --sys-font-ui: var(--ref-font-condensed);
+    --sys-font-mono: var(--ref-font-mono);
+    --sys-text-size-base: var(--ref-size-xs);
+    --sys-text-scale: 1.25;
+    --sys-leading-body: var(--ref-leading-snug);
+    --sys-measure: var(--ref-measure-wide);
+    --sys-radius-base: var(--ref-radius-none);
+    --sys-radius-lg: var(--ref-radius-none);
+    --sys-elevation-1: var(--ref-elev-0);
+    --sys-elevation-2: var(--ref-elev-0);
+    --sys-motion-duration: var(--ref-duration-slow);
+    --sys-ink-coverage: low;
+  }
+}

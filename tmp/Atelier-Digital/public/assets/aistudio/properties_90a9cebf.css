@@ -1,0 +1,28 @@
+/* properties.css — typed custom properties.
+   Layer: tokens | Deps: core.entry.css
+   Why: registration gives type validation and makes colour/length tokens animatable.
+   Fallback: unregistered custom properties still resolve normally, so no @supports
+   guard is required — browsers without @property simply lose typing, not the value.
+   Only tokens that animate or need a type guarantee are registered (cost control). */
+@layer tokens {
+  @property --sys-surface        { syntax: "<color>";  inherits: true; initial-value: #ffffff; }
+  @property --sys-surface-raised { syntax: "<color>";  inherits: true; initial-value: #ffffff; }
+  @property --sys-surface-sunken { syntax: "<color>";  inherits: true; initial-value: #f5f5f5; }
+  @property --sys-on-surface     { syntax: "<color>";  inherits: true; initial-value: #1a1a1a; }
+  @property --sys-on-surface-muted  { syntax: "<color>"; inherits: true; initial-value: #2c2c2c; }
+  @property --sys-on-surface-subtle { syntax: "<color>"; inherits: true; initial-value: #4a4a4a; }
+  @property --sys-border         { syntax: "<color>";  inherits: true; initial-value: #d3d3d3; }
+  @property --sys-border-strong  { syntax: "<color>";  inherits: true; initial-value: #8b8b8b; }
+  @property --sys-accent         { syntax: "<color>";  inherits: true; initial-value: #1d3fbf; }
+  @property --sys-accent-text    { syntax: "<color>";  inherits: true; initial-value: #1d3fbf; }
+  @property --sys-on-accent      { syntax: "<color>";  inherits: true; initial-value: #ffffff; }
+  @property --sys-danger-text    { syntax: "<color>";  inherits: true; initial-value: #b22222; }
+  @property --sys-focus-ring     { syntax: "<color>";  inherits: true; initial-value: #1d3fbf; }
+
+  @property --sys-space-unit     { syntax: "<length>"; inherits: true; initial-value: 4px; }
+  @property --sys-radius-base    { syntax: "<length>"; inherits: true; initial-value: 4px; }
+  @property --sys-text-size-base { syntax: "<length>"; inherits: true; initial-value: 1rem; }
+  @property --sys-text-scale     { syntax: "<number>"; inherits: true; initial-value: 1.25; }
+  @property --sys-leading-body   { syntax: "<number>"; inherits: true; initial-value: 1.6; }
+  @property --sys-motion-duration{ syntax: "<time>";   inherits: true; initial-value: 180ms; }
+}

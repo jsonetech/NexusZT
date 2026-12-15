@@ -1,0 +1,314 @@
+/* elements.css — default appearance for native HTML content elements.
+   Layer: base | Deps: typography.css, 01-tokens/cmp.css
+   Everything here is overridable by the components layer without specificity
+   fights. Interactive feedback is screen-only and neutralised by the a11y guards
+   and the print layer. Scrollbars are part of the visual language, not chrome. */
+@layer base {
+  :where(html) {
+    scrollbar-color: var(--sys-border-strong) var(--sys-surface-sunken);
+    scrollbar-width: thin;
+    scroll-behavior: smooth;
+    accent-color: var(--sys-accent);
+    caret-color: var(--sys-accent-text);
+  }
+
+  :where(::selection) {
+    background-color: var(--sys-selection-bg);
+    color: var(--sys-selection-fg);
+    text-shadow: none;
+  }
+
+  /* WebKit/Blink still need the pseudo-elements for a themed scrollbar; the
+     standard properties above cover Firefox and are declared first. */
+  :where(html)::-webkit-scrollbar { inline-size: 10px; block-size: 10px; }
+  :where(html)::-webkit-scrollbar-track { background: var(--sys-surface-sunken); }
+  :where(html)::-webkit-scrollbar-thumb {
+    background: var(--sys-border-strong);
+    border-radius: var(--ref-radius-pill);
+    border: 2px solid var(--sys-surface-sunken);
+  }
+  :where(html)::-webkit-scrollbar-thumb:hover { background: var(--sys-accent); }
+
+  :where(a) {
+    color: var(--sys-link);
+    text-decoration-line: underline;
+    text-decoration-thickness: from-font;
+    text-underline-offset: 0.18em;
+    text-decoration-skip-ink: auto;
+    transition:
+      color var(--sys-motion-duration) var(--sys-motion-ease),
+      text-decoration-color var(--sys-motion-duration) var(--sys-motion-ease);
+  }
+
+  :where(a:visited) { color: var(--sys-link-visited); }
+  :where(a:hover) { color: var(--sys-accent-text); text-decoration-thickness: 2px; }
+  :where(a:active) { color: var(--sys-on-surface); }
+
+  :where(ul, ol) {
+    padding-inline-start: calc(var(--sys-space-unit) * 6);
+    margin-block: 0 calc(var(--sys-space-unit) * 4);
+  }
+
+  :where(li) { margin-block-end: calc(var(--sys-space-unit) * 1); }
+  :where(li::marker) { color: var(--sys-accent-text); font-variant-numeric: tabular-nums; }
+  :where(li > :is(ul, ol)) { margin-block: calc(var(--sys-space-unit) * 1) 0; }
+
+  :where(dl) { margin-block: 0 calc(var(--sys-space-unit) * 4); }
+  :where(dt) {
+    font-family: var(--sys-font-ui);
+    font-weight: 600;
+    color: var(--sys-on-surface);
+    margin-block-start: calc(var(--sys-space-unit) * 3);
+  }
+  :where(dd) {
+    margin-inline-start: 0;
+    padding-inline-start: calc(var(--sys-space-unit) * 4);
+    border-inline-start: 1px solid var(--sys-border-subtle);
+    color: var(--sys-on-surface-muted);
+  }
+
+  :where(blockquote) {
+    margin-inline: 0;
+    margin-block: calc(var(--sys-space-unit) * 5);
+    padding-inline-start: calc(var(--sys-space-unit) * 5);
+    border-inline-start: var(--cmp-callout-rule-width) solid var(--cmp-quote-rule);
+    color: var(--cmp-quote-fg);
+    font-size: calc(var(--sys-text-size-base) * var(--sys-text-scale));
+    line-height: var(--ref-leading-snug);
+  }
+
+  :where(blockquote > footer, blockquote > cite) {
+    display: block;
+    margin-block-start: calc(var(--sys-space-unit) * 2);
+    font-family: var(--sys-font-ui);
+    font-size: var(--ref-size-xs);
+    font-style: normal;
+    color: var(--sys-on-surface-subtle);
+  }
+
+  :where(q) { quotes: "“" "”" "‘" "’"; }
+  :where(:lang(es) q) { quotes: "«" "»" "“" "”"; }
+  :where(:lang(fr) q) { quotes: "« " " »" "“" "”"; }
+  :where(:lang(de) q) { quotes: "„" "“" "‚" "‘"; }
+
+  :where(code, kbd, samp, pre) {
+    font-family: var(--cmp-code-font);
+    font-size: 0.92em;
+    font-variant-numeric: lining-nums tabular-nums;
+    font-variant-ligatures: none;
+  }
+
+  :where(code, samp) {
+    background-color: var(--cmp-code-bg);
+    color: var(--cmp-code-fg);
+    padding-inline: calc(var(--sys-space-unit) * 1);
+    padding-block: 1px;
+    border-radius: var(--sys-radius-base);
+  }
+
+  :where(pre) {
+    background-color: var(--cmp-code-bg);
+    color: var(--cmp-code-fg);
+    padding: calc(var(--sys-space-unit) * 4);
+    border-radius: var(--sys-radius-base);
+    border: 1px solid var(--sys-border-subtle);
+    overflow-x: auto;
+    margin-block: 0 calc(var(--sys-space-unit) * 4);
+    tab-size: 2;
+  }
+
+  :where(pre code) { background: none; padding: 0; border-radius: 0; }
+
+  :where(kbd) {
+    background-color: var(--sys-surface-sunken);
+    color: var(--sys-on-surface);
+    border: 1px solid var(--sys-border-strong);
+    border-block-end-width: 2px;
+    border-radius: var(--sys-radius-base);
+    padding-inline: calc(var(--sys-space-unit) * 1);
+    font-size: var(--ref-size-2xs);
+  }
+
+  :where(hr) {
+    border: 0;
+    border-block-start: 1px solid var(--cmp-divider-rule);
+    margin-block: calc(var(--sys-space-unit) * 8);
+    block-size: 0;
+  }
+
+  :where(mark) {
+    background-color: var(--sys-selection-bg);
+    color: var(--sys-selection-fg);
+    padding-inline: 2px;
+    border-radius: var(--ref-radius-xs);
+  }
+
+  :where(del, s) { color: var(--sys-danger-text); text-decoration-color: var(--sys-danger); }
+  :where(ins) {
+    color: var(--sys-success-text);
+    text-decoration-line: underline;
+    text-decoration-color: var(--sys-success-ornament);
+    text-decoration-thickness: 2px;
+  }
+
+  :where(abbr[title]) {
+    text-decoration-line: underline;
+    text-decoration-style: dotted;
+    text-underline-offset: 0.2em;
+    cursor: help;
+  }
+
+  :where(sub, sup) { font-size: 0.72em; line-height: 0; position: relative; vertical-align: baseline; }
+  :where(sup) { inset-block-start: -0.5em; }
+  :where(sub) { inset-block-end: -0.25em; }
+
+  :where(table) {
+    inline-size: 100%;
+    color: var(--cmp-table-fg);
+    font-variant-numeric: lining-nums tabular-nums;
+    margin-block: 0 calc(var(--sys-space-unit) * 5);
+    border-block-start: 1px solid var(--cmp-table-total-rule);
+    border-block-end: 1px solid var(--cmp-table-total-rule);
+  }
+
+  :where(caption) {
+    caption-side: block-start;
+    text-align: start;
+    font-family: var(--sys-font-ui);
+    font-size: var(--ref-size-xs);
+    color: var(--cmp-caption-fg);
+    padding-block-end: calc(var(--sys-space-unit) * 2);
+  }
+
+  :where(th, td) {
+    padding-block: var(--cmp-table-cell-pad-block);
+    padding-inline: var(--cmp-table-cell-pad-inline);
+    text-align: start;
+    vertical-align: baseline;
+    border-block-end: 1px solid var(--cmp-table-rule);
+  }
+
+  :where(th) {
+    font-family: var(--sys-font-ui);
+    font-weight: 600;
+    font-size: var(--ref-size-xs);
+    letter-spacing: var(--ref-tracking-wide);
+    color: var(--cmp-table-head-fg);
+    background-color: var(--cmp-table-head-bg);
+    white-space: nowrap;
+  }
+
+  :where(tbody tr:last-child > :is(th, td)) { border-block-end: 0; }
+  :where(tfoot th, tfoot td) {
+    font-weight: 700;
+    border-block-start: 2px solid var(--cmp-table-total-rule);
+    background-color: transparent;
+  }
+
+  :where(td[data-numeric], th[data-numeric]) { text-align: end; font-family: var(--sys-font-mono); }
+
+  :where(figure) { margin-inline: 0; margin-block: calc(var(--sys-space-unit) * 6); }
+  :where(figcaption) {
+    font-family: var(--sys-font-ui);
+    font-size: var(--ref-size-xs);
+    line-height: var(--ref-leading-snug);
+    color: var(--cmp-caption-fg);
+    margin-block-start: calc(var(--sys-space-unit) * 2);
+    max-inline-size: var(--sys-measure);
+  }
+
+  :where(img, video) { border-radius: var(--sys-radius-base); }
+  :where(svg:not([width])) { inline-size: auto; }
+
+  :where(details) {
+    border: 1px solid var(--sys-border);
+    border-radius: var(--sys-radius-base);
+    padding: calc(var(--sys-space-unit) * 3) calc(var(--sys-space-unit) * 4);
+    margin-block: 0 calc(var(--sys-space-unit) * 4);
+    background-color: var(--sys-surface);
+    transition: box-shadow var(--sys-motion-duration) var(--sys-motion-ease);
+  }
+
+  :where(details[open]) {
+    background-color: var(--sys-surface-raised);
+    box-shadow: var(--sys-elevation-1);
+  }
+
+  :where(summary) {
+    cursor: pointer;
+    font-family: var(--sys-font-ui);
+    font-weight: 600;
+    color: var(--sys-on-surface);
+    list-style-position: outside;
+  }
+
+  :where(summary::marker) { color: var(--sys-accent-text); }
+  :where(details[open] > summary) { margin-block-end: calc(var(--sys-space-unit) * 3); }
+
+  :where(dialog) {
+    background-color: var(--sys-surface-raised);
+    color: var(--sys-on-surface);
+    border: 1px solid var(--sys-border);
+    border-radius: var(--sys-radius-lg);
+    box-shadow: var(--sys-elevation-2);
+    padding: calc(var(--sys-space-unit) * 6);
+    max-inline-size: min(60ch, 92vw);
+    z-index: var(--ref-z-modal);
+  }
+
+  :where(dialog)::backdrop {
+    background-color: var(--sys-surface-inverse);
+    opacity: 0.55;
+  }
+
+  @supports (color: color-mix(in srgb, red, blue)) {
+    :where(dialog)::backdrop {
+      background-color: color-mix(in srgb, var(--sys-surface-inverse) 62%, transparent);
+      opacity: 1;
+    }
+  }
+
+  :where(button, input, select, textarea) { font-family: var(--sys-font-ui); }
+
+  :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
+    inline-size: 100%;
+    background-color: var(--cmp-field-bg);
+    color: var(--cmp-field-fg);
+    border: 1px solid var(--cmp-field-border);
+    border-radius: var(--sys-radius-base);
+    padding-block: calc(var(--sys-space-unit) * 2);
+    padding-inline: calc(var(--sys-space-unit) * 3);
+    transition: border-color var(--sys-motion-duration) var(--sys-motion-ease);
+  }
+
+  :where(input:hover, select:hover, textarea:hover) { border-color: var(--sys-accent); }
+  :where(input::placeholder, textarea::placeholder) { color: var(--sys-on-surface-subtle); opacity: 1; }
+  :where(input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="true"]) {
+    border-color: var(--cmp-field-invalid);
+    border-inline-start-width: 3px;
+  }
+  :where(input:disabled, select:disabled, textarea:disabled, button:disabled) {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  :where(fieldset) {
+    border: 1px solid var(--sys-border);
+    border-radius: var(--sys-radius-base);
+    padding: calc(var(--sys-space-unit) * 4);
+    margin-inline: 0;
+    margin-block: 0 calc(var(--sys-space-unit) * 4);
+  }
+
+  :where(legend) {
+    font-family: var(--sys-font-ui);
+    font-weight: 600;
+    font-size: var(--ref-size-xs);
+    letter-spacing: var(--ref-tracking-wide);
+    padding-inline: calc(var(--sys-space-unit) * 2);
+  }
+
+  :where(math, .u-math) { font-family: var(--sys-font-math); font-variant-numeric: lining-nums; }
+  :where(address) { font-style: normal; color: var(--sys-on-surface-muted); }
+  :where(time[data-numeric]) { font-family: var(--sys-font-mono); font-variant-numeric: tabular-nums; }
+}

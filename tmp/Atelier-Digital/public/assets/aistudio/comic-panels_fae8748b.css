@@ -1,0 +1,131 @@
+/* comic-panels.css — structural pattern for style 057 (GRAPHIC NOVEL).
+   Layer: patterns (+ print) | Deps: 04-components/_tones.css
+   A comic page is never a uniform grid: one panel dominates, others are strips.
+   The ink contour is border-strong at full weight, because in this style the
+   line is the drawing, not a separator. Halftone and speed lines are screen
+   atmosphere and are removed for print, where they would muddy the raster. */
+@layer patterns {
+  [data-pattern="comic-panels"] {
+    --panel-ink: var(--sys-border-strong);
+    --panel-rule: 4px;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    grid-auto-rows: minmax(calc(var(--sys-space-unit) * 28), auto);
+    gap: var(--panel-rule);
+    background-color: var(--panel-ink);
+    border: var(--panel-rule) solid var(--panel-ink);
+    padding: 0;
+  }
+  [data-pattern="comic-panels"] > [data-part="panel"] {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: calc(var(--sys-space-unit) * 3);
+    padding: calc(var(--sys-space-unit) * 5);
+    background-color: var(--sys-surface);
+    color: var(--sys-on-surface);
+    overflow: hidden;
+    min-inline-size: 0;
+    grid-column: span 2;
+  }
+  [data-pattern="comic-panels"] > [data-part="panel"][data-span="3"] { grid-column: span 3; }
+  [data-pattern="comic-panels"] > [data-part="panel"][data-span="4"] { grid-column: span 4; }
+  [data-pattern="comic-panels"] > [data-part="panel"][data-span="6"] { grid-column: 1 / -1; }
+  [data-pattern="comic-panels"] > [data-part="panel"][data-rows="2"] { grid-row: span 2; }
+  [data-pattern="comic-panels"] > [data-part="panel"][data-tone="action"] {
+    background-color: var(--sys-accent);
+    color: var(--sys-on-accent);
+  }
+  [data-pattern="comic-panels"] > [data-part="panel"][data-tone="night"] {
+    background-color: var(--sys-surface-inverse);
+    color: var(--sys-on-inverse);
+  }
+  [data-pattern="comic-panels"] [data-part="caption"] {
+    align-self: flex-start;
+    padding: calc(var(--sys-space-unit) * 1) calc(var(--sys-space-unit) * 3);
+    background-color: var(--sys-warning-ornament);
+    color: var(--sys-on-surface);
+    border: 2px solid var(--panel-ink);
+    font-family: var(--sys-font-ui);
+    font-size: calc(var(--sys-text-size-base) * 0.8125);
+    font-weight: 700;
+    letter-spacing: var(--sys-tracking-label);
+    text-transform: uppercase;
+  }
+  [data-pattern="comic-panels"] [data-part="bubble"] {
+    position: relative;
+    align-self: flex-start;
+    max-inline-size: 34ch;
+    padding: calc(var(--sys-space-unit) * 3) calc(var(--sys-space-unit) * 4);
+    background-color: var(--sys-surface-raised);
+    color: var(--sys-on-surface);
+    border: 3px solid var(--panel-ink);
+    border-radius: calc(var(--sys-space-unit) * 5);
+    font-family: var(--sys-font-text);
+    font-size: var(--sys-text-size-base);
+    line-height: 1.4;
+    margin-block-end: calc(var(--sys-space-unit) * 3);
+  }
+  [data-pattern="comic-panels"] [data-part="bubble"]::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-start: calc(var(--sys-space-unit) * 6);
+    inline-size: calc(var(--sys-space-unit) * 5);
+    block-size: calc(var(--sys-space-unit) * 4);
+    background-color: var(--sys-surface-raised);
+    border-inline-start: 3px solid var(--panel-ink);
+    border-block-end: 3px solid var(--panel-ink);
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+  }
+  [data-pattern="comic-panels"] [data-part="bubble"][data-variant="shout"] {
+    border-radius: 0;
+    clip-path: polygon(4% 0, 96% 2%, 100% 40%, 97% 100%, 3% 98%, 0 55%);
+    font-family: var(--sys-font-display);
+    text-transform: uppercase;
+    letter-spacing: var(--sys-tracking-display);
+  }
+  [data-pattern="comic-panels"] [data-part="sfx"] {
+    font-family: var(--sys-font-display);
+    font-size: calc(var(--sys-text-size-base) * var(--sys-text-scale) * var(--sys-text-scale));
+    line-height: 0.9;
+    text-transform: uppercase;
+    color: var(--sys-accent-ornament);
+    -webkit-text-stroke: 2px var(--panel-ink);
+    paint-order: stroke fill;
+    rotate: -6deg;
+    align-self: center;
+  }
+  [data-pattern="comic-panels"] [data-part="halftone"] {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.16;
+    background-image: radial-gradient(var(--sys-on-surface) 1px, transparent 1.6px);
+    background-size: 6px 6px;
+  }
+  [data-pattern="comic-panels"] [data-part="speedlines"] {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.2;
+    background-image: repeating-conic-gradient(from 0deg at 50% 50%, var(--sys-on-surface) 0deg 0.6deg, transparent 0.6deg 3deg);
+  }
+
+  @container doc (max-width: 44rem) {
+    [data-pattern="comic-panels"] { grid-template-columns: repeat(2, 1fr); }
+    [data-pattern="comic-panels"] > [data-part="panel"][data-span] { grid-column: span 2; }
+  }
+}
+
+@layer print {
+  @media print {
+    [data-pattern="comic-panels"] { --panel-rule: 1.4pt; break-inside: avoid-page; }
+    [data-pattern="comic-panels"] > [data-part="panel"] { padding: 4mm; break-inside: avoid-page; }
+    [data-pattern="comic-panels"] [data-part="halftone"],
+    [data-pattern="comic-panels"] [data-part="speedlines"] { display: none; }
+    [data-pattern="comic-panels"] [data-part="bubble"] { border-width: 0.8pt; }
+    [data-pattern="comic-panels"] [data-part="sfx"] { -webkit-text-stroke-width: 0.6pt; }
+  }
+}

@@ -1,0 +1,91 @@
+/* golden-grid.css — structural pattern for style 066 (MATHEMATICAL BEAUTY).
+   Layer: patterns (+ print) | Deps: 04-components/_tones.css
+   Every division is φ. The major/minor split, the nested subdivision and the
+   vertical rhythm all derive from one ratio, so the harmony is structural rather
+   than asserted. Construction lines are an opt-in overlay: they explain the
+   system on screen and are removed for the finished sheet. */
+@layer patterns {
+  [data-pattern="golden-grid"] {
+    --phi: 1.618;
+    --golden-unit: calc(var(--sys-space-unit) * 5);
+    display: grid;
+    grid-template-columns: calc(var(--phi) * 1fr) 1fr;
+    gap: var(--golden-unit);
+    align-items: start;
+    position: relative;
+    padding: var(--golden-unit);
+  }
+  [data-pattern="golden-grid"] > [data-part="major"],
+  [data-pattern="golden-grid"] > [data-part="minor"] { min-inline-size: 0; }
+  [data-pattern="golden-grid"] > [data-part="major"] {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--golden-unit) / var(--phi));
+  }
+  [data-pattern="golden-grid"] > [data-part="minor"] {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--golden-unit) / var(--phi));
+    padding-inline-start: var(--golden-unit);
+    border-inline-start: 1px solid var(--sys-border);
+  }
+  [data-pattern="golden-grid"] > [data-part="full"] { grid-column: 1 / -1; }
+
+  /* Nested subdivision: the minor column splits again by the same ratio. */
+  [data-pattern="golden-grid"] [data-part="subdivide"] {
+    display: grid;
+    grid-template-columns: calc(var(--phi) * 1fr) 1fr;
+    gap: calc(var(--golden-unit) / var(--phi));
+  }
+
+  [data-pattern="golden-grid"] [data-part="figure"] {
+    aspect-ratio: var(--phi);
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--sys-border-strong);
+    background-color: var(--sys-surface-raised);
+  }
+  [data-pattern="golden-grid"] [data-part="figure"] svg { inline-size: 100%; block-size: 100%; }
+  [data-pattern="golden-grid"] [data-part="figure"] [data-construction] {
+    stroke: var(--sys-accent-ornament);
+    stroke-width: 1;
+    fill: none;
+  }
+  [data-pattern="golden-grid"] [data-part="ratio"] {
+    font-family: var(--sys-font-math);
+    font-size: calc(var(--sys-text-size-base) * var(--sys-text-scale));
+    font-variant-numeric: lining-nums tabular-nums;
+    color: var(--sys-accent-text);
+  }
+  [data-pattern="golden-grid"] [data-part="label"] {
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * 0.6875);
+    letter-spacing: var(--sys-tracking-label);
+    text-transform: uppercase;
+    color: var(--sys-on-surface-subtle);
+  }
+
+  [data-pattern="golden-grid"][data-construction] {
+    background-image:
+      repeating-linear-gradient(to right, var(--sys-border-subtle) 0 1px, transparent 1px calc(100% / 8)),
+      repeating-linear-gradient(to bottom, var(--sys-border-subtle) 0 1px, transparent 1px var(--golden-unit));
+  }
+
+  @container doc (max-width: 44rem) {
+    [data-pattern="golden-grid"] { grid-template-columns: 1fr; }
+    [data-pattern="golden-grid"] > [data-part="minor"] {
+      padding-inline-start: 0;
+      border-inline-start: 0;
+      border-block-start: 1px solid var(--sys-border);
+      padding-block-start: var(--golden-unit);
+    }
+  }
+}
+
+@layer print {
+  @media print {
+    [data-pattern="golden-grid"] { background-image: none; break-inside: avoid-page; }
+    [data-pattern="golden-grid"] [data-part="figure"] { border-width: 0.4pt; }
+    [data-pattern="golden-grid"] > [data-part="minor"] { border-inline-start-width: 0.4pt; }
+  }
+}

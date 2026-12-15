@@ -1,0 +1,43 @@
+/* 054.css — MINIMAL LUXURY. The wealth of absence.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Taupe measured 3.50:1 on ivory, so it is a fill with black foreground and the
+   text accent moves to warm umber. Body size is 14px, not the guide's 11–12px:
+   legibility outranks the ornament of smallness (§1 priority 2), and the quiet
+   is produced by measure, leading and margins instead. */
+@layer themes {
+  [data-theme="054"] {
+    --sys-surface: var(--ref-paper-100);
+    --sys-surface-raised: var(--ref-paper-050);
+    --sys-surface-sunken: var(--ref-paper-200);
+    --sys-surface-inverse: var(--ref-ink-900);
+    --sys-on-surface: var(--ref-ink-900);
+    --sys-on-surface-muted: var(--ref-neutral-700);
+    --sys-on-surface-subtle: var(--ref-neutral-600);
+    --sys-on-inverse: var(--ref-paper-100);
+    --sys-border: var(--ref-taupe-500);
+    --sys-border-subtle: var(--ref-neutral-300);
+    --sys-border-strong: var(--ref-neutral-500);
+    --sys-accent: var(--ref-taupe-500);
+    --sys-accent-text: var(--ref-ink-600);
+    --sys-accent-ornament: var(--ref-gold-600);
+    --sys-on-accent: var(--ref-neutral-1000);
+    --sys-danger-text: var(--ref-crimson-700);
+    --sys-info-text: var(--ref-ultramarine-500);
+    --sys-link: var(--ref-ink-600);
+    --sys-focus-ring: var(--ref-ink-600);
+    --sys-selection-bg: var(--ref-paper-300);
+    --sys-selection-fg: var(--ref-ink-900);
+    --sys-font-display: var(--ref-font-oldstyle);
+    --sys-font-text: var(--ref-font-ui);
+    --sys-text-size-base: var(--ref-size-xs);
+    --sys-text-scale: 1.25;
+    --sys-leading-body: var(--ref-leading-airy);
+    --sys-tracking-display: var(--ref-tracking-wide);
+    --sys-radius-base: var(--ref-radius-xs);
+    --sys-radius-lg: var(--ref-radius-xs);
+    --sys-elevation-1: var(--ref-elev-0);
+    --sys-elevation-2: var(--ref-elev-0);
+    --sys-paper-margin-inline: 32mm;
+    --sys-ink-coverage: low;
+  }
+}

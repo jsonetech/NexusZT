@@ -1,0 +1,36 @@
+/* 015.css — MONOCHROMATIC DEPTH. One hue, infinite steps.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Hierarchy is built from tonal steps only. The three ink levels are ordered by
+   luminance so the ramp is monotonic on both branches; a single cyan accent is
+   allowed to break the monochrome for no more than a call to action. */
+@layer themes {
+  [data-theme="015"] {
+    --sys-surface: light-dark(var(--ref-neutral-050), var(--ref-void-990));
+    --sys-surface-raised: light-dark(var(--ref-neutral-000), var(--ref-night-800));
+    --sys-surface-sunken: light-dark(var(--ref-neutral-200), var(--ref-neutral-1000));
+    --sys-surface-inverse: light-dark(var(--ref-void-990), var(--ref-paper-200));
+    --sys-on-surface: light-dark(var(--ref-ink-900), var(--ref-starlight-100));
+    --sys-on-surface-muted: light-dark(var(--ref-neutral-700), var(--ref-neutral-300));
+    --sys-on-surface-subtle: light-dark(var(--ref-neutral-600), var(--ref-neutral-400));
+    --sys-on-inverse: light-dark(var(--ref-starlight-100), var(--ref-ink-900));
+    --sys-border: light-dark(var(--ref-neutral-300), var(--ref-neutral-700));
+    --sys-border-subtle: light-dark(var(--ref-neutral-200), var(--ref-neutral-800));
+    --sys-border-strong: light-dark(var(--ref-neutral-500), var(--ref-neutral-400));
+    --sys-accent: light-dark(var(--ref-ultramarine-500), var(--ref-cyan-300));
+    --sys-accent-text: light-dark(var(--ref-ultramarine-500), var(--ref-cyan-300));
+    --sys-accent-ornament: light-dark(var(--ref-ultramarine-500), var(--ref-cyan-400));
+    --sys-on-accent: light-dark(var(--ref-neutral-000), var(--ref-void-950));
+    --sys-danger-text: light-dark(var(--ref-crimson-700), var(--ref-red-500));
+    --sys-info-text: light-dark(var(--ref-ultramarine-500), var(--ref-cyan-300));
+    --sys-link: light-dark(var(--ref-ultramarine-500), var(--ref-cyan-300));
+    --sys-focus-ring: light-dark(var(--ref-ultramarine-500), var(--ref-cyan-300));
+    --sys-selection-bg: light-dark(var(--ref-neutral-200), var(--ref-night-800));
+    --sys-selection-fg: light-dark(var(--ref-ink-900), var(--ref-starlight-100));
+    --sys-font-display: var(--ref-font-ui);
+    --sys-font-text: var(--ref-font-ui);
+    --sys-radius-base: var(--ref-radius-sm);
+    --sys-radius-lg: var(--ref-radius-md);
+    --sys-elevation-1: var(--ref-elev-1);
+    --sys-ink-coverage: low;
+  }
+}

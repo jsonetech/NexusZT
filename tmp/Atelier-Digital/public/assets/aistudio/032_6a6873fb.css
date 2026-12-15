@@ -1,0 +1,36 @@
+/* 032.css — RETRO MUSIC. Vinyl warmth, aged paper, worn type.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Mustard is ornament: on this paper it cannot carry text. Maroon takes the
+   accent role and clears AA on both the sheet and the raised sleeve. The vinyl
+   grooves and distress are decorative nodes stripped in print. */
+@layer themes {
+  [data-theme="032"] {
+    --sys-surface: var(--ref-paper-300);
+    --sys-surface-raised: var(--ref-paper-200);
+    --sys-surface-sunken: var(--ref-paper-400);
+    --sys-surface-inverse: var(--ref-ink-800);
+    --sys-on-surface: var(--ref-ink-700);
+    --sys-on-surface-muted: var(--ref-ink-600);
+    --sys-on-surface-subtle: var(--ref-neutral-600);
+    --sys-on-inverse: var(--ref-paper-300);
+    --sys-border: var(--ref-stone-400);
+    --sys-border-subtle: var(--ref-neutral-300);
+    --sys-border-strong: var(--ref-neutral-500);
+    --sys-accent: var(--ref-crimson-700);
+    --sys-accent-text: var(--ref-crimson-700);
+    --sys-accent-ornament: var(--ref-gold-600);
+    --sys-on-accent: var(--ref-neutral-000);
+    --sys-success-ornament: var(--ref-green-800);
+    --sys-focus-ring: var(--ref-crimson-700);
+    --sys-selection-bg: var(--ref-paper-400);
+    --sys-selection-fg: var(--ref-ink-700);
+    --sys-font-display: var(--ref-font-heavy);
+    --sys-font-text: var(--ref-font-ui);
+    --sys-font-mono: var(--ref-font-mono);
+    --sys-text-scale: 1.414;
+    --sys-radius-base: var(--ref-radius-sm);
+    --sys-radius-lg: var(--ref-radius-md);
+    --sys-elevation-1: var(--ref-elev-1);
+    --sys-ink-coverage: medium;
+  }
+}

@@ -1,0 +1,88 @@
+/* ticker-tape.css — structural pattern for style 153 (STOCK TICKER TAPE).
+   Layer: patterns (+ print) | Deps: 04-components/_tones.css
+   The tape is a continuous strip, not a table: perforations run along both edges
+   and every quote occupies a fixed-width cell so columns align across the roll.
+   Direction is printed as a sign and an arrow as well as a colour, because a
+   red/green-only tape is unreadable to a colour-blind trader and useless in a
+   monochrome archive scan. */
+@layer patterns {
+  [data-pattern="ticker-tape"] {
+    --cell-width: 16ch;
+    position: relative;
+    padding-block: calc(var(--sys-space-unit) * 4);
+    background-color: var(--sys-surface);
+    border-block: 1px solid var(--sys-border-strong);
+    overflow: hidden;
+  }
+
+  /* Perforation: the sprocket holes that make the strip a physical object. */
+  [data-pattern="ticker-tape"]::before,
+  [data-pattern="ticker-tape"]::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    block-size: calc(var(--sys-space-unit) * 2);
+    background-image: radial-gradient(circle at 50% 50%, var(--sys-border-strong) 1.5px, transparent 2px);
+    background-size: calc(var(--sys-space-unit) * 4) 100%;
+    opacity: 0.6;
+  }
+  [data-pattern="ticker-tape"]::before { inset-block-start: calc(var(--sys-space-unit) * 1); }
+  [data-pattern="ticker-tape"]::after { inset-block-end: calc(var(--sys-space-unit) * 1); }
+
+  [data-pattern="ticker-tape"] > [data-part="roll"] {
+    display: flex;
+    gap: 0;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    padding-block: calc(var(--sys-space-unit) * 2);
+    scrollbar-width: thin;
+    scrollbar-color: var(--sys-border-strong) var(--sys-surface-sunken);
+    mask-image: linear-gradient(90deg, transparent, var(--sys-on-surface) 4%, var(--sys-on-surface) 96%, transparent);
+  }
+  [data-pattern="ticker-tape"][data-running] > [data-part="roll"] { animation: ticker-advance 40s linear infinite; }
+  @keyframes ticker-advance { to { translate: -50% 0; } }
+
+  [data-pattern="ticker-tape"] [data-part="quote"] {
+    flex: 0 0 var(--cell-width);
+    display: grid;
+    gap: 0;
+    padding-inline: calc(var(--sys-space-unit) * 2);
+    border-inline-end: 1px dotted var(--sys-border);
+    font-family: var(--sys-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: calc(var(--sys-text-size-base) * 0.875);
+    color: var(--sys-on-surface);
+  }
+  [data-pattern="ticker-tape"] [data-part="symbol"] { font-weight: 700; letter-spacing: var(--sys-tracking-label); }
+  [data-pattern="ticker-tape"] [data-part="price"] { font-size: calc(var(--sys-text-size-base) * 1.0625); }
+  [data-pattern="ticker-tape"] [data-part="change"] { font-size: calc(var(--sys-text-size-base) * 0.75); color: var(--sys-on-surface-muted); }
+  [data-pattern="ticker-tape"] [data-part="quote"][data-direction="up"] [data-part="change"] { color: var(--sys-success-text); }
+  [data-pattern="ticker-tape"] [data-part="quote"][data-direction="down"] [data-part="change"] { color: var(--sys-danger-text); }
+  [data-pattern="ticker-tape"] [data-part="quote"][data-direction="up"] [data-part="change"]::before { content: "▲ "; }
+  [data-pattern="ticker-tape"] [data-part="quote"][data-direction="down"] [data-part="change"]::before { content: "▼ "; }
+  [data-pattern="ticker-tape"] [data-part="quote"][data-halted] { opacity: 0.55; }
+  [data-pattern="ticker-tape"] [data-part="quote"][data-halted] [data-part="change"]::before { content: "‖ "; }
+
+  [data-pattern="ticker-tape"] > [data-part="stamp"] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--sys-space-unit) * 2) calc(var(--sys-space-unit) * 5);
+    padding-inline: calc(var(--sys-space-unit) * 3);
+    padding-block-start: calc(var(--sys-space-unit) * 2);
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * 0.6875);
+    letter-spacing: var(--sys-tracking-label);
+    text-transform: uppercase;
+    color: var(--sys-on-surface-subtle);
+  }
+}
+
+@layer print {
+  @media print {
+    [data-pattern="ticker-tape"] { border-block-width: 0.6pt; break-inside: avoid-page; }
+    [data-pattern="ticker-tape"] > [data-part="roll"] { animation: none; overflow: visible; flex-wrap: wrap; mask-image: none; }
+    [data-pattern="ticker-tape"] [data-part="quote"] { flex: 0 0 25%; border-inline-end-width: 0.3pt; font-size: 8.5pt; }
+    [data-pattern="ticker-tape"]::before,
+    [data-pattern="ticker-tape"]::after { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  }
+}

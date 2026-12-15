@@ -1,0 +1,43 @@
+/* 078.css — BEAUTY EDITORIAL. Skin as canvas: soft light, couture serifs.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Sibling of 012 but warm: 012 is white tension, 078 is ivory and diffuse light.
+   Lip red carries the accent because it clears AA on this substrate; gold is a
+   hairline only. Shadows stay at the softest step — hard light is the one thing
+   this style forbids. */
+@layer themes {
+  [data-theme="078"] {
+    --sys-surface: var(--ref-paper-050);
+    --sys-surface-raised: var(--ref-neutral-000);
+    --sys-surface-sunken: var(--ref-paper-100);
+    --sys-surface-inverse: var(--ref-ink-800);
+    --sys-on-surface: var(--ref-ink-900);
+    --sys-on-surface-muted: var(--ref-neutral-700);
+    --sys-on-surface-subtle: var(--ref-neutral-600);
+    --sys-on-inverse: var(--ref-paper-050);
+    --sys-border: var(--ref-neutral-300);
+    --sys-border-subtle: var(--ref-neutral-200);
+    --sys-border-strong: var(--ref-neutral-500);
+    --sys-accent: var(--ref-vermilion-500);
+    --sys-accent-text: var(--ref-vermilion-500);
+    --sys-accent-ornament: var(--ref-gold-500);
+    --sys-on-accent: var(--ref-neutral-000);
+    --sys-danger-text: var(--ref-crimson-700);
+    --sys-info-text: var(--ref-ultramarine-500);
+    --sys-link: var(--ref-vermilion-500);
+    --sys-focus-ring: var(--ref-vermilion-500);
+    --sys-selection-bg: var(--ref-paper-200);
+    --sys-selection-fg: var(--ref-ink-900);
+    --sys-font-display: var(--ref-font-display);
+    --sys-font-text: var(--ref-font-ui);
+    --sys-font-ui: var(--ref-font-ui);
+    --sys-text-scale: 1.5;
+    --sys-leading-body: var(--ref-leading-body);
+    --sys-measure: var(--ref-measure-narrow);
+    --sys-radius-base: var(--ref-radius-xs);
+    --sys-radius-lg: var(--ref-radius-xs);
+    --sys-elevation-1: var(--ref-elev-1);
+    --sys-elevation-2: var(--ref-elev-1);
+    --sys-paper-margin-inline: 26mm;
+    --sys-ink-coverage: low;
+  }
+}

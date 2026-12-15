@@ -1,0 +1,142 @@
+/* syntax-tree.css — structural pattern for style 150 (LINGUISTIC TREE).
+   Layer: patterns (+ print) | Deps: 04-components/_tones.css
+   A constituent tree is read top-down: the mother node licenses its daughters,
+   and only terminal nodes carry words. That asymmetry is encoded twice — by
+   shape (phrasal box vs bare lexical item) and by weight — so the analysis stays
+   legible when hue is removed. Branch colour marks the projection line, never
+   the meaning; every label is written out in full. */
+@layer patterns {
+  [data-pattern="syntax-tree"] {
+    --tree-gap: calc(var(--sys-space-unit) * 6);
+    --branch-color: var(--sys-accent-text);
+    display: grid;
+    gap: var(--tree-gap);
+    padding: calc(var(--sys-space-unit) * 8);
+    background-color: var(--sys-surface);
+    border: 1px solid var(--sys-border);
+    border-radius: var(--sys-radius-base);
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-color: var(--sys-border-strong) var(--sys-surface-sunken);
+    scrollbar-width: thin;
+  }
+
+  [data-pattern="syntax-tree"] ul {
+    display: flex;
+    justify-content: center;
+    gap: var(--tree-gap);
+    list-style: none;
+    margin: 0;
+    padding-block-start: calc(var(--sys-space-unit) * 6);
+    position: relative;
+  }
+  [data-pattern="syntax-tree"] > ul { padding-block-start: 0; }
+
+  [data-pattern="syntax-tree"] li {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+    padding-block-start: calc(var(--sys-space-unit) * 6);
+    min-inline-size: 0;
+  }
+  [data-pattern="syntax-tree"] > ul > li { padding-block-start: 0; }
+
+  /* One vertical drop per node, one horizontal bar per sibling group. */
+  [data-pattern="syntax-tree"] li::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 50%;
+    inline-size: 1px;
+    block-size: calc(var(--sys-space-unit) * 6);
+    background-color: var(--branch-color);
+  }
+  [data-pattern="syntax-tree"] > ul > li::before { display: none; }
+  [data-pattern="syntax-tree"] ul::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 50%;
+    block-size: 1px;
+    background-color: var(--branch-color);
+  }
+  [data-pattern="syntax-tree"] > ul::before { display: none; }
+  [data-pattern="syntax-tree"] li:first-child::after,
+  [data-pattern="syntax-tree"] li:last-child::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    inline-size: 50%;
+    block-size: 1px;
+    background-color: var(--branch-color);
+  }
+  [data-pattern="syntax-tree"] li:first-child::after { inset-inline-start: 50%; }
+  [data-pattern="syntax-tree"] li:last-child::after { inset-inline-end: 50%; }
+  [data-pattern="syntax-tree"] li:only-child::after { display: none; }
+
+  [data-pattern="syntax-tree"] [data-part="node"] {
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * 0.875);
+    font-weight: 600;
+    letter-spacing: var(--sys-tracking-label);
+    color: var(--sys-on-surface);
+    padding: calc(var(--sys-space-unit) * 1) calc(var(--sys-space-unit) * 2);
+    border: 1px solid var(--sys-border-strong);
+    border-radius: var(--sys-radius-base);
+    background-color: var(--sys-surface-raised);
+    white-space: nowrap;
+  }
+  [data-pattern="syntax-tree"] [data-part="node"][data-category="head"] {
+    border-color: var(--sys-accent);
+    color: var(--sys-accent-text);
+  }
+  [data-pattern="syntax-tree"] [data-part="node"][data-category="moved"] {
+    border-style: dashed;
+    border-color: var(--sys-danger);
+    color: var(--sys-danger-text);
+  }
+
+  /* Terminals are bare words: no box, no rule, italic — the sentence itself. */
+  [data-pattern="syntax-tree"] [data-part="terminal"] {
+    font-family: var(--sys-font-text);
+    font-style: italic;
+    font-size: var(--sys-text-size-base);
+    color: var(--sys-on-surface);
+    padding-block-start: calc(var(--sys-space-unit) * 2);
+    border-block-start: 0;
+    white-space: nowrap;
+  }
+  [data-pattern="syntax-tree"] [data-part="trace"] {
+    font-family: var(--sys-font-mono);
+    font-style: normal;
+    color: var(--sys-accent-text);
+  }
+
+  [data-pattern="syntax-tree"] > [data-part="sentence"] {
+    font-family: var(--sys-font-text);
+    font-size: calc(var(--sys-text-size-base) * var(--sys-text-scale));
+    color: var(--sys-on-surface);
+    padding-block-end: calc(var(--sys-space-unit) * 3);
+    border-block-end: 1px solid var(--sys-border);
+  }
+  [data-pattern="syntax-tree"] > [data-part="legend"] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--sys-space-unit) * 2) calc(var(--sys-space-unit) * 5);
+    font-family: var(--sys-font-ui);
+    font-size: calc(var(--sys-text-size-base) * 0.8125);
+    color: var(--sys-on-surface-muted);
+  }
+}
+
+@layer print {
+  @media print {
+    [data-pattern="syntax-tree"] { padding: 5mm; border-width: 0.4pt; overflow: visible; break-inside: avoid-page; }
+    [data-pattern="syntax-tree"] li::before,
+    [data-pattern="syntax-tree"] ul::before,
+    [data-pattern="syntax-tree"] li::after { background-color: var(--sys-on-surface); }
+    [data-pattern="syntax-tree"] [data-part="node"] { border-width: 0.4pt; font-size: 8.5pt; }
+    [data-pattern="syntax-tree"] [data-part="terminal"] { font-size: 10pt; }
+  }
+}

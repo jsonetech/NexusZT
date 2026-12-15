@@ -1,0 +1,167 @@
+/* utilities.css — single-purpose overrides, the last word before print.
+   Layer: utilities | Deps: 01-tokens/{ref,sys.base}.css
+   API: class for the property, data-space="0..9" for the amount, so one scale
+   drives every spacing utility instead of eighty hard-coded classes.
+   Utilities may read --ref-* scales (spacing, measure); components may not.
+   !important appears only in the sanctioned visibility helpers. */
+@layer utilities {
+  :where([data-space="0"]) { --u-space: 0; }
+  :where([data-space="1"]) { --u-space: calc(var(--sys-space-unit) * 1); }
+  :where([data-space="2"]) { --u-space: calc(var(--sys-space-unit) * 2); }
+  :where([data-space="3"]) { --u-space: calc(var(--sys-space-unit) * 3); }
+  :where([data-space="4"]) { --u-space: calc(var(--sys-space-unit) * 4); }
+  :where([data-space="5"]) { --u-space: calc(var(--sys-space-unit) * 5); }
+  :where([data-space="6"]) { --u-space: calc(var(--sys-space-unit) * 6); }
+  :where([data-space="7"]) { --u-space: calc(var(--sys-space-unit) * 7); }
+  :where([data-space="8"]) { --u-space: calc(var(--sys-space-unit) * 8); }
+  :where([data-space="9"]) { --u-space: calc(var(--sys-space-unit) * 9); }
+
+  .u-mbs { margin-block-start: var(--u-space, calc(var(--sys-space-unit) * 4)); }
+  .u-mbe { margin-block-end: var(--u-space, calc(var(--sys-space-unit) * 4)); }
+  .u-mis { margin-inline-start: var(--u-space, calc(var(--sys-space-unit) * 4)); }
+  .u-mie { margin-inline-end: var(--u-space, calc(var(--sys-space-unit) * 4)); }
+  .u-mb  { margin-block: var(--u-space, calc(var(--sys-space-unit) * 4)); }
+  .u-mi  { margin-inline: var(--u-space, calc(var(--sys-space-unit) * 4)); }
+  .u-pbs { padding-block-start: var(--u-space, calc(var(--sys-space-unit) * 4)); }
+  .u-pbe { padding-block-end: var(--u-space, calc(var(--sys-space-unit) * 4)); }
+  .u-pis { padding-inline-start: var(--u-space, calc(var(--sys-space-unit) * 4)); }
+  .u-pie { padding-inline-end: var(--u-space, calc(var(--sys-space-unit) * 4)); }
+  .u-pb  { padding-block: var(--u-space, calc(var(--sys-space-unit) * 4)); }
+  .u-pi  { padding-inline: var(--u-space, calc(var(--sys-space-unit) * 4)); }
+  .u-gap { gap: var(--u-space, calc(var(--sys-space-unit) * 4)); }
+  .u-m-0 { margin: 0; }
+  .u-p-0 { padding: 0; }
+
+  .u-measure        { max-inline-size: var(--sys-measure); }
+  .u-measure-narrow { max-inline-size: var(--ref-measure-narrow); }
+  .u-measure-wide   { max-inline-size: var(--ref-measure-wide); }
+  .u-measure-none   { max-inline-size: none; }
+  .u-full           { inline-size: 100%; }
+  .u-auto-inline    { margin-inline: auto; }
+
+  .u-text-start   { text-align: start; }
+  .u-text-center  { text-align: center; }
+  .u-text-end     { text-align: end; }
+  .u-justify      { text-align: justify; hyphens: auto; }
+  .u-nowrap       { white-space: nowrap; }
+  .u-pre          { white-space: pre-wrap; }
+  .u-break-word   { overflow-wrap: anywhere; word-break: break-word; }
+  .u-tabular      { font-variant-numeric: lining-nums tabular-nums; }
+  .u-oldstyle     { font-variant-numeric: oldstyle-nums proportional-nums; }
+  .u-font-display { font-family: var(--sys-font-display); }
+  .u-font-text    { font-family: var(--sys-font-text); }
+  .u-font-ui      { font-family: var(--sys-font-ui); }
+  .u-font-mono    { font-family: var(--sys-font-mono); }
+  .u-font-math    { font-family: var(--sys-font-math); }
+  .u-weight-light { font-weight: 300; }
+  .u-weight-bold  { font-weight: 700; }
+  .u-italic       { font-style: italic; }
+  .u-caps         { text-transform: uppercase; letter-spacing: var(--sys-tracking-label); }
+  .u-small-caps   { font-variant-caps: all-small-caps; letter-spacing: var(--ref-tracking-wide); }
+
+  .u-truncate {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-inline-size: 0;
+  }
+
+  .u-clamp-2, .u-clamp-3, .u-clamp-4 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .u-clamp-2 { -webkit-line-clamp: 2; line-clamp: 2; }
+  .u-clamp-3 { -webkit-line-clamp: 3; line-clamp: 3; }
+  .u-clamp-4 { -webkit-line-clamp: 4; line-clamp: 4; }
+
+  /* Tones recolour a subtree by rewriting semantic roles, so every nested
+     component follows without knowing the tone exists. */
+  .u-tone-neutral {
+    --sys-accent-text: var(--sys-on-surface);
+    --sys-accent-ornament: var(--sys-border-strong);
+    background-color: var(--sys-surface-sunken);
+    color: var(--sys-on-surface);
+  }
+  .u-tone-info {
+    --sys-accent-text: var(--sys-info-text);
+    --sys-accent-ornament: var(--sys-info);
+    background-color: var(--sys-surface-sunken);
+    color: var(--sys-on-surface);
+  }
+  .u-tone-success {
+    --sys-accent-text: var(--sys-success-text);
+    --sys-accent-ornament: var(--sys-success-ornament);
+    background-color: var(--sys-surface-sunken);
+    color: var(--sys-on-surface);
+  }
+  .u-tone-warning {
+    --sys-accent-text: var(--sys-warning-text);
+    --sys-accent-ornament: var(--sys-warning-ornament);
+    background-color: var(--sys-surface-sunken);
+    color: var(--sys-on-surface);
+  }
+  .u-tone-danger {
+    --sys-accent-text: var(--sys-danger-text);
+    --sys-accent-ornament: var(--sys-danger);
+    background-color: var(--sys-surface-sunken);
+    color: var(--sys-on-surface);
+  }
+  .u-tone-inverse {
+    background-color: var(--sys-surface-inverse);
+    color: var(--sys-on-inverse);
+    --sys-on-surface: var(--sys-on-inverse);
+    --sys-border: var(--sys-on-inverse);
+  }
+
+  .u-fg-muted   { color: var(--sys-on-surface-muted); }
+  .u-fg-subtle  { color: var(--sys-on-surface-subtle); }
+  .u-fg-accent  { color: var(--sys-accent-text); }
+  .u-fg-danger  { color: var(--sys-danger-text); }
+  .u-bg-raised  { background-color: var(--sys-surface-raised); }
+  .u-bg-sunken  { background-color: var(--sys-surface-sunken); }
+  .u-border     { border: 1px solid var(--sys-border); }
+  .u-border-strong { border: 1px solid var(--sys-border-strong); }
+  .u-radius     { border-radius: var(--sys-radius-base); }
+  .u-radius-lg  { border-radius: var(--sys-radius-lg); }
+  .u-radius-0   { border-radius: 0; }
+  .u-shadow-1   { box-shadow: var(--sys-elevation-1); }
+  .u-shadow-2   { box-shadow: var(--sys-elevation-2); }
+  .u-shadow-0   { box-shadow: none; }
+
+  .u-scroll-x {
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-color: var(--sys-border-strong) var(--sys-surface-sunken);
+    scrollbar-width: thin;
+  }
+  .u-scroll-y { overflow-y: auto; overscroll-behavior-block: contain; }
+  .u-sticky   { position: sticky; inset-block-start: 0; z-index: var(--ref-z-sticky); }
+  .u-relative { position: relative; }
+  .u-hidden   { display: none; }
+  .u-block    { display: block; }
+  .u-flex     { display: flex; }
+  .u-grid     { display: grid; }
+  .u-pointer  { cursor: pointer; }
+
+  .u-no-break     { break-inside: avoid; }
+  .u-break-before { break-before: page; }
+  .u-break-after  { break-after: page; }
+  .u-keep-next    { break-after: avoid-page; }
+  .u-avoid-break  { break-inside: avoid-page; }
+
+  /* Sanctioned !important (#2): medium visibility must beat any theme or print
+     rule. print-only is hidden on screen by layer order instead, so its natural
+     display value is preserved when it becomes visible. */
+  @media screen {
+    .u-print-only { display: none; }
+  }
+  @media print {
+    .u-screen-only { display: none !important; }
+    .u-print-only  { display: revert; }
+  }
+
+  .u-print-grayscale { filter: grayscale(1); }
+  .u-print-exact     { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

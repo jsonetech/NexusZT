@@ -1,0 +1,67 @@
+/* mondrian.css — structural pattern for style 047 (DE STIJL).
+   Layer: patterns (+ print) | Deps: 04-components/_tones.css
+   Orthogonal only: no diagonals, no curves. The three planes borrow the semantic
+   danger / info / warning roles, so the primaries follow the theme instead of
+   being hard-coded, and the black grid is the border role at full strength. */
+@layer patterns {
+  [data-pattern="mondrian"] {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    grid-auto-rows: minmax(calc(var(--sys-space-unit) * 16), auto);
+    gap: var(--mondrian-rule, 4px);
+    background-color: var(--sys-border-strong);
+    border: var(--mondrian-rule, 4px) solid var(--sys-border-strong);
+    border-radius: 0;
+  }
+  [data-pattern="mondrian"] > [data-part="cell"] {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: calc(var(--sys-space-unit) * 2);
+    padding: calc(var(--sys-space-unit) * 4);
+    background-color: var(--sys-surface);
+    color: var(--sys-on-surface);
+    min-inline-size: 0;
+    border-radius: 0;
+  }
+  [data-pattern="mondrian"] > [data-part="cell"][data-plane="red"] { background-color: var(--sys-danger); color: var(--sys-on-danger); }
+  [data-pattern="mondrian"] > [data-part="cell"][data-plane="blue"] { background-color: var(--sys-info); color: var(--sys-on-accent); }
+  [data-pattern="mondrian"] > [data-part="cell"][data-plane="yellow"] { background-color: var(--sys-warning-ornament); color: var(--sys-on-surface); }
+  [data-pattern="mondrian"] > [data-part="cell"][data-plane="black"] { background-color: var(--sys-surface-inverse); color: var(--sys-on-inverse); }
+  [data-pattern="mondrian"] > [data-part="cell"][data-span="2"] { grid-column: span 2; }
+  [data-pattern="mondrian"] > [data-part="cell"][data-span="3"] { grid-column: span 3; }
+  [data-pattern="mondrian"] > [data-part="cell"][data-span="4"] { grid-column: span 4; }
+  [data-pattern="mondrian"] > [data-part="cell"][data-span="6"] { grid-column: 1 / -1; }
+  [data-pattern="mondrian"] > [data-part="cell"][data-rows="2"] { grid-row: span 2; }
+  [data-pattern="mondrian"] [data-part="title"] {
+    font-family: var(--sys-font-display);
+    font-size: calc(var(--sys-text-size-base) * var(--sys-text-scale) * var(--sys-text-scale));
+    line-height: var(--sys-leading-tight);
+    letter-spacing: var(--sys-tracking-display);
+    text-transform: uppercase;
+    margin: 0;
+  }
+  [data-pattern="mondrian"] [data-part="meta"] {
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * 0.75);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--sys-tracking-label);
+  }
+
+  @container doc (max-width: 40rem) {
+    [data-pattern="mondrian"] { grid-template-columns: repeat(2, 1fr); }
+    [data-pattern="mondrian"] > [data-part="cell"][data-span] { grid-column: span 2; }
+  }
+}
+
+@layer print {
+  @media print {
+    [data-pattern="mondrian"] {
+      --mondrian-rule: 1.2pt;
+      break-inside: avoid-page;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+    [data-pattern="mondrian"] > [data-part="cell"] { padding: 4mm; break-inside: avoid-page; }
+  }
+}

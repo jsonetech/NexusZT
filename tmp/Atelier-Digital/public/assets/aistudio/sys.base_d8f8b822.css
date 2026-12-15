@@ -1,0 +1,130 @@
+/* sys.base.css — level 2 semantic roles. THE ONLY layer a theme may override.
+   Layer: tokens (+ print) | Deps: ref.css
+   Recomputation boundary: registered custom properties (@property) resolve var()
+   and light-dark() at computed-value time on the element where they are declared.
+   Declaring them only on :root would freeze the light scheme and freeze theme
+   overrides for every descendant. The selector therefore repeats the whole block
+   on each theming boundary so values are recomputed with the local color-scheme.
+   Colour provenance: pairs marked [V] were computed during the Fase 1 audit.
+   Pairs marked [VERIFICAR] are pending tools/contrast-fit.mjs. */
+@layer tokens {
+  :where(:root, [data-theme], [data-scheme]) {
+    color-scheme: light dark;
+
+    /* Surfaces — [V] #ffffff / #f5f5f5 verified as AA substrates for ink-900. */
+    --sys-surface: var(--ref-neutral-000);
+    --sys-surface-raised: var(--ref-neutral-000);
+    --sys-surface-sunken: var(--ref-neutral-050);
+    --sys-surface-inverse: var(--ref-neutral-900);
+
+    /* Text — three verified steps. The scale stops at #4a4a4a rather than
+       shipping an unverified lighter grey. */
+    --sys-on-surface: var(--ref-ink-900);           /* [V] on 000/050/paper-050/200 */
+    --sys-on-surface-muted: var(--ref-neutral-700); /* [V] #2c2c2c on paper-050 */
+    --sys-on-surface-subtle: var(--ref-neutral-600);/* [V] #4a4a4a on paper-200 */
+    --sys-on-inverse: var(--ref-paper-200);         /* [V] #f5edd7 on #1a120b */
+
+    /* Decorative rule vs UI boundary: only the latter is bound by WCAG 1.4.11. */
+    --sys-border: var(--ref-neutral-300);
+    --sys-border-subtle: var(--ref-neutral-200);
+    --sys-border-strong: var(--ref-neutral-400);    /* [V] 3.21:1 on paper-050 */
+
+    --sys-accent: var(--ref-indigo-600);            /* [V] */
+    --sys-accent-text: var(--ref-indigo-600);       /* [V] */
+    --sys-accent-ornament: var(--ref-indigo-600);
+    --sys-on-accent: var(--ref-neutral-000);        /* [V] symmetric pair */
+
+    /* warning/success have no verified hue-specific text colour yet: they alias to
+       ink and carry hue in the ornament token only. Status must be conveyed by
+       icon + label, never by colour alone (WCAG 1.4.1). */
+    --sys-danger: var(--ref-vermilion-500);         /* [V] on paper-200 */
+    --sys-danger-text: var(--ref-vermilion-500);    /* [V] */
+    --sys-on-danger: var(--ref-neutral-000);        /* [V] symmetric */
+    --sys-warning: var(--ref-amber-500);
+    --sys-warning-text: var(--ref-ink-900);
+    --sys-warning-ornament: var(--ref-amber-500);
+    --sys-success: var(--ref-green-600);
+    --sys-success-text: var(--ref-ink-900);
+    --sys-success-ornament: var(--ref-green-600);
+    --sys-info: var(--ref-ultramarine-500);         /* [V] on paper-200 */
+    --sys-info-text: var(--ref-ultramarine-500);    /* [V] */
+
+    --sys-link: var(--ref-ultramarine-500);         /* [V] */
+    --sys-link-visited: var(--ref-crimson-700);
+    --sys-focus-ring: var(--ref-indigo-600);        /* [V] >= 3:1 on surface */
+    --sys-focus-ring-width: 2px;
+    --sys-focus-ring-offset: 2px;
+    --sys-selection-bg: var(--ref-paper-200);
+    --sys-selection-fg: var(--ref-ink-900);         /* [V] */
+
+    --sys-font-display: var(--ref-font-display);
+    --sys-font-text: var(--ref-font-text);
+    --sys-font-ui: var(--ref-font-ui);
+    --sys-font-mono: var(--ref-font-mono);
+    --sys-font-math: var(--ref-font-math);
+    --sys-text-size-base: var(--ref-size-sm);
+    --sys-text-scale: 1.25;
+    --sys-leading-body: var(--ref-leading-body);
+    --sys-leading-tight: var(--ref-leading-tight);
+    --sys-tracking-display: var(--ref-tracking-tight);
+    --sys-tracking-label: var(--ref-tracking-label);
+    --sys-measure: var(--ref-measure-base);
+
+    --sys-space-unit: var(--ref-space-1);
+    --sys-radius-base: var(--ref-radius-sm);
+    --sys-radius-lg: var(--ref-radius-lg);
+    --sys-elevation-1: var(--ref-elev-1);
+    --sys-elevation-2: var(--ref-elev-2);
+
+    --sys-motion-duration: var(--ref-duration-base);
+    --sys-motion-ease: var(--ref-ease-out);
+
+    --sys-paper-margin-block: 18mm;
+    --sys-paper-margin-inline: 20mm;
+    --sys-ink-coverage: low;
+  }
+
+  [data-scheme="light"] { color-scheme: light; }
+  [data-scheme="dark"]  { color-scheme: dark; }
+
+  /* Without light-dark() the plain fallbacks above stay light, which is the safe
+     default for a document pipeline. */
+  @supports (color: light-dark(white, black)) {
+    :where(:root, [data-theme], [data-scheme]) {
+      --sys-surface: light-dark(var(--ref-neutral-000), var(--ref-void-900));
+      --sys-surface-raised: light-dark(var(--ref-neutral-000), var(--ref-night-800));
+      --sys-surface-sunken: light-dark(var(--ref-neutral-050), var(--ref-void-950));
+      --sys-surface-inverse: light-dark(var(--ref-neutral-900), var(--ref-paper-200));
+
+      --sys-on-surface: light-dark(var(--ref-ink-900), var(--ref-starlight-100)); /* [V] */
+      --sys-on-surface-muted: light-dark(var(--ref-neutral-700), var(--ref-paper-200));
+      --sys-on-surface-subtle: light-dark(var(--ref-neutral-600), var(--ref-paper-200));
+      --sys-on-inverse: light-dark(var(--ref-paper-200), var(--ref-ink-900));
+
+      --sys-accent-text: light-dark(var(--ref-indigo-600), var(--ref-cyan-300)); /* [V] */
+      --sys-accent: light-dark(var(--ref-indigo-600), var(--ref-cyan-400));      /* [V] */
+      --sys-on-accent: light-dark(var(--ref-neutral-000), var(--ref-void-950));
+      --sys-link: light-dark(var(--ref-ultramarine-500), var(--ref-cyan-300));   /* [V] */
+      --sys-focus-ring: light-dark(var(--ref-indigo-600), var(--ref-cyan-300));  /* [V] */
+      --sys-selection-bg: light-dark(var(--ref-paper-200), var(--ref-night-800));
+      --sys-selection-fg: light-dark(var(--ref-ink-900), var(--ref-starlight-100));
+
+      /* [VERIFICAR] dark-scheme border + status pairs: not covered by the Fase 1
+         computation. contrast-fit.mjs must close them before a dark theme ships. */
+      --sys-border: light-dark(var(--ref-neutral-300), var(--ref-neutral-600));
+      --sys-border-subtle: light-dark(var(--ref-neutral-200), var(--ref-neutral-700));
+      --sys-border-strong: light-dark(var(--ref-neutral-400), var(--ref-neutral-400));
+      --sys-danger-text: light-dark(var(--ref-vermilion-500), var(--ref-wax-500));
+      --sys-info-text: light-dark(var(--ref-ultramarine-500), var(--ref-cyan-300));
+    }
+  }
+}
+
+/* Print always resolves to the light scheme. Because dark-capable tokens use
+   light-dark(), this single declaration reverts them all — no per-token print
+   duplication, and a theme cannot accidentally print dark. */
+@layer print {
+  @media print {
+    :where(:root, [data-theme], [data-scheme]) { color-scheme: light; }
+  }
+}

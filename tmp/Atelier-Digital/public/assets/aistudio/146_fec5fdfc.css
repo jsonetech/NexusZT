@@ -1,0 +1,45 @@
+/* 146.css — CAVE PAINTING. Four pigments and the wall that carries them.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Base of the cave family (177 is the palaeolithic-revival variant). Hematite
+   measures 2.94:1 on the wall grey, so it is pigment only; the charcoal ramp
+   carries the reading. The substrate is limestone cream rather than the raw
+   wall grey, because at that value no secondary ink clears AA — the wall itself
+   survives as the sunken tone and as texture in the composition. */
+@layer themes {
+  [data-theme="146"] {
+    --sys-surface: var(--ref-paper-200);
+    --sys-surface-raised: var(--ref-paper-050);
+    --sys-surface-sunken: var(--ref-stone-400);
+    --sys-surface-inverse: var(--ref-ink-900);
+    --sys-on-surface: var(--ref-ink-900);
+    --sys-on-surface-muted: var(--ref-ink-700);
+    --sys-on-surface-subtle: var(--ref-ink-600);
+    --sys-on-inverse: var(--ref-paper-200);
+    --sys-border: var(--ref-stone-400);
+    --sys-border-subtle: var(--ref-neutral-300);
+    --sys-border-strong: var(--ref-neutral-500);
+    --sys-accent: var(--ref-crimson-700);
+    --sys-accent-text: var(--ref-crimson-700);
+    --sys-accent-ornament: var(--ref-stone-400);
+    --sys-on-accent: var(--ref-neutral-000);
+    --sys-danger-text: var(--ref-crimson-700);
+    --sys-warning-ornament: var(--ref-amber-500);
+    --sys-info-text: var(--ref-ultramarine-500);
+    --sys-link: var(--ref-crimson-700);
+    --sys-focus-ring: var(--ref-crimson-700);
+    --sys-selection-bg: var(--ref-paper-400);
+    --sys-selection-fg: var(--ref-ink-900);
+    --sys-font-display: var(--ref-font-heavy);
+    --sys-font-text: var(--ref-font-oldstyle);
+    --sys-font-ui: var(--ref-font-ui);
+    --sys-text-scale: 1.414;
+    --sys-tracking-display: var(--ref-tracking-wide);
+    --sys-leading-body: var(--ref-leading-body);
+    --sys-measure: var(--ref-measure-base);
+    --sys-radius-base: var(--ref-radius-none);
+    --sys-radius-lg: var(--ref-radius-none);
+    --sys-elevation-1: var(--ref-elev-0);
+    --sys-elevation-2: var(--ref-elev-1);
+    --sys-ink-coverage: medium;
+  }
+}

@@ -1,0 +1,38 @@
+/* 033.css — BARROCO DIGITAL. Excess as virtuosity.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Cream, not white, is the light: pure white would flatten the chiaroscuro.
+   Gold clears AA on both dark surfaces, so it can carry a headline as well as a
+   foil rule. Theatrical light gradients belong to the composition, not tokens. */
+@layer themes {
+  [data-theme="033"] {
+    --sys-surface: light-dark(var(--ref-paper-050), var(--ref-neutral-950));
+    --sys-surface-raised: light-dark(var(--ref-neutral-000), var(--ref-neutral-900));
+    --sys-surface-sunken: light-dark(var(--ref-paper-200), var(--ref-neutral-1000));
+    --sys-surface-inverse: light-dark(var(--ref-neutral-950), var(--ref-paper-200));
+    --sys-on-surface: light-dark(var(--ref-ink-900), var(--ref-paper-200));
+    --sys-on-surface-muted: light-dark(var(--ref-neutral-700), var(--ref-neutral-300));
+    --sys-on-surface-subtle: light-dark(var(--ref-neutral-600), var(--ref-neutral-400));
+    --sys-on-inverse: light-dark(var(--ref-paper-200), var(--ref-ink-900));
+    --sys-border: light-dark(var(--ref-gold-600), var(--ref-neutral-700));
+    --sys-border-subtle: light-dark(var(--ref-neutral-300), var(--ref-neutral-800));
+    --sys-border-strong: light-dark(var(--ref-neutral-500), var(--ref-neutral-400));
+    --sys-accent: light-dark(var(--ref-crimson-700), var(--ref-gold-500));
+    --sys-accent-text: light-dark(var(--ref-crimson-700), var(--ref-gold-500));
+    --sys-accent-ornament: light-dark(var(--ref-gold-600), var(--ref-gold-600));
+    --sys-on-accent: light-dark(var(--ref-neutral-000), var(--ref-neutral-1000));
+    --sys-danger-text: light-dark(var(--ref-vermilion-500), var(--ref-red-500));
+    --sys-info-text: light-dark(var(--ref-ultramarine-500), var(--ref-cyan-300));
+    --sys-link: light-dark(var(--ref-ultramarine-500), var(--ref-gold-500));
+    --sys-focus-ring: light-dark(var(--ref-crimson-700), var(--ref-gold-500));
+    --sys-selection-bg: light-dark(var(--ref-paper-200), var(--ref-neutral-700));
+    --sys-selection-fg: light-dark(var(--ref-ink-900), var(--ref-paper-200));
+    --sys-font-display: var(--ref-font-display);
+    --sys-font-text: var(--ref-font-oldstyle);
+    --sys-text-scale: 1.5;
+    --sys-leading-body: var(--ref-leading-snug);
+    --sys-radius-base: var(--ref-radius-xs);
+    --sys-radius-lg: var(--ref-radius-sm);
+    --sys-elevation-2: var(--ref-elev-2);
+    --sys-ink-coverage: medium;
+  }
+}

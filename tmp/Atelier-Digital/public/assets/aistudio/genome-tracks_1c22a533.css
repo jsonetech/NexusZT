@@ -1,0 +1,112 @@
+/* genome-tracks.css — structural pattern for style 173 (GENOME BROWSER).
+   Layer: patterns (+ print) | Deps: 04-components/_tones.css
+   Every track shares one coordinate system: the ruler is pinned and the tracks
+   scroll under it together, because a coverage peak that drifts out of register
+   with its exon is a false finding. Base identity is written as a letter as well
+   as coloured — the four-colour convention alone excludes colour-blind readers.
+   Strand direction is shown by the arrow glyph on the gene model, not by hue. */
+@layer patterns {
+  [data-pattern="genome-tracks"] {
+    --label-width: 14ch;
+    --track-height: calc(var(--sys-space-unit) * 10);
+    display: grid;
+    grid-template-columns: var(--label-width) minmax(0, 1fr);
+    gap: 0;
+    background-color: var(--sys-surface);
+    border: 1px solid var(--sys-border);
+    border-radius: var(--sys-radius-base);
+    isolation: isolate;
+  }
+
+  [data-pattern="genome-tracks"] > [data-part="ruler-label"],
+  [data-pattern="genome-tracks"] > [data-part="ruler"] {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background-color: var(--sys-surface-raised);
+    border-block-end: 1px solid var(--sys-border-strong);
+    padding-block: calc(var(--sys-space-unit) * 2);
+  }
+  [data-pattern="genome-tracks"] > [data-part="ruler-label"] {
+    padding-inline: calc(var(--sys-space-unit) * 3);
+    font-family: var(--sys-font-ui);
+    font-size: calc(var(--sys-text-size-base) * 0.6875);
+    font-weight: 600;
+    letter-spacing: var(--sys-tracking-label);
+    text-transform: uppercase;
+    color: var(--sys-on-surface-subtle);
+  }
+  [data-pattern="genome-tracks"] > [data-part="ruler"] {
+    overflow: hidden;
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * 0.6875);
+    font-variant-numeric: tabular-nums;
+    color: var(--sys-on-surface-muted);
+  }
+  [data-pattern="genome-tracks"] > [data-part="ruler"] svg { display: block; inline-size: 100%; block-size: calc(var(--sys-space-unit) * 6); }
+  [data-pattern="genome-tracks"] [data-tick] { stroke: var(--sys-border-strong); stroke-width: 1; }
+  [data-pattern="genome-tracks"] [data-tick-label] { fill: var(--sys-on-surface-muted); font-size: 9px; }
+
+  [data-pattern="genome-tracks"] > [data-part="track-label"] {
+    display: flex;
+    align-items: center;
+    padding-inline: calc(var(--sys-space-unit) * 3);
+    min-block-size: var(--track-height);
+    border-block-end: 1px solid var(--sys-border-subtle);
+    font-family: var(--sys-font-ui);
+    font-size: calc(var(--sys-text-size-base) * 0.75);
+    color: var(--sys-on-surface);
+  }
+  [data-pattern="genome-tracks"] > [data-part="track"] {
+    position: relative;
+    min-block-size: var(--track-height);
+    border-block-end: 1px solid var(--sys-border-subtle);
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--sys-border-strong) var(--sys-surface-sunken);
+  }
+  [data-pattern="genome-tracks"] > [data-part="track"] svg { display: block; block-size: var(--track-height); min-inline-size: 100%; }
+
+  [data-pattern="genome-tracks"] [data-base] { font-family: var(--sys-font-mono); font-size: 11px; text-anchor: middle; }
+  [data-pattern="genome-tracks"] [data-base="A"] { fill: var(--sys-info-text); }
+  [data-pattern="genome-tracks"] [data-base="T"] { fill: var(--sys-danger-text); }
+  [data-pattern="genome-tracks"] [data-base="G"] { fill: var(--sys-accent-text); }
+  [data-pattern="genome-tracks"] [data-base="C"] { fill: var(--sys-warning-text); }
+
+  [data-pattern="genome-tracks"] [data-part="exon"] { fill: var(--sys-accent); }
+  [data-pattern="genome-tracks"] [data-part="utr"] { fill: var(--sys-border-strong); }
+  [data-pattern="genome-tracks"] [data-part="intron"] { stroke: var(--sys-on-surface-subtle); stroke-width: 1; fill: none; }
+  [data-pattern="genome-tracks"] [data-part="coverage"] { fill: var(--sys-info); opacity: 0.35; stroke: var(--sys-info-text); stroke-width: 1; }
+  [data-pattern="genome-tracks"] [data-part="variant"] { fill: var(--sys-danger); }
+  [data-pattern="genome-tracks"] [data-part="variant"][data-clinical="benign"] { fill: var(--sys-success-ornament); }
+  [data-pattern="genome-tracks"] [data-part="gene-label"] { fill: var(--sys-on-surface); font-family: var(--sys-font-ui); font-size: 10px; }
+
+  [data-pattern="genome-tracks"] > [data-part="locus"] {
+    grid-column: 1 / -1;
+    padding: calc(var(--sys-space-unit) * 2) calc(var(--sys-space-unit) * 3);
+    font-family: var(--sys-font-mono);
+    font-size: calc(var(--sys-text-size-base) * 0.75);
+    font-variant-numeric: tabular-nums;
+    color: var(--sys-on-surface-muted);
+    background-color: var(--sys-surface-sunken);
+  }
+
+  @container doc (max-width: 44rem) {
+    [data-pattern="genome-tracks"] { --label-width: 9ch; }
+    [data-pattern="genome-tracks"] > [data-part="track-label"] { font-size: calc(var(--sys-text-size-base) * 0.6875); }
+  }
+}
+
+@layer print {
+  @media print {
+    [data-pattern="genome-tracks"] { border-width: 0.4pt; break-inside: avoid-page; }
+    [data-pattern="genome-tracks"] > [data-part="ruler-label"],
+    [data-pattern="genome-tracks"] > [data-part="ruler"] { position: static; border-block-end-width: 0.6pt; }
+    [data-pattern="genome-tracks"] > [data-part="track"] { overflow: visible; }
+    [data-pattern="genome-tracks"] [data-part="exon"],
+    [data-pattern="genome-tracks"] [data-part="variant"] { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    [data-pattern="genome-tracks"] [data-part="coverage"] { opacity: 0.5; }
+  }
+}

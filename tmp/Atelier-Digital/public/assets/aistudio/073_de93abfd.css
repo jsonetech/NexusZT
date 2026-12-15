@@ -1,0 +1,41 @@
+/* 073.css — AUTOMOTIVE. The engineering of movement: chrome, speed, precision.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Racing red measures 3.99:1 on carbon and cannot carry text, so it stays a fill
+   with white foreground (4.97:1) and the electric blue takes the reading role.
+   Condensed type is the identity: specifications are the content, not prose. */
+@layer themes {
+  [data-theme="073"] {
+    --sys-surface: light-dark(var(--ref-neutral-100), var(--ref-neutral-950));
+    --sys-surface-raised: light-dark(var(--ref-neutral-000), var(--ref-neutral-900));
+    --sys-surface-sunken: light-dark(var(--ref-neutral-200), var(--ref-neutral-1000));
+    --sys-surface-inverse: light-dark(var(--ref-neutral-950), var(--ref-paper-100));
+    --sys-on-surface: light-dark(var(--ref-ink-900), var(--ref-starlight-100));
+    --sys-on-surface-muted: light-dark(var(--ref-neutral-700), var(--ref-neutral-300));
+    --sys-on-surface-subtle: light-dark(var(--ref-neutral-600), var(--ref-neutral-400));
+    --sys-on-inverse: light-dark(var(--ref-starlight-100), var(--ref-ink-900));
+    --sys-border: light-dark(var(--ref-neutral-300), var(--ref-neutral-700));
+    --sys-border-subtle: light-dark(var(--ref-neutral-200), var(--ref-neutral-800));
+    --sys-border-strong: light-dark(var(--ref-neutral-500), var(--ref-neutral-400));
+    --sys-accent: light-dark(var(--ref-racing-600), var(--ref-racing-600));
+    --sys-accent-text: light-dark(var(--ref-crimson-700), var(--ref-cyan-300));
+    --sys-accent-ornament: light-dark(var(--ref-racing-600), var(--ref-racing-600));
+    --sys-on-accent: light-dark(var(--ref-neutral-000), var(--ref-neutral-000));
+    --sys-danger-text: light-dark(var(--ref-vermilion-500), var(--ref-red-500));
+    --sys-info-text: light-dark(var(--ref-ultramarine-500), var(--ref-cyan-300));
+    --sys-link: light-dark(var(--ref-crimson-700), var(--ref-cyan-300));
+    --sys-focus-ring: light-dark(var(--ref-crimson-700), var(--ref-cyan-300));
+    --sys-selection-bg: light-dark(var(--ref-neutral-200), var(--ref-neutral-700));
+    --sys-selection-fg: light-dark(var(--ref-ink-900), var(--ref-starlight-100));
+    --sys-font-display: var(--ref-font-condensed);
+    --sys-font-text: var(--ref-font-ui);
+    --sys-font-ui: var(--ref-font-condensed);
+    --sys-font-mono: var(--ref-font-mono);
+    --sys-text-scale: 1.414;
+    --sys-leading-body: var(--ref-leading-snug);
+    --sys-measure: var(--ref-measure-wide);
+    --sys-radius-base: var(--ref-radius-sm);
+    --sys-radius-lg: var(--ref-radius-sm);
+    --sys-elevation-2: 0 8px 24px var(--ref-neutral-1000);
+    --sys-ink-coverage: medium;
+  }
+}

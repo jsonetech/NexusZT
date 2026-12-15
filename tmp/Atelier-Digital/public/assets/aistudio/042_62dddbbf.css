@@ -1,0 +1,35 @@
+/* 042.css — BIOPHILIC LUXURY. Connection with nature as a status signal.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Brass is ornament: it cannot carry text on cream. Deep forest takes the accent
+   role and clears AA on both surfaces. Measure widens because the primary
+   content is material photography with captions, not dense prose. */
+@layer themes {
+  [data-theme="042"] {
+    --sys-surface: var(--ref-paper-100);
+    --sys-surface-raised: var(--ref-paper-050);
+    --sys-surface-sunken: var(--ref-paper-200);
+    --sys-surface-inverse: var(--ref-green-800);
+    --sys-on-surface: var(--ref-ink-900);
+    --sys-on-surface-muted: var(--ref-neutral-700);
+    --sys-on-surface-subtle: var(--ref-neutral-600);
+    --sys-on-inverse: var(--ref-paper-100);
+    --sys-border: var(--ref-stone-400);
+    --sys-border-subtle: var(--ref-neutral-300);
+    --sys-border-strong: var(--ref-neutral-500);
+    --sys-accent: var(--ref-green-800);
+    --sys-accent-text: var(--ref-green-800);
+    --sys-accent-ornament: var(--ref-gold-600);
+    --sys-on-accent: var(--ref-neutral-000);
+    --sys-focus-ring: var(--ref-green-800);
+    --sys-selection-bg: var(--ref-paper-300);
+    --sys-selection-fg: var(--ref-ink-900);
+    --sys-font-display: var(--ref-font-display);
+    --sys-font-text: var(--ref-font-ui);
+    --sys-leading-body: var(--ref-leading-body);
+    --sys-measure: var(--ref-measure-wide);
+    --sys-radius-base: var(--ref-radius-md);
+    --sys-radius-lg: var(--ref-radius-lg);
+    --sys-elevation-1: var(--ref-elev-1);
+    --sys-ink-coverage: low;
+  }
+}

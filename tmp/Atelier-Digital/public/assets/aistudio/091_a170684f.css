@@ -1,0 +1,43 @@
+/* 091.css — GRAND HOTEL LOBBY. The theatre of arrival: brass, marble, warm light.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Chandelier gold cannot carry text on marble cream (1.80:1), so it is a glow
+   and a frame; crimson takes the reading role. On the ebony branch gold clears
+   AA and can headline. The warm halo is a zero-offset shadow with a --ref-*
+   colour, removed wholesale by print/fallbacks.css. */
+@layer themes {
+  [data-theme="091"] {
+    --sys-surface: light-dark(var(--ref-paper-200), var(--ref-neutral-900));
+    --sys-surface-raised: light-dark(var(--ref-paper-050), var(--ref-neutral-800));
+    --sys-surface-sunken: light-dark(var(--ref-paper-300), var(--ref-neutral-950));
+    --sys-surface-inverse: light-dark(var(--ref-neutral-900), var(--ref-paper-200));
+    --sys-on-surface: light-dark(var(--ref-ink-900), var(--ref-paper-200));
+    --sys-on-surface-muted: light-dark(var(--ref-neutral-700), var(--ref-neutral-300));
+    --sys-on-surface-subtle: light-dark(var(--ref-neutral-600), var(--ref-neutral-400));
+    --sys-on-inverse: light-dark(var(--ref-paper-200), var(--ref-ink-900));
+    --sys-border: light-dark(var(--ref-gold-600), var(--ref-neutral-700));
+    --sys-border-subtle: light-dark(var(--ref-neutral-300), var(--ref-neutral-800));
+    --sys-border-strong: light-dark(var(--ref-neutral-500), var(--ref-neutral-400));
+    --sys-accent: light-dark(var(--ref-crimson-700), var(--ref-gold-500));
+    --sys-accent-text: light-dark(var(--ref-crimson-700), var(--ref-gold-500));
+    --sys-accent-ornament: light-dark(var(--ref-gold-500), var(--ref-amber-400));
+    --sys-on-accent: light-dark(var(--ref-neutral-000), var(--ref-neutral-1000));
+    --sys-danger-text: light-dark(var(--ref-vermilion-500), var(--ref-red-500));
+    --sys-info-text: light-dark(var(--ref-ultramarine-500), var(--ref-cyan-300));
+    --sys-link: light-dark(var(--ref-crimson-700), var(--ref-gold-500));
+    --sys-focus-ring: light-dark(var(--ref-crimson-700), var(--ref-gold-500));
+    --sys-selection-bg: light-dark(var(--ref-paper-300), var(--ref-neutral-700));
+    --sys-selection-fg: light-dark(var(--ref-ink-900), var(--ref-paper-200));
+    --sys-font-display: var(--ref-font-roman);
+    --sys-font-text: var(--ref-font-oldstyle);
+    --sys-font-ui: var(--ref-font-ui);
+    --sys-text-scale: 1.414;
+    --sys-tracking-display: var(--ref-tracking-wide);
+    --sys-leading-body: var(--ref-leading-body);
+    --sys-measure: var(--ref-measure-narrow);
+    --sys-radius-base: var(--ref-radius-xs);
+    --sys-radius-lg: var(--ref-radius-sm);
+    --sys-elevation-1: 0 0 24px var(--ref-gold-500);
+    --sys-elevation-2: 0 0 60px var(--ref-amber-400);
+    --sys-ink-coverage: medium;
+  }
+}

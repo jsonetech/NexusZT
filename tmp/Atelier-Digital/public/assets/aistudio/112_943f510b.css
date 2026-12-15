@@ -1,0 +1,43 @@
+/* 112.css — SUMERIAN TABLET. The wedge, the clay and the first contract.
+   Layer: themes | Deps: 01-tokens/{ref,sys.base}.css
+   Clay shadow measures 2.09:1 on the fired-clay base, so it is an incision
+   ornament and the body moves to the deep incision ink at 6.4:1. Cuneiform is
+   Unicode U+12000–123FF and needs Noto Sans Cuneiform; it is a graphic register,
+   never running text, and the modern translation carries the reading. */
+@layer themes {
+  [data-theme="112"] {
+    --sys-surface: var(--ref-stone-400);
+    --sys-surface-raised: var(--ref-paper-300);
+    --sys-surface-sunken: var(--ref-stone-400);
+    --sys-surface-inverse: var(--ref-ink-700);
+    --sys-on-surface: var(--ref-ink-700);
+    --sys-on-surface-muted: var(--ref-ink-600);
+    --sys-on-surface-subtle: var(--ref-neutral-600);
+    --sys-on-inverse: var(--ref-paper-300);
+    --sys-border: var(--ref-ink-600);
+    --sys-border-subtle: var(--ref-neutral-300);
+    --sys-border-strong: var(--ref-neutral-500);
+    --sys-accent: var(--ref-crimson-700);
+    --sys-accent-text: var(--ref-crimson-700);
+    --sys-accent-ornament: var(--ref-sepia-500);
+    --sys-on-accent: var(--ref-neutral-000);
+    --sys-danger-text: var(--ref-crimson-700);
+    --sys-info-text: var(--ref-ultramarine-500);
+    --sys-link: var(--ref-crimson-700);
+    --sys-focus-ring: var(--ref-crimson-700);
+    --sys-selection-bg: var(--ref-paper-200);
+    --sys-selection-fg: var(--ref-ink-700);
+    --sys-font-display: var(--ref-font-cuneiform);
+    --sys-font-text: var(--ref-font-ui);
+    --sys-font-ui: var(--ref-font-ui);
+    --sys-font-mono: var(--ref-font-mono);
+    --sys-text-scale: 1.333;
+    --sys-leading-body: var(--ref-leading-body);
+    --sys-measure: var(--ref-measure-base);
+    --sys-radius-base: var(--ref-radius-xs);
+    --sys-radius-lg: var(--ref-radius-sm);
+    --sys-elevation-1: var(--ref-elev-0);
+    --sys-elevation-2: var(--ref-elev-1);
+    --sys-ink-coverage: medium;
+  }
+}
