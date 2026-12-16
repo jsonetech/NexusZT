@@ -1,5 +1,17 @@
 # NEXUS-ZT agent guide
 
+## Workspace layout
+
+The root workspace (`Cargo.toml`) has 24 members: `crates/*`, `libs/nx-receipt-format`, and `xtask`.
+
+- **Invariant layer** (portable): `nexus-acp` (gate-enforced dependency-free), `nx-assurance` and `nx-crypto-ct` (gate-enforced `no_std`), `libs/nx-receipt-format`.
+- **Mechanism layer**: `nx-platform` — the single platform crate; `nx-runtime`.
+- **Custody**: `nx-signer-service`.
+- **Binaries**: `nexus-gateway` (network/dashboard) and `nexus-sentinel` (ACP/enforcement) are separate programs; gateway checks never cover Sentinel.
+- **Gates**: `xtask` runs the architecture and TCK gates.
+
+`apps/nexus-desktop/` (Tauri) is a **separate** Cargo workspace with its own `Cargo.lock`; root `--workspace` commands do not touch it.
+
 ## Required checks
 
 Run the narrowest relevant checks while iterating, then the applicable full checks before delivery:
@@ -26,14 +38,16 @@ cargo test -p nexus-acp-nexus --lib lease
 cargo test -p nexus-acp-nexus --lib anchor
 ```
 
-The pinned toolchain is Rust 1.100.1 with rustfmt and Clippy. UI tests need Node 22 but no package installation. Shell-based checks need Bash (Git Bash on Windows). Dependency audits need `cargo-deny`; advisories need network access and also cover the desktop manifest separately:
+The toolchain is pinned to 1.100.1 in `rust-toolchain.toml` (minimal profile + rustfmt + Clippy) **on purpose**, so a new compiler or Clippy release cannot turn the build red alone. Do not bump it casually: an upgrade changes `channel`, fixes every new warning in the same change, and lets CI confirm. UI tests need Node 22 but no package installation. Shell-based checks need Bash (Git Bash on Windows). Dependency audits need `cargo-deny`; advisories need network access and also cover the desktop manifest separately:
 
 ```sh
 cargo deny check bans sources
 cargo deny check advisories
 ```
 
-Pre-commit hooks check whitespace, final newlines, and formatting; they do not replace Clippy or the test suite. CI also runs `cross-check` (best-effort cross builds), `mbx-cache`, and the tag-only `packslip-publish` and `communique-release-notes` jobs.
+Pre-commit hooks check whitespace, final newlines, and formatting; they do not replace Clippy or the test suite. CI also runs `cross-check` (best-effort cross builds), `mbx-cache`, `docs-sync` (documentation consistency), and the tag-only `packslip-publish` and `communique-release-notes` jobs.
+
+`just` recipes run under PowerShell on Windows (`set windows-shell`); keep bash-specific syntax out of recipes.
 
 ## Generated WASM
 
