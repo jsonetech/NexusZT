@@ -60,4 +60,6 @@ Out of scope for Phase 0: product feature implementation, PSP selection, final l
 ## Progress
 
 - 2026-12-16: Feature opened after user confirmation of stack, PSP-owned commerce, real catalog, NVIDIA AI provider and authorization to start Phase 0.
-- Next: ADRs, fixtures, crates, verification.
+- 2026-12-16: P0-1 and P0-4 done in commit `f1afba1`: ADRs 0002–0007 and five crates (`upa-core`, `atelier-core`, `atelier-adapters`, `atelier-server`, `atelier-ui`) with documented dependency boundaries. `cargo metadata` reports 28 packages/members (the workspace had 23 members before this change; the earlier 24 figure was wrong), `cargo check` for the five crates passes, `xtask arch` passes, and `docs-check` is 0/0.
+- 2026-12-16: RDD assessment could not run: OpenCode is not an eligible receipt-review runtime and the untracked UPA specification forces an explicit `--untracked-scope` declaration. Recorded as unavailable/high, never as PASS; the user-owned switch was not toggled.
+- Next: P0-3 static golden fixtures from the Angular oracle (no `node_modules`, so no runtime execution), then P0-5 full verification.
