@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-9ead5a86.js";
+            window.path_to_searchindex_js = "searchindex-80089e49.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -461,8 +461,31 @@
 </ul>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="acp-policy"><a class="header" href="#acp-policy">ACP Policy</a></h1>
-<p>The ACP (Agent Control Policy) layer governs what actions an agent can take on which resources.</p>
-<h2 id="receipt-kinds"><a class="header" href="#receipt-kinds">Receipt Kinds</a></h2>
+<p>ACP is the <strong>Agent Client Protocol</strong> permission layer: it governs what actions an agent can take on which resources, and records every decision as a signed receipt.</p>
+<p>Sources: <code>README.md</code>, <code>docs/ARCHITECTURE.md</code> §3, <code>docs/NEW-DEV-SPEC-00.md</code> §6.</p>
+<h2 id="three-crates-one-gate"><a class="header" href="#three-crates-one-gate">Three crates, one gate</a></h2>
+<p>The gate is split so the deciding part has no dependencies to speak of. These three crates are <code>Apache-2.0</code>; the rest of the workspace is <code>MIT</code>.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Crate</th><th>Role</th></tr>
+</thead>
+<tbody>
+<tr><td><code>nexus-acp</code></td><td>The decision engine. Depends on no other workspace crate and no ACP SDK. Owns policy (launch-time profiles <code>observe</code>, <code>observer</code>, <code>developer</code>, <code>operator</code>; workspace roots; sensitive paths; per-turn limits), the ports the host implements, v1.2/v1.1 receipt building with Ed25519 signing over domain-separated canonical JSON and per-session <code>prevHash</code> chaining, chain recovery from the log (<code>ReceiptStore::recover_chains</code>), and the ACP Hub catalog + validated <code>acp.json</code>.</td></tr>
+<tr><td><code>nexus-acp-wire</code></td><td>The SDK side. <code>PolicyGate</code> is a handler in the ACP proxy chain (<code>run_stdio_proxy</code>): it decides <code>session/request_permission</code> and refuses credential elicitation, appends a signed receipt per decision (if the receipt cannot be written, the answer <strong>degrades to ask</strong>), records <code>fs/*</code> and <code>terminal/*</code> operations as observations, and forwards everything else untouched. Also provides <code>run_stdio_agent</code> (behind <code>nexus-gateway acp-agent</code>) and <code>mcp_stdio_shim</code> (stdio agent → gateway <code>POST /v1/mcp</code>).</td></tr>
+<tr><td><code>nexus-acp-nexus</code></td><td>The NEXUS side of the ports: <code>BudgetGuardView</code> (over <code>nexus-agent</code>), <code>CryptoReceiptSigner</code> (over <code>nexus-crypto</code>), <code>FileReceiptSink</code>, the persisted signing key, the SQLite <code>CorrelationStore</code>, and the <code>nexus-acp-proxy</code> binary (which runs the default policy, with no workspace root).</td></tr>
+</tbody>
+</table>
+</div>
+<p>The receipt schema is <code>docs/security/receipt-v1.2.schema.json</code>.</p>
+<h2 id="how-a-decision-is-made"><a class="header" href="#how-a-decision-is-made">How a decision is made</a></h2>
+<p><code>policy</code> answers a <code>session/request_permission</code> from what the agent <strong>reports</strong> (the tool call’s <code>kind</code> and <code>locations</code>, and the turn counters) with allow, deny or ask:</p>
+<ul>
+<li>by launch-time profile, workspace roots, sensitive paths and per-turn limits;</li>
+<li>credential forms (<code>elicitation/create</code>) are refused;</li>
+<li><code>links</code> turns an allow into an ask when a symbolic link lies on the way into a root.</li>
+</ul>
+<h2 id="receipt-kinds"><a class="header" href="#receipt-kinds">Receipt kinds</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -472,20 +495,20 @@
 <tr><td><code>Decision</code></td><td>An access decision (Allow/Deny/Ask)</td></tr>
 <tr><td><code>Observation</code></td><td>An observed event or state</td></tr>
 <tr><td><code>AuditGap</code></td><td>A gap in the audit trail</td></tr>
-<tr><td><code>Posture</code></td><td>Posture probe result (e_tier, i_tier, a_tier, k_tier, platform, degraded, host_is_nested)</td></tr>
+<tr><td><code>Posture</code></td><td>Posture probe result (E/I/A/K tiers, platform, probe evidence)</td></tr>
 <tr><td><code>SessionEnd</code></td><td>Session close record (record_count, session_hash, duration_ms, anchor)</td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="evidence-chain"><a class="header" href="#evidence-chain">Evidence Chain</a></h2>
-<p>Receipts are hash-chained per session: <code>seq</code>, <code>prevHash</code>, <code>payload_sha256</code>, Ed25519 signature. The chain is verified on startup via <code>recover_chains()</code>.</p>
-<h2 id="canonical-serialization"><a class="header" href="#canonical-serialization">Canonical Serialization</a></h2>
-<p>All receipts use <code>canonical_strict</code> serialization with:</p>
+<h2 id="evidence-chain"><a class="header" href="#evidence-chain">Evidence chain</a></h2>
+<p>Receipts are hash-chained per session: <code>seq</code>, <code>prevHash</code>, <code>payload_sha256</code>, Ed25519 signature. The chain is verified on startup via <code>recover_chains()</code>. On session close, a <code>SessionEnd</code> receipt carries the TSA-anchored root hash; if every anchor provider fails, <code>Pending</code> is recorded rather than an unsigned local clock.</p>
+<h2 id="canonical-serialization"><a class="header" href="#canonical-serialization">Canonical serialization</a></h2>
+<p>All receipts use <code>canonical_strict</code> serialization:</p>
 <ul>
-<li>Duplicate key rejection</li>
-<li>Float rejection at any depth</li>
-<li>Control character rejection</li>
-<li>Domain separation (v1.1 / v1.2)</li>
+<li>duplicate key rejection;</li>
+<li>float rejection at any depth;</li>
+<li>control-character rejection;</li>
+<li>domain separation (v1.1 / v1.2).</li>
 </ul>
 <h2 id="ports-eiak"><a class="header" href="#ports-eiak">Ports E/I/A/K</a></h2>
 <div class="table-wrapper">
@@ -497,18 +520,39 @@
 <tr><td><code>EnforcementPort</code></td><td>declared, probe, apply, revoke</td><td>Policy enforcement</td></tr>
 <tr><td><code>IsolationPort</code></td><td>declared, probe, spawn, freeze, destroy</td><td>Process/isolation</td></tr>
 <tr><td><code>AttestationPort</code></td><td>declared, measure, quote, verify</td><td>Attestation</td></tr>
-<tr><td><code>KeyCustodyPort</code></td><td>declared, wrap, sign, lock</td><td>Key custody (sign only, no read_key)</td></tr>
+<tr><td><code>KeyCustodyPort</code></td><td>declared, wrap, sign, lock</td><td>Key custody (sign only, no <code>read_key</code>)</td></tr>
 <tr><td><code>TimeSource</code></td><td>monotonic_ns, wall_rfc3339, skew_ms</td><td>Time</td></tr>
 <tr><td><code>EntropySource</code></td><td>fill</td><td>Entropy</td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="fail-closed-rules"><a class="header" href="#fail-closed-rules">Fail-Closed Rules</a></h2>
+<h2 id="fail-closed-rules"><a class="header" href="#fail-closed-rules">Fail-closed rules</a></h2>
 <ul>
-<li>If <code>probe() &lt; declared()</code> → degrade, register, never lie</li>
-<li><code>level &gt; 0</code> ⇒ never Allow (kill switch)</li>
-<li>Kill switch monotonicity: <code>level(t+1) &gt;= level(t)</code> except signed override</li>
-<li>Override requires verified Ed25519 signature, <code>target &lt; current</code> for de-escalation</li>
+<li>If <code>probe() &lt; declared()</code> → degrade, register, never lie.</li>
+<li><code>level &gt; 0</code> ⇒ never Allow (kill switch).</li>
+<li>Kill-switch monotonicity: <code>level(t+1) &gt;= level(t)</code> except through a signed override.</li>
+<li>An override requires a verified Ed25519 signature and <code>target &lt; current</code> for de-escalation.</li>
+</ul>
+<h2 id="operating-the-gate"><a class="header" href="#operating-the-gate">Operating the gate</a></h2>
+<p>Gateway subcommands: <code>--setup</code>, <code>acp</code>, <code>acp-agent</code>. Admin routes:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Route</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td><code>GET /admin/acp/receipts</code>, <code>GET /admin/acp/violations</code>, <code>POST /admin/acp/receipts/verify</code>, <code>GET /admin/acp/correlation</code></td><td>Signed receipts and their validity, governance violations, receipt verification, trace correlation</td></tr>
+<tr><td><code>GET /admin/acp-hub/agents</code>, <code>POST /admin/acp-hub/agents/{id}/toggle</code>, <code>.../mode</code>, <code>.../install</code></td><td>ACP Hub catalog: enable, switch mode, install</td></tr>
+<tr><td><code>GET/PUT /admin/acp-hub/config</code>, <code>POST /admin/acp-hub/presets</code>, <code>POST /admin/acp-hub/sync</code></td><td>Read/replace <code>acp.json</code>, apply a preset, refresh the registry</td></tr>
+</tbody>
+</table>
+</div>
+<p>The ACP endpoints read and write the ACP state directory; see <code>docs/deployment/self-hosted.md</code> sections 9–11.</p>
+<h2 id="see-also-2"><a class="header" href="#see-also-2">See also</a></h2>
+<ul>
+<li><a href="#architecture-overview">Architecture Overview</a></li>
+<li><a href="#receipt-integrity">Receipt Integrity</a></li>
+<li><a href="#sentinel-assurance">Sentinel Assurance</a></li>
 </ul>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="sentinel-assurance"><a class="header" href="#sentinel-assurance">Sentinel Assurance</a></h1>
@@ -613,7 +657,7 @@
 </table>
 </div>
 <p>These constraints drive three design decisions: v0.1 uses no drivers or special entitlements (D1), the Secure Enclave only wraps keys and never signs receipts (D2), and attestation degrades instead of lying (D3).</p>
-<h2 id="see-also-2"><a class="header" href="#see-also-2">See also</a></h2>
+<h2 id="see-also-3"><a class="header" href="#see-also-3">See also</a></h2>
 <ul>
 <li><a href="#architecture-overview">Architecture Overview</a></li>
 <li><a href="#tier-model-eiak">Tier Model E/I/A/K</a></li>
@@ -751,7 +795,7 @@
 </tbody>
 </table>
 </div>
-<h2 id="see-also-3"><a class="header" href="#see-also-3">See Also</a></h2>
+<h2 id="see-also-4"><a class="header" href="#see-also-4">See Also</a></h2>
 <ul>
 <li><a href="#architecture-overview">Architecture Overview</a></li>
 <li><a href="#release">Release</a></li>
@@ -782,7 +826,7 @@
 <p>Workspace version: <code>0.1.0</code>. Conventional Commits are used for all commits (no <code>Co-Authored-By</code>).</p>
 <h2 id="delivery"><a class="header" href="#delivery">Delivery</a></h2>
 <p>Delivery follows ordinary repository policy: push, PR, and merge remain human decisions. RDD native immutable review is unavailable on OpenCode; recorded as unavailable, never converted into an artificial PASS.</p>
-<h2 id="see-also-4"><a class="header" href="#see-also-4">See Also</a></h2>
+<h2 id="see-also-5"><a class="header" href="#see-also-5">See Also</a></h2>
 <ul>
 <li><a href="#deployment">Deployment</a></li>
 <li><a href="#release-gate">Release Gate</a></li>
@@ -819,7 +863,7 @@
 <li><code>append_line_durably()</code> is the ONLY write site</li>
 <li>Rollback on write error (no silent corruption)</li>
 </ul>
-<h2 id="see-also-5"><a class="header" href="#see-also-5">See Also</a></h2>
+<h2 id="see-also-6"><a class="header" href="#see-also-6">See Also</a></h2>
 <ul>
 <li><a href="#sentinel-assurance">Sentinel Assurance</a> — kill switch, quorum, measurement manifest, no_std compliance</li>
 </ul>
@@ -840,7 +884,7 @@
 <p><code>nx-crypto-ct</code> and <code>nx-assurance</code> are <code>#![no_std]</code>. Verified by xtask architecture gates.</p>
 <h2 id="tier-honesty"><a class="header" href="#tier-honesty">Tier Honesty</a></h2>
 <p>No tier is claimed above the real mechanism. <code>probe()</code> returns <code>T0</code> when no mechanism exists; <code>declared()</code> is aspiration only.</p>
-<h2 id="see-also-6"><a class="header" href="#see-also-6">See Also</a></h2>
+<h2 id="see-also-7"><a class="header" href="#see-also-7">See Also</a></h2>
 <ul>
 <li><a href="#deployment">Deployment</a></li>
 <li><a href="#receipt-integrity">Receipt Integrity</a></li>
@@ -884,7 +928,7 @@
 <li><code>Pending</code> when all providers fail (never unsigned local clock)</li>
 <li>Truncate/replay after close detected by anchor mismatch (<code>verify_close_anchor</code>)</li>
 </ul>
-<h2 id="see-also-7"><a class="header" href="#see-also-7">See Also</a></h2>
+<h2 id="see-also-8"><a class="header" href="#see-also-8">See Also</a></h2>
 <ul>
 <li><a href="#receipt-evidence-chain">Evidence Chain</a></li>
 <li><a href="#fencing--lease">Fencing &amp; Lease</a></li>
