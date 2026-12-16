@@ -12,7 +12,13 @@
 pub mod export;
 pub mod growth;
 pub mod model;
+pub mod studio_logic;
+pub mod theme_map;
+pub mod tokens;
 
 pub use export::*;
 pub use growth::*;
 pub use model::*;
+pub use studio_logic::*;
+pub use theme_map::*;
+pub use tokens::*;
