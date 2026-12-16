@@ -1,0 +1,10 @@
+[package]
+name = "atelier-adapters"
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+atelier-core = { path = "../atelier-core" }
+upa-core = { path = "../upa-core" }

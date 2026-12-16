@@ -2,11 +2,12 @@
 
 ## Workspace layout
 
-The root workspace (`Cargo.toml`) has 24 members: `crates/*`, `libs/nx-receipt-format`, and `xtask`.
+The root workspace (`Cargo.toml`) has 28 members: `crates/*`, `libs/nx-receipt-format`, and `xtask`.
 
 - **Invariant layer** (portable): `nexus-acp` (gate-enforced dependency-free), `nx-assurance` and `nx-crypto-ct` (gate-enforced `no_std`), `libs/nx-receipt-format`.
 - **Mechanism layer**: `nx-platform` — the single platform crate; `nx-runtime`.
 - **Custody**: `nx-signer-service`.
+- **Atelier/UPA product layer**: `upa-core` and `atelier-core` are pure domain crates (no I/O); `atelier-adapters` holds I/O behind traits (SQLite/filesystem, AI gateway, WASM `localStorage`, Tauri); `atelier-server` is the Axum router mounted by `nexus-gateway`; `atelier-ui` is the Leptos UI (SSR/hydration/WASM, Tauri webview). See `docs/adr/0002`..`0007`.
 - **Binaries**: `nexus-gateway` (network/dashboard) and `nexus-sentinel` (ACP/enforcement) are separate programs; gateway checks never cover Sentinel.
 - **Gates**: `xtask` runs the architecture and TCK gates.
 

@@ -1,0 +1,15 @@
+//! Axum HTTP router library for Atelier.
+//!
+//! Boundary: this crate exposes the Atelier HTTP surface as a router that
+//! `nexus-gateway` mounts into its own server. It composes `upa-core` and
+//! `atelier-core` use cases through the ports implemented by
+//! `atelier-adapters`; it contains no domain rules of its own and no binary
+//! entry point.
+
+#![forbid(unsafe_code)]
+
+// The dependency edges are part of the architecture contract (ADR 0007). Keep
+// them referenced until the first routes are implemented.
+use atelier_adapters as _;
+use atelier_core as _;
+use upa_core as _;

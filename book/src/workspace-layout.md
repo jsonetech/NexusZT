@@ -6,7 +6,7 @@ This document describes the physical organization of the `nexus-zt-rust` workspa
 
 | Path | Purpose |
 |------|---------|
-| `Cargo.toml` | Workspace manifest; 24 members: `crates/*`, `libs/nx-receipt-format`, `xtask` |
+| `Cargo.toml` | Workspace manifest; 28 members: `crates/*`, `libs/nx-receipt-format`, `xtask` |
 | `Cargo.lock` | Locked dependency versions |
 | `rust-toolchain.toml` | Pinned Rust toolchain |
 | `deny.toml` | cargo-deny configuration (advisories, bans, licenses, sources) |
@@ -27,6 +27,10 @@ This document describes the physical organization of the `nexus-zt-rust` workspa
 
 | Crate | Purpose |
 |-------|---------|
+| `atelier-adapters` | I/O adapters behind traits (SQLite/filesystem, AI gateway, WASM `localStorage`, Tauri platform) |
+| `atelier-core` | Pure product domain: catalog, styles, tokens, compatibility, bundles, licenses, exporters, Paged Media builder |
+| `atelier-server` | Axum HTTP router library mounted by `nexus-gateway` |
+| `atelier-ui` | Leptos UI: SSR, hydration, WASM client, Tauri webview |
 | `nexus-acp` | ACP policy + evidence chain (receipts, canonical_strict, Ed25519) |
 | `nexus-acp-wire` | PolicyGate + stdio proxy + agent |
 | `nexus-acp-nexus` | Receipt store + lease/fencing + signing key |
@@ -48,6 +52,7 @@ This document describes the physical organization of the `nexus-zt-rust` workspa
 | `nx-platform` | OS-specific E/I/A/K adapters |
 | `nx-runtime` | probe_runtime_posture, reconcile_posture, fail-closed actuators |
 | `nx-signer-service` | K2 custody service (IPC + ACL) |
+| `upa-core` | Pure UPA-2027 domain: phases, artifacts, quality gates, roles, `PROJECT_STATE`, gate evaluation |
 
 ## `libs/`
 
@@ -65,7 +70,7 @@ Enterprise documentation built with mdBook (see `book/book.toml` and `book/src/S
 
 ## `docs/`
 
-Specifications (`NEW-DEV-SPEC-00.md`, `ARCHITECTURE.md`, `OLD-DEV-SPEC-01/02/03.md` marked obsolete) and Graphviz diagrams (`docs/diagrams/`).
+Specifications (`NEW-DEV-SPEC-00.md`, `ARCHITECTURE.md`, `OLD-DEV-SPEC-01/02/03.md` marked obsolete), architecture decision records (`docs/adr/`), and Graphviz diagrams (`docs/diagrams/`).
 
 ## `odd/`
 
