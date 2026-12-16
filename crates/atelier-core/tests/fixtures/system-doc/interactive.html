@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="133" data-scheme="dark" data-ink-coverage="medium">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meridian &amp; Partners &lt;Lab&gt; — Metodología &quot;Propietaria&quot;</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=EB+Garamond:ital,wght@0,500;0,700;1,500&family=Cinzel:wght@600;700&family=JetBrains+Mono:wght@400;600&family=Barlow+Condensed:wght@600;700&family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&display=swap" rel="stylesheet" />
+  <style>
+/* core */
+:root { --sys-radius-base: 6px; }
+
+:root[data-theme="133"] { --sys-accent: #c1440e; }
+/* theme sheet */
+
+/* pattern: split */
+[data-pattern="split"] { display: grid; }
+
+/* Sandbox shell & interactive snippet overrides */
+body {
+  padding: 20px;
+  background-color: var(--sys-surface-sunken);
+}
+@media print {
+  body { padding: 0; background: none; }
+}
+.atelier-snippet-stage {
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  border: 1px dashed var(--sys-border-strong);
+  border-radius: var(--sys-radius-base);
+  background: var(--sys-surface-sunken);
+  margin-block: 16px;
+}
+.atelier-tokens { --demo: 1; }
+.atelier-layout { display: block; }
+.demo { color: var(--sys-accent); }
+  </style>
+</head>
+<body>
+  <article data-component="doc" data-paper="Letter" data-running-title="Meridian &amp; Partners &lt;Lab&gt; · Tema 133 · Yantra Radial" data-footer-note="Atelier Digital · Tema 133 · Formato Letter">
+    
+    <header data-component="doc-header">
+      <span>COMPONENTE CSS VANILLA PURO · ESTILO 042</span>
+      <span data-part="folio">CSS Vanilla</span>
+    </header>
+
+    <section data-component="doc-section">
+      <span data-part="eyebrow">Micro-Interacción Nativa</span>
+      <h1>Acordeón nativo</h1>
+      <p class="u-lead">Acordeón con :checked</p>
+
+      <div class="atelier-snippet-stage" style="min-height:260px;">
+        <div class="demo"><input type="checkbox" checked /> <span>Hola &amp; adiós</span></div>
+      </div>
+
+      <div data-component="callout" data-variant="outline">
+        <div data-part="icon">⚡</div>
+        <div data-part="body">
+          <div data-part="title">Interactúa directamente arriba</div>
+          <p>Pasa el cursor, haz clic en los interruptores, pestañas o acordeones: toda la micro-interacción funciona con CSS nativo puro (<code>:hover</code>, <code>:checked</code>, <code>:focus-visible</code>, <code>@keyframes</code>).</p>
+        </div>
+      </div>
+    </section>
+
+    <section data-component="doc-section">
+      <span data-part="eyebrow">Compatibilidad con Patrón Estructural</span>
+      <h3>Patrón Activo: Split Editorial</h3>
+      
+    </section>
+
+    <footer data-component="doc-footer">
+      <span>Meridian &amp; Partners &lt;Lab&gt; · Implementar Plantilla</span>
+      <span data-part="folio">0% TAILWIND · 100% CSS</span>
+    </footer>
+  </article>
+</body>
+</html>
