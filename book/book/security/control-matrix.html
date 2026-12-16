@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-9aa72bb5.js";
+            window.path_to_searchindex_js = "../searchindex-6b3d82c9.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-1673633e.js"></script>
@@ -185,9 +185,9 @@
 <tr><td>Tier model E/I/A/K 0-3</td><td>Yes</td><td>0-3</td><td>probe() decides real tier</td></tr>
 <tr><td>Evidence chain (seq/prevHash)</td><td>Yes</td><td>L5</td><td>Hash-chained, Ed25519 signed</td></tr>
 <tr><td>Canonical serialization</td><td>Yes</td><td>L5</td><td>canonical_strict, duplicate/float/control char rejection</td></tr>
-<tr><td>Kill switch monotonic</td><td>Partial</td><td>L0-L3</td><td>Monotonicity OK; Freeze (L4) absent; override weak (signed override verified in T3)</td></tr>
+<tr><td>Kill switch monotonic</td><td>Partial</td><td>L0-L3</td><td>Monotonicity verified; L3 freeze depends on IsolationPort (registered at I0); signed override verified (T3)</td></tr>
 <tr><td>CUSUM/EWMA</td><td>Yes</td><td>Pure math</td><td>In anomaly.rs</td></tr>
-<tr><td>Quorum k-of-n</td><td>Yes</td><td>A2</td><td>Signature aggregation, no Shamir/Lagrange</td></tr>
+<tr><td>Quorum k-of-n</td><td>Yes</td><td>L3 threshold auth (A3 deferred)</td><td>Signature aggregation, no Shamir/Lagrange</td></tr>
 <tr><td>Measurement manifest</td><td>Yes</td><td>Fail-closed</td><td>canonical_bytes + verify_manifest</td></tr>
 <tr><td>No-std (nx-crypto-ct, nx-assurance)</td><td>Yes</td><td>#![no_std]</td><td>Verified by xtask gates</td></tr>
 <tr><td>Binary linkage P2-09</td><td>Yes</td><td>nexus-sentinel</td><td>No nexus-browser/network/secrets in sentinel closure</td></tr>

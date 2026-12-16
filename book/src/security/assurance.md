@@ -6,8 +6,8 @@ Base tier: **E1 / I0 / A1 / K1** across Linux, Windows, macOS.
 
 * **E1**: ProtocolEnforcer (stub → real signal via capability detection)
 * **I0**: None (not available → limitation recorded)
-* **A1**: Single signer (Ed25519, quote/verify)
-* **K1**: Software (SE-wrapped P-256; sign only, no read_key)
+* **A1**: Measured image hash + signed manifest (single Ed25519 signer)
+* **K1**: OS store (Keychain / Credential Manager / keyring); sign only, no read_key
 
 ## Kill Switch
 
@@ -18,7 +18,7 @@ Portable logic in `nx-assurance::kill`:
 
 ## Custody Service
 
-`nx-signer-service` (K2):
+`nx-signer-service` (custody service for hardware-bound K2 keys where available):
 * Dedicated process with non-LocalSystem account
 * IPC channel with ACL verification
 * `setup_acl()`, `verify_platform()`, `sign_for_peer()`

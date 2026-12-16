@@ -5,9 +5,9 @@
 1. All architecture assertions pass (`cargo run -p xtask -- arch`)
 2. No production `std::` in `nx-crypto-ct` or `nx-assurance` (`assert_no_std_paths`)
 3. Workspace dependency graph is acyclic (`assert_acyclic`)
-4. `nexus-sentinel` does not link `nexus-browser`/`nexus-network`/`nexus-secrets` (`assert_binary_linkage`)
+4. `nexus-sentinel` does not link `nexus-browser`/`nexus-network`/`nexus-secrets` (`assert_sentinel_binary_linkage`)
 5. No build.rs or proc-macro in `nx-crypto-ct` (BINSEC eligible)
-6. Frozen vectors unchanged (`scripts/verify_acp_vectors.py` → 18/18)
+6. Frozen vectors unchanged: `scripts/verify_acp_vectors.py` asserts the expected count plus each receipt's version, canonical bytes, payload hash, seq and prevHash chain. A new receipt kind updates the expected count; it is never relaxed.
 
 ## Binary Linkage P2-09
 

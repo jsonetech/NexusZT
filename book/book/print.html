@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-9aa72bb5.js";
+            window.path_to_searchindex_js = "searchindex-6b3d82c9.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -854,8 +854,8 @@
 <ul>
 <li><strong>E1</strong>: ProtocolEnforcer (stub → real signal via capability detection)</li>
 <li><strong>I0</strong>: None (not available → limitation recorded)</li>
-<li><strong>A1</strong>: Single signer (Ed25519, quote/verify)</li>
-<li><strong>K1</strong>: Software (SE-wrapped P-256; sign only, no read_key)</li>
+<li><strong>A1</strong>: Measured image hash + signed manifest (single Ed25519 signer)</li>
+<li><strong>K1</strong>: OS store (Keychain / Credential Manager / keyring); sign only, no read_key</li>
 </ul>
 <h2 id="kill-switch-1"><a class="header" href="#kill-switch-1">Kill Switch</a></h2>
 <p>Portable logic in <code>nx-assurance::kill</code>:</p>
@@ -865,7 +865,7 @@
 <li>Transition emits K0 <code>mode_transition</code> receipt</li>
 </ul>
 <h2 id="custody-service"><a class="header" href="#custody-service">Custody Service</a></h2>
-<p><code>nx-signer-service</code> (K2):</p>
+<p><code>nx-signer-service</code> (custody service for hardware-bound K2 keys where available):</p>
 <ul>
 <li>Dedicated process with non-LocalSystem account</li>
 <li>IPC channel with ACL verification</li>
@@ -890,9 +890,9 @@
 <li>All architecture assertions pass (<code>cargo run -p xtask -- arch</code>)</li>
 <li>No production <code>std::</code> in <code>nx-crypto-ct</code> or <code>nx-assurance</code> (<code>assert_no_std_paths</code>)</li>
 <li>Workspace dependency graph is acyclic (<code>assert_acyclic</code>)</li>
-<li><code>nexus-sentinel</code> does not link <code>nexus-browser</code>/<code>nexus-network</code>/<code>nexus-secrets</code> (<code>assert_binary_linkage</code>)</li>
+<li><code>nexus-sentinel</code> does not link <code>nexus-browser</code>/<code>nexus-network</code>/<code>nexus-secrets</code> (<code>assert_sentinel_binary_linkage</code>)</li>
 <li>No build.rs or proc-macro in <code>nx-crypto-ct</code> (BINSEC eligible)</li>
-<li>Frozen vectors unchanged (<code>scripts/verify_acp_vectors.py</code> → 18/18)</li>
+<li>Frozen vectors unchanged: <code>scripts/verify_acp_vectors.py</code> asserts the expected count plus each receipt’s version, canonical bytes, payload hash, seq and prevHash chain. A new receipt kind updates the expected count; it is never relaxed.</li>
 </ol>
 <h2 id="binary-linkage-p2-09-1"><a class="header" href="#binary-linkage-p2-09-1">Binary Linkage P2-09</a></h2>
 <p>Enforced on <code>nexus-sentinel</code> (the user-approved ACP/enforcement binary). The network/dashboard gateway (<code>nexus-gateway</code>) still links <code>nexus-network</code>/<code>nexus-secrets</code> by design; that is outside the P2-09 boundary.</p>
@@ -961,9 +961,9 @@
 <tr><td>Tier model E/I/A/K 0-3</td><td>Yes</td><td>0-3</td><td>probe() decides real tier</td></tr>
 <tr><td>Evidence chain (seq/prevHash)</td><td>Yes</td><td>L5</td><td>Hash-chained, Ed25519 signed</td></tr>
 <tr><td>Canonical serialization</td><td>Yes</td><td>L5</td><td>canonical_strict, duplicate/float/control char rejection</td></tr>
-<tr><td>Kill switch monotonic</td><td>Partial</td><td>L0-L3</td><td>Monotonicity OK; Freeze (L4) absent; override weak (signed override verified in T3)</td></tr>
+<tr><td>Kill switch monotonic</td><td>Partial</td><td>L0-L3</td><td>Monotonicity verified; L3 freeze depends on IsolationPort (registered at I0); signed override verified (T3)</td></tr>
 <tr><td>CUSUM/EWMA</td><td>Yes</td><td>Pure math</td><td>In anomaly.rs</td></tr>
-<tr><td>Quorum k-of-n</td><td>Yes</td><td>A2</td><td>Signature aggregation, no Shamir/Lagrange</td></tr>
+<tr><td>Quorum k-of-n</td><td>Yes</td><td>L3 threshold auth (A3 deferred)</td><td>Signature aggregation, no Shamir/Lagrange</td></tr>
 <tr><td>Measurement manifest</td><td>Yes</td><td>Fail-closed</td><td>canonical_bytes + verify_manifest</td></tr>
 <tr><td>No-std (nx-crypto-ct, nx-assurance)</td><td>Yes</td><td>#![no_std]</td><td>Verified by xtask gates</td></tr>
 <tr><td>Binary linkage P2-09</td><td>Yes</td><td>nexus-sentinel</td><td>No nexus-browser/network/secrets in sentinel closure</td></tr>
@@ -1071,7 +1071,7 @@ allow-git = []
 <ul>
 <li><code>libs/nx-receipt-format</code> does NOT depend on <code>crates/</code> (matklad isolation)</li>
 <li><code>nexus-acp</code> is pure (no axum/tower/sqlx/tokio)</li>
-<li><code>nx-sentinel</code> does not link <code>nexus-browser</code>/<code>nexus-network</code>/<code>nexus-secrets</code> (P2-09)</li>
+<li><code>nexus-sentinel</code> does not link <code>nexus-browser</code>/<code>nexus-network</code>/<code>nexus-secrets</code> (P2-09)</li>
 <li>BINSEC-eligible crates: no build.rs, no proc-macro</li>
 </ul>
 <h2 id="external-tooling-jdx-ecosystem"><a class="header" href="#external-tooling-jdx-ecosystem">External Tooling (jdx ecosystem)</a></h2>

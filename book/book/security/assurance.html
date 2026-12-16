@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-9aa72bb5.js";
+            window.path_to_searchindex_js = "../searchindex-6b3d82c9.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-1673633e.js"></script>
@@ -180,8 +180,8 @@
 <ul>
 <li><strong>E1</strong>: ProtocolEnforcer (stub → real signal via capability detection)</li>
 <li><strong>I0</strong>: None (not available → limitation recorded)</li>
-<li><strong>A1</strong>: Single signer (Ed25519, quote/verify)</li>
-<li><strong>K1</strong>: Software (SE-wrapped P-256; sign only, no read_key)</li>
+<li><strong>A1</strong>: Measured image hash + signed manifest (single Ed25519 signer)</li>
+<li><strong>K1</strong>: OS store (Keychain / Credential Manager / keyring); sign only, no read_key</li>
 </ul>
 <h2 id="kill-switch"><a class="header" href="#kill-switch">Kill Switch</a></h2>
 <p>Portable logic in <code>nx-assurance::kill</code>:</p>
@@ -191,7 +191,7 @@
 <li>Transition emits K0 <code>mode_transition</code> receipt</li>
 </ul>
 <h2 id="custody-service"><a class="header" href="#custody-service">Custody Service</a></h2>
-<p><code>nx-signer-service</code> (K2):</p>
+<p><code>nx-signer-service</code> (custody service for hardware-bound K2 keys where available):</p>
 <ul>
 <li>Dedicated process with non-LocalSystem account</li>
 <li>IPC channel with ACL verification</li>

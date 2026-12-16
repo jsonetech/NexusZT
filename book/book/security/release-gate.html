@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-9aa72bb5.js";
+            window.path_to_searchindex_js = "../searchindex-6b3d82c9.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-1673633e.js"></script>
@@ -180,9 +180,9 @@
 <li>All architecture assertions pass (<code>cargo run -p xtask -- arch</code>)</li>
 <li>No production <code>std::</code> in <code>nx-crypto-ct</code> or <code>nx-assurance</code> (<code>assert_no_std_paths</code>)</li>
 <li>Workspace dependency graph is acyclic (<code>assert_acyclic</code>)</li>
-<li><code>nexus-sentinel</code> does not link <code>nexus-browser</code>/<code>nexus-network</code>/<code>nexus-secrets</code> (<code>assert_binary_linkage</code>)</li>
+<li><code>nexus-sentinel</code> does not link <code>nexus-browser</code>/<code>nexus-network</code>/<code>nexus-secrets</code> (<code>assert_sentinel_binary_linkage</code>)</li>
 <li>No build.rs or proc-macro in <code>nx-crypto-ct</code> (BINSEC eligible)</li>
-<li>Frozen vectors unchanged (<code>scripts/verify_acp_vectors.py</code> → 18/18)</li>
+<li>Frozen vectors unchanged: <code>scripts/verify_acp_vectors.py</code> asserts the expected count plus each receipt’s version, canonical bytes, payload hash, seq and prevHash chain. A new receipt kind updates the expected count; it is never relaxed.</li>
 </ol>
 <h2 id="binary-linkage-p2-09"><a class="header" href="#binary-linkage-p2-09">Binary Linkage P2-09</a></h2>
 <p>Enforced on <code>nexus-sentinel</code> (the user-approved ACP/enforcement binary). The network/dashboard gateway (<code>nexus-gateway</code>) still links <code>nexus-network</code>/<code>nexus-secrets</code> by design; that is outside the P2-09 boundary.</p>

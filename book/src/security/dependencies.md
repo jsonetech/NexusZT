@@ -49,7 +49,7 @@ allow-git = []
 
 * `libs/nx-receipt-format` does NOT depend on `crates/` (matklad isolation)
 * `nexus-acp` is pure (no axum/tower/sqlx/tokio)
-* `nx-sentinel` does not link `nexus-browser`/`nexus-network`/`nexus-secrets` (P2-09)
+* `nexus-sentinel` does not link `nexus-browser`/`nexus-network`/`nexus-secrets` (P2-09)
 * BINSEC-eligible crates: no build.rs, no proc-macro
 
 ## External Tooling (jdx ecosystem)
