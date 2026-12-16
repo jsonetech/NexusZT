@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ec9dad23.js";
+            window.path_to_searchindex_js = "searchindex-9ead5a86.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -512,41 +512,113 @@
 </ul>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="sentinel-assurance"><a class="header" href="#sentinel-assurance">Sentinel Assurance</a></h1>
-<p>Sentinel assurance provides graduated guarantees across the four tier dimensions (E/I/A/K) with honest degradation.</p>
-<h2 id="kill-switch"><a class="header" href="#kill-switch">Kill Switch</a></h2>
-<p>The kill switch is portable logic in <code>nx-assurance::kill</code>:</p>
+<p>Sentinel assurance provides graduated guarantees across the four tier dimensions (E/I/A/K) with honest degradation: the product always records the guarantee it actually has.</p>
+<p>Sources: <code>docs/NEW-DEV-SPEC-00.md</code> §5–§10, implemented behavior in <code>nx-assurance</code>, <code>nx-platform</code>, <code>nx-runtime</code>, <code>nx-crypto-ct</code> and <code>libs/nx-receipt-format</code>.</p>
+<h2 id="posture-receipt"><a class="header" href="#posture-receipt">Posture receipt</a></h2>
+<p>The posture is recorded additively so the frozen receipt vectors keep passing byte-to-byte:</p>
 <ul>
-<li>Monotonicity: <code>level(t+1) &gt;= level(t)</code> except signed override</li>
-<li><code>level &gt; 0</code> ⇒ never Allow</li>
-<li>Transition emits a K0 <code>mode_transition</code> receipt</li>
-<li>Actuators per platform: L0 throttle, L1 pause (set_pass_through_only), L2 quarantine, L3 freeze</li>
+<li><code>ReceiptKind::Posture</code> is a <strong>new kind</strong>, emitted at session start and on every posture change.</li>
+<li><code>kind: "posture"</code> carries <code>{ e_tier, i_tier, a_tier, k_tier, platform, probe_evidence }</code>.</li>
+<li><code>decision</code> and <code>observation</code> reference it through an <strong>optional</strong> <code>postureRef: Option&lt;{ seq, hash }&gt;</code>.</li>
+<li>The field is <strong>omitted</strong> when absent (never emitted as <code>null</code>): the canonical bytes of a v1.2 receipt without <code>postureRef</code> are identical to the current ones, so the frozen vectors remain valid.</li>
+<li>The posture receipt uses the same v1.2 domain: it is a <em>kind</em>, not a new version.</li>
+<li>New vectors are added only for <code>kind="posture"</code>; the vector-count assertion (<code>assert_eq!(vecs.len(), N)</code>) is updated, never relaxed.</li>
 </ul>
-<h2 id="signed-override"><a class="header" href="#signed-override">Signed Override</a></h2>
+<p>Attestation degrades, it never lies: without SEV-SNP it reports a TPM quote (A2), without a TPM a signed measurement (A1). The real tier goes in the posture receipt, so the buyer sees what they actually bought.</p>
+<h2 id="kill-switch"><a class="header" href="#kill-switch">Kill switch</a></h2>
+<h3 id="pure-logic-nx-assurancekill-kani-verifiable"><a class="header" href="#pure-logic-nx-assurancekill-kani-verifiable">Pure logic (<code>nx-assurance::kill</code>, Kani-verifiable)</a></h3>
 <ul>
-<li>Signer identity: <code>SignerId = [u8; 32]</code></li>
-<li>Canonical message: domain-separated <code>nexus-assurance/kill-override/v1\0</code> + current u8 + target u8 + reason length + reason + signer_id</li>
-<li><code>verify_strict</code> performs real Ed25519 verification</li>
-<li>Rejects: empty/forged/unsigned signatures, <code>target &gt;= current</code></li>
-<li><code>permits_allow()</code> only in Operational level</li>
+<li><strong>Monotonicity</strong>: <code>level(t+1) &gt;= level(t)</code> except through a signed override.</li>
+<li><strong>Invariant</strong>: <code>level &gt; 0</code> ⇒ the response is never Allow.</li>
+<li><strong>Invariant</strong>: every transition emits a <code>K0.mode_transition</code> receipt.</li>
+</ul>
+<h3 id="actuators-enforcementport-per-platform"><a class="header" href="#actuators-enforcementport-per-platform">Actuators (<code>EnforcementPort</code>, per platform)</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Level</th><th>E1 (protocol)</th><th>E2 (OS sandbox)</th><th>E3 (kernel)</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>L0 throttle</strong></td><td>rate limit in the proxy</td><td>Job CPU limit / cgroup <code>cpu.max</code> / sandbox</td><td>BPF map rate limit</td></tr>
+<tr><td><strong>L1 pause</strong></td><td><code>set_pass_through_only</code> (already exists)</td><td>restricted token deny-write</td><td>BPF <code>file_open</code> deny <code>O_WRONLY</code></td></tr>
+<tr><td><strong>L2 quarantine</strong></td><td>revoke session + K0</td><td>AppContainer without network / sandbox deny network</td><td>BPF <code>socket_connect</code> deny + identity revoke</td></tr>
+<tr><td><strong>L3 freeze</strong></td><td><code>IsolationPort.freeze()</code> → forensic snapshot</td><td>same</td><td>same</td></tr>
+</tbody>
+</table>
+</div>
+<p>Freeze at <strong>I0</strong> is not available: the limitation is registered in the receipt instead of being silently ignored. The kill-switch state machine is the same on all three OS; what changes is how much each tier can actually prevent, and that is what the receipt records.</p>
+<h3 id="signed-override"><a class="header" href="#signed-override">Signed override</a></h3>
+<ul>
+<li>Signer identity: <code>SignerId = [u8; 32]</code>.</li>
+<li>Canonical message: domain-separated <code>nexus-assurance/kill-override/v1\0</code> + current <code>u8</code> + target <code>u8</code> + reason length + reason + signer id.</li>
+<li><code>verify_strict</code> performs real Ed25519 verification.</li>
+<li>Rejects empty, forged or unsigned signatures, and <code>target &gt;= current</code>.</li>
+<li><code>permits_allow()</code> is honored only at the Operational level.</li>
 </ul>
 <h2 id="quorum-k-of-n"><a class="header" href="#quorum-k-of-n">Quorum (k-of-n)</a></h2>
 <ul>
-<li><code>QuorumPort</code> trait with <code>verify_quorum</code></li>
-<li><code>Ed25519Quorum</code> verifies k distinct Ed25519 signatures via k-of-n aggregation</li>
-<li>Duplicate signer rejection via BTreeSet</li>
-<li><strong>Honest design</strong>: This is signature aggregation, NOT Shamir/Lagrange secret reconstruction (user-approved 2026-12-14)</li>
+<li><code>QuorumPort</code> trait with <code>verify_quorum</code>.</li>
+<li><code>Ed25519Quorum</code> verifies k distinct Ed25519 signatures through k-of-n aggregation.</li>
+<li>Duplicate signers are rejected via <code>BTreeSet</code>.</li>
+<li><strong>Honest design note</strong>: this is signature aggregation, <strong>not</strong> Shamir/Lagrange secret reconstruction (user-approved decision, 2026-12-14). The specification’s A3 threshold-share design remains deferred (S7).</li>
 </ul>
-<h2 id="measurement-manifest"><a class="header" href="#measurement-manifest">Measurement Manifest</a></h2>
+<h2 id="measurement-manifest"><a class="header" href="#measurement-manifest">Measurement manifest</a></h2>
 <ul>
-<li><code>Manifest</code> struct with <code>ManifestEntry</code> items</li>
-<li><code>canonical_bytes</code>: sorted by name, length-prefixed fields, fixed 32-byte digest</li>
-<li><code>verify_manifest</code>: fail-closed (rejects duplicate/empty names, count mismatch, digest mismatch)</li>
+<li><code>Manifest</code> struct with <code>ManifestEntry</code> items.</li>
+<li><code>canonical_bytes</code>: entries sorted by name, length-prefixed fields, fixed 32-byte digest.</li>
+<li><code>verify_manifest</code> is fail-closed: it rejects duplicate or empty names, count mismatch, and digest mismatch.</li>
 </ul>
-<h2 id="no-std-compliance"><a class="header" href="#no-std-compliance">No-Std Compliance</a></h2>
+<h2 id="no-std-compliance"><a class="header" href="#no-std-compliance">No-std compliance</a></h2>
 <ul>
-<li><code>nx-assurance</code>: <code>#![no_std]</code> + <code>extern crate alloc</code>, no <code>std::</code> in production code</li>
-<li><code>nx-crypto-ct</code>: <code>#![no_std]</code> + <code>#![forbid(unsafe_code)]</code></li>
-<li>Verified via <code>xtask</code> architecture assertions (<code>assert_no_std</code>, <code>assert_no_std_paths</code>)</li>
+<li><code>nx-assurance</code>: <code>#![no_std]</code> + <code>extern crate alloc</code>; no <code>std::</code> in production code.</li>
+<li><code>nx-crypto-ct</code>: <code>#![no_std]</code> + <code>#![forbid(unsafe_code)]</code>.</li>
+<li>Verified by the <code>xtask</code> architecture assertions (<code>assert_no_std</code>, <code>assert_no_std_paths</code>), which the <code>arch</code> gate runs.</li>
+</ul>
+<h2 id="ci-coverage-required-by-the-specification"><a class="header" href="#ci-coverage-required-by-the-specification">CI coverage required by the specification</a></h2>
+<p>The specification requires one product with a three-OS matrix:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Job</th><th>Requirement</th></tr>
+</thead>
+<tbody>
+<tr><td>Core invariants</td><td>Runs on ubuntu, windows and macos. <code>cargo test -p nexus-acp -p nx-assurance</code> plus byte-for-byte ACP vector parity: canonicalization <strong>must</strong> be identical cross-platform.</td></tr>
+<tr><td>CT verification</td><td>Linux only (BINSEC runs nowhere else), always <code>no_std</code>: cross-compile to ELF for the three targets and run <code>cargo checkct</code> on <code>nx-assurance</code>.</td></tr>
+<tr><td>TCK lanes</td><td>Lanes A, B, C × three OS, with a Rust conductor and runner (<code>xtask tck</code>).</td></tr>
+<tr><td>Posture degradation</td><td>Force each tier downward (no KVM, no TPM, no eBPF…), assert <code>probe()</code> returns the real tier, the posture receipt records it, and policy fails closed according to that tier.</td></tr>
+</tbody>
+</table>
+</div>
+<p>The degradation test is what makes the product honest: without it, the tier model is marketing.</p>
+<p>Repository CI as currently configured (<code>.github/workflows/ci.yml</code>) runs format, Clippy, tests and UI checks on Ubuntu and Windows, plus WASM, cargo-deny, smoke boot, mdBook, best-effort cross builds and the documentation check. The macOS matrix row and a dedicated posture-degradation job are specification targets: verify their presence before claiming them.</p>
+<h2 id="real-blockers"><a class="header" href="#real-blockers">Real blockers</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>OS</th><th>Blocker</th><th>v0.1 consequence</th></tr>
+</thead>
+<tbody>
+<tr><td>Windows</td><td>Kernel driver needs EV certificate + Microsoft signing</td><td>E3 out; E2 with AppContainer+Job</td></tr>
+<tr><td>Windows</td><td>Hyper-V absent on Home edition</td><td>I2 unavailable → I1; detect edition</td></tr>
+<tr><td>Windows</td><td>Service runs as LocalSystem by default</td><td><strong>Use a dedicated account</strong>; least privilege</td></tr>
+<tr><td>macOS</td><td>ESF entitlement needs Apple approval</td><td>E3 out; E2 with sandbox profile</td></tr>
+<tr><td>macOS</td><td>Secure Enclave only does P-256</td><td>SE wraps keys; receipts stay Ed25519</td></tr>
+<tr><td>macOS</td><td>Notarization + hardened runtime mandatory</td><td>Entitlements declared; cannot distribute without them</td></tr>
+<tr><td>macOS</td><td>Low <code>RLIMIT_MEMLOCK</code> by default</td><td>Partial <code>mlock</code> → registered degradation</td></tr>
+<tr><td>Linux</td><td>eBPF LSM not enabled by default on many distros</td><td>Detect <code>CONFIG_BPF_LSM</code> + <code>lsm=</code>; degrade to E2</td></tr>
+<tr><td>Linux</td><td>Firecracker needs <code>/dev/kvm</code></td><td>Detect permissions; no KVM → I1</td></tr>
+<tr><td>Linux</td><td>SEV-SNP only on AMD EPYC + specific kernel</td><td>A3 is the exception, not the rule</td></tr>
+<tr><td>All</td><td>BINSEC is Linux-only and <code>no_std</code>-only</td><td>CT verification is Linux-only even when the target is another OS</td></tr>
+</tbody>
+</table>
+</div>
+<p>These constraints drive three design decisions: v0.1 uses no drivers or special entitlements (D1), the Secure Enclave only wraps keys and never signs receipts (D2), and attestation degrades instead of lying (D3).</p>
+<h2 id="see-also-2"><a class="header" href="#see-also-2">See also</a></h2>
+<ul>
+<li><a href="#architecture-overview">Architecture Overview</a></li>
+<li><a href="#tier-model-eiak">Tier Model E/I/A/K</a></li>
+<li><a href="#receipt-integrity">Receipt Integrity</a></li>
+<li><a href="#diagrams-graphviz">Diagrams</a></li>
 </ul>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="api--rustdoc"><a class="header" href="#api--rustdoc">API / rustdoc</a></h1>
@@ -679,7 +751,7 @@
 </tbody>
 </table>
 </div>
-<h2 id="see-also-2"><a class="header" href="#see-also-2">See Also</a></h2>
+<h2 id="see-also-3"><a class="header" href="#see-also-3">See Also</a></h2>
 <ul>
 <li><a href="#architecture-overview">Architecture Overview</a></li>
 <li><a href="#release">Release</a></li>
@@ -710,7 +782,7 @@
 <p>Workspace version: <code>0.1.0</code>. Conventional Commits are used for all commits (no <code>Co-Authored-By</code>).</p>
 <h2 id="delivery"><a class="header" href="#delivery">Delivery</a></h2>
 <p>Delivery follows ordinary repository policy: push, PR, and merge remain human decisions. RDD native immutable review is unavailable on OpenCode; recorded as unavailable, never converted into an artificial PASS.</p>
-<h2 id="see-also-3"><a class="header" href="#see-also-3">See Also</a></h2>
+<h2 id="see-also-4"><a class="header" href="#see-also-4">See Also</a></h2>
 <ul>
 <li><a href="#deployment">Deployment</a></li>
 <li><a href="#release-gate">Release Gate</a></li>
@@ -747,7 +819,7 @@
 <li><code>append_line_durably()</code> is the ONLY write site</li>
 <li>Rollback on write error (no silent corruption)</li>
 </ul>
-<h2 id="see-also-4"><a class="header" href="#see-also-4">See Also</a></h2>
+<h2 id="see-also-5"><a class="header" href="#see-also-5">See Also</a></h2>
 <ul>
 <li><a href="#sentinel-assurance">Sentinel Assurance</a> — kill switch, quorum, measurement manifest, no_std compliance</li>
 </ul>
@@ -768,7 +840,7 @@
 <p><code>nx-crypto-ct</code> and <code>nx-assurance</code> are <code>#![no_std]</code>. Verified by xtask architecture gates.</p>
 <h2 id="tier-honesty"><a class="header" href="#tier-honesty">Tier Honesty</a></h2>
 <p>No tier is claimed above the real mechanism. <code>probe()</code> returns <code>T0</code> when no mechanism exists; <code>declared()</code> is aspiration only.</p>
-<h2 id="see-also-5"><a class="header" href="#see-also-5">See Also</a></h2>
+<h2 id="see-also-6"><a class="header" href="#see-also-6">See Also</a></h2>
 <ul>
 <li><a href="#deployment">Deployment</a></li>
 <li><a href="#receipt-integrity">Receipt Integrity</a></li>
@@ -812,7 +884,7 @@
 <li><code>Pending</code> when all providers fail (never unsigned local clock)</li>
 <li>Truncate/replay after close detected by anchor mismatch (<code>verify_close_anchor</code>)</li>
 </ul>
-<h2 id="see-also-6"><a class="header" href="#see-also-6">See Also</a></h2>
+<h2 id="see-also-7"><a class="header" href="#see-also-7">See Also</a></h2>
 <ul>
 <li><a href="#receipt-evidence-chain">Evidence Chain</a></li>
 <li><a href="#fencing--lease">Fencing &amp; Lease</a></li>
