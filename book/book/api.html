@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-80089e49.js";
+            window.path_to_searchindex_js = "searchindex-06c2eabc.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -177,31 +177,31 @@
                         <h1 id="api--rustdoc"><a class="header" href="#api--rustdoc">API / rustdoc</a></h1>
 <h2 id="public-api-entry-points"><a class="header" href="#public-api-entry-points">Public API entry points</a></h2>
 <h3 id="nexus-sentinel-cli"><a class="header" href="#nexus-sentinel-cli"><code>nexus-sentinel</code> (CLI)</a></h3>
+<p>The ACP/enforcement binary, separate from the gateway:</p>
 <ul>
-<li><code>nexus-sentinel --setup</code> — Run ACP setup</li>
-<li><code>nexus-sentinel acp</code> — Run ACP stdio proxy</li>
-<li><code>nexus-sentinel acp-agent</code> — Run ACP agent mode</li>
-<li><code>nexus-sentinel posture</code> — Emit signed posture receipt</li>
-<li><code>nexus-sentinel verify</code> — Verify Ed25519 KAT</li>
+<li><code>nexus-sentinel --setup</code> — run ACP setup</li>
+<li><code>nexus-sentinel acp</code> — run the ACP stdio proxy</li>
+<li><code>nexus-sentinel acp-agent</code> — run ACP agent mode</li>
+<li><code>nexus-sentinel posture</code> — emit a signed posture receipt</li>
+<li><code>nexus-sentinel verify</code> — verify the Ed25519 KAT</li>
 </ul>
 <h3 id="nexus-gateway-http"><a class="header" href="#nexus-gateway-http"><code>nexus-gateway</code> (HTTP)</a></h3>
 <ul>
-<li><code>GET /admin/acp/posture</code> — Read-only posture report (no receipt emitted)</li>
-<li><code>GET /admin/acp/violations</code> — O3 binding violation signal (not a block)</li>
+<li><code>GET /admin/acp/posture</code> — read-only posture report (no receipt is emitted)</li>
+<li><code>GET /admin/acp/violations</code> — binding-violation signal (reported, not a block)</li>
 </ul>
+<p>The full gateway HTTP surface (model routes, metrics, ready, admin) is documented in <a href="./gateway.html">Gateway</a>; the ACP receipt and hub routes in <a href="./acp-policy.html">ACP Policy</a>.</p>
 <h3 id="nx-signer-service-k2-custody"><a class="header" href="#nx-signer-service-k2-custody"><code>nx-signer-service</code> (K2 custody)</a></h3>
 <ul>
 <li><code>setup_acl(service_principal, allowed_peers, key_id)</code> — ACL setup</li>
 <li><code>sign_for_peer(peer, data)</code> — IPC-backed signing</li>
-<li><code>verify_platform()</code> — Platform capability reporting</li>
+<li><code>verify_platform()</code> — platform capability reporting</li>
 </ul>
 <h2 id="rustdoc"><a class="header" href="#rustdoc">Rustdoc</a></h2>
-<p>All public crates build documentation with <code>cargo doc -D warnings</code>:</p>
-<ul>
-<li><code>nexus-agent</code> — cleared (G7, zero warnings)</li>
-<li>All other crates — verified with <code>cargo doc --workspace -D warnings</code></li>
-</ul>
-<p>See <code>cargo doc --open</code> for local browsing.</p>
+<p>The workspace is expected to build documentation without warnings:</p>
+<pre><code class="language-sh">RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+</code></pre>
+<p><code>nexus-agent</code> was cleared of rustdoc warnings in G7. See <code>cargo doc --open</code> for local browsing.</p>
 
                     </main>
 

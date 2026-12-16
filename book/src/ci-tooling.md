@@ -1,30 +1,36 @@
 # CI / Tooling
 
-## CI jobs (.github/workflows/ci.yml)
+## CI jobs (`.github/workflows/ci.yml`)
 
 | Job | OS | Purpose |
-|-----|-----|---------|
-| fmt | ubuntu, windows | `cargo fmt --check` |
-| clippy | ubuntu, windows | `cargo clippy --all-targets -- -D warnings` |
-| test | ubuntu, windows | `cargo test --workspace` |
-| ui | ubuntu | UI checks |
-| wasm | ubuntu | Wasm target |
-| deny | ubuntu | `cargo-deny` bans/sources check |
-| smoke-boot | ubuntu | Smoke boot test |
-| mdbook | ubuntu | `mdbook build` (skip if no book.toml) |
-| cross-check | ubuntu | Cross-compilation targets |
+|---|---|---|
+| `fmt` | ubuntu | `cargo fmt --check` |
+| `clippy` | ubuntu, windows | `cargo clippy --all-targets -- -D warnings` |
+| `test` | ubuntu, windows | `cargo test --workspace` |
+| `ui` | ubuntu | `node --test tests/ui/*.test.mjs` + `node scripts/ci/check_wasm_abi.mjs` |
+| `wasm` | ubuntu | Fresh WASM build to `target/wasm-check`, bridge test with `NEXUS_WASM_FILE`, ABI check. Comparing against the committed module reports a warning only |
+| `deny` | ubuntu | `cargo-deny` bans/sources check |
+| `smoke-boot` | ubuntu | Boot the gateway and check `/health` plus bearer protection |
+| `mdbook` | ubuntu | `cd book && mdbook build` (skipped if there is no `book.toml`) |
+| `docs-sync` | ubuntu | `bash scripts/docs/check-docs-sync.sh` |
+| `cross-check` | ubuntu | Best-effort cross builds (`x86_64-pc-windows-gnu`, `aarch64-unknown-linux-gnu`); reports honestly and exits 0 |
+| `mbx-cache` | ubuntu | `mbx test` with a `cargo test` fallback; `continue-on-error` |
+| `packslip-publish` | ubuntu | Tag-only publishing (needs `test` and `clippy`) |
+| `communique-release-notes` | ubuntu | Tag-only release notes (needs a provider key; dry-run) |
+
+The macOS matrix row and a dedicated posture-degradation job required by `NEW-DEV-SPEC-00` §8 are not present yet.
 
 ## Tooling acceptance
 
 | Tool | Status | Notes |
-|------|--------|-------|
+|---|---|---|
 | `log` | Assessed | `tracing` already present; no `log` bridge added (no material improvement, no concrete consumer) |
 | `cargo-edit` | Available | `cargo install cargo-edit` recommended for dependency changes |
-| `cargo-deny` | Available | `deny.toml` configured; run via `cargo deny check` |
-| `rustdoc` | Available | `cargo doc -D warnings` per crate; G7 cleared nexus-agent |
-| `mdBook` | Installed | v0.5.4; `book/book.toml` + `book/SUMMARY.md` created |
-| `cross` | Not installed | Not installable in this environment; CI job reports honestly and exits 0 |
-| `rust-analyzer` | Configured | `.rustfmt.toml` created (stable-only options) |
+| `cargo-deny` | Available | `deny.toml` configured; CI uses `cargo-deny-action` v2.1.5 (cargo-deny 0.22.2) |
+| `rustdoc` | Available | `RUSTDOCFLAGS="-D warnings" cargo doc`; G7 cleared `nexus-agent` |
+| `mdBook` | Installed | v0.5.4; builds `book/` from `book/book.toml` + `book/src/SUMMARY.md` |
+| `cross` | Not installed | Not installable in this environment; the CI job reports honestly and exits 0 |
+| `rust-analyzer` | Configured | `.rustfmt.toml` uses stable-only options |
 
 ## rustfmt configuration
 

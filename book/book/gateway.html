@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-80089e49.js";
+            window.path_to_searchindex_js = "searchindex-06c2eabc.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -175,7 +175,7 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="gateway-rust"><a class="header" href="#gateway-rust">Gateway (Rust)</a></h1>
-<p><code>nexus-gateway</code> is the network/dashboard HTTP gateway. It delegates all ACP/enforcement functionality to <code>nexus-sentinel</code> (separated binary, P2-09 gate).</p>
+<p><code>nexus-gateway</code> is the network/dashboard HTTP gateway. It delegates all ACP/enforcement functionality to <code>nexus-sentinel</code> (separate binary, P2-09 gate).</p>
 <h2 id="responsibilities"><a class="header" href="#responsibilities">Responsibilities</a></h2>
 <ul>
 <li>Axum-based HTTP server</li>
@@ -189,7 +189,12 @@
 <li>No direct <code>nexus-secrets</code> dependency for ACP enforcement (P2-09)</li>
 <li>No direct <code>nexus-browser</code> dependency</li>
 </ul>
-<p>Network/secrets dependencies remain only for dashboard/network functionality, not for the ACP enforcement path.</p>
+<p>Network and secrets dependencies remain only for dashboard/network functionality, not for the ACP enforcement path.</p>
+<h2 id="running-it"><a class="header" href="#running-it">Running it</a></h2>
+<pre><code class="language-sh">cargo run -p nexus-gateway --bin nexus-gateway
+</code></pre>
+<p>It reads <code>config/nexus-zt.toml</code> or the file in <code>NEXUS_ZT_CONFIG</code>, and requires <code>NEXUS_ZT_TOKEN</code>. Unknown configuration keys are rejected at startup.</p>
+<p>See <a href="./architecture.html">Architecture Overview</a> for the request lifecycle and subsystem details, and <a href="./api.html">API</a> for the ACP-related endpoints.</p>
 
                     </main>
 

@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-80089e49.js";
+            window.path_to_searchindex_js = "searchindex-06c2eabc.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -668,34 +668,34 @@
 <h1 id="api--rustdoc"><a class="header" href="#api--rustdoc">API / rustdoc</a></h1>
 <h2 id="public-api-entry-points"><a class="header" href="#public-api-entry-points">Public API entry points</a></h2>
 <h3 id="nexus-sentinel-cli"><a class="header" href="#nexus-sentinel-cli"><code>nexus-sentinel</code> (CLI)</a></h3>
+<p>The ACP/enforcement binary, separate from the gateway:</p>
 <ul>
-<li><code>nexus-sentinel --setup</code> — Run ACP setup</li>
-<li><code>nexus-sentinel acp</code> — Run ACP stdio proxy</li>
-<li><code>nexus-sentinel acp-agent</code> — Run ACP agent mode</li>
-<li><code>nexus-sentinel posture</code> — Emit signed posture receipt</li>
-<li><code>nexus-sentinel verify</code> — Verify Ed25519 KAT</li>
+<li><code>nexus-sentinel --setup</code> — run ACP setup</li>
+<li><code>nexus-sentinel acp</code> — run the ACP stdio proxy</li>
+<li><code>nexus-sentinel acp-agent</code> — run ACP agent mode</li>
+<li><code>nexus-sentinel posture</code> — emit a signed posture receipt</li>
+<li><code>nexus-sentinel verify</code> — verify the Ed25519 KAT</li>
 </ul>
 <h3 id="nexus-gateway-http"><a class="header" href="#nexus-gateway-http"><code>nexus-gateway</code> (HTTP)</a></h3>
 <ul>
-<li><code>GET /admin/acp/posture</code> — Read-only posture report (no receipt emitted)</li>
-<li><code>GET /admin/acp/violations</code> — O3 binding violation signal (not a block)</li>
+<li><code>GET /admin/acp/posture</code> — read-only posture report (no receipt is emitted)</li>
+<li><code>GET /admin/acp/violations</code> — binding-violation signal (reported, not a block)</li>
 </ul>
+<p>The full gateway HTTP surface (model routes, metrics, ready, admin) is documented in <a href="#gateway-rust">Gateway</a>; the ACP receipt and hub routes in <a href="#acp-policy">ACP Policy</a>.</p>
 <h3 id="nx-signer-service-k2-custody"><a class="header" href="#nx-signer-service-k2-custody"><code>nx-signer-service</code> (K2 custody)</a></h3>
 <ul>
 <li><code>setup_acl(service_principal, allowed_peers, key_id)</code> — ACL setup</li>
 <li><code>sign_for_peer(peer, data)</code> — IPC-backed signing</li>
-<li><code>verify_platform()</code> — Platform capability reporting</li>
+<li><code>verify_platform()</code> — platform capability reporting</li>
 </ul>
 <h2 id="rustdoc"><a class="header" href="#rustdoc">Rustdoc</a></h2>
-<p>All public crates build documentation with <code>cargo doc -D warnings</code>:</p>
-<ul>
-<li><code>nexus-agent</code> — cleared (G7, zero warnings)</li>
-<li>All other crates — verified with <code>cargo doc --workspace -D warnings</code></li>
-</ul>
-<p>See <code>cargo doc --open</code> for local browsing.</p>
+<p>The workspace is expected to build documentation without warnings:</p>
+<pre><code class="language-sh">RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+</code></pre>
+<p><code>nexus-agent</code> was cleared of rustdoc warnings in G7. See <code>cargo doc --open</code> for local browsing.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="gateway-rust"><a class="header" href="#gateway-rust">Gateway (Rust)</a></h1>
-<p><code>nexus-gateway</code> is the network/dashboard HTTP gateway. It delegates all ACP/enforcement functionality to <code>nexus-sentinel</code> (separated binary, P2-09 gate).</p>
+<p><code>nexus-gateway</code> is the network/dashboard HTTP gateway. It delegates all ACP/enforcement functionality to <code>nexus-sentinel</code> (separate binary, P2-09 gate).</p>
 <h2 id="responsibilities"><a class="header" href="#responsibilities">Responsibilities</a></h2>
 <ul>
 <li>Axum-based HTTP server</li>
@@ -709,28 +709,38 @@
 <li>No direct <code>nexus-secrets</code> dependency for ACP enforcement (P2-09)</li>
 <li>No direct <code>nexus-browser</code> dependency</li>
 </ul>
-<p>Network/secrets dependencies remain only for dashboard/network functionality, not for the ACP enforcement path.</p>
+<p>Network and secrets dependencies remain only for dashboard/network functionality, not for the ACP enforcement path.</p>
+<h2 id="running-it"><a class="header" href="#running-it">Running it</a></h2>
+<pre><code class="language-sh">cargo run -p nexus-gateway --bin nexus-gateway
+</code></pre>
+<p>It reads <code>config/nexus-zt.toml</code> or the file in <code>NEXUS_ZT_CONFIG</code>, and requires <code>NEXUS_ZT_TOKEN</code>. Unknown configuration keys are rejected at startup.</p>
+<p>See <a href="#architecture-overview">Architecture Overview</a> for the request lifecycle and subsystem details, and <a href="#api--rustdoc">API</a> for the ACP-related endpoints.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="ci--tooling"><a class="header" href="#ci--tooling">CI / Tooling</a></h1>
-<h2 id="ci-jobs-githubworkflowsciyml"><a class="header" href="#ci-jobs-githubworkflowsciyml">CI jobs (.github/workflows/ci.yml)</a></h2>
+<h2 id="ci-jobs-githubworkflowsciyml"><a class="header" href="#ci-jobs-githubworkflowsciyml">CI jobs (<code>.github/workflows/ci.yml</code>)</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
 <tr><th>Job</th><th>OS</th><th>Purpose</th></tr>
 </thead>
 <tbody>
-<tr><td>fmt</td><td>ubuntu, windows</td><td><code>cargo fmt --check</code></td></tr>
-<tr><td>clippy</td><td>ubuntu, windows</td><td><code>cargo clippy --all-targets -- -D warnings</code></td></tr>
-<tr><td>test</td><td>ubuntu, windows</td><td><code>cargo test --workspace</code></td></tr>
-<tr><td>ui</td><td>ubuntu</td><td>UI checks</td></tr>
-<tr><td>wasm</td><td>ubuntu</td><td>Wasm target</td></tr>
-<tr><td>deny</td><td>ubuntu</td><td><code>cargo-deny</code> bans/sources check</td></tr>
-<tr><td>smoke-boot</td><td>ubuntu</td><td>Smoke boot test</td></tr>
-<tr><td>mdbook</td><td>ubuntu</td><td><code>mdbook build</code> (skip if no book.toml)</td></tr>
-<tr><td>cross-check</td><td>ubuntu</td><td>Cross-compilation targets</td></tr>
+<tr><td><code>fmt</code></td><td>ubuntu</td><td><code>cargo fmt --check</code></td></tr>
+<tr><td><code>clippy</code></td><td>ubuntu, windows</td><td><code>cargo clippy --all-targets -- -D warnings</code></td></tr>
+<tr><td><code>test</code></td><td>ubuntu, windows</td><td><code>cargo test --workspace</code></td></tr>
+<tr><td><code>ui</code></td><td>ubuntu</td><td><code>node --test tests/ui/*.test.mjs</code> + <code>node scripts/ci/check_wasm_abi.mjs</code></td></tr>
+<tr><td><code>wasm</code></td><td>ubuntu</td><td>Fresh WASM build to <code>target/wasm-check</code>, bridge test with <code>NEXUS_WASM_FILE</code>, ABI check. Comparing against the committed module reports a warning only</td></tr>
+<tr><td><code>deny</code></td><td>ubuntu</td><td><code>cargo-deny</code> bans/sources check</td></tr>
+<tr><td><code>smoke-boot</code></td><td>ubuntu</td><td>Boot the gateway and check <code>/health</code> plus bearer protection</td></tr>
+<tr><td><code>mdbook</code></td><td>ubuntu</td><td><code>cd book &amp;&amp; mdbook build</code> (skipped if there is no <code>book.toml</code>)</td></tr>
+<tr><td><code>docs-sync</code></td><td>ubuntu</td><td><code>bash scripts/docs/check-docs-sync.sh</code></td></tr>
+<tr><td><code>cross-check</code></td><td>ubuntu</td><td>Best-effort cross builds (<code>x86_64-pc-windows-gnu</code>, <code>aarch64-unknown-linux-gnu</code>); reports honestly and exits 0</td></tr>
+<tr><td><code>mbx-cache</code></td><td>ubuntu</td><td><code>mbx test</code> with a <code>cargo test</code> fallback; <code>continue-on-error</code></td></tr>
+<tr><td><code>packslip-publish</code></td><td>ubuntu</td><td>Tag-only publishing (needs <code>test</code> and <code>clippy</code>)</td></tr>
+<tr><td><code>communique-release-notes</code></td><td>ubuntu</td><td>Tag-only release notes (needs a provider key; dry-run)</td></tr>
 </tbody>
 </table>
 </div>
+<p>The macOS matrix row and a dedicated posture-degradation job required by <code>NEW-DEV-SPEC-00</code> §8 are not present yet.</p>
 <h2 id="tooling-acceptance"><a class="header" href="#tooling-acceptance">Tooling acceptance</a></h2>
 <div class="table-wrapper">
 <table>
@@ -740,11 +750,11 @@
 <tbody>
 <tr><td><code>log</code></td><td>Assessed</td><td><code>tracing</code> already present; no <code>log</code> bridge added (no material improvement, no concrete consumer)</td></tr>
 <tr><td><code>cargo-edit</code></td><td>Available</td><td><code>cargo install cargo-edit</code> recommended for dependency changes</td></tr>
-<tr><td><code>cargo-deny</code></td><td>Available</td><td><code>deny.toml</code> configured; run via <code>cargo deny check</code></td></tr>
-<tr><td><code>rustdoc</code></td><td>Available</td><td><code>cargo doc -D warnings</code> per crate; G7 cleared nexus-agent</td></tr>
-<tr><td><code>mdBook</code></td><td>Installed</td><td>v0.5.4; <code>book/book.toml</code> + <code>book/SUMMARY.md</code> created</td></tr>
-<tr><td><code>cross</code></td><td>Not installed</td><td>Not installable in this environment; CI job reports honestly and exits 0</td></tr>
-<tr><td><code>rust-analyzer</code></td><td>Configured</td><td><code>.rustfmt.toml</code> created (stable-only options)</td></tr>
+<tr><td><code>cargo-deny</code></td><td>Available</td><td><code>deny.toml</code> configured; CI uses <code>cargo-deny-action</code> v2.1.5 (cargo-deny 0.22.2)</td></tr>
+<tr><td><code>rustdoc</code></td><td>Available</td><td><code>RUSTDOCFLAGS="-D warnings" cargo doc</code>; G7 cleared <code>nexus-agent</code></td></tr>
+<tr><td><code>mdBook</code></td><td>Installed</td><td>v0.5.4; builds <code>book/</code> from <code>book/book.toml</code> + <code>book/src/SUMMARY.md</code></td></tr>
+<tr><td><code>cross</code></td><td>Not installed</td><td>Not installable in this environment; the CI job reports honestly and exits 0</td></tr>
+<tr><td><code>rust-analyzer</code></td><td>Configured</td><td><code>.rustfmt.toml</code> uses stable-only options</td></tr>
 </tbody>
 </table>
 </div>
