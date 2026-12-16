@@ -2,34 +2,42 @@
 
 NEXUS-ZT can be self-hosted on Linux, Windows, and macOS.
 
-## Entry Points
+## Entry points
 
 | Binary | Purpose |
-|--------|---------|
-| `nexus-sentinel --setup` | Creates/loads Ed25519 keypair + root policy under `~/.nexus-zt/` |
-| `nexus-sentinel acp` | ACP Policy Gate Proxy over stdio |
+|---|---|
+| `nexus-sentinel --setup` | Creates/loads the Ed25519 keypair and root policy under `~/.nexus-zt/` |
+| `nexus-sentinel acp` | ACP Policy Gate proxy over stdio |
 | `nexus-sentinel acp-agent` | Standalone ACP terminal agent |
-| `nexus-sentinel posture [--interactive]` | Probe runtime posture, emit signed receipt |
+| `nexus-sentinel posture [--interactive]` | Probe runtime posture and emit a signed receipt |
 | `nexus-sentinel verify` | Boot-time Ed25519 KAT |
-| `nexus-gateway` | Network/dashboard gateway (HTTP + WebSocket) |
+| `nexus-gateway` | Network/dashboard gateway (HTTP + WebSocket); also `--setup`, `acp`, `acp-agent` delegating to Sentinel |
 
-## Tier Table
+## Posture per OS
 
-| OS | Enforcement | Isolation | Attestation | Custody |
-|----|-------------|-----------|-------------|---------|
-| Linux | E1 → E2 (seccomp/Landlock) | I1 → I2 (KVM) | A1 → A2 (k-of-n) | K1 → K2 (IPC) |
-| Windows | E1 → E2 (AppContainer/Job) | I1 → I2 (Hyper-V) | A1 | K1 |
-| macOS | E1 → E2 (seatbelt) | I1 → I2 (VZ) | A1 | K1 |
+The base built today is **E1 / I0 / A1 / K1** on all three operating systems. Higher tiers are opt-in backends whose availability depends on the OS and hardware:
 
-## Environment Variables
+| OS | Available backends (from the tier model) |
+|---|---|
+| Linux | E2 (seccomp+Landlock+ns), E3 (eBPF LSM, opt-in); I1/I2 (KVM, Firecracker), I3 (Unikraft+KVM); A2 (TPM 2.0 quote), A3 (SEV-SNP/TDX on capable hardware); K2 (TPM-sealed) |
+| Windows | E2 (AppContainer+Job+WDAC); I1/I2 (Hyper-V, not on Home); A2 (TPM 2.0 via CNG / VBS); K2 (CNG Platform Crypto Provider) |
+| macOS | E2 (sandbox profile + entitlements); I1/I2 (Virtualization.framework); A2 (Secure Enclave quote); K2 (SE-wrapped) |
+
+See [Tier Model E/I/A/K](../tiers-model.md) for the full matrix and [Sentinel Assurance](../sentinel-assurance.md) for the degradation rules.
+
+## Environment variables
 
 | Variable | Purpose | Default |
-|----------|---------|---------|
+|---|---|---|
+| `NEXUS_ZT_TOKEN` | Gateway bearer token (**required**) | none |
+| `NEXUS_ZT_CONFIG` | Gateway configuration file | `config/nexus-zt.toml` |
 | `NEXUS_ACP_TENANT` | Tenant identifier | `"default"` |
 | `NEXUS_ACP_ROOTS` | Policy roots (semicolon/comma separated) | cwd |
 | `NEXUS_ACP_RECEIPT_LOG` | Receipt log path | `~/.nexus-zt/acp-receipts.jsonl` |
 
-## See Also
+Unknown configuration keys are rejected at gateway startup.
+
+## See also
 
 * [Architecture Overview](../architecture.md)
 * [Release](./release.md)

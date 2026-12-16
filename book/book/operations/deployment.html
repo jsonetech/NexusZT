@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-06c2eabc.js";
+            window.path_to_searchindex_js = "../searchindex-9aa72bb5.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-1673633e.js"></script>
@@ -176,49 +176,54 @@
                     <main>
                         <h1 id="deployment"><a class="header" href="#deployment">Deployment</a></h1>
 <p>NEXUS-ZT can be self-hosted on Linux, Windows, and macOS.</p>
-<h2 id="entry-points"><a class="header" href="#entry-points">Entry Points</a></h2>
+<h2 id="entry-points"><a class="header" href="#entry-points">Entry points</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
 <tr><th>Binary</th><th>Purpose</th></tr>
 </thead>
 <tbody>
-<tr><td><code>nexus-sentinel --setup</code></td><td>Creates/loads Ed25519 keypair + root policy under <code>~/.nexus-zt/</code></td></tr>
-<tr><td><code>nexus-sentinel acp</code></td><td>ACP Policy Gate Proxy over stdio</td></tr>
+<tr><td><code>nexus-sentinel --setup</code></td><td>Creates/loads the Ed25519 keypair and root policy under <code>~/.nexus-zt/</code></td></tr>
+<tr><td><code>nexus-sentinel acp</code></td><td>ACP Policy Gate proxy over stdio</td></tr>
 <tr><td><code>nexus-sentinel acp-agent</code></td><td>Standalone ACP terminal agent</td></tr>
-<tr><td><code>nexus-sentinel posture [--interactive]</code></td><td>Probe runtime posture, emit signed receipt</td></tr>
+<tr><td><code>nexus-sentinel posture [--interactive]</code></td><td>Probe runtime posture and emit a signed receipt</td></tr>
 <tr><td><code>nexus-sentinel verify</code></td><td>Boot-time Ed25519 KAT</td></tr>
-<tr><td><code>nexus-gateway</code></td><td>Network/dashboard gateway (HTTP + WebSocket)</td></tr>
+<tr><td><code>nexus-gateway</code></td><td>Network/dashboard gateway (HTTP + WebSocket); also <code>--setup</code>, <code>acp</code>, <code>acp-agent</code> delegating to Sentinel</td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="tier-table"><a class="header" href="#tier-table">Tier Table</a></h2>
+<h2 id="posture-per-os"><a class="header" href="#posture-per-os">Posture per OS</a></h2>
+<p>The base built today is <strong>E1 / I0 / A1 / K1</strong> on all three operating systems. Higher tiers are opt-in backends whose availability depends on the OS and hardware:</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>OS</th><th>Enforcement</th><th>Isolation</th><th>Attestation</th><th>Custody</th></tr>
+<tr><th>OS</th><th>Available backends (from the tier model)</th></tr>
 </thead>
 <tbody>
-<tr><td>Linux</td><td>E1 → E2 (seccomp/Landlock)</td><td>I1 → I2 (KVM)</td><td>A1 → A2 (k-of-n)</td><td>K1 → K2 (IPC)</td></tr>
-<tr><td>Windows</td><td>E1 → E2 (AppContainer/Job)</td><td>I1 → I2 (Hyper-V)</td><td>A1</td><td>K1</td></tr>
-<tr><td>macOS</td><td>E1 → E2 (seatbelt)</td><td>I1 → I2 (VZ)</td><td>A1</td><td>K1</td></tr>
+<tr><td>Linux</td><td>E2 (seccomp+Landlock+ns), E3 (eBPF LSM, opt-in); I1/I2 (KVM, Firecracker), I3 (Unikraft+KVM); A2 (TPM 2.0 quote), A3 (SEV-SNP/TDX on capable hardware); K2 (TPM-sealed)</td></tr>
+<tr><td>Windows</td><td>E2 (AppContainer+Job+WDAC); I1/I2 (Hyper-V, not on Home); A2 (TPM 2.0 via CNG / VBS); K2 (CNG Platform Crypto Provider)</td></tr>
+<tr><td>macOS</td><td>E2 (sandbox profile + entitlements); I1/I2 (Virtualization.framework); A2 (Secure Enclave quote); K2 (SE-wrapped)</td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="environment-variables"><a class="header" href="#environment-variables">Environment Variables</a></h2>
+<p>See <a href="../tiers-model.html">Tier Model E/I/A/K</a> for the full matrix and <a href="../sentinel-assurance.html">Sentinel Assurance</a> for the degradation rules.</p>
+<h2 id="environment-variables"><a class="header" href="#environment-variables">Environment variables</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
 <tr><th>Variable</th><th>Purpose</th><th>Default</th></tr>
 </thead>
 <tbody>
+<tr><td><code>NEXUS_ZT_TOKEN</code></td><td>Gateway bearer token (<strong>required</strong>)</td><td>none</td></tr>
+<tr><td><code>NEXUS_ZT_CONFIG</code></td><td>Gateway configuration file</td><td><code>config/nexus-zt.toml</code></td></tr>
 <tr><td><code>NEXUS_ACP_TENANT</code></td><td>Tenant identifier</td><td><code>"default"</code></td></tr>
 <tr><td><code>NEXUS_ACP_ROOTS</code></td><td>Policy roots (semicolon/comma separated)</td><td>cwd</td></tr>
 <tr><td><code>NEXUS_ACP_RECEIPT_LOG</code></td><td>Receipt log path</td><td><code>~/.nexus-zt/acp-receipts.jsonl</code></td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="see-also"><a class="header" href="#see-also">See Also</a></h2>
+<p>Unknown configuration keys are rejected at gateway startup.</p>
+<h2 id="see-also"><a class="header" href="#see-also">See also</a></h2>
 <ul>
 <li><a href="../architecture.html">Architecture Overview</a></li>
 <li><a href="./release.html">Release</a></li>
