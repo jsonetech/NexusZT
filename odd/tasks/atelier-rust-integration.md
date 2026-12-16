@@ -64,4 +64,24 @@ Out of scope for Phase 0: product feature implementation, PSP selection, final l
 - 2026-12-16: RDD assessment could not run: OpenCode is not an eligible receipt-review runtime and the untracked UPA specification forces an explicit `--untracked-scope` declaration. Recorded as unavailable/high, never as PASS; the user-owned switch was not toggled.
 - 2026-12-16: P0-3 done: static golden fixtures extracted from the Angular oracle (no `node_modules`, so no runtime execution) into `crates/atelier-core/tests/fixtures/atelier-angular/` with `static_fixtures.rs`; `atelier-core` adds `serde_json` as a dev-dependency. `cargo test -p upa-core -p atelier-core --locked` → 6 fixture tests passed.
 - 2026-12-16: P0-5 verified: `cargo check --workspace --locked` OK; focused tests OK; `cargo run -p xtask -- arch` OK; `bash scripts/docs/check-docs-sync.sh` 0/0; `cargo fmt -p atelier-core -- --check` OK; `cargo clippy -p atelier-core --all-targets --locked -- -D warnings` OK (only the pre-existing `nx-crypto-ct` manifest warning). `just` is not on PATH, so the docs script was invoked directly. RDD remains unavailable/high, never PASS.
-- Phase 0 commits: `f1afba1` (ADRs + crates), `d3577d7` (scaffold evidence), `081cd49` (golden fixtures + P0-5 verification). Phase 0 complete. Next: Phase 1 (pure core parity).
+- Phase 0 commits: `f1afba1` (ADRs + crates), `d3577d7` (scaffold evidence), `081cd49` (golden fixtures + P0-5 verification). Phase 0 complete.
+
+## Phase 1 — Pure core parity (2026-12-16)
+
+Objective: port the pure Angular logic into `atelier-core` (no I/O, no signals, no `localStorage`, no `fetch`) with golden and property tests. Runtime goldens from the Angular oracle are pending because `tmp/Atelier-Digital` has no `node_modules`; parity targets are derived statically from the TypeScript source.
+
+| ID | Task | Route |
+|---|---|---|
+| P1-1 | Catalog/vector models with serde over the five golden JSON fixtures | delegated writer |
+| P1-2 | Remaining models (growth, freelancer, resource, studio), including double-option fields | delegated writer |
+| P1-3 | String utilities and small exporters (escape/sanitize, design-tokens JSON, prompt, UTM CSV, SDK snippets) | delegated writer |
+| P1-4 | Token resolution, CSS variables/text effects, theme/pattern maps, site id, recommendation, QA score | delegated writer |
+| P1-5 | SVG vector exporter for all 20 assets | delegated writer |
+| P1-6 | Standalone HTML exporter | delegated writer |
+| P1-7 | QR encoder (GF(256) Reed-Solomon, matrix, SVG) with capacity boundaries | delegated writer |
+| P1-8 | Paged-Media document builder and all 16 patterns + generic diagram | delegated writer |
+
+Acceptance: every ported function preserves the TypeScript semantics (including JS number formatting, `encodeURIComponent`, escaping order, insertion order, UTF-16 slicing, QR truncation); modules stay pure; `cargo test -p atelier-core --locked` covers fixtures, golden strings and properties; no source is reinterpreted. Checks: `cargo fmt -p atelier-core -- --check`, `cargo clippy -p atelier-core --all-targets --locked -- -D warnings`, `cargo test -p atelier-core --locked`.
+
+- 2026-12-16: A read-only mapper inventoried the pure sources (`studio.models.ts`, `freelancer.models.ts`, five data modules, `studio-state.ts`, `code-exporter.ts`, QR and growth strings, Paged-Media builder) and produced the type map, pure-function list, parity risks and the eight units above.
+- Next: implement P1-1 and P1-2, then continue in unit order.

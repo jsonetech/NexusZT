@@ -27,6 +27,8 @@ Dependency rules:
 4. The server composes domain use cases with adapters; it exposes no binary.
 5. The UI reaches persistence only through the server HTTP API or Tauri commands.
 6. A new dependency in a core crate requires an ADR update.
+7. Pure serialization is allowed in core crates: `serde` (derive) is an
+   approved dependency of `atelier-core`; it performs no I/O.
 
 ## Consequences
 - Domain logic is unit-testable without mocks for infrastructure.
