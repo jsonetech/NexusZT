@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-6b3d82c9.js";
+            window.path_to_searchindex_js = "searchindex-d5dd1ddb.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -312,12 +312,15 @@
 <tr><th>Path</th><th>Purpose</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Cargo.toml</code></td><td>Workspace manifest; 22 crates + <code>libs/nx-receipt-format</code> + <code>xtask</code></td></tr>
+<tr><td><code>Cargo.toml</code></td><td>Workspace manifest; 24 members: <code>crates/*</code>, <code>libs/nx-receipt-format</code>, <code>xtask</code></td></tr>
 <tr><td><code>Cargo.lock</code></td><td>Locked dependency versions</td></tr>
 <tr><td><code>rust-toolchain.toml</code></td><td>Pinned Rust toolchain</td></tr>
 <tr><td><code>deny.toml</code></td><td>cargo-deny configuration (advisories, bans, licenses, sources)</td></tr>
 <tr><td><code>justfile</code></td><td>Common task shortcuts</td></tr>
 <tr><td><code>README.md</code></td><td>Project overview</td></tr>
+<tr><td><code>AGENTS.md</code></td><td>AI-readable project context (commands, gates, boundaries)</td></tr>
+<tr><td><code>CONTRIBUTING.md</code></td><td>Contributor workflow and PR documentation checklist</td></tr>
+<tr><td><code>.opencode/</code></td><td>OpenCode agents and commands (<code>docs-architect</code>, <code>docs-sync</code>, <code>docs-update</code>)</td></tr>
 <tr><td><code>mise.toml</code></td><td>Tool versions (rust, cargo, cargo-deny, mdbook, cross) + tasks</td></tr>
 <tr><td><code>hk.pkl</code></td><td>Parallel lint/fix configuration</td></tr>
 <tr><td><code>pitchfork.toml</code></td><td>Local development daemons</td></tr>
@@ -373,7 +376,7 @@
 <h2 id="xtask"><a class="header" href="#xtask"><code>xtask/</code></a></h2>
 <p>Architecture purity assertions (no_std, acyclic, binary-linkage, BINSEC eligibility, crate isolation) and the real Rust TCK runner.</p>
 <h2 id="book"><a class="header" href="#book"><code>book/</code></a></h2>
-<p>Enterprise documentation built with mdBook (see <code>book/book.toml</code> and <code>book/SUMMARY.md</code>).</p>
+<p>Enterprise documentation built with mdBook (see <code>book/book.toml</code> and <code>book/src/SUMMARY.md</code>; build with <code>just docs-build</code>, check with <code>just docs-check</code>).</p>
 <h2 id="docs"><a class="header" href="#docs"><code>docs/</code></a></h2>
 <p>Specifications (<code>NEW-DEV-SPEC-00.md</code>, <code>ARCHITECTURE.md</code>, <code>OLD-DEV-SPEC-01/02/03.md</code> marked obsolete) and Graphviz diagrams (<code>docs/diagrams/</code>).</p>
 <h2 id="odd"><a class="header" href="#odd"><code>odd/</code></a></h2>

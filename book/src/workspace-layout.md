@@ -6,12 +6,15 @@ This document describes the physical organization of the `nexus-zt-rust` workspa
 
 | Path | Purpose |
 |------|---------|
-| `Cargo.toml` | Workspace manifest; 22 crates + `libs/nx-receipt-format` + `xtask` |
+| `Cargo.toml` | Workspace manifest; 24 members: `crates/*`, `libs/nx-receipt-format`, `xtask` |
 | `Cargo.lock` | Locked dependency versions |
 | `rust-toolchain.toml` | Pinned Rust toolchain |
 | `deny.toml` | cargo-deny configuration (advisories, bans, licenses, sources) |
 | `justfile` | Common task shortcuts |
 | `README.md` | Project overview |
+| `AGENTS.md` | AI-readable project context (commands, gates, boundaries) |
+| `CONTRIBUTING.md` | Contributor workflow and PR documentation checklist |
+| `.opencode/` | OpenCode agents and commands (`docs-architect`, `docs-sync`, `docs-update`) |
 | `mise.toml` | Tool versions (rust, cargo, cargo-deny, mdbook, cross) + tasks |
 | `hk.pkl` | Parallel lint/fix configuration |
 | `pitchfork.toml` | Local development daemons |
@@ -58,7 +61,7 @@ Architecture purity assertions (no_std, acyclic, binary-linkage, BINSEC eligibil
 
 ## `book/`
 
-Enterprise documentation built with mdBook (see `book/book.toml` and `book/SUMMARY.md`).
+Enterprise documentation built with mdBook (see `book/book.toml` and `book/src/SUMMARY.md`; build with `just docs-build`, check with `just docs-check`).
 
 ## `docs/`
 
