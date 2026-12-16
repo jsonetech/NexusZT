@@ -476,3 +476,19 @@ Every tool task reports: exact `<command>: <observed result>`, changed files, an
 - 2026-12-16: OPS-4/OPS-5/OPS-6 completed with the commits listed above; final `docs-check` is 0 failures / 0 warnings and the book builds.
 - 2026-12-16: RDD native review remains unavailable on OpenCode for these commits (assessed high/unassessable); recorded as unavailable, never as PASS, and the user-owned switch was not toggled.
 - 2026-12-16: Delivery executed after explicit user authorization: branch pushed, PR #23 created and merged to `main` as `e3399c4`; remote branch deleted. OPS-7 mirror note: the concise progress mirror is under `odd/dev-spec-00-completion/docs-rebuild-progress` (observation 7932, updated); a full verbatim re-emission of this 478-line document was not performed because it would exhaust the constrained context, so this committed file remains the authoritative full record.
+
+### OPS-1 source-to-chapter matrix (2026-12-16)
+
+| Source | Authority | Destination / disposition |
+|---|---|---|
+| `docs/NEW-DEV-SPEC-00.md` | Current normative | `architecture`, `tiers-model`, `sentinel-assurance`, `acp-policy`, `operations/deployment` |
+| `docs/ARCHITECTURE.md` | Current gateway runtime | `architecture`, `acp-policy` |
+| `docs/nexus-zt-gateway-rust.md` | Historical design (its own banner marks it superseded) | Kept in `docs/`; not a chapter source. `gateway` and `api` derive from current README and code evidence |
+| `docs/v3-discovery-script.md` | Product discovery, not implementation | Kept in `docs/`; deliberately not a technical chapter, to avoid presenting discovery hypotheses as product behavior |
+| `docs/OLD-DEV-SPEC-01.md`, `OLD-DEV-SPEC-02.md`, `OLD-DEV-SPEC-03.md` | Historical | Preserved in `docs/`; never current instructions |
+| `odd/tasks/dev-spec-00-completion.md` | Delivery tracker | Status referenced from `architecture`; this file |
+| `odd/tasks/nexus-zt-v1.md`, `odd/tasks/nexus-zt-v5.md`, `odd/tasks/ui-enterprise-readiness.md` | Historical task records | Not chapter sources; superseded by current executable evidence |
+| `README.md` | Current repository overview | `acp-policy`, `gateway`, `api`, `ci-tooling` |
+
+- 2026-12-16: OPS-1 matrix recorded. The broad read-only mappers failed twice with provider limits (HTTP 429, queue limit), so the inventory was assembled from bounded inline reads and committed work instead; no source was claimed as read without evidence.
+- 2026-12-16: Removed obsolete generated artifacts outside the mdBook source root: `book/index.html` and `book/docs/*.html` (rendered copies of specifications the canonical book no longer uses; the Markdown sources remain in `docs/`).
