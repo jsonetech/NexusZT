@@ -1,24 +1,27 @@
 digraph VerificationPipeline {
+  graph [dpi=300, bgcolor="white", label="Verification Pipeline — xtask Arch → Kani → Proptest → TCK → Vectors → Clippy", labelloc=t, labeljust=c, fontsize=18];
   rankdir=TB;
-  nodesep=0.3;
-  ranksep=0.6;
-  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=9];
-  edge [color="#5f6368", fontname="Helvetica", fontsize=8, labelangle=0];
+  nodesep=0.7;
+  ranksep=1.0;
+  splines=ortho;
+  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=11, margin="0.25,0.15"];
+  edge [color="#5f6368", fontname="Helvetica", fontsize=9, len=1.8];
 
   subgraph cluster_xtask_arch {
     label = "xtask arch Gates";
     style="rounded,filled";
     fillcolor="#e3f2fd";
     color="#1565c0";
+    fontsize=13;
 
-    no_deps [label="assert_no_deps()\nnexus-acp purity\n(no axum/tower/sqlx/tokio)"];
-    libs_isolated [label="assert_libs_isolated()\nlibs/ no crates/ dep"];
-    acyclic [label="assert_acyclic()\nworkspace dep graph\n(Kahn, deterministic)"];
-    binary_linkage [label="assert_binary_linkage()\nnexus-sentinel no net/sec"];
-    no_std [label="assert_no_std()\nnx-crypto-ct + nx-assurance"];
-    no_std_paths [label="assert_no_std_paths()\nlexical std:: scan"];
-    binsec [label="assert_binsec_eligible()\nno build.rs, no proc-macro"];
-    single_platform [label="assert_single_platform_crate()"];
+    no_deps [label="assert_no_deps()\nnexus-acp purity\n(no axum/tower/sqlx/tokio)", fontsize=10];
+    libs_isolated [label="assert_libs_isolated()\nlibs/ no crates/ dep", fontsize=10];
+    acyclic [label="assert_acyclic()\nworkspace dep graph\n(Kahn, deterministic)", fontsize=10];
+    binary_linkage [label="assert_binary_linkage()\nnexus-sentinel no net/sec", fontsize=10];
+    no_std [label="assert_no_std()\nnx-crypto-ct + nx-assurance", fontsize=10];
+    no_std_paths [label="assert_no_std_paths()\nlexical std:: scan", fontsize=10];
+    binsec [label="assert_binsec_eligible()\nno build.rs, no proc-macro", fontsize=10];
+    single_platform [label="assert_single_platform_crate()", fontsize=10];
   }
 
   subgraph cluster_kani {
@@ -26,10 +29,11 @@ digraph VerificationPipeline {
     style="rounded,filled";
     fillcolor="#f1f8e9";
     color="#33691e";
+    fontsize=13;
 
-    kani_kill [label="kill::kani_proofs::monotonic...\n6 assertions SUCCESS\n(0 of 12918 failed)"];
-    kani_posture [label="posture::kani_proofs::reconciliation...\n5 assertions SUCCESS\n(0 of 49 failed)"];
-    kani_acp [label="kani_amount_min_decimals_bounded\nVERIFIED"];
+    kani_kill [label="kill::kani_proofs::monotonic...\n6 assertions SUCCESS\n(0 of 12918 failed)", fontsize=10];
+    kani_posture [label="posture::kani_proofs::reconciliation...\n5 assertions SUCCESS\n(0 of 49 failed)", fontsize=10];
+    kani_acp [label="kani_amount_min_decimals_bounded\nVERIFIED", fontsize=10];
   }
 
   subgraph cluster_proptest {
@@ -37,10 +41,11 @@ digraph VerificationPipeline {
     style="rounded,filled";
     fillcolor="#e8f5e9";
     color="#2e7d32";
+    fontsize=13;
 
-    cusum [label="CUSUM: finite, non-negative"];
-    ewma [label="EWMA: convex hull,\nalpha clamp [0,1]"];
-    canonical [label="Canonical: control chars,\nduplicate keys, floats\nrejected at any depth"];
+    cusum [label="CUSUM: finite,\nnon-negative", fontsize=10];
+    ewma [label="EWMA: convex hull,\nalpha clamp [0,1]", fontsize=10];
+    canonical [label="Canonical: control chars,\nduplicate keys, floats\nrejected at any depth", fontsize=10];
   }
 
   subgraph cluster_tck {
@@ -48,12 +53,13 @@ digraph VerificationPipeline {
     style="rounded,filled";
     fillcolor="#fff3e0";
     color="#ef6c00";
+    fontsize=13;
 
-    lane_a [label="Lane A: agent direct\n--report-json --startup-timeout 45\n--timeout 90 --test-timeout 300"];
-    lane_b [label="Lane B: conductor agent\n<AgentCommand>"];
-    lane_c [label="Lane C: conductor agent\n<proxy> <AgentCommand>"];
-    diff [label="B→C regression diff\nB=PASS, C=FAIL → fail"];
-    cache [label="Lane A cache: agent SHA-256\n+ TCK tag + ACP versions + filter"];
+    lane_a [label="Lane A: agent direct\n--report-json --startup-timeout 45\n--timeout 90 --test-timeout 300", fontsize=10];
+    lane_b [label="Lane B: conductor agent\n<AgentCommand>", fontsize=10];
+    lane_c [label="Lane C: conductor agent\n<proxy> <AgentCommand>", fontsize=10];
+    diff [label="B→C regression diff\nB=PASS, C=FAIL → fail", fontsize=10];
+    cache [label="Lane A cache: agent SHA-256\n+ TCK tag + ACP versions + filter", fontsize=10];
   }
 
   subgraph cluster_vectors {
@@ -61,10 +67,11 @@ digraph VerificationPipeline {
     style="rounded,filled";
     fillcolor="#e8f5e9";
     color="#2e7d32";
+    fontsize=13;
 
-    v11 [label="golden_v1_1.json\n13 vectors\n(publicKeyHex at lines 7,42,77,...)";
-    v12 [label="golden_v1_2.json\n4 vectors\n(publicKeyHex at lines 7,43,82,...)";
-    verify [label="verify_acp_vectors.py\ncanonical_strict + Ed25519\n+ cross-domain rejection"];
+    v11 [label="golden_v1_1.json\n13 vectors\n(publicKeyHex at lines 7,42,77,...)", fontsize=10];
+    v12 [label="golden_v1_2.json\n4 vectors\n(publicKeyHex at lines 7,43,82,...)", fontsize=10];
+    verify [label="verify_acp_vectors.py\ncanonical_strict + Ed25519\n+ cross-domain rejection", fontsize=10];
   }
 
   subgraph cluster_clippy {
@@ -72,31 +79,19 @@ digraph VerificationPipeline {
     style="rounded,filled";
     fillcolor="#e8f5e9";
     color="#2e7d32";
+    fontsize=13;
 
-    clippy [label="cargo clippy -D warnings\n(zero warnings required)"];
-    fmt [label="cargo fmt --check\n(all workspace files)"];
+    clippy [label="cargo clippy -D warnings\n(zero warnings required)", fontsize=10];
+    fmt [label="cargo fmt --check\n(all workspace files)", fontsize=10];
   }
 
-  /* Flow */
   no_deps -> libs_isolated -> acyclic -> binary_linkage -> no_std -> no_std_paths -> binsec -> single_platform;
-
-  /* Kani */
   kani_kill -> kani_posture -> kani_acp;
-
-  /* Proptest */
   cusum -> ewma -> canonical;
-
-  /* TCK */
   lane_a -> lane_b -> lane_c -> diff;
-
-  /* Vectors */
   v11 -> verify;
   v12 -> verify;
-
-  /* Clippy */
   clippy -> fmt;
-
-  /* Cross-checks */
   acyclic -> kani_kill [style=dotted, label="graph feeds proofs"];
   binary_linkage -> lane_c [style=dotted, label="sentinel closure"];
   no_std -> kani_posture [style=dotted, label="no_std required for Kani"];

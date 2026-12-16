@@ -3,12 +3,12 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>Release Gate Checklist - NEXUS-ZT Sentinel Documentation</title>
+        <title>Release Gate - NEXUS-ZT Enterprise Documentation</title>
 
 
         <!-- Custom HTML head -->
 
-        <meta name="description" content="Enterprise documentation for the NEXUS-ZT Sentinel platform: architecture, ACP policy, sentinel assurance, operations, security, CI/tooling, and release.">
+        <meta name="description" content="Production-grade documentation for the NEXUS-SENTINEL implementation of DEV-SPEC-00">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#ffffff">
 
@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c7d290f5.js";
+            window.path_to_searchindex_js = "../searchindex-d5dd1ddb.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-bbc81d9f.js"></script>
+        <script src="../toc-1673633e.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -137,7 +137,7 @@
                         </button>
                     </div>
 
-                    <h1 class="menu-title">NEXUS-ZT Sentinel Documentation</h1>
+                    <h1 class="menu-title">NEXUS-ZT Enterprise Documentation</h1>
 
                     <div class="right-buttons">
                         <a href="../print.html" title="Print this book" aria-label="Print this book">
@@ -174,35 +174,26 @@
 
                 <div id="mdbook-content" class="content">
                     <main>
-                        <h1 id="release-gate-checklist"><a class="header" href="#release-gate-checklist">Release Gate Checklist</a></h1>
-<h2 id="pre-release-requirements"><a class="header" href="#pre-release-requirements">Pre-release requirements</a></h2>
+                        <h1 id="release-gate"><a class="header" href="#release-gate">Release Gate</a></h1>
+<h2 id="pre-release-checklist"><a class="header" href="#pre-release-checklist">Pre-Release Checklist</a></h2>
+<ol>
+<li>All architecture assertions pass (<code>cargo run -p xtask -- arch</code>)</li>
+<li>No production <code>std::</code> in <code>nx-crypto-ct</code> or <code>nx-assurance</code> (<code>assert_no_std_paths</code>)</li>
+<li>Workspace dependency graph is acyclic (<code>assert_acyclic</code>)</li>
+<li><code>nexus-sentinel</code> does not link <code>nexus-browser</code>/<code>nexus-network</code>/<code>nexus-secrets</code> (<code>assert_sentinel_binary_linkage</code>)</li>
+<li>No build.rs or proc-macro in <code>nx-crypto-ct</code> (BINSEC eligible)</li>
+<li>Frozen vectors unchanged: <code>scripts/verify_acp_vectors.py</code> asserts the expected count plus each receipt’s version, canonical bytes, payload hash, seq and prevHash chain. A new receipt kind updates the expected count; it is never relaxed.</li>
+</ol>
+<h2 id="binary-linkage-p2-09"><a class="header" href="#binary-linkage-p2-09">Binary Linkage P2-09</a></h2>
+<p>Enforced on <code>nexus-sentinel</code> (the user-approved ACP/enforcement binary). The network/dashboard gateway (<code>nexus-gateway</code>) still links <code>nexus-network</code>/<code>nexus-secrets</code> by design; that is outside the P2-09 boundary.</p>
+<h2 id="no-std-proof"><a class="header" href="#no-std-proof">No-Std Proof</a></h2>
+<p><code>nx-crypto-ct</code> and <code>nx-assurance</code> are <code>#![no_std]</code>. Verified by xtask architecture gates.</p>
+<h2 id="tier-honesty"><a class="header" href="#tier-honesty">Tier Honesty</a></h2>
+<p>No tier is claimed above the real mechanism. <code>probe()</code> returns <code>T0</code> when no mechanism exists; <code>declared()</code> is aspiration only.</p>
+<h2 id="see-also"><a class="header" href="#see-also">See Also</a></h2>
 <ul>
-<li><input disabled="" type="checkbox"> <code>cargo test --workspace</code> passes</li>
-<li><input disabled="" type="checkbox"> <code>cargo clippy --all-targets -- -D warnings</code> is clean</li>
-<li><input disabled="" type="checkbox"> <code>cargo fmt --check</code> passes</li>
-<li><input disabled="" type="checkbox"> <code>cargo run -p xtask -- arch</code> passes (architecture gates)</li>
-<li><input disabled="" type="checkbox"> <code>cargo run -p xtask -- tck --agent &lt;binary&gt;</code> passes (TCK lanes A/B/C)</li>
-<li><input disabled="" type="checkbox"> <code>python scripts/verify_acp_vectors.py</code> verifies 18/18 vectors</li>
-<li><input disabled="" type="checkbox"> Kani proofs verified (CI-only, compile-gated on OpenCode)</li>
-<li><input disabled="" type="checkbox"> Proptest properties pass (CUSUM/EWMA/canonicalization)</li>
-</ul>
-<h2 id="binary-linkage-p2-09"><a class="header" href="#binary-linkage-p2-09">Binary linkage (P2-09)</a></h2>
-<ul>
-<li><input disabled="" type="checkbox"> <code>nexus-sentinel</code> does not link <code>nexus-browser</code>, <code>nexus-network</code>, or <code>nexus-secrets</code></li>
-<li><input disabled="" type="checkbox"> <code>nexus-gateway</code> may link network/secrets by design (dashboard functionality)</li>
-</ul>
-<h2 id="no-std-proof"><a class="header" href="#no-std-proof">No-std proof</a></h2>
-<ul>
-<li><input disabled="" type="checkbox"> <code>nx-crypto-ct</code> compiles as <code>#![no_std]</code> + <code>alloc</code></li>
-<li><input disabled="" type="checkbox"> <code>nx-assurance</code> compiles as <code>#![no_std]</code> + <code>alloc</code></li>
-<li><input disabled="" type="checkbox"> No <code>std::</code> references in production code of either crate</li>
-</ul>
-<h2 id="tier-honesty"><a class="header" href="#tier-honesty">Tier honesty</a></h2>
-<ul>
-<li><input disabled="" type="checkbox"> No adapter reports a tier above its real mechanism</li>
-<li><input disabled="" type="checkbox"> Absent mechanisms report <code>T0</code> and fail closed</li>
-<li><input disabled="" type="checkbox"> Kill override requires verified Ed25519 signature</li>
-<li><input disabled="" type="checkbox"> Quorum requires k distinct valid signatures (k-of-n aggregation)</li>
+<li><a href="../operations/deployment.html">Deployment</a></li>
+<li><a href="./receipt-integrity.html">Receipt Integrity</a></li>
 </ul>
 
                     </main>

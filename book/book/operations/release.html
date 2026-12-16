@@ -3,12 +3,12 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>Release &amp; Versioning - NEXUS-ZT Sentinel Documentation</title>
+        <title>Release - NEXUS-ZT Enterprise Documentation</title>
 
 
         <!-- Custom HTML head -->
 
-        <meta name="description" content="Enterprise documentation for the NEXUS-ZT Sentinel platform: architecture, ACP policy, sentinel assurance, operations, security, CI/tooling, and release.">
+        <meta name="description" content="Production-grade documentation for the NEXUS-SENTINEL implementation of DEV-SPEC-00">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#ffffff">
 
@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c7d290f5.js";
+            window.path_to_searchindex_js = "../searchindex-d5dd1ddb.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-bbc81d9f.js"></script>
+        <script src="../toc-1673633e.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -137,7 +137,7 @@
                         </button>
                     </div>
 
-                    <h1 class="menu-title">NEXUS-ZT Sentinel Documentation</h1>
+                    <h1 class="menu-title">NEXUS-ZT Enterprise Documentation</h1>
 
                     <div class="right-buttons">
                         <a href="../print.html" title="Print this book" aria-label="Print this book">
@@ -174,27 +174,35 @@
 
                 <div id="mdbook-content" class="content">
                     <main>
-                        <h1 id="release--versioning"><a class="header" href="#release--versioning">Release &amp; Versioning</a></h1>
+                        <h1 id="release"><a class="header" href="#release">Release</a></h1>
 <h2 id="release-gates"><a class="header" href="#release-gates">Release gates</a></h2>
-<ol>
-<li><strong>Architecture gate</strong> (<code>cargo run -p xtask -- arch</code>): enforces nexus-acp purity, libs isolation, single-platform crate, BINSEC eligibility, no_std crate roots, no production <code>std::</code> in no_std crates, acyclic dependency graph, and binary linkage (nexus-sentinel must not link nexus-browser/network/secrets).</li>
-<li><strong>TCK</strong> (<code>cargo run -p xtask -- tck --agent &lt;binary&gt;</code>): runs ACP TCK lanes A/B/C, detects B→C regressions, fails closed on missing reports or non-zero exits.</li>
-<li><strong>Vector parity</strong> (<code>python scripts/verify_acp_vectors.py</code>): verifies 13 v1.1 + 5 v1.2 frozen vectors byte-for-byte across Linux, Windows, and macOS.</li>
-<li><strong>Tests</strong>: <code>cargo test --workspace</code> must pass; <code>cargo clippy --all-targets -- -D warnings</code> must be clean; <code>cargo fmt --check</code> must pass.</li>
-</ol>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Gate</th><th>Requirement</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cargo check --workspace</code></td><td>Must pass</td></tr>
+<tr><td><code>cargo clippy --workspace --all-targets -- -D warnings</code></td><td>Must pass (zero warnings)</td></tr>
+<tr><td><code>cargo fmt --all -- --check</code></td><td>Must pass (also the desktop workspace: <code>cargo fmt --manifest-path apps/nexus-desktop/Cargo.toml -- --check</code>)</td></tr>
+<tr><td><code>cargo test --workspace</code></td><td>Must pass</td></tr>
+<tr><td><code>cargo run -p xtask -- arch</code></td><td>Must pass (all purity assertions)</td></tr>
+<tr><td><code>cargo run -p xtask -- tck --help</code></td><td>Must show the real CLI</td></tr>
+<tr><td><code>cargo deny check</code></td><td>Advisories OK, sources OK</td></tr>
+<tr><td><code>just docs-check</code></td><td>Documentation links, chapters and AGENTS.md drift clean</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="binary-linkage-p2-09"><a class="header" href="#binary-linkage-p2-09">Binary linkage P2-09</a></h2>
+<p><code>nexus-sentinel</code> (ACP/enforcement) must NOT transitively link <code>nexus-browser</code>, <code>nexus-network</code>, or <code>nexus-secrets</code>. Verified via <code>assert_sentinel_binary_linkage()</code> in <code>xtask</code>.</p>
 <h2 id="versioning"><a class="header" href="#versioning">Versioning</a></h2>
+<p>Workspace version: <code>0.1.0</code>. Conventional Commits are used for all commits (no <code>Co-Authored-By</code>).</p>
+<h2 id="delivery"><a class="header" href="#delivery">Delivery</a></h2>
+<p>Delivery follows ordinary repository policy: push, PR, and merge remain human decisions. RDD native immutable review is unavailable on OpenCode; it is recorded as unavailable, never converted into an artificial PASS.</p>
+<h2 id="see-also"><a class="header" href="#see-also">See also</a></h2>
 <ul>
-<li>Conventional Commits (<code>feat(scope): description</code>, <code>fix(scope): description</code>, etc.).</li>
-<li>No <code>Co-Authored-By</code> or AI attribution.</li>
-<li>Work-unit commits on feature branches; no push/PR/merge without explicit user authorization.</li>
-<li><code>cargo-edit</code> (<code>cargo add</code>, <code>cargo set-version</code>) is the recommended tool for dependency changes.</li>
-</ul>
-<h2 id="cargo-deny"><a class="header" href="#cargo-deny">Cargo deny</a></h2>
-<p><code>deny.toml</code> is configured with:</p>
-<ul>
-<li><code>[advisories]</code>: yanked=warn, unmaintained=workspace, unsound=workspace; ignores RUSTSEC-2026-0620 and RUSTSEC-2026-0459 (exp 2027-03-31).</li>
-<li><code>[bans]</code>: multiple-versions=warn, wildcards=allow; workspace-dependencies: duplicates=deny, unused=deny.</li>
-<li><code>[sources]</code>: unknown-registry=deny, unknown-git=deny; only crates.io-index allowed.</li>
+<li><a href="./deployment.html">Deployment</a></li>
+<li><a href="../security/release-gate.html">Release Gate</a></li>
 </ul>
 
                     </main>

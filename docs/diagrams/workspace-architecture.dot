@@ -1,29 +1,33 @@
 digraph WorkspaceArchitecture {
+  graph [dpi=300, bgcolor="white", label="Workspace Architecture — Layers & Boundaries", labelloc=t, labeljust=c, fontsize=18];
   rankdir=LR;
-  nodesep=0.5;
-  ranksep=0.8;
-  node [shape=box, style="filled,rounded", fillcolor="#e8f0fe", color="#1a73e8", fontname="Helvetica", fontsize=10];
-  edge [color="#5f6368", fontname="Helvetica", fontsize=9];
+  nodesep=0.8;
+  ranksep=1.2;
+  splines=ortho;
+  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=11, margin="0.25,0.15"];
+  edge [color="#5f6368", fontname="Helvetica", fontsize=10, len=2.0];
 
   subgraph cluster_invariant {
-    label = "Invariant layer (portable, deterministic, verifiable)";
+    label = "Invariant Layer (portable, deterministic, verifiable)";
     style="rounded,filled";
     fillcolor="#f1f8e9";
     color="#33691e";
+    fontsize=13;
 
-    nexus_acp [label="nexus-acp\npolicy + evidence chain\nreceipts (seq/prevHash)\ncanonical_strict + Ed25519"];
-    nx_assurance [label="nx-assurance\ntiers E/I/A/K\nkill switch\nCUSUM/EWMA\nquorum/measurement"];
-    nx_receipt_format [label="libs/nx-receipt-format\nreceipt schema\nPosture, SessionEnd\nPostureRef, PredecessorRef"];
+    nexus_acp [label="nexus-acp\npolicy + evidence chain\nreceipts (seq/prevHash)\ncanonical_strict + Ed25519", fontsize=10];
+    nx_assurance [label="nx-assurance\ntiers E/I/A/K\nkill switch\nCUSUM/EWMA\nquorum/measurement", fontsize=10];
+    nx_receipt_format [label="libs/nx-receipt-format\nreceipt schema\nPosture, SessionEnd\nPostureRef, PredecessorRef", fontsize=10];
   }
 
   subgraph cluster_mechanism {
-    label = "Mechanism layer (platform-specific)";
+    label = "Mechanism Layer (platform-specific)";
     style="rounded,filled";
     fillcolor="#fff3e0";
     color="#e65100";
+    fontsize=13;
 
-    nx_platform [label="nx-platform\nlinux/windows/macos\nE/I/A/K adapters\nprobe() per OS"];
-    nx_runtime [label="nx-runtime\nprobe_runtime_posture\nreconcile_posture\ndeclared_base_posture\nfail-closed actuators"];
+    nx_platform [label="nx-platform\nlinux/windows/macos\nE/I/A/K adapters\nprobe() per OS", fontsize=10];
+    nx_runtime [label="nx-runtime\nprobe_runtime_posture\nreconcile_posture\ndeclared_base_posture\nfail-closed actuators", fontsize=10];
   }
 
   subgraph cluster_binary {
@@ -31,9 +35,10 @@ digraph WorkspaceArchitecture {
     style="rounded,filled";
     fillcolor="#e3f2fd";
     color="#1565c0";
+    fontsize=13;
 
-    nexus_sentinel [label="nexus-sentinel\nACP/enforcement binary\n(P2-09: no network/secrets)\n--setup / acp / acp-agent /\nposture / verify"];
-    nexus_gateway [label="nexus-gateway\nnetwork/dashboard gateway\nAxum HTTP + WebSocket\ncalls nexus-sentinel::run_*"];
+    nexus_sentinel [label="nexus-sentinel\nACP/enforcement binary\n(P2-09: no network/secrets)\n--setup / acp / acp-agent /\nposture / verify", fontsize=10];
+    nexus_gateway [label="nexus-gateway\nnetwork/dashboard gateway\nAxum HTTP + WebSocket\ncalls nexus-sentinel::run_*", fontsize=10];
   }
 
   subgraph cluster_signer {
@@ -41,8 +46,9 @@ digraph WorkspaceArchitecture {
     style="rounded,filled";
     fillcolor="#fce4ec";
     color="#c2185b";
+    fontsize=13;
 
-    nx_signer [label="nx-signer-service\nK2 custody\nIpcChannel + ACL\nsetup_acl / verify_platform\nsign_for_peer"];
+    nx_signer [label="nx-signer-service\nK2 custody\nIpcChannel + ACL\nsetup_acl / verify_platform\nsign_for_peer", fontsize=10];
   }
 
   nexus_acp -> nx_receipt_format [label="defines receipt kinds"];

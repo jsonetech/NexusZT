@@ -3,12 +3,12 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>Architecture - NEXUS-ZT Sentinel Documentation</title>
+        <title>Architecture - NEXUS-ZT Enterprise Documentation</title>
 
 
         <!-- Custom HTML head -->
 
-        <meta name="description" content="Enterprise documentation for the NEXUS-ZT Sentinel platform: architecture, ACP policy, sentinel assurance, operations, security, CI/tooling, and release.">
+        <meta name="description" content="Production-grade documentation for the NEXUS-SENTINEL implementation of DEV-SPEC-00">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#ffffff">
 
@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-c7d290f5.js";
+            window.path_to_searchindex_js = "searchindex-d5dd1ddb.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-bbc81d9f.js"></script>
+        <script src="toc-1673633e.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -137,7 +137,7 @@
                         </button>
                     </div>
 
-                    <h1 class="menu-title">NEXUS-ZT Sentinel Documentation</h1>
+                    <h1 class="menu-title">NEXUS-ZT Enterprise Documentation</h1>
 
                     <div class="right-buttons">
                         <a href="print.html" title="Print this book" aria-label="Print this book">
@@ -174,63 +174,140 @@
 
                 <div id="mdbook-content" class="content">
                     <main>
-                        <h1 id="architecture"><a class="header" href="#architecture">Architecture</a></h1>
-<p>NEXUS-ZT Sentinel is a portable policy enforcement platform built on the NEXUS-ACP protocol. It separates the <strong>invariant</strong> (portable, deterministic, verifiable: NEXUS-ACP policy, evidence chain, canonical_strict+Ed25519 receipts, kill-switch monotonicity, CUSUM/EWMA anomaly detection, fail-closed behavior) from the <strong>mechanism</strong> (platform-specific: eBPF/AppContainer/Sandbox, KVM/Hyper-V/VZ, SEV-SNP/TPM2/SE, HSM/TPM-sealed/SE-wrapped key custody).</p>
+                        <h1 id="architecture-overview"><a class="header" href="#architecture-overview">Architecture Overview</a></h1>
+<p>NEXUS-ZT implements <strong>DEV-SPEC-00</strong>: <em>“SENTINEL over NEXUS-ZT: one product, three OS, graduated guarantees.”</em> This chapter covers both the SENTINEL posture architecture and the gateway runtime documented in <code>docs/ARCHITECTURE.md</code> (v5.0).</p>
+<p>Sources: <code>docs/NEW-DEV-SPEC-00.md</code>, <code>docs/ARCHITECTURE.md</code>.</p>
+<h2 id="core-principle"><a class="header" href="#core-principle">Core principle</a></h2>
+<p>The architecture separates the <strong>invariant layer</strong> (portable, deterministic, verifiable) from the <strong>mechanism layer</strong> (platform-specific enforcement).</p>
 <blockquote>
-<p>Lo que se vende es el invariante; se instala el mecanismo.</p>
+<p>“What is sold is the invariant; what is installed is the mechanism.”</p>
 </blockquote>
-<h2 id="core-principles"><a class="header" href="#core-principles">Core principles</a></h2>
-<ol>
-<li><strong>Probe vs declare</strong>: <code>probe()</code> decides the real tier; <code>declared()</code> is aspiration. If <code>probe() &lt; declared()</code>, the system degrades honestly and records it — never lies.</li>
-<li><strong>Fail-closed</strong>: Every enforcement port fails closed when its mechanism is unavailable.</li>
-<li><strong>Tier honesty</strong>: No adapter reports a tier higher than its actual mechanism. Absent mechanisms report <code>T0</code> and fail closed.</li>
-<li><strong>Additive change</strong>: New crate additions (<code>nx-assurance</code>, <code>nx-platform</code>, <code>nx-runtime</code>, <code>nx-crypto-ct</code>, <code>libs/nx-receipt-format</code>) are strictly additive; no existing behavior is removed.</li>
-</ol>
-<h2 id="workspace-layout"><a class="header" href="#workspace-layout">Workspace layout</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Area</th><th>Crates / libs</th></tr>
+<tr><th>Layer</th><th>Responsibility</th><th>Components</th></tr>
 </thead>
 <tbody>
-<tr><td>Core policy</td><td><code>nexus-acp</code>, <code>nexus-acp-wire</code>, <code>nexus-acp-nexus</code></td></tr>
-<tr><td>Assurance</td><td><code>nx-assurance</code> (kill, quorum, measurement, posture, anomaly)</td></tr>
-<tr><td>Platform</td><td><code>nx-platform</code> (OS-specific enforcement adapters)</td></tr>
-<tr><td>Runtime</td><td><code>nx-runtime</code> (probe wiring, posture emission, sink)</td></tr>
-<tr><td>Crypto</td><td><code>nx-crypto-ct</code> (constant-time primitives, <code>#![no_std]</code>)</td></tr>
-<tr><td>Receipts</td><td><code>libs/nx-receipt-format</code> (schema: Decision, Observation, AuditGap, Posture, SessionEnd)</td></tr>
-<tr><td>Gateway</td><td><code>nexus-gateway</code> (network/dashboard, delegates ACP to <code>nexus-sentinel</code>)</td></tr>
-<tr><td>Sentinel binary</td><td><code>nexus-sentinel</code> (ACP/enforcement entry points, no network/secrets deps)</td></tr>
-<tr><td>Signer service</td><td><code>nx-signer-service</code> (K2 custody, IPC channel, ACL setup)</td></tr>
-<tr><td>Build tooling</td><td><code>xtask</code> (architecture gates, TCK runner)</td></tr>
+<tr><td><strong>Invariant</strong></td><td>Policy, evidence chain, canonical serialization, monotonic kill switch, CUSUM/EWMA, E/I/A/K tier model 0–3</td><td><code>nexus-acp</code>, <code>nx-assurance</code>, <code>libs/nx-receipt-format</code></td></tr>
+<tr><td><strong>Mechanism</strong></td><td>Platform-specific enforcement adapters per OS</td><td><code>nx-platform</code> (linux/windows/macos), <code>nx-runtime</code></td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="tier-model-eiak-03"><a class="header" href="#tier-model-eiak-03">Tier model E/I/A/K (0–3)</a></h2>
+<h2 id="workspace-layout"><a class="header" href="#workspace-layout">Workspace layout</a></h2>
+<p>The root Cargo workspace has <strong>24 members</strong> (<code>crates/*</code>, <code>libs/nx-receipt-format</code>, <code>xtask</code>); <code>apps/nexus-desktop</code> (Tauri) is a <strong>separate</strong> workspace with its own <code>Cargo.lock</code>.</p>
+<pre><code>nexus-zt-rust/
+├── crates/
+│   ├── nexus-acp/          ACP policy + evidence chain (dependency-free, gate-enforced)
+│   ├── nexus-acp-wire/     PolicyGate + stdio proxy
+│   ├── nexus-acp-nexus/    Receipt store + lease/fencing
+│   ├── nexus-sentinel/     ACP/enforcement binary (P2-09 boundary)
+│   ├── nexus-gateway/      Network/dashboard gateway
+│   ├── nx-assurance/       Tiers, kill switch, quorum, measurement (#![no_std])
+│   ├── nx-crypto-ct/       Constant-time crypto primitives (#![no_std])
+│   ├── nx-platform/       OS-specific E/I/A/K adapters (single platform crate)
+│   ├── nx-runtime/        probe_runtime_posture, reconcile_posture
+│   ├── nx-signer-service/ Custody service (IPC + ACL)
+│   └── ...
+├── libs/nx-receipt-format/ Receipt schema (Posture, SessionEnd, ...)
+├── xtask/                  Architecture gates + TCK runner
+├── book/                   Documentation (mdBook)
+├── docs/                   Specifications + Graphviz diagrams
+├── odd/                    ODD task tracking
+└── .gabarit/jigs/          Coding-agent jigs
+</code></pre>
+<p><code>nexus-gateway</code> (network/dashboard) and <code>nexus-sentinel</code> (ACP/enforcement) are separate binaries: gateway checks never cover Sentinel.</p>
+<h2 id="sentinel-posture-model"><a class="header" href="#sentinel-posture-model">Sentinel posture model</a></h2>
+<p>Posture is the tuple <code>(E, I, A, K)</code> of enforcement, isolation, attestation and key-custody tiers, each graded 0–3. The runtime detects the active tier and records it in the evidence:</p>
 <ul>
-<li><strong>E</strong> Enforcement: <code>ProtocolEnforcer</code> (E1 baseline), <code>NativeE2Enforcer</code> (E2 stub → T0 honest), E3 deferred (kernel drivers, EV cert)</li>
-<li><strong>I</strong> Isolation: I0 baseline (no real isolation → T0), I1–I3 deferred (hypervisor/container)</li>
-<li><strong>A</strong> Attestation: A1 baseline, A2–A3 deferred (hardware attestation, SEV-SNP/TPM2)</li>
-<li><strong>K</strong> Custody: K1 baseline, K2 via <code>nx-signer-service</code> (IPC-backed KeyCustodyPort), K3 deferred (threshold/resharing)</li>
+<li><code>probe()</code> decides the real tier; <code>declared()</code> is only the aspiration.</li>
+<li>If <code>probe() &lt; declared()</code>, the system degrades and registers the degradation. It never claims a tier it does not have.</li>
+<li>The base built today is <strong>E1 / I0 / A1 / K1</strong> on Linux, Windows and macOS. Higher tiers are added as opt-in backends, not as separate products.</li>
 </ul>
-<h2 id="guarantees-graduated"><a class="header" href="#guarantees-graduated">Guarantees (graduated)</a></h2>
+<p>See <a href="./tiers-model.html">Tier Model E/I/A/K</a> for the canonical tier tables and per-OS capabilities.</p>
+<h2 id="phase-plan-s0s7"><a class="header" href="#phase-plan-s0s7">Phase plan S0–S7</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Phase</th><th>Adds</th></tr>
+</thead>
+<tbody>
+<tr><td>S0</td><td>ADR, no code</td></tr>
+<tr><td>S1</td><td><code>nx-assurance</code> pure (posture rules, anomaly, kill machine, quorum math, measurement)</td></tr>
+<tr><td>S2</td><td><code>nx-platform</code> E1/I0/A1/K1 across the three OS, with honest probes</td></tr>
+<tr><td>S3</td><td>Posture receipt + honest degradation</td></tr>
+<tr><td>S4</td><td>E2 native per OS (seccomp+Landlock, AppContainer+Job, sandbox profile) with real kill-switch actuators</td></tr>
+<tr><td>S5</td><td>A2/K2 hardware (TPM 2.0 on Linux/Windows, Secure Enclave wrapping on macOS), real detection</td></tr>
+<tr><td>S6</td><td>I2 isolation (Firecracker / Hyper-V / Virtualization.framework); forensic snapshot on freeze</td></tr>
+<tr><td>S7</td><td>E3 opt-in + A3 + interactive threshold quorum — <strong>deferred</strong>: needs drivers, entitlements, or specific hardware</td></tr>
+</tbody>
+</table>
+</div>
+<p>Current delivery status is tracked in <code>odd/tasks/dev-spec-00-completion.md</code>; the specification’s §11 marks S7 deferred.</p>
+<h2 id="gateway-runtime-v50"><a class="header" href="#gateway-runtime-v50">Gateway runtime (v5.0)</a></h2>
+<h3 id="crate-dependency-topology"><a class="header" href="#crate-dependency-topology">Crate dependency topology</a></h3>
+<p>Read from the Cargo manifests (<code>cargo metadata</code>), so it shows what is linked, not what was once planned.</p>
 <ul>
-<li><strong>S0 ADR</strong>: Architecture decision record, no code (~2 days)</li>
-<li><strong>S1</strong>: <code>nx-assurance</code> pure Rust (~1 week)</li>
-<li><strong>S2</strong>: <code>nx-platform</code> E1/I0/A1/K1 across 3 OS (~1 week)</li>
-<li><strong>S3</strong>: Posture receipt end-to-end (~3 days)</li>
-<li><strong>S4–S7</strong>: Deferred pending hardware/certificates</li>
+<li><code>nexus-providers</code>, <code>nexus-context</code>, <code>nexus-crypto</code>, <code>nexus-acp</code> and <code>nexus-core</code> depend on no other workspace crate.</li>
+<li><code>nexus-browser</code> is a library nothing depends on; <code>nexus-context-wasm</code> is built for <code>wasm32</code>. Neither is part of the gateway binary.</li>
+<li><code>unsafe</code> exists only in <code>nexus-context-wasm</code> (C ABI) and the <code>toon-lab</code> binary of <code>nexus-context</code> (one <code>GlobalAlloc</code> block). Every other crate has none; most enforce <code>#![forbid(unsafe_code)]</code>.</li>
+<li>Zero OpenSSL C-toolchain dependency on Windows: <code>nexus-auth</code> uses bundled <code>rusqlite</code> + <code>chacha20poly1305</code>, and <code>nexus-crypto</code> uses <code>aws-lc-rs</code> + <code>rustls</code> + <code>ed25519-dalek</code>.</li>
+</ul>
+<p>See <a href="./diagrams.html">Diagrams</a> for the rendered architecture graphs.</p>
+<h3 id="request-and-observability-lifecycle"><a class="header" href="#request-and-observability-lifecycle">Request and observability lifecycle</a></h3>
+<ol>
+<li><strong>Ingress:</strong> <code>build_app</code> wraps the router in <code>ResilientService</code>, but only <code>POST /v1/chat/completions</code> gets the concurrency limit (<code>503</code> over <code>gateway.max_concurrent_requests</code>), the circuit breaker and the time limiter. Inside the router: <code>RequestBodyLimitLayer</code> (10 MiB) → <code>TimeoutLayer</code> → <code>TraceLayer</code> → <code>CorsLayer</code> → routing. All routes except <code>/</code>, <code>/ui*</code>, <code>/fonts/*</code>, <code>/brand/*</code>, <code>/assets/*</code> and <code>/health</code> require the Bearer token.</li>
+<li><strong>Context optimization</strong> (opt-in headers <code>x-preprocess-structured: true</code> or <code>x-format-arbiter: true</code>): <code>scan_segments</code> isolates prose from fenced JSON/YAML blocks; <code>FormatArbiter</code> in <code>AppState</code> shares <code>TtlCache</code>, <code>AuditLog</code> and <code>RecentErrorsRing</code>, updating <code>CacheMetrics</code> for <code>GET /metrics</code>.</li>
+<li><strong>Budget and execution:</strong> <code>BudgetGuard</code> reserves estimated tokens per <code>user_id</code> before calling <code>NvidiaKimiClient</code> (<code>nexus-providers</code>) or <code>NexusAgent</code>, wrapped in retry middleware.</li>
+<li><strong>Durable ledger:</strong> completed model replies are persisted via <code>DurableBackend::run_step</code>.</li>
+<li><strong>Introspection:</strong> <code>GET /ready</code> (crypto, durable, secrets, agent), <code>GET /metrics</code> (Prometheus), <code>GET /admin/errors</code> (<code>RecentErrorsRing</code>), <code>GET /admin/arbiter</code> (<code>toon_disabled</code>, cache metrics, <code>network_healthy</code>, <code>auth_store_ready</code>).</li>
+</ol>
+<h3 id="subsystems"><a class="header" href="#subsystems">Subsystems</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Crate</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>nexus-auth</code></td><td><code>MasterKeyResolver</code> (OS keyring or file), <code>SessionCipher</code> (ChaCha20-Poly1305, context-bound <code>v2.</code> tokens, zeroized), SQLite <code>SessionStore</code> with per-row binding and expiry enforcement</td></tr>
+<tr><td><code>nexus-secrets</code></td><td><code>SecretProvider</code> for session cookies, provider token and audit key; <code>BasilSecretProvider</code> over a local Unix socket (gRPC), connection reused and reset on failure</td></tr>
+<tr><td><code>nexus-network</code></td><td>Validates WireGuard/Shadowsocks settings only: nothing routes traffic (<code>is_active()</code> false), and the gateway refuses to start when a <code>[network.*]</code> section is present</td></tr>
+<tr><td><code>nexus-browser</code></td><td><strong>Not used by the gateway</strong>: the <code>[browser]</code> section is parsed and ignored; <code>GET /admin/browsers</code> reports <code>chromium_pool_ready: false</code>. Library kept for future browser-based providers</td></tr>
+<tr><td><code>nexus-acp</code> trio</td><td>Permission gate split in three (<code>Apache-2.0</code>; rest of workspace <code>MIT</code>): <code>nexus-acp</code> decides (no workspace crate or ACP SDK dependency), <code>nexus-acp-wire</code> is the SDK side (signed receipt per decision, degrades to ask if the receipt cannot be written), <code>nexus-acp-nexus</code> implements the NEXUS ports (budget view, receipt signer, file sink, correlation store, proxy binary)</td></tr>
+<tr><td><code>nexus-context-wasm</code> + UI</td><td>Exposes <code>FormatArbiter</code> through a C ABI so the dashboard converts JSON/YAML to TOON offline; the compiled module is committed at <code>ui/wasm/nexus_context_wasm.wasm</code> and embedded by the gateway</td></tr>
+<tr><td><code>nexus-crypto</code></td><td>Installs the <code>aws-lc-rs</code> rustls provider (<code>X25519MLKEM768</code> PQC key exchange), ECDSA P-256 audit signing, Ed25519 receipt signing</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="toon-53-pattern-matrix"><a class="header" href="#toon-53-pattern-matrix">TOON 53-pattern matrix</a></h3>
+<p>The context optimizer is described as 53 numbered patterns in four series (<code>docs/ARCHITECTURE.md</code> §4):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Series</th><th>Range</th><th>Count</th><th>Scope (summary)</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>A</strong></td><td><code>A1..A14</code></td><td>14</td><td>Zero-copy <code>Document&lt;'a&gt;</code>, iterative FSM parser, generational <code>NodeHandle</code>, canonical SHA-256, builder FSM + LIFO arena, limits, error locations, dual hashes, strict UTF-8, duplicate-key rejection</td></tr>
+<tr><td><strong>B</strong></td><td><code>B1..B12</code></td><td>12</td><td><code>TtlCache</code> lazy eviction and touch, composite <code>CacheKey</code>, <code>ToonEnvelope</code>, Prometheus <code>CacheMetrics</code>, startup self-test, validated <code>BlockId</code>, flat frames, ephemeral persistence</td></tr>
+<tr><td><strong>C</strong></td><td><code>C1..C12</code></td><td>12</td><td>Multiplicative <code>ArbiterDecision</code>, sanitized factors, 60s deduplicating <code>AuditLog</code>, exhaustive <code>RecoveryAction</code>, <code>RecentErrorsRing</code>, rotating audit log, bitflag sinks, <code>ChangeDetector</code>, multi-stage format detection, reparse invalidation</td></tr>
+<tr><td><strong>D</strong></td><td><code>D1..D15</code></td><td>15</td><td>Parity corpus, strict anti-ridge policy, golden harness, black-box sink + control, benchmark cost instrumentation, batched benches, probe corpus, refutation suite, provenance, monotonicity and scale-invariance checks, recursive reference decode, empty-block rejection, one-shot dedup, instance isolation</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="see-also"><a class="header" href="#see-also">See also</a></h2>
+<ul>
+<li><a href="./diagrams.html">Diagrams</a></li>
+<li><a href="./tiers-model.html">Tier Model E/I/A/K</a></li>
+<li><a href="./sentinel-assurance.html">Sentinel Assurance</a></li>
+<li><a href="./gateway.html">Gateway</a></li>
+<li><a href="./api.html">API</a></li>
 </ul>
 
                     </main>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="../index.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
-                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
-                            </a>
 
-                            <a rel="next prefetch" href="acp-policy.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="workspace-layout.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -240,11 +317,8 @@
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="../index.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
-                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
-                    </a>
 
-                    <a rel="next prefetch" href="acp-policy.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="workspace-layout.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

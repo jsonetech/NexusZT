@@ -1,23 +1,26 @@
 digraph ReceiptPipeline {
+  graph [dpi=300, bgcolor="white", label="Receipt Pipeline — Emit → Fence → Persist → Verify", labelloc=t, labeljust=c, fontsize=18];
   rankdir=LR;
-  nodesep=0.3;
-  ranksep=0.7;
-  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=9];
-  edge [color="#5f6368", fontname="Helvetica", fontsize=8, labelangle=0];
+  nodesep=0.8;
+  ranksep=1.2;
+  splines=ortho;
+  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=12, margin="0.25,0.15"];
+  edge [color="#5f6368", fontname="Helvetica", fontsize=10, len=2.0];
 
   subgraph cluster_emit {
     label = "Emit (producer side)";
     style="rounded,filled";
     fillcolor="#e3f2fd";
     color="#1565c0";
+    fontsize=13;
 
-    input [label="Input: decision/observation/\nposture/session-end data"];
-    validate [label="validate_input()\nreject empty agent_version\n(G1: EmptyAgentVersion)"];
-    build [label="build_posture<T: PosturePayloadSource>()\nconstruct receipt payload\n(canonical_strict serialization)"];
-    sign [label="sign_with_spi()\nEd25519 signature over\ncanonical bytes + domain"];
-    attach [label="attach_pending_predecessor()\nadd predecessorRef if respawn\n(G2: PredecessorRef)"];
-    append [label="sink.append()\nappend_line_durably()\n(only write site, after fence)"];
-    advance [label="advance chain\n(seq+1, prevHash=payload_sha256)"];
+    input [label="Input: decision/observation/\nposture/session-end data", fontsize=10];
+    validate [label="validate_input()\nreject empty agent_version\n(G1: EmptyAgentVersion)", fontsize=10];
+    build [label="build_posture<T: PosturePayloadSource>()\nconstruct receipt payload\n(canonical_strict serialization)", fontsize=10];
+    sign [label="sign_with_spi()\nEd25519 signature over\ncanonical bytes + domain", fontsize=10];
+    attach [label="attach_pending_predecessor()\nadd predecessorRef if respawn\n(G2: PredecessorRef)", fontsize=10];
+    append [label="sink.append()\nappend_line_durably()\n(only write site,\nafter fence)", fontsize=10];
+    advance [label="advance chain\n(seq+1, prevHash=\npayload_sha256)", fontsize=10];
   }
 
   subgraph cluster_fence {
@@ -25,10 +28,11 @@ digraph ReceiptPipeline {
     style="rounded,filled";
     fillcolor="#f1f8e9";
     color="#33691e";
+    fontsize=13;
 
-    claim [label="claim_lease(session_id, owner)\n→ generation g"];
-    fence [label="fenced_append(session_id,\ngeneration, bytes)\nWHERE generation <= my_gen\n→ StaleGeneration if rejected"];
-    check [label="ghost writer rejected\nBEFORE writing bytes"];
+    claim [label="claim_lease(session_id,\nowner)\n→ generation g", fontsize=10];
+    fence [label="fenced_append(session_id,\ngeneration, bytes)\nWHERE generation <= my_gen\n→ StaleGeneration if rejected", fontsize=10];
+    check [label="ghost writer rejected\nBEFORE writing bytes", fontsize=10];
   }
 
   subgraph cluster_persist {
@@ -36,9 +40,10 @@ digraph ReceiptPipeline {
     style="rounded,filled";
     fillcolor="#f1f8e9";
     color="#33691e";
+    fontsize=13;
 
-    jsonl [label="acp-receipts.jsonl\nappend-only\nseq/prevHash/payload_sha256"];
-    rollback [label="rollback on write error\nno silent corruption"];
+    jsonl [label="acp-receipts.jsonl\nappend-only\nseq/prevHash/payload_sha256", fontsize=10];
+    rollback [label="rollback on write error\nno silent corruption", fontsize=10];
   }
 
   subgraph cluster_verify {
@@ -46,11 +51,12 @@ digraph ReceiptPipeline {
     style="rounded,filled";
     fillcolor="#e8f5e9";
     color="#2e7d32";
+    fontsize=13;
 
-    recover [label="recover_chains()\nread each line JSONL\nverify_receipt_strict()"];
-    load [label="load_last_chains()\n→ (seq+1, terminalHash) per session"];
-    validate_pred [label="validate_restore_predecessors()\ncheck predecessorRef matches\nrecovered chain state"];
-    fork [label="ChainFork error\nmissing/mismatch/stray\n→ fail closed"];
+    recover [label="recover_chains()\nread each line JSONL\nverify_receipt_strict()", fontsize=10];
+    load [label="load_last_chains()\n→ (seq+1, terminalHash)\nper session", fontsize=10];
+    validate_pred [label="validate_restore_predecessors()\ncheck predecessorRef matches\nrecovered chain state", fontsize=10];
+    fork [label="ChainFork error\nmissing/mismatch/stray\n→ fail closed", fontsize=10];
   }
 
   subgraph cluster_validate {
@@ -58,25 +64,17 @@ digraph ReceiptPipeline {
     style="rounded,filled";
     fillcolor="#fff3e0";
     color="#ef6c00";
+    fontsize=13;
 
-    vectors [label="scripts/verify_acp_vectors.py\n13 v1.1 + 5 v1.2 = 18/18\ncanonical_strict + Ed25519\n+ cross-domain rejection"];
+    vectors [label="scripts/verify_acp_vectors.py\n13 v1.1 + 5 v1.2 = 18/18\ncanonical_strict + Ed25519\n+ cross-domain rejection", fontsize=10];
   }
 
-  /* Emit flow */
   input -> validate -> build -> sign -> attach -> append -> advance;
-
-  /* Fencing is interleaved before append */
   claim -> fence -> check;
   check -> append [style=dashed, label="gate"];
-
-  /* Persist */
   append -> jsonl;
   jsonl -> rollback [style=dashed, label="on error"];
-
-  /* Verify */
   jsonl -> recover -> load -> validate_pred;
   validate_pred -> fork [style=dashed, label="on mismatch"];
-
-  /* Vector verification */
   vectors -> recover [style=dotted, label="validates against"];
 }

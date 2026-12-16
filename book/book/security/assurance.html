@@ -3,12 +3,12 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>Security Assurance Manual - NEXUS-ZT Sentinel Documentation</title>
+        <title>Assurance - NEXUS-ZT Enterprise Documentation</title>
 
 
         <!-- Custom HTML head -->
 
-        <meta name="description" content="Enterprise documentation for the NEXUS-ZT Sentinel platform: architecture, ACP policy, sentinel assurance, operations, security, CI/tooling, and release.">
+        <meta name="description" content="Production-grade documentation for the NEXUS-SENTINEL implementation of DEV-SPEC-00">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#ffffff">
 
@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c7d290f5.js";
+            window.path_to_searchindex_js = "../searchindex-d5dd1ddb.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-bbc81d9f.js"></script>
+        <script src="../toc-1673633e.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -137,7 +137,7 @@
                         </button>
                     </div>
 
-                    <h1 class="menu-title">NEXUS-ZT Sentinel Documentation</h1>
+                    <h1 class="menu-title">NEXUS-ZT Enterprise Documentation</h1>
 
                     <div class="right-buttons">
                         <a href="../print.html" title="Print this book" aria-label="Print this book">
@@ -174,49 +174,41 @@
 
                 <div id="mdbook-content" class="content">
                     <main>
-                        <h1 id="security-assurance-manual"><a class="header" href="#security-assurance-manual">Security Assurance Manual</a></h1>
-<h2 id="overview"><a class="header" href="#overview">Overview</a></h2>
-<p>This manual documents the security posture of NEXUS-ZT Sentinel, including tier guarantees, kill-switch behavior, custody service, and fencing.</p>
-<h2 id="tier-guarantees"><a class="header" href="#tier-guarantees">Tier guarantees</a></h2>
-<div class="table-wrapper">
-<table>
-<thead>
-<tr><th>Tier</th><th>Component</th><th>Mechanism</th><th>Honest reporting</th></tr>
-</thead>
-<tbody>
-<tr><td>E0/E1</td><td>ProtocolEnforcer</td><td>Policy signal (atomic bool)</td><td>T1 if signal, T0 otherwise</td></tr>
-<tr><td>E2</td><td>NativeE2Enforcer</td><td>seccomp partial (Linux)</td><td>T0 on Windows/macOS</td></tr>
-<tr><td>E3</td><td>Kernel drivers</td><td>Deferred (EV cert required)</td><td>Not claimed</td></tr>
-<tr><td>I0–I3</td><td>Isolation</td><td>None real (I0)</td><td>T0, fail closed</td></tr>
-<tr><td>A1–A3</td><td>Attestation</td><td>Deferred (SEV-SNP/TPM2)</td><td>A1 baseline, degrades honestly</td></tr>
-<tr><td>K1–K2</td><td>Custody</td><td>IPC-backed KeyCustodyPort</td><td>Sign-only, no read_key</td></tr>
-<tr><td>K3</td><td>Threshold/resharing</td><td>Deferred</td><td>Not claimed</td></tr>
-</tbody>
-</table>
-</div>
-<h2 id="kill-switch"><a class="header" href="#kill-switch">Kill switch</a></h2>
+                        <h1 id="assurance"><a class="header" href="#assurance">Assurance</a></h1>
+<h2 id="tier-guarantees"><a class="header" href="#tier-guarantees">Tier Guarantees</a></h2>
+<p>Base tier: <strong>E1 / I0 / A1 / K1</strong> across Linux, Windows, macOS.</p>
 <ul>
-<li>Monotonic: <code>level(t+1) &gt;= level(t)</code> except signed override.</li>
-<li><code>level &gt; 0</code> ⇒ never <code>Allow</code>.</li>
-<li>Transition emits receipt <code>K0.mode_transition</code>.</li>
-<li>Actuators: L0 throttle, L1 pause (<code>set_pass_through_only</code>), L2 quarantine, L3 freeze (I0 not available → record limitation).</li>
-<li>Override requires verified Ed25519 signature; <code>target &gt;= current</code> rejected.</li>
+<li><strong>E1</strong>: ProtocolEnforcer (stub → real signal via capability detection)</li>
+<li><strong>I0</strong>: None (not available → limitation recorded)</li>
+<li><strong>A1</strong>: Measured image hash + signed manifest (single Ed25519 signer)</li>
+<li><strong>K1</strong>: OS store (Keychain / Credential Manager / keyring); sign only, no read_key</li>
 </ul>
-<h2 id="custody-service-k2"><a class="header" href="#custody-service-k2">Custody service (K2)</a></h2>
-<p><code>nx-signer-service</code> provides:</p>
+<h2 id="kill-switch"><a class="header" href="#kill-switch">Kill Switch</a></h2>
+<p>Portable logic in <code>nx-assurance::kill</code>:</p>
 <ul>
-<li><code>IpcChannel</code> with name validation, rate limiting, session timeout.</li>
-<li><code>setup_acl()</code> — rejects <code>LocalSystem</code>, empty/shared peers, non-8-byte key_id.</li>
-<li><code>verify_platform()</code> — honest platform capability reporting.</li>
+<li>Monotonicity: <code>level(t+1) &gt;= level(t)</code> except signed override</li>
+<li><code>level &gt; 0</code> ⇒ never Allow</li>
+<li>Transition emits K0 <code>mode_transition</code> receipt</li>
+</ul>
+<h2 id="custody-service"><a class="header" href="#custody-service">Custody Service</a></h2>
+<p><code>nx-signer-service</code> (custody service for hardware-bound K2 keys where available):</p>
+<ul>
+<li>Dedicated process with non-LocalSystem account</li>
+<li>IPC channel with ACL verification</li>
+<li><code>setup_acl()</code>, <code>verify_platform()</code>, <code>sign_for_peer()</code></li>
+<li>LocalSystem rejected</li>
 </ul>
 <h2 id="fencing-g5"><a class="header" href="#fencing-g5">Fencing (G5)</a></h2>
-<p><code>FileReceiptSink::append</code> delegates to <code>append_fenced</code>, which:</p>
-<ol>
-<li>Claims a per-session lease via <code>claim_lease</code>.</li>
-<li>Calls <code>fenced_append</code> before the single write site.</li>
-<li>Stale generation → typed <code>SinkError</code>, no fallback write.</li>
-<li>Ghost writer rejected; JSONL file byte-for-byte unchanged.</li>
-</ol>
+<p><code>FileReceiptSink::append</code> delegates to <code>claim_lease</code>/<code>fenced_append</code>:</p>
+<ul>
+<li>Ghost writer rejected BEFORE writing bytes</li>
+<li><code>append_line_durably()</code> is the ONLY write site</li>
+<li>Rollback on write error (no silent corruption)</li>
+</ul>
+<h2 id="see-also"><a class="header" href="#see-also">See Also</a></h2>
+<ul>
+<li><a href="../sentinel-assurance.html">Sentinel Assurance</a> — kill switch, quorum, measurement manifest, no_std compliance</li>
+</ul>
 
                     </main>
 

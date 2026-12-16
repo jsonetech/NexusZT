@@ -218,6 +218,22 @@ jobs:
             exit 0
           fi
 
+  # Deterministic documentation consistency: every relative Markdown link and
+  # image resolves, every SUMMARY.md chapter exists, and AGENTS.md drift against
+  # justfile/CI is reported. It never regenerates AI context (no /init equivalent).
+  docs-sync:
+    name: Documentation consistency
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check documentation links, chapters, and AGENTS.md drift
+        shell: bash
+        run: bash scripts/docs/check-docs-sync.sh
+
   # Cross compilation check: best-effort. Reports which candidate targets were
   # attempted and which failed or are unsupported. Never fails the workflow when
   # cross is unavailable or a target cannot be checked.

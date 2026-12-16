@@ -6,9 +6,9 @@
 | Tier model E/I/A/K 0-3 | Yes | 0-3 | probe() decides real tier |
 | Evidence chain (seq/prevHash) | Yes | L5 | Hash-chained, Ed25519 signed |
 | Canonical serialization | Yes | L5 | canonical_strict, duplicate/float/control char rejection |
-| Kill switch monotonic | Partial | L0-L3 | Monotonicity OK; Freeze (L4) absent; override weak (signed override verified in T3) |
+| Kill switch monotonic | Partial | L0-L3 | Monotonicity verified; L3 freeze depends on IsolationPort (registered at I0); signed override verified (T3) |
 | CUSUM/EWMA | Yes | Pure math | In anomaly.rs |
-| Quorum k-of-n | Yes | A2 | Signature aggregation, no Shamir/Lagrange |
+| Quorum k-of-n | Yes | L3 threshold auth (A3 deferred) | Signature aggregation, no Shamir/Lagrange |
 | Measurement manifest | Yes | Fail-closed | canonical_bytes + verify_manifest |
 | No-std (nx-crypto-ct, nx-assurance) | Yes | #![no_std] | Verified by xtask gates |
 | Binary linkage P2-09 | Yes | nexus-sentinel | No nexus-browser/network/secrets in sentinel closure |

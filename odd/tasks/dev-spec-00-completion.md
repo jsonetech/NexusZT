@@ -412,3 +412,67 @@ Each tool below is classified by integration potential into `nexus-zt-rust`. Bin
 
 ### Verification requirements (this batch)
 Every tool task reports: exact `<command>: <observed result>`, changed files, and residual limitations. External-binaries tools report "not locally executable" honestly. A fresh worker spot-checks at least one Cargo command before each work-unit commit. RDD remains enabled; native review transport unavailable on OpenCode is recorded as unavailable, never converted into an artificial PASS.
+
+## Documentation rebuild from authoritative sources — 2026-12-15
+
+**Objective:** Rebuild the complete mdBook documentation from the eleven user-selected specification and task documents, with precise traceability to implemented and observed behavior. Remove duplicate and obsolete book content; preserve historical specifications as explicitly historical sources rather than current instructions.
+
+**Authorized scope:** `book/**`, `book.toml`, `odd/tasks/dev-spec-00-completion.md`, and only those source documents under `docs/` that require an explicit superseded/implemented/deferred status correction supported by repository evidence. No production source changes, push, pull request, merge, or delivery action is authorized by this documentation task.
+
+**Source set:** `docs/NEW-DEV-SPEC-00.md`, `docs/ARCHITECTURE.md`, `docs/nexus-zt-gateway-rust.md`, `docs/v3-discovery-script.md`, `docs/OLD-DEV-SPEC-01.md`, `docs/OLD-DEV-SPEC-02.md`, `docs/OLD-DEV-SPEC-03.md`, `odd/tasks/dev-spec-00-completion.md`, `odd/tasks/nexus-zt-v1.md`, `odd/tasks/nexus-zt-v5.md`, and `odd/tasks/ui-enterprise-readiness.md`.
+
+**Acceptance criteria:** one canonical mdBook source tree; every chapter has named source provenance; implemented claims point to observed verification or executable code; deferred designs are labeled as such; obsolete book pages and duplicate generated/source copies are removed; navigation, local links, image references, and `mdbook build` succeed; generated HTML is refreshed from the final sources; residual unverifiable claims are removed or explicitly qualified.
+
+**Checks:** `mdbook build book`; repository-local Markdown/link/image audit; source-path existence audit; `git diff --check`; final `git status --short`. TDD is not enabled for this documentation-only unit; no test runner is applicable. Functional verification is the documentation build plus structural/content audits.
+
+**Delivery forecast:** substantial documentation rewrite, expected to exceed 400 authored changed lines in aggregate. Strategy: `ask-on-risk`; chain strategy selected by the user on 2026-12-15: `stacked-to-main`. Future PR slices merge to main in order; no push or PR creation is authorized by that selection. Generated `book/book/**` output is excluded from the authored-line forecast but included in final verification.
+
+### Tasks
+
+- [ ] **DOC-1 — Source authority and implementation map.** Delegate one read-only inventory (mapping trigger: eleven sources plus the current book). Reconcile current/deferred/superseded claims, identify obsolete pages, and record the source-to-chapter matrix and route evidence here.
+- [ ] **DOC-2 — Canonical book rewrite.** Delegate one bounded writer (writer/preparation triggers: multiple non-trivial documentation files). Build the source-derived chapter structure, preserve valid diagram improvements, and remove duplicates without deleting the historical source specifications.
+- [ ] **DOC-3 — Evidence and correctness pass.** Verify every implementation-status statement against the tracker, specifications, and targeted code/configuration evidence; correct drift and broken references. Route: delegated writer/verifier if corrections span multiple files.
+- [ ] **DOC-4 — Build and generated-output refresh.** Run the complete documentation checks, regenerate the HTML book from the final canonical sources, and inspect the resulting navigation and assets. Route: bounded delegated verification/build action.
+- [ ] **DOC-5 — Closure.** Record exact commands/results, changed-line count, commit identities, residual limitations, and RDD assessment outcome; update this file and the Engram mirror. Push/PR/merge remain user decisions.
+
+### Progress
+
+- 2026-12-15: Reconciled the local tracker with Engram observation `7914`. Prior T1-T5, G1-G7, RA-A101, and tooling work is historical completed work; DOC-1 through DOC-5 are the active scope.
+- 2026-12-15: Created branch `docs/spec-derived-rebuild` from `main` at `e812504`, preserving the pre-existing uncommitted book deletions and four diagram-page edits for reconciliation rather than discarding them.
+- 2026-12-15: User selected `stacked-to-main` for future review slices. This records delivery planning only; no push or PR was requested.
+- 2026-12-15: DOC-1 delegated read-only inventory launched; initial response timed out and the same session was resumed without duplicating the task.
+- Next: reconcile the DOC-1 source inventory.
+
+## Operational documentation workflow and official docs completion — 2026-12-16
+
+**Objective:** Implement the user-requested documentation lifecycle natively for OpenCode, explicitly excluding IBM Bob and `.bob/**`, and finish the official project documentation from current executable evidence and the eleven authoritative sources above.
+
+**Expanded authorized scope:** `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `.opencode/**`, `.github/**`, `docs/**`, `book/**`, `scripts/docs/**`, `justfile`, `book.toml`, and this tracker. No application production-source changes are authorized. Generated `book/book/**` may only be refreshed by mdBook. Push, pull request creation, merge, and remote operations remain unauthorized.
+
+**Workflow requirements:** repository-maintained AI context; a native `docs-architect` agent for user-facing docs; native commands to refresh context, update docs, audit synchronization, and support onboarding; documentation review checklist; deterministic local/CI drift checks; contributor and onboarding guidance; documentation maintained with each behavior change rather than regenerated blindly. AI output is always a draft requiring code/config/test verification. Monthly and pre-release maintenance are documented as policy, not fabricated scheduler execution.
+
+**Acceptance criteria:** all native OpenCode assets use the verified V2 file formats; the agent complements rather than duplicates `AGENTS.md`; examples and implementation claims are checked against current code/config/tests; historical/deferred designs are explicitly labeled; one canonical mdBook source tree remains; no Bob files or references are introduced into the operational workflow; local links/images and generated HTML are valid; sync automation checks meaningful documentation invariants without pretending to run an AI scan in CI.
+
+**Checks:** focused validation of OpenCode Markdown/frontmatter and command discovery; sync-script help and self-check/fixture tests where applicable; Markdown/link/image/source-path audit; `just --list`; `mdbook build book`; `git diff --check`; final `git status --short`. TDD is not enabled for this documentation/configuration unit. No Rust/UI suite is required unless executable repository configuration changes make it applicable; any skipped check must be named.
+
+**Delivery:** substantial multi-file work, expected to exceed 400 authored lines in aggregate. `delivery_strategy: ask-on-risk`; `chain_strategy: stacked-to-main` already selected by the user. Work-unit commits stay local; no push or PR creation follows automatically. This expanded OPS plan supersedes the unfinished DOC-1..DOC-5 execution plan while preserving its evidence and acceptance requirements.
+
+### Tasks
+
+- [ ] **OPS-1 — Evidence and information architecture.** Delegate bounded read-only mapping (mapping trigger: specifications, current book, workflows, README, CI, and OpenCode assets). Produce the source-to-document matrix, implementation/deferred/historical boundaries, obsolete-page inventory, and executable workflow invariants. Route: delegated direct.
+- [x] **OPS-2 — Native OpenCode documentation lifecycle.** Done 2026-12-16 in commit `933bdae`/`41ef3c0`: `AGENTS.md` maintained from repository evidence; `.opencode/agents/docs-architect.md`; `.opencode/commands/docs-sync.md` and `docs-update.md`; `CONTRIBUTING.md`; `.github/pull_request_template.md` documentation checklist. The book chapter rewrite continues under OPS-4.
+- [x] **OPS-3 — Deterministic synchronization checks.** Done 2026-12-16 in commit `933bdae`: `scripts/docs/check-docs-sync.sh` resolves relative Markdown links/images against the official surfaces (`--all` audits `docs/**` and `odd/**`), validates every `book/src/SUMMARY.md` chapter (source root read from `book.toml`), and warns on AGENTS.md drift against justfile recipes and CI job names plus stale generated HTML. Wired as `just docs-check` and the `docs-sync` CI job. It does not execute an AI `/init` or a network model scan. Observed: `docs-sync: 0 failure(s), 0 warning(s)` after the book reconciliation.
+- [x] **OPS-4 — Official documentation rewrite.** Done 2026-12-16 across commits `e1c4139` (tiers-model), `717d40d` (architecture), `3184391` (sentinel-assurance), `8c11466` (acp-policy), `303fb7a` (api/gateway/ci-tooling), `67f334e` (operations), `681e280` (security pages), `a0548cc` (workspace layout), plus `0a44c63` for AGENTS.md. The canonical mdBook is `book/src` with a matching SUMMARY; duplicate root pages were removed; chapter claims come from the named sources.
+- [x] **OPS-5 — Evidence and workflow correctness pass.** Done 2026-12-16: corrected the inverted A2/A3 and K1/K2 tier descriptions, the ACP expansion (Agent Client Protocol), the "22 crates" workspace count (24 members), `assert_sentinel_binary_linkage` (confirmed at xtask/src/arch.rs:349), the dynamic frozen-vector count, the obsolete nexus-core test exception, and the CI job/OS matrix read directly from ci.yml. No application code changed.
+- [x] **OPS-6 — Build and generated-output refresh.** Done 2026-12-16: `mdbook build book` succeeded after every batch (final build after `a0548cc`), with `docs-check` reporting 0 failures and 0 warnings. Generated HTML is committed from the final sources; images are present in the output. No Rust/UI suite applies because this unit changed documentation and the docs CI job only, not executable product code.
+- [ ] **OPS-7 — Closure.** Update this tracker and its full Engram mirror, record commits and verification evidence, assess the work-unit commit through the native RDD boundary when applicable, and report residual limitations. Push/PR/merge remain user decisions.
+
+### Progress
+
+- 2026-12-16: User authorized the OpenCode-native operational workflow and complete official documentation restructure. Root `AGENTS.md` already exists as the initial evidence-backed AI context; no Bob assets will be created.
+- 2026-12-16: OPS-1 partial evidence: `justfile` recipes and CI jobs mapped inline (the two broad mappers failed with provider HTTP 429 / queue-limit errors; no blind retries). Book inventory reconciled: the untracked root pages that were deleted had only stub HTML content (title-only), so no substantive content was lost; unique tracked pages `api.md`, `ci-tooling.md`, and `gateway.md` were moved into `book/src/`.
+- 2026-12-16: Book made canonical: `book/book.toml` now uses `src = "src"`, new `book/src/SUMMARY.md` matches the 19 existing chapters, duplicate root pages and `book/SUMMARY.md` removed, and cross-directory links corrected. `mdbook build book` succeeds.
+- 2026-12-16: Work-unit commits on `docs/spec-derived-rebuild`: `933bdae` docs workflow + deterministic check, `d4c6ba7` mdBook restructure, `41ef3c0` contributor guide and PR checklist. No push or PR.
+- 2026-12-16: OPS-4/OPS-5/OPS-6 completed with the commits listed above; final `docs-check` is 0 failures / 0 warnings and the book builds.
+- 2026-12-16: RDD native review remains unavailable on OpenCode for these commits (assessed high/unassessable); recorded as unavailable, never as PASS, and the user-owned switch was not toggled.
+- Remaining OPS-7 items: the full-document Engram mirror is not yet refreshed (concise progress is saved under `odd/dev-spec-00-completion/docs-rebuild-progress`, observation 7932, to be updated). Push, PR and merge remain user decisions.

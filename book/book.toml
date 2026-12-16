@@ -1,18 +1,5 @@
+[book]
 title = "NEXUS-ZT Enterprise Documentation"
 description = "Production-grade documentation for the NEXUS-SENTINEL implementation of DEV-SPEC-00"
-authors = ["NEXUS-ZT Engineering"]
 language = "en"
 src = "src"
-build = "book"
-
-[book.theme]
-light = "default"
-dark = "default"
-
-[output.html]
-favicon = null
-google_analytics = null
-mathjax = null
-fragments = null
-print = false
-preferred_build = null

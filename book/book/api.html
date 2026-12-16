@@ -3,12 +3,12 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>API / rustdoc - NEXUS-ZT Sentinel Documentation</title>
+        <title>API - NEXUS-ZT Enterprise Documentation</title>
 
 
         <!-- Custom HTML head -->
 
-        <meta name="description" content="Enterprise documentation for the NEXUS-ZT Sentinel platform: architecture, ACP policy, sentinel assurance, operations, security, CI/tooling, and release.">
+        <meta name="description" content="Production-grade documentation for the NEXUS-SENTINEL implementation of DEV-SPEC-00">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#ffffff">
 
@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-c7d290f5.js";
+            window.path_to_searchindex_js = "searchindex-d5dd1ddb.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-bbc81d9f.js"></script>
+        <script src="toc-1673633e.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -137,7 +137,7 @@
                         </button>
                     </div>
 
-                    <h1 class="menu-title">NEXUS-ZT Sentinel Documentation</h1>
+                    <h1 class="menu-title">NEXUS-ZT Enterprise Documentation</h1>
 
                     <div class="right-buttons">
                         <a href="print.html" title="Print this book" aria-label="Print this book">
@@ -177,37 +177,37 @@
                         <h1 id="api--rustdoc"><a class="header" href="#api--rustdoc">API / rustdoc</a></h1>
 <h2 id="public-api-entry-points"><a class="header" href="#public-api-entry-points">Public API entry points</a></h2>
 <h3 id="nexus-sentinel-cli"><a class="header" href="#nexus-sentinel-cli"><code>nexus-sentinel</code> (CLI)</a></h3>
+<p>The ACP/enforcement binary, separate from the gateway:</p>
 <ul>
-<li><code>nexus-sentinel --setup</code> — Run ACP setup</li>
-<li><code>nexus-sentinel acp</code> — Run ACP stdio proxy</li>
-<li><code>nexus-sentinel acp-agent</code> — Run ACP agent mode</li>
-<li><code>nexus-sentinel posture</code> — Emit signed posture receipt</li>
-<li><code>nexus-sentinel verify</code> — Verify Ed25519 KAT</li>
+<li><code>nexus-sentinel --setup</code> — run ACP setup</li>
+<li><code>nexus-sentinel acp</code> — run the ACP stdio proxy</li>
+<li><code>nexus-sentinel acp-agent</code> — run ACP agent mode</li>
+<li><code>nexus-sentinel posture</code> — emit a signed posture receipt</li>
+<li><code>nexus-sentinel verify</code> — verify the Ed25519 KAT</li>
 </ul>
 <h3 id="nexus-gateway-http"><a class="header" href="#nexus-gateway-http"><code>nexus-gateway</code> (HTTP)</a></h3>
 <ul>
-<li><code>GET /admin/acp/posture</code> — Read-only posture report (no receipt emitted)</li>
-<li><code>GET /admin/acp/violations</code> — O3 binding violation signal (not a block)</li>
+<li><code>GET /admin/acp/posture</code> — read-only posture report (no receipt is emitted)</li>
+<li><code>GET /admin/acp/violations</code> — binding-violation signal (reported, not a block)</li>
 </ul>
+<p>The full gateway HTTP surface (model routes, metrics, ready, admin) is documented in <a href="./gateway.html">Gateway</a>; the ACP receipt and hub routes in <a href="./acp-policy.html">ACP Policy</a>.</p>
 <h3 id="nx-signer-service-k2-custody"><a class="header" href="#nx-signer-service-k2-custody"><code>nx-signer-service</code> (K2 custody)</a></h3>
 <ul>
 <li><code>setup_acl(service_principal, allowed_peers, key_id)</code> — ACL setup</li>
 <li><code>sign_for_peer(peer, data)</code> — IPC-backed signing</li>
-<li><code>verify_platform()</code> — Platform capability reporting</li>
+<li><code>verify_platform()</code> — platform capability reporting</li>
 </ul>
 <h2 id="rustdoc"><a class="header" href="#rustdoc">Rustdoc</a></h2>
-<p>All public crates build documentation with <code>cargo doc -D warnings</code>:</p>
-<ul>
-<li><code>nexus-agent</code> — cleared (G7, zero warnings)</li>
-<li>All other crates — verified with <code>cargo doc --workspace -D warnings</code></li>
-</ul>
-<p>See <code>cargo doc --open</code> for local browsing.</p>
+<p>The workspace is expected to build documentation without warnings:</p>
+<pre><code class="language-sh">RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+</code></pre>
+<p><code>nexus-agent</code> was cleared of rustdoc warnings in G7. See <code>cargo doc --open</code> for local browsing.</p>
 
                     </main>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="../docs/adr/0001-portability-and-tiers.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="sentinel-assurance.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
@@ -221,7 +221,7 @@
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="../docs/adr/0001-portability-and-tiers.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="sentinel-assurance.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 

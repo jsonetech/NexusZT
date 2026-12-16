@@ -1,23 +1,26 @@
 digraph ODDWorkflow {
+  graph [dpi=300, bgcolor="white", label="ODD Workflow — Organic Driven Development", labelloc=t, labeljust=c, fontsize=18];
   rankdir=TB;
-  nodesep=0.3;
-  ranksep=0.6;
-  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=9];
-  edge [color="#5f6368", fontname="Helvetica", fontsize=8, labelangle=0];
+  nodesep=0.7;
+  ranksep=1.0;
+  splines=ortho;
+  node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=11, margin="0.25,0.15"];
+  edge [color="#5f6368", fontname="Helvetica", fontsize=9, len=1.8];
 
   subgraph cluster_steps {
     label = "ODD Protocol Steps (mandatory, in order)";
     style="rounded,filled";
     fillcolor="#e8f5e9";
     color="#2e7d32";
+    fontsize=13;
 
-    authorize [label="1. Authorize\n(read-only vs mutation)"];
-    explore [label="2. Explore\n(code + requirements)"];
-    resolve [label="3. Resolve uncertainty\n(research / user question)"];
-    classify [label="4. Classify\n(substantial vs small)"];
-    track [label="5. Track before first write\n(odd/tasks/<feature>.md + engram mirror)"];
-    implement [label="6. Implement task by task\n(direct / delegated / SDD)"];
-    close [label="7. Close\n(verified outcome + commit)"];
+    authorize [label="1. Authorize\n(read-only vs mutation)", fontsize=10];
+    explore [label="2. Explore\n(code + requirements)", fontsize=10];
+    resolve [label="3. Resolve uncertainty\n(research / user question)", fontsize=10];
+    classify [label="4. Classify\n(substantial vs small)", fontsize=10];
+    track [label="5. Track before first write\n(odd/tasks/<feature>.md + engram mirror)", fontsize=10];
+    implement [label="6. Implement task by task\n(direct / delegated / SDD)", fontsize=10];
+    close [label="7. Close\n(verified outcome + commit)", fontsize=10];
   }
 
   subgraph cluster_routes {
@@ -25,10 +28,11 @@ digraph ODDWorkflow {
     style="rounded,filled";
     fillcolor="#e3f2fd";
     color="#1565c0";
+    fontsize=13;
 
-    direct [label="Direct inline\n(1-3 files, mechanical)"];
-    delegated [label="Delegated direct\n(4+ files read / 2+ files write)"];
-    sdd [label="Optional SDD\n(explicit request or accepted proposal)"];
+    direct [label="Direct inline\n(1-3 files, mechanical)", fontsize=10];
+    delegated [label="Delegated direct\n(4+ files read / 2+ files write)", fontsize=10];
+    sdd [label="Optional SDD\n(explicit request or accepted proposal)", fontsize=10];
   }
 
   subgraph cluster_checks {
@@ -36,11 +40,12 @@ digraph ODDWorkflow {
     style="rounded,filled";
     fillcolor="#fff3e0";
     color="#ef6c00";
+    fontsize=13;
 
-    functional [label="Functional checks per task"];
-    tdd [label="TDD (RED → GREEN → REFACTOR)\nif strict_tdd: true"];
-    rdd [label="RDD (receipt-driven development)\ngentle-ai review assess\n(native review unavailable on opencode)"];
-    commit [label="Work-unit commit\n(Conventional Commit,\nno Co-Authored-By)"];
+    functional [label="Functional checks per task", fontsize=10];
+    tdd [label="TDD (RED → GREEN → REFACTOR)\nif strict_tdd: true", fontsize=10];
+    rdd [label="RDD (receipt-driven development)\ngentle-ai review assess\n(native review unavailable on opencode)", fontsize=10];
+    commit [label="Work-unit commit\n(Conventional Commit,\nno Co-Authored-By)", fontsize=10];
   }
 
   subgraph cluster_artifacts {
@@ -48,27 +53,21 @@ digraph ODDWorkflow {
     style="rounded,filled";
     fillcolor="#f1f8e9";
     color="#33691e";
+    fontsize=13;
 
-    task_file [label="odd/tasks/<feature-name>.md"];
-    engram [label="engram mirror:\nodd/<feature>/tasks"];
-    commit_hash [label="Commit identity\nrecorded in task file"];
+    task_file [label="odd/tasks/<feature-name>.md", fontsize=10];
+    engram [label="engram mirror:\nodd/<feature>/tasks", fontsize=10];
+    commit_hash [label="Commit identity\nrecorded in task file", fontsize=10];
   }
 
-  /* Flow */
   authorize -> explore -> resolve -> classify -> track -> implement -> close;
-
-  /* Routes branch from implement */
   implement -> direct;
   implement -> delegated;
   implement -> sdd;
-
-  /* Checks */
   implement -> functional;
   functional -> tdd;
   tdd -> rdd;
   rdd -> commit;
-
-  /* Artifacts */
   track -> task_file;
   track -> engram;
   commit -> commit_hash;
