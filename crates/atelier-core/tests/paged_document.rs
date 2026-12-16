@@ -1,9 +1,8 @@
 //! Parity tests for the Paged Media document shell (`src/paged/document.rs`).
 //!
 //! The byte goldens are produced by `fixtures/system-doc/oracle.mjs`, which
-//! evaluates the original TypeScript template literals in Node with the pattern
-//! markup stubbed (P1-8a ships the shell only). See the fixture README for
-//! provenance and regeneration.
+//! evaluates the original TypeScript template literals in Node. See the fixture
+//! README for provenance and regeneration.
 
 use atelier_core::{
     build_system_doc_html, resolve_theme_id_for_style, sanitize_snippet_html, ColorSchemeMode,

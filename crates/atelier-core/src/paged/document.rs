@@ -3,8 +3,8 @@
 //! Ports `DesignSystemResources.buildSystemDocHtml` and its three private body
 //! builders (`buildEditorialDocBody`, `buildInteractiveModeBody`,
 //! `buildPatternModeBody`) from the Atelier Angular service. The structural
-//! pattern markup is delegated to [`crate::paged::pattern`], which is still a
-//! stub until P1-8b: this module only owns the shell.
+//! pattern markup is delegated to [`crate::paged::pattern`]: this module only
+//! owns the shell.
 //!
 //! Two JavaScript details are reproduced on purpose, because the source
 //! interpolates them directly into the HTML:
@@ -553,7 +553,7 @@ fn js_or<'a>(value: Option<&'a str>, fallback: &'a str) -> &'a str {
 /// same digit string JavaScript uses; only the notation differs. JavaScript
 /// switches to exponential form at `1e21` and below `1e-6`, and prints `-0` as
 /// `0`.
-fn js_number_to_string(value: f64) -> String {
+pub(crate) fn js_number_to_string(value: f64) -> String {
     if value.is_nan() {
         return "NaN".to_string();
     }

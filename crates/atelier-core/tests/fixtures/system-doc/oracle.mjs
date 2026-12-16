@@ -2,9 +2,12 @@
 //
 // This is a development oracle, not part of the Rust test run: it extracts the
 // pure method bodies out of `design-system-resources.ts` with string slicing and
-// evaluates them with a stubbed pattern markup (P1-8a ships the shell only), so
-// the goldens are produced by the real TypeScript templates without needing the
-// Angular app, `node_modules`, or a browser.
+// evaluates them in Node, so the goldens are produced by the real TypeScript
+// templates without needing the Angular app, `node_modules`, or a browser.
+//
+// It writes the three full-document goldens (editorial, interactive, pattern)
+// plus one pattern-markup golden per named pattern and the generic diagram
+// fallback (P1-8b).
 //
 // Usage, from the repository root:
 //   node crates/atelier-core/tests/fixtures/system-doc/oracle.mjs
@@ -42,6 +45,8 @@ const names = [
   'buildEditorialDocBody',
   'buildInteractiveModeBody',
   'buildPatternModeBody',
+  'buildPatternMarkup',
+  'buildGenericDiagramPattern',
   'sanitizeSnippetHtml',
   'esc',
 ];
@@ -51,8 +56,8 @@ const bodies = Object.fromEntries(names.map((n) => [n, extractMethod(n)]));
 const service = {
   esc: new Function('str', bodies.esc),
   sanitizeSnippetHtml: new Function('html', bodies.sanitizeSnippetHtml),
-  // P1-8a ships the shell only: pattern markup is intentionally empty.
-  buildPatternMarkup: () => '',
+  buildGenericDiagramPattern: new Function('patternId', 'input', bodies.buildGenericDiagramPattern),
+  buildPatternMarkup: new Function('patternId', 'input', bodies.buildPatternMarkup),
   buildEditorialDocBody: new Function('input', 'patternMarkup', 'snippetHtml', bodies.buildEditorialDocBody),
   buildInteractiveModeBody: new Function('input', 'snippetHtml', 'patternMarkup', bodies.buildInteractiveModeBody),
   buildPatternModeBody: new Function('input', 'patternMarkup', bodies.buildPatternModeBody),
@@ -74,6 +79,34 @@ for (const [name, overrides] of Object.entries(variants)) {
   fs.writeFileSync(path.join(fixtureDir, `${name}.html`), html);
   console.log(`${name}: ${html.length} chars`);
 }
+
+// Pattern markup goldens: every named pattern plus the generic fallback.
+const patternIds = [
+  'split',
+  'mondrian',
+  'golden-grid',
+  'isometric',
+  'comic-panels',
+  'print-marks',
+  'talmudic',
+  'telemetry',
+  'tokamak',
+  'chessboard',
+  'ticker-tape',
+  'vertical-cjk',
+  'spectrum-band',
+  'metaballs',
+  'peirce',
+  'radial-yantra',
+];
+for (const id of patternIds) {
+  const markup = service.buildPatternMarkup(id, input);
+  fs.writeFileSync(path.join(fixtureDir, `pattern-${id}.html`), markup);
+  console.log(`pattern-${id}: ${markup.length} chars`);
+}
+const generic = service.buildPatternMarkup('constellation-generic', input);
+fs.writeFileSync(path.join(fixtureDir, 'pattern-generic.html'), generic);
+console.log(`pattern-generic: ${generic.length} chars`);
 
 // Sanitizer goldens, including JavaScript-specific whitespace and case folding.
 const samples = [
