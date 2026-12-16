@@ -12,6 +12,7 @@
 pub mod export;
 pub mod growth;
 pub mod model;
+pub mod qr;
 pub mod studio_logic;
 pub mod theme_map;
 pub mod tokens;
@@ -19,6 +20,11 @@ pub mod tokens;
 pub use export::*;
 pub use growth::*;
 pub use model::*;
+pub use qr::{
+    encode_qr_matrix, generate_qr_svg, generate_qr_svg_sized, get_qr_matrix, gf_mul, rs_compute_ec,
+    rs_generator, Gf256, QrCell, QrMatrixView, DEFAULT_QR_SVG_SIZE, PRIMITIVE_POLYNOMIAL,
+    QR_DARK_COLOR, QR_DEFAULT_TEXT, QR_LIGHT_COLOR, QR_QUIET_ZONE, QR_V4_MAX_BYTES,
+};
 pub use studio_logic::*;
 pub use theme_map::*;
 pub use tokens::*;
