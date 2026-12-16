@@ -3,16 +3,19 @@
 //! - [`escape`] ports `CodeExporter.esc`.
 //! - [`json`] ports `CodeExporter.buildDesignTokensJson`.
 //! - [`prompt`] ports `CodeExporter.buildArchitecturalPrompt`.
+//! - [`svg`] ports `CodeExporter.buildVectorSvg`.
 //!
 //! Everything here is pure: no I/O, no browser APIs, no clock.
 
 pub mod escape;
 pub mod json;
 pub mod prompt;
+pub mod svg;
 
 pub use escape::esc;
 pub use json::build_design_tokens_json;
 pub use prompt::build_architectural_prompt;
+pub use svg::{build_vector_svg, DEFAULT_VECTOR_SVG_SIZE};
 
 use crate::model::{
     InfoproductTemplate, LiveTemplateArchetype, MarketingSubFormat, TextEffectPreset, VisualStyle,
