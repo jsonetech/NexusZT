@@ -1,6 +1,7 @@
 //! Pure text exporters ported from the Atelier Angular services.
 //!
 //! - [`escape`] ports `CodeExporter.esc`.
+//! - [`html`] ports `CodeExporter.buildStandaloneHtml`.
 //! - [`json`] ports `CodeExporter.buildDesignTokensJson`.
 //! - [`prompt`] ports `CodeExporter.buildArchitecturalPrompt`.
 //! - [`svg`] ports `CodeExporter.buildVectorSvg`.
@@ -8,11 +9,13 @@
 //! Everything here is pure: no I/O, no browser APIs, no clock.
 
 pub mod escape;
+pub mod html;
 pub mod json;
 pub mod prompt;
 pub mod svg;
 
 pub use escape::esc;
+pub use html::{build_standalone_html, js_encode_uri_component};
 pub use json::build_design_tokens_json;
 pub use prompt::build_architectural_prompt;
 pub use svg::{build_vector_svg, DEFAULT_VECTOR_SVG_SIZE};
