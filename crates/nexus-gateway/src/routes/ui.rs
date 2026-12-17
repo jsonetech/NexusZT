@@ -13,6 +13,11 @@ const API_JS: &str = include_str!("../../../../ui/api.js");
 const WASM_BRIDGE_JS: &str = include_str!("../../../../ui/wasm_bridge.js");
 const MANIFEST_JSON: &str = include_str!("../../../../ui/manifest.webmanifest");
 const CONTEXT_WASM: &[u8] = include_bytes!("../../../../ui/wasm/nexus_context_wasm.wasm");
+const ATELIER_INDEX_HTML: &str = include_str!("../../../../ui/atelier/index.html");
+const ATELIER_JS: &str = include_str!("../../../../ui/atelier/atelier-ui-bcceb7cadbce6350.js");
+const ATELIER_WASM: &[u8] =
+    include_bytes!("../../../../ui/atelier/atelier-ui-bcceb7cadbce6350_bg.wasm");
+const ATELIER_CSS: &str = include_str!("../../../../ui/atelier/styles-fc1dff2a85d13619.css");
 
 // KitKraft v6/v7 Design System CSS Stack
 const DS_TOKENS_CSS: &str =
@@ -107,6 +112,19 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
             MANIFEST_JSON.as_bytes(),
         ),
         "wasm/nexus_context_wasm.wasm" => asset_response("application/wasm", CONTEXT_WASM),
+        "atelier" | "atelier/" | "atelier/index.html" => {
+            asset_response("text/html; charset=utf-8", ATELIER_INDEX_HTML.as_bytes())
+        }
+        "atelier/atelier-ui-bcceb7cadbce6350.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            ATELIER_JS.as_bytes(),
+        ),
+        "atelier/atelier-ui-bcceb7cadbce6350_bg.wasm" => {
+            asset_response("application/wasm", ATELIER_WASM)
+        }
+        "atelier/styles-fc1dff2a85d13619.css" => {
+            asset_response("text/css; charset=utf-8", ATELIER_CSS.as_bytes())
+        }
         "app/core/design-system/tokens/material-tokens.css" => {
             asset_response("text/css; charset=utf-8", DS_TOKENS_CSS.as_bytes())
         }
