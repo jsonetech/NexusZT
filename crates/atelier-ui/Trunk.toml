@@ -6,11 +6,20 @@
 #
 # Development: `trunk serve` (rebuilds and reloads on change; `--open` may not
 # work on Windows, open the printed URL manually).
-# Production:  `trunk build --release` (writes the static site to `dist/`).
+# Production:  `./build.sh` (wraps `trunk build --release`; see the note about
+# `strip` below and writes the static site into `ui/atelier/`).
 
 [build]
 target = "index.html"
-dist = "dist"
+# Paths in `dist` are resolved relative to this crate directory, so the bundle
+# lands in the Control Center's own `ui/atelier/` directory at the repo root
+# (`crates/atelier-ui` + `../../ui/atelier`). The Control Center links to
+# `atelier/index.html` from its navigation.
+dist = "../../ui/atelier"
+# The gateway serves the Control Center under `/ui/`, so the bundle is addressed
+# at `/ui/atelier/`. Without this, Trunk emits root-absolute asset URLs
+# (`/atelier-ui-<hash>.js`) that would 404 under the `/ui/atelier/` prefix.
+public_url = "/ui/atelier/"
 no_default_features = true
 features = ["hydrate"]
 filehash = true
@@ -19,4 +28,4 @@ filehash = true
 port = 8080
 
 [watch]
-ignore = ["dist"]
+ignore = ["../../ui/atelier"]

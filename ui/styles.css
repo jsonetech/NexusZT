@@ -269,7 +269,7 @@ button, input, select, textarea {
 
 .kk-zone-nav {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 0.45rem;
   flex: 1;
   min-width: 0;
@@ -282,6 +282,12 @@ button, input, select, textarea {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The Atelier entry is a real link (it leaves the SPA), so drop the anchor
+   underline the button styling never had to reset. */
+.kk-zone-nav a.kk-liquid-metal-btn--nav {
+  text-decoration: none;
 }
 
 .kk-zone-nav .kk-liquid-metal-btn--nav .font-headline {
