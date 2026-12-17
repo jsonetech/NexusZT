@@ -19,7 +19,9 @@ dist = "../../ui/atelier"
 # The gateway serves the Control Center under `/ui/`, so the bundle is addressed
 # at `/ui/atelier/`. Without this, Trunk emits root-absolute asset URLs
 # (`/atelier-ui-<hash>.js`) that would 404 under the `/ui/atelier/` prefix.
-public_url = "/ui/atelier/"
+# Relative URLs so the same bundle resolves both at /ui/atelier/ (gateway)
+# and at atelier/ under the Tauri frontend root (ui/).
+public_url = "./"
 no_default_features = true
 features = ["hydrate"]
 filehash = true

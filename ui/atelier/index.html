@@ -9,8 +9,8 @@
          emitted by the pinned Rust toolchain. rustc already optimizes in release. -->
     
 <script type="module">
-import init, * as bindings from '/ui/atelier/atelier-ui-bcceb7cadbce6350.js';
-const wasm = await init({ module_or_path: '/ui/atelier/atelier-ui-bcceb7cadbce6350_bg.wasm' });
+import init, * as bindings from './atelier-ui-bcceb7cadbce6350.js';
+const wasm = await init({ module_or_path: './atelier-ui-bcceb7cadbce6350_bg.wasm' });
 
 
 window.wasmBindings = bindings;
@@ -20,8 +20,8 @@ dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
 
 </script>
     <!-- Trunk hashes and copies the stylesheet into the output bundle. -->
-    <link rel="stylesheet" href="/ui/atelier/styles-fc1dff2a85d13619.css" integrity="sha384-H5adQOVtYKIz9sc9Rq3BvJr1gXHjnEYPSEvL6JrhL37mTT7ObShDvX/Jdr5T6fSx"/>
-  <link rel="modulepreload" href="/ui/atelier/atelier-ui-bcceb7cadbce6350.js" crossorigin="anonymous" integrity="sha384-Yo8oigDWX9zhAGsI8O/N4oh8QEc9onhUWJgqrGmdWMJO7FJPmgJzzXpczrH2exmz"><link rel="preload" href="/ui/atelier/atelier-ui-bcceb7cadbce6350_bg.wasm" crossorigin="anonymous" integrity="sha384-fTW1Z1GnYSqo9ZZO/siGZO/rasntfsNo6e7HRdiiNU1QUrAMkqsC1S0UIBgs3vZL" as="fetch" type="application/wasm"></head>
+    <link rel="stylesheet" href="./styles-fc1dff2a85d13619.css" integrity="sha384-H5adQOVtYKIz9sc9Rq3BvJr1gXHjnEYPSEvL6JrhL37mTT7ObShDvX/Jdr5T6fSx"/>
+  <link rel="modulepreload" href="./atelier-ui-bcceb7cadbce6350.js" crossorigin="anonymous" integrity="sha384-Yo8oigDWX9zhAGsI8O/N4oh8QEc9onhUWJgqrGmdWMJO7FJPmgJzzXpczrH2exmz"><link rel="preload" href="./atelier-ui-bcceb7cadbce6350_bg.wasm" crossorigin="anonymous" integrity="sha384-fTW1Z1GnYSqo9ZZO/siGZO/rasntfsNo6e7HRdiiNU1QUrAMkqsC1S0UIBgs3vZL" as="fetch" type="application/wasm"></head>
   <body>
     <div id="root"></div>
   </body>
