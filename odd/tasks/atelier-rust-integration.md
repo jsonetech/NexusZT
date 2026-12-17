@@ -86,3 +86,26 @@ Acceptance: every ported function preserves the TypeScript semantics (including 
 - 2026-12-16: A read-only mapper inventoried the pure sources (`studio.models.ts`, `freelancer.models.ts`, five data modules, `studio-state.ts`, `code-exporter.ts`, QR and growth strings, Paged-Media builder) and produced the type map, pure-function list, parity risks and the eight units above.
 - 2026-12-16: Phase 1 complete. Commits: `b0d23e4` (P1-1/P1-2 models), `e232666` (P1-3 utilities), `74706e1` (P1-4 tokens/theme/studio logic), `e795441` (P1-5 SVG), `bdfcd7a` (P1-6 standalone HTML), `595582f` (P1-7 QR), `5478d11` (P1-8a Paged shell), `9c4d166` (P1-8b patterns). Final verification: `cargo fmt -p atelier-core -- --check` OK, `cargo clippy -p atelier-core --all-targets --locked -- -D warnings` OK (only the pre-existing `nx-crypto-ct` manifest warning), `cargo test -p atelier-core --locked` OK with 140 tests. Runtime-oracle confirmation remains pending (no `node_modules`); goldens are statically derived from the TypeScript source.
 - Next: Phase 2 (adapters and Axum server parity) or the remaining Paged/standalone exporter integration into the application shell.
+
+## Phase 2 — Adapters, Axum parity and Leptos shell (2026-12-17)
+
+Objective: give the pure core real I/O ports, expose the Express API surface through Axum, and integrate the already-ported exporters into a Leptos shell with SSR/hydration and Tauri-compatible platform storage. No product rule moves into the server or UI.
+
+Source evidence: `tmp/Atelier-Digital/src/server.ts`, the Angular shell (`app.ts`, `export-modal.ts`, `studio-workspace.ts`), the port-using services, and the existing Rust skeletons. The five new crates are stubs; `nexus-gateway` does not mount Atelier yet.
+
+| ID | Task | Route |
+|---|---|---|
+| P2-1 | Ports + DTOs/error enums in `atelier-core` (`ResourceCatalogPort`, `ProjectRepository`, `GrowthRepository`, `FreelancerRepository`, `AiGateway`, `PlatformStorage`) | delegated writer |
+| P2-2 | Resource adapter + `/api/resources/*` Axum routes with parity tests | delegated writer |
+| P2-3 | Project/brand/favorites repository (SQLite server, localStorage WASM) + routes | delegated writer |
+| P2-4 | Growth sanitizer/classifier/aggregator pure + repository + Axum routes + tracker | delegated writer |
+| P2-5 | Freelancer repository (CRM/kanban/habits/calendar) SQLite + WASM | delegated writer |
+| P2-6 | AI gateway server-side (build.nvidia.com via `nexus-providers`), compose/extract with validation, SSRF guard, rate limits | delegated writer |
+| P2-7 | Leptos shell: `AppShell`, nav, `WorkspaceOutlet`, `StudioWorkspace` vertical slice, `ExportDrawer` wired to ported exporters | delegated writer |
+| P2-8 | Parity/security tests: HTTP contracts, exporter byte parity in the shell, auth/CORS/SSRF/rate-limit checks | delegated verifier |
+
+Security baseline to fix, not copy: every `/api/*` route authenticated except the public collector/tracker; explicit CORS allowlist instead of `*`; SSRF-safe brand extraction (http(s), block loopback/private/link-local/metadata after DNS, pin IP, cap size/type); body caps and rate limits; auth plus site ownership for destructive growth deletion; no raw upstream errors; security headers and loopback bind by default.
+
+Acceptance: every Express route has an Axum equivalent with the same success and error shapes; adapters are behind core traits; the Leptos shell opens the export drawer and produces the same HTML/CSS/JSON bytes from the ported exporters; client-only capabilities are gated for hydration; `cargo fmt`, Clippy, `cargo test -p atelier-core -p atelier-adapters -p atelier-server -p atelier-ui --locked`, `xtask arch`, `mdbook build book` and `docs-check` pass.
+
+- 2026-12-17: A read-only mapper produced the Express route table, browser-capability inventory, adapter traits, Axum state/route groups, Leptos shell plan, vertical slice, security fixes and the eight units above. Runtime parity against Express remains limited by the missing `node_modules` in the Angular oracle.
