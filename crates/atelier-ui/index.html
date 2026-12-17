@@ -5,7 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Atelier Digital</title>
     <!-- Trunk compiles the Rust binary and injects the generated WASM glue. -->
-    <link data-trunk rel="rust" />
+    <!-- wasm-opt is disabled: the bundled wasm-opt rejects the bulk-memory ops
+         emitted by the pinned Rust toolchain. rustc already optimizes in release. -->
+    <link data-trunk rel="rust" data-wasm-opt="0" />
     <!-- Trunk hashes and copies the stylesheet into the output bundle. -->
     <link data-trunk rel="css" href="styles.css" />
   </head>
