@@ -21,6 +21,7 @@ pub fn StudioWorkspace() -> impl IntoView {
         <section class="atelier-studio">
             <ProductList />
             <StyleList />
+            <ResourceCatalogPanel />
             <TokenInspector />
             <LivePreview />
         </section>
@@ -82,6 +83,59 @@ fn StyleList() -> impl IntoView {
             <h2>"Styles"</h2>
             {list}
         </aside>
+    }
+}
+
+/// Themes and patterns loaded from the design-system catalog source.
+#[component]
+fn ResourceCatalogPanel() -> impl IntoView {
+    let store = use_studio_store();
+    view! {
+        <section class="atelier-panel">
+            <h2>"Resource catalog"</h2>
+            {move || {
+                if let Some(error) = store.catalog_error.get() {
+                    return view! { <p class="atelier-empty">{error}</p> }.into_any();
+                }
+                match store.resource_catalog.get() {
+                    Some(catalog)
+                        if !catalog.themes.is_empty() || !catalog.patterns.is_empty() =>
+                    {
+                        let themes = catalog
+                            .themes
+                            .into_iter()
+                            .map(|theme| {
+                                let active = theme.id == store.selected_theme_id.get();
+                                let class = if active {
+                                    "atelier-list-item is-active"
+                                } else {
+                                    "atelier-list-item"
+                                };
+                                view! { <div class=class>{theme.title}</div> }
+                            })
+                            .collect_view();
+                        let patterns = catalog
+                            .patterns
+                            .into_iter()
+                            .map(|pattern| {
+                                let active = pattern.id == store.selected_pattern_id.get();
+                                let class = if active {
+                                    "atelier-list-item is-active"
+                                } else {
+                                    "atelier-list-item"
+                                };
+                                view! { <div class=class>{pattern.name}</div> }
+                            })
+                            .collect_view();
+                        view! { <div class="atelier-list">{themes}{patterns}</div> }.into_any()
+                    }
+                    _ => view! {
+                        <p class="atelier-empty">"No resource catalog is loaded."</p>
+                    }
+                    .into_any(),
+                }
+            }}
+        </section>
     }
 }
 

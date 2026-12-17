@@ -22,12 +22,19 @@ compile_error!("enable exactly one of the `ssr` or `hydrate` features");
 #[cfg(not(any(feature = "ssr", feature = "hydrate")))]
 compile_error!("enable one of the `ssr` or `hydrate` features");
 
+pub mod catalog;
 pub mod components;
+/// Explicitly labeled sample data. Compiled only for tests, never shipped.
+#[cfg(test)]
 pub mod demo;
 pub mod export;
 pub mod platform;
 pub mod store;
 
+pub use catalog::{
+    provide_catalog_source, use_catalog_source, CatalogError, CatalogSource, CatalogTransport,
+    HttpCatalogSource, SharedCatalogSource, StaticCatalogSource,
+};
 pub use components::export_drawer::ExportDrawer;
 pub use components::shell::{AppShell, WorkspaceOutlet};
 pub use components::studio::StudioWorkspace;

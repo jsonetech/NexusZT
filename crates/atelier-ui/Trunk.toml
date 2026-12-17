@@ -1,0 +1,22 @@
+# Trunk configuration for the Atelier browser client.
+#
+# The library defaults to `ssr`; Trunk must build the browser render mode, so
+# default features are disabled and only `hydrate` is enabled. The Rust asset
+# itself is declared in `index.html` as `<link data-trunk rel="rust" />`.
+#
+# Development: `trunk serve` (rebuilds and reloads on change; `--open` may not
+# work on Windows, open the printed URL manually).
+# Production:  `trunk build --release` (writes the static site to `dist/`).
+
+[build]
+target = "index.html"
+dist = "dist"
+no_default_features = true
+features = ["hydrate"]
+filehash = true
+
+[serve]
+port = 8080
+
+[watch]
+ignore = ["dist"]

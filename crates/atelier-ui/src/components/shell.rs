@@ -6,6 +6,7 @@
 use atelier_core::WorkspaceView;
 use leptos::prelude::*;
 
+use crate::catalog::use_catalog_source;
 use crate::components::export_drawer::ExportDrawer;
 use crate::components::studio::StudioWorkspace;
 use crate::platform::{default_export_platform, provide_export_platform, SharedExportPlatform};
@@ -44,14 +45,19 @@ pub fn workspace_view_label(view: WorkspaceView) -> &'static str {
 /// Root shell component.
 ///
 /// `store` and `export_platform` are optional so server composition and tests
-/// can inject their own; the defaults are the demo store and the platform of
-/// the current render mode.
+/// can inject their own. When no store is injected, one is built from the
+/// [`CatalogSource`](crate::catalog::CatalogSource) in context, or left
+/// explicitly empty when no source was provided; sample data is never a
+/// production default.
 #[component]
 pub fn AppShell(
     #[prop(optional)] store: Option<StudioStore>,
     #[prop(optional)] export_platform: Option<SharedExportPlatform>,
 ) -> impl IntoView {
-    let store = store.unwrap_or_else(StudioStore::demo);
+    let store = store.unwrap_or_else(|| match use_catalog_source() {
+        Some(source) => StudioStore::with_catalog(source.as_ref()),
+        None => StudioStore::empty(),
+    });
     provide_studio_store(store.clone());
     provide_export_platform(export_platform.unwrap_or_else(default_export_platform));
 
@@ -405,10 +411,35 @@ const SHELL_CSS: &str = r#"
 
 #[cfg(all(test, feature = "ssr"))]
 mod tests {
+    use std::sync::Arc;
+
     use super::{AppShell, NAV_ITEMS};
+    use crate::catalog::{provide_catalog_source, StaticCatalogSource};
+    use crate::export::{compute_export, ExportTab};
     use crate::store::StudioStore;
+    use atelier_core::model::resource::{
+        InkCoverageMode, ResourceCatalogPayload, ResourcePatternMeta, ResourceThemeMeta,
+    };
     use atelier_core::WorkspaceView;
     use leptos::prelude::*;
+
+    fn sample_catalog() -> ResourceCatalogPayload {
+        ResourceCatalogPayload {
+            themes: vec![ResourceThemeMeta {
+                id: "001".to_string(),
+                title: "Base Theme".to_string(),
+                contrast_note: "AA".to_string(),
+                ink_coverage: InkCoverageMode::Low,
+            }],
+            patterns: vec![ResourcePatternMeta {
+                id: "split".to_string(),
+                name: "Split Pattern".to_string(),
+                style_hint: "grid".to_string(),
+                description: "Two columns".to_string(),
+            }],
+            core_layers: vec!["reset".to_string()],
+        }
+    }
 
     /// Renders the shell under a fresh reactive owner, as the SSR server does.
     fn render_shell(store: StudioStore) -> String {
@@ -448,5 +479,32 @@ mod tests {
         let html = render_shell(StudioStore::empty());
 
         assert!(html.contains("No catalog is loaded."));
+    }
+
+    #[test]
+    fn shell_renders_the_catalog_loaded_from_context() {
+        let owner = Owner::new();
+        owner.set();
+        provide_catalog_source(Arc::new(StaticCatalogSource::new(sample_catalog())));
+
+        let html = view! { <AppShell /> }.to_html();
+
+        assert!(html.contains("Resource catalog"));
+        assert!(html.contains("Base Theme"));
+        assert!(html.contains("Split Pattern"));
+        // Products and styles are not part of the resource catalog: the
+        // explicit empty state stays visible instead of sample data.
+        assert!(html.contains("No catalog is loaded."));
+    }
+
+    #[test]
+    fn export_drawer_tabs_render_for_a_store_with_a_loaded_catalog() {
+        let store = StudioStore::demo();
+        store.load_catalog(&StaticCatalogSource::new(sample_catalog()));
+
+        for (tab, _) in ExportTab::ALL {
+            let output = compute_export(tab, &store);
+            assert!(!output.is_empty(), "tab {tab:?} produced no output");
+        }
     }
 }
