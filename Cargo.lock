@@ -495,10 +495,13 @@ name = "atelier-adapters"
 version = "0.0.0"
 dependencies = [
  "atelier-core",
+ "js-sys",
  "rusqlite",
  "serde",
  "serde_json",
  "upa-core",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

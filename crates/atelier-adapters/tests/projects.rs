@@ -3,6 +3,8 @@
 //! Each test opens a throwaway SQLite database under a unique temporary
 //! directory and removes the directory on drop. Standard library only.
 
+#![cfg(feature = "server")]
+
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};

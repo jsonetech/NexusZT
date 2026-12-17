@@ -3,6 +3,8 @@
 //! Each test builds a throwaway `aistudio` tree under a unique temporary
 //! directory and removes it on drop. Standard library only.
 
+#![cfg(feature = "server")]
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};

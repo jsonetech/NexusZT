@@ -5,13 +5,33 @@
 //! platform surface. It depends only on `upa-core` and `atelier-core`; it holds
 //! no domain rules and never depends on the server or UI crates. Swapping a
 //! backend (native vs. WASM vs. desktop) must not change the domain crates.
+//!
+//! Feature layout (no feature is enabled by default):
+//! - `server`: native adapters ([`SqliteProjectRepository`],
+//!   [`FilesystemResourceCatalog`]) used by `atelier-server` and the gateway.
+//! - `wasm`: browser-hosted adapters ([`BrowserPlatformStorage`]) for WASM
+//!   builds. This feature is for platform capabilities, not UI business logic:
+//!   `atelier-ui` never depends on this crate; it reaches persistence through
+//!   the server HTTP API or Tauri commands (ADR 0007).
+//!
+//! [`platform`] stays available with every feature combination because its
+//! rules are pure and shared by the native and browser adapters.
 
 #![forbid(unsafe_code)]
 
+pub mod platform;
+#[cfg(feature = "wasm")]
+pub mod platform_wasm;
+#[cfg(feature = "server")]
 pub mod projects;
+#[cfg(feature = "server")]
 pub mod resources;
 
+#[cfg(feature = "wasm")]
+pub use platform_wasm::BrowserPlatformStorage;
+#[cfg(feature = "server")]
 pub use projects::SqliteProjectRepository;
+#[cfg(feature = "server")]
 pub use resources::FilesystemResourceCatalog;
 
 // The dependency edge is part of the architecture contract (ADR 0007). Keep it

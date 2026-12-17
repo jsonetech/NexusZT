@@ -6,7 +6,7 @@ license = "MIT"
 publish = false
 
 [dependencies]
-atelier-adapters = { path = "../atelier-adapters" }
+atelier-adapters = { path = "../atelier-adapters", features = ["server"] }
 atelier-core = { path = "../atelier-core" }
 axum = { workspace = true }
 serde = { workspace = true }
