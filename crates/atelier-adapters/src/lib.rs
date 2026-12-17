@@ -8,8 +8,10 @@
 
 #![forbid(unsafe_code)]
 
+pub mod projects;
 pub mod resources;
 
+pub use projects::SqliteProjectRepository;
 pub use resources::FilesystemResourceCatalog;
 
 // The dependency edge is part of the architecture contract (ADR 0007). Keep it

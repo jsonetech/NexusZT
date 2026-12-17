@@ -17,11 +17,11 @@ use axum::Router;
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
-use atelier_adapters::FilesystemResourceCatalog;
+use atelier_adapters::{FilesystemResourceCatalog, SqliteProjectRepository};
 use atelier_core::model::resource::{
     ResourceBundlePayload, ResourceCatalogPayload, StyleSnippetResult,
 };
-use atelier_core::ports::{ResourceCatalogPort, ResourceError};
+use atelier_core::ports::{ProjectRepository, ResourceCatalogPort, ResourceError};
 use atelier_server::{router, AtelierState};
 
 // ── Temporary tree ────────────────────────────────────────────────────────
@@ -79,11 +79,18 @@ fn fixture(tree: &TempTree) -> PathBuf {
     assets
 }
 
+/// Project library used by the resource tests: a real SQLite database in the
+/// throwaway tree, never queried by `/api/resources/*`.
+fn projects(tree: &TempTree) -> Arc<dyn ProjectRepository> {
+    Arc::new(SqliteProjectRepository::open(tree.root.join("atelier.sqlite")).unwrap())
+}
+
 fn state(label: &str) -> (TempTree, AtelierState) {
     let tree = TempTree::new(label);
     let assets = fixture(&tree);
     let resources: Arc<dyn ResourceCatalogPort> = Arc::new(FilesystemResourceCatalog::new(assets));
-    (tree, AtelierState::new(resources))
+    let state = AtelierState::new(resources, projects(&tree));
+    (tree, state)
 }
 
 // ── Request helper ────────────────────────────────────────────────────────
@@ -192,7 +199,11 @@ impl ResourceCatalogPort for FailingResources {
 
 #[tokio::test]
 async fn read_failures_map_to_500_without_leaking_details() {
-    let app = router(AtelierState::new(Arc::new(FailingResources)));
+    let tree = TempTree::new("failing");
+    let app = router(AtelierState::new(
+        Arc::new(FailingResources),
+        projects(&tree),
+    ));
     let (status, body) = get_json(app, "/api/resources/catalog").await;
 
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);

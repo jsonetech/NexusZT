@@ -10,9 +10,9 @@ atelier-adapters = { path = "../atelier-adapters" }
 atelier-core = { path = "../atelier-core" }
 axum = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 upa-core = { path = "../upa-core" }
 
 [dev-dependencies]
-serde_json = { workspace = true }
 tokio = { workspace = true }
 tower = { workspace = true, features = ["util"] }
