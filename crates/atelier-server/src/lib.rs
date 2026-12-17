@@ -8,8 +8,14 @@
 
 #![forbid(unsafe_code)]
 
+mod resources;
+pub mod router;
+pub mod state;
+
+pub use router::router;
+pub use state::AtelierState;
+
 // The dependency edges are part of the architecture contract (ADR 0007). Keep
-// them referenced until the first routes are implemented.
+// them referenced until the remaining routes land.
 use atelier_adapters as _;
-use atelier_core as _;
 use upa_core as _;

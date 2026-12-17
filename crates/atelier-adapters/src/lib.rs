@@ -8,7 +8,10 @@
 
 #![forbid(unsafe_code)]
 
-// The dependency edges are part of the architecture contract (ADR 0007). Keep
-// them referenced until the first adapter implementations land.
-use atelier_core as _;
+pub mod resources;
+
+pub use resources::FilesystemResourceCatalog;
+
+// The dependency edge is part of the architecture contract (ADR 0007). Keep it
+// referenced until a UPA-backed adapter lands.
 use upa_core as _;

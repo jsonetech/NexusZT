@@ -512,6 +512,11 @@ version = "0.0.0"
 dependencies = [
  "atelier-adapters",
  "atelier-core",
+ "axum",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tower",
  "upa-core",
 ]
 
