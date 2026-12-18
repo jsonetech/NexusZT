@@ -11,6 +11,8 @@ atelier-core = { path = "../atelier-core" }
 axum = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+# spawn_blocking around the synchronous AI port adapters.
+tokio = { workspace = true }
 upa-core = { path = "../upa-core" }
 
 [dev-dependencies]

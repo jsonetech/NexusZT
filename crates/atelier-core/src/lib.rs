@@ -9,9 +9,11 @@
 
 #![forbid(unsafe_code)]
 
+pub mod brand;
 pub mod export;
 pub mod growth;
 pub mod model;
+pub mod net_policy;
 pub mod paged;
 pub mod ports;
 pub mod qr;
@@ -19,9 +21,11 @@ pub mod studio_logic;
 pub mod theme_map;
 pub mod tokens;
 
+pub use brand::*;
 pub use export::*;
 pub use growth::*;
 pub use model::*;
+pub use net_policy::*;
 pub use paged::*;
 pub use ports::*;
 pub use qr::{

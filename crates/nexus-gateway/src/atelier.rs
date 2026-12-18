@@ -16,20 +16,22 @@
 //!   default [`DEFAULT_OWNER`]), inserted by [`growth_owner_middleware`] after
 //!   authentication. It is never derived from a request body or query string.
 
+use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Context as _;
 use atelier_adapters::{
-    FilesystemResourceCatalog, SqliteFreelancerRepository, SqliteGrowthRepository,
-    SqliteProjectRepository,
+    AiProviderConfig, FilesystemResourceCatalog, ProviderAiGateway, ReqwestBrandPageFetcher,
+    SqliteFreelancerRepository, SqliteGrowthRepository, SqliteProjectRepository,
 };
-use atelier_core::ports::GrowthOwnerId;
+use atelier_core::ports::{AiGateway, BrandPageFetcher, GrowthOwnerId};
 use atelier_server::AtelierState;
 use axum::extract::Request;
 use axum::middleware::Next;
 use axum::response::Response;
+use nexus_core::config::ProvidersConfig;
 
 /// Environment variable selecting the growth owner.
 pub const OWNER_ENV: &str = "ATELIER_GROWTH_OWNER";
@@ -39,6 +41,10 @@ pub const DEFAULT_OWNER: &str = "operator";
 pub const DB_PATH_ENV: &str = "ATELIER_DB_PATH";
 /// Environment variable holding the comma-separated public growth origins.
 pub const ORIGINS_ENV: &str = "ATELIER_GROWTH_ORIGINS";
+/// Environment variable overriding the Atelier AI model id.
+pub const AI_MODEL_ENV: &str = "ATELIER_AI_MODEL";
+/// Base URL used when the provider configuration has none.
+pub const DEFAULT_AI_BASE_URL: &str = "https://integrate.api.nvidia.com/v1";
 /// Default asset root of the design-system resource catalog.
 ///
 /// Relative to the working directory, like
@@ -46,6 +52,74 @@ pub const ORIGINS_ENV: &str = "ATELIER_GROWTH_ORIGINS";
 /// started from the repository root in development and from its deployment
 /// directory in production.
 pub const DEFAULT_ASSET_ROOT: &str = "ui/assets/aistudio";
+
+/// AI provider configuration of the Atelier surface.
+///
+/// Built from the gateway's `[providers]` section, the same source the chat
+/// route uses (in the shipped configuration its key expands from
+/// `NVIDIA_API_KEY`). The API key is secret: the manual `Debug` redacts it and
+/// the key is only handed to the provider client.
+#[derive(Clone, PartialEq, Eq)]
+pub struct AiProviderSettings {
+    api_key: String,
+    base_url: String,
+    model: Option<String>,
+}
+
+impl AiProviderSettings {
+    /// Creates the settings with the default model.
+    pub fn new(api_key: impl Into<String>, base_url: impl Into<String>) -> Self {
+        Self {
+            api_key: api_key.into(),
+            base_url: base_url.into(),
+            model: None,
+        }
+    }
+
+    /// Overrides the model id.
+    #[must_use]
+    pub fn with_model(mut self, model: impl Into<String>) -> Self {
+        self.model = Some(model.into());
+        self
+    }
+
+    /// Builds the settings from the gateway's provider configuration.
+    ///
+    /// Returns `None` when no API key is configured, so the gateway still
+    /// starts and the AI routes answer `503`. The model comes from
+    /// [`AI_MODEL_ENV`] when set.
+    pub fn from_providers(providers: &ProvidersConfig) -> Option<Self> {
+        let api_key = providers.kimi_api_key.as_deref()?.trim();
+        if api_key.is_empty() {
+            return None;
+        }
+        let base_url = providers
+            .nvidia_base_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|base| !base.is_empty())
+            .unwrap_or(DEFAULT_AI_BASE_URL);
+        let model = std::env::var(AI_MODEL_ENV)
+            .ok()
+            .map(|model| model.trim().to_string())
+            .filter(|model| !model.is_empty());
+        Some(Self {
+            api_key: api_key.to_string(),
+            base_url: base_url.to_string(),
+            model,
+        })
+    }
+}
+
+impl fmt::Debug for AiProviderSettings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AiProviderSettings")
+            .field("api_key", &"<redacted>")
+            .field("base_url", &self.base_url)
+            .field("model", &self.model)
+            .finish()
+    }
+}
 
 /// Resolved configuration of the Atelier surface.
 ///
@@ -61,6 +135,8 @@ pub struct AtelierSettings {
     pub owner: GrowthOwnerId,
     /// Exact CORS allowlist of the public growth endpoints.
     pub public_origins: Vec<String>,
+    /// AI provider of the compose and brand-extract routes, when configured.
+    pub ai: Option<AiProviderSettings>,
 }
 
 impl AtelierSettings {
@@ -106,7 +182,19 @@ impl AtelierSettings {
             db_path: db_path.into(),
             owner,
             public_origins,
+            ai: None,
         })
+    }
+
+    /// Attaches the AI provider configuration used by the compose and
+    /// brand-extract routes.
+    ///
+    /// Without it those routes still mount and answer `503`; the gateway
+    /// itself starts normally.
+    #[must_use]
+    pub fn with_ai_provider(mut self, ai: AiProviderSettings) -> Self {
+        self.ai = Some(ai);
+        self
     }
 }
 
@@ -194,8 +282,16 @@ impl AtelierRuntime {
             })?,
         );
 
-        let state = AtelierState::new(resources, projects, freelancer)
+        let ai = match &settings.ai {
+            Some(ai) => Some(build_ai_gateway(ai)?),
+            None => None,
+        };
+
+        let mut state = AtelierState::new(resources, projects, freelancer)
             .with_growth(growth, settings.public_origins);
+        if let Some(ai) = ai {
+            state = state.with_ai(ai);
+        }
         Ok(Self {
             state,
             owner: settings.owner,
@@ -219,8 +315,8 @@ impl AtelierRuntime {
 ///
 /// Mount it AFTER the gateway's Bearer layer: the gateway has one shared token
 /// and no per-request principal, so the owner is configuration, not request
-/// input. The growth handlers read it from the extension and never from a body
-/// or query string.
+/// input. The growth and AI handlers read it from the extension and never from
+/// a body or query string.
 pub async fn growth_owner_middleware(
     owner: GrowthOwnerId,
     mut request: Request,
@@ -228,6 +324,27 @@ pub async fn growth_owner_middleware(
 ) -> Response {
     request.extensions_mut().insert(owner);
     next.run(request).await
+}
+
+/// Builds the AI gateway: the `nexus-providers` client plus the SSRF-safe
+/// brand-page fetcher.
+///
+/// The synchronous [`AiGateway`] port bridges to the async provider client on
+/// the running Tokio runtime, so this must be called from within one (the
+/// gateway builds its state inside `#[tokio::main]`).
+fn build_ai_gateway(settings: &AiProviderSettings) -> anyhow::Result<Arc<dyn AiGateway>> {
+    let handle = tokio::runtime::Handle::try_current()
+        .context("the Atelier AI gateway needs a Tokio runtime")?;
+    let fetcher: Arc<dyn BrandPageFetcher> = Arc::new(ReqwestBrandPageFetcher::new());
+    let mut config = AiProviderConfig::new(settings.api_key.clone(), settings.base_url.clone());
+    if let Some(model) = &settings.model {
+        config = config.with_model(model.clone());
+    }
+    Ok(Arc::new(ProviderAiGateway::new(
+        config,
+        handle,
+        Some(fetcher),
+    )))
 }
 
 /// Default SQLite database of the Atelier stores.

@@ -8,15 +8,21 @@
 
 #![forbid(unsafe_code)]
 
+mod ai;
 mod freelancer;
 mod growth;
 mod projects;
+mod rate_limit;
 mod resources;
 pub mod router;
 pub mod state;
 
+pub use rate_limit::{RateLimitPolicy, RateLimiter};
 pub use router::{all_routes, public_router, router};
 pub use state::AtelierState;
+
+/// Request body cap of the AI routes.
+pub use ai::AI_BODY_LIMIT;
 
 // The dependency edges are part of the architecture contract (ADR 0007). Keep
 // them referenced until the remaining routes land.

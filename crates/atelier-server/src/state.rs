@@ -1,16 +1,19 @@
 //! Shared state of the Atelier router.
 //!
 //! [`AtelierState`] carries the ports the HTTP handlers need: the resource
-//! catalog, the project library, the freelancer workspace, and the optional
-//! growth analytics store. Runtime configuration reaches the router through
-//! the adapters that implement those ports, plus the CORS allowlist of the two
-//! public growth endpoints, so the state stays a thin, cloneable handle.
+//! catalog, the project library, the freelancer workspace, the optional growth
+//! analytics store, the optional AI gateway, and the rate limiter of the AI
+//! routes. Runtime configuration reaches the router through the adapters that
+//! implement those ports, plus the CORS allowlist of the two public growth
+//! endpoints, so the state stays a thin, cloneable handle.
 
 use std::sync::Arc;
 
 use atelier_core::ports::{
-    FreelancerRepository, GrowthRepository, ProjectRepository, ResourceCatalogPort,
+    AiGateway, FreelancerRepository, GrowthRepository, ProjectRepository, ResourceCatalogPort,
 };
+
+use crate::rate_limit::{RateLimitPolicy, RateLimiter};
 
 /// Clonable handle to the Atelier ports used by the HTTP handlers.
 #[derive(Clone)]
@@ -20,6 +23,8 @@ pub struct AtelierState {
     freelancer: Arc<dyn FreelancerRepository>,
     growth: Option<Arc<dyn GrowthRepository>>,
     growth_public_origins: Arc<[String]>,
+    ai: Option<Arc<dyn AiGateway>>,
+    rate_limiter: Arc<RateLimiter>,
 }
 
 impl AtelierState {
@@ -36,6 +41,8 @@ impl AtelierState {
             freelancer,
             growth: None,
             growth_public_origins: Arc::from(Vec::new()),
+            ai: None,
+            rate_limiter: Arc::new(RateLimiter::default()),
         }
     }
 
@@ -56,6 +63,21 @@ impl AtelierState {
     ) -> Self {
         self.growth = Some(growth);
         self.growth_public_origins = Arc::from(public_origins);
+        self
+    }
+
+    /// Attaches the AI gateway used by `/api/agent/compose` and
+    /// `/api/brand/extract`.
+    #[must_use]
+    pub fn with_ai(mut self, ai: Arc<dyn AiGateway>) -> Self {
+        self.ai = Some(ai);
+        self
+    }
+
+    /// Replaces the rate-limit policy of the AI routes.
+    #[must_use]
+    pub fn with_ai_rate_limit(mut self, policy: RateLimitPolicy) -> Self {
+        self.rate_limiter = Arc::new(RateLimiter::new(policy));
         self
     }
 
@@ -82,5 +104,16 @@ impl AtelierState {
     /// Origins allowed to call the public growth collector and tracker.
     pub fn growth_public_origins(&self) -> &[String] {
         &self.growth_public_origins
+    }
+
+    /// AI gateway used by `/api/agent/compose` and `/api/brand/extract`, when
+    /// configured.
+    pub fn ai(&self) -> Option<&Arc<dyn AiGateway>> {
+        self.ai.as_ref()
+    }
+
+    /// Rate limiter shared by the AI routes.
+    pub fn rate_limiter(&self) -> &Arc<RateLimiter> {
+        &self.rate_limiter
     }
 }

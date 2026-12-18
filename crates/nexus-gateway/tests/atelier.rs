@@ -13,7 +13,7 @@ use axum::body::{to_bytes, Body};
 use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::Router;
 use nexus_core::config::Config;
-use nexus_gateway::atelier::{AtelierRuntime, AtelierSettings};
+use nexus_gateway::atelier::{AiProviderSettings, AtelierRuntime, AtelierSettings};
 use nexus_gateway::{build_router, AppState};
 use serde_json::Value;
 use tower::ServiceExt;
@@ -369,6 +369,43 @@ async fn public_growth_cors_is_an_exact_allowlist() {
     let (status, headers, _) = send(app, report).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(header(&headers, header::ACCESS_CONTROL_ALLOW_ORIGIN), None);
+}
+
+// ── AI routes ──────────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn ai_routes_stay_protected_and_answer_503_when_unconfigured() {
+    let harness = harness("operator", &[]);
+    let app = harness.router();
+
+    for uri in ["/api/agent/compose", "/api/brand/extract"] {
+        let (status, _, _) = send(app.clone(), request("POST", uri, None)).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri} without a token");
+
+        let (status, _, bytes) = send(app.clone(), post_authorized(uri, "{}")).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{uri} without AI");
+        assert_eq!(json_body(&bytes)["error"], "AI provider is not configured");
+    }
+}
+
+#[tokio::test]
+async fn a_configured_ai_provider_is_attached_to_the_runtime() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let asset_root = dir.path().join("aistudio");
+    fs::create_dir_all(&asset_root).expect("asset root");
+    let settings = AtelierSettings::new(
+        &asset_root,
+        dir.path().join("atelier.db"),
+        "operator",
+        Vec::new(),
+    )
+    .expect("settings")
+    .with_ai_provider(AiProviderSettings::new(
+        "nvapi-test",
+        "https://integrate.api.nvidia.com/v1",
+    ));
+    let runtime = AtelierRuntime::open(settings).expect("runtime");
+    assert!(runtime.state().ai().is_some(), "the AI port is configured");
 }
 
 // ── Startup ────────────────────────────────────────────────────────────

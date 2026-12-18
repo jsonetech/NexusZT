@@ -18,12 +18,13 @@ pub use dto::{
     ComposeRequest, ComposeStyleEntry, Favorites, FontCollectionRef, GrowthEventInput,
     GrowthOwnerId, GrowthSite,
 };
-pub use error::{AiError, GrowthError, ResourceError, StorageError, StoreError};
+pub use error::{AiError, BrandFetchError, GrowthError, ResourceError, StorageError, StoreError};
 
 use crate::model::freelancer::{CalendarEventItem, ClientContact, HabitItem, KanbanTask};
 use crate::model::growth::{GrowthRange, GrowthReportSummary, GrowthTrafficQuality};
 use crate::model::resource::{ResourceBundlePayload, ResourceCatalogPayload, StyleSnippetResult};
 use crate::model::studio::{BrandKitDna, CreativeAgentResult, SavedStudioProject};
+use crate::net_policy::HttpUrl;
 
 /// Access to the design-system resource catalog.
 pub trait ResourceCatalogPort: Send + Sync {
@@ -175,6 +176,29 @@ pub trait AiGateway: Send + Sync {
 
     /// Extracts a brand identity from a URL or a free-form description.
     fn extract_brand(&self, request: BrandExtractRequest) -> Result<BrandExtractResult, AiError>;
+}
+
+/// One fetched brand page, already bounded by the adapter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FetchedBrandPage {
+    /// URL that was requested (redirects are not followed).
+    pub url: String,
+    /// Essence of the response content type, for example `text/html`.
+    pub content_type: String,
+    /// Response body, decoded as UTF-8 (lossily) and capped by the adapter.
+    pub body: String,
+}
+
+/// Fetches the public page of a brand URL for the brand extractor.
+///
+/// Implementations must re-check every resolved address against
+/// [`crate::net_policy::is_forbidden_ip`] before connecting, must not follow
+/// redirects, must send no credentials or cookies, and must bound the response
+/// size and content type. The HTTP surface stays generic: a failure is a
+/// [`BrandFetchError`], never a raw transport error.
+pub trait BrandPageFetcher: Send + Sync {
+    /// Fetches the validated public URL.
+    fn fetch(&self, url: &HttpUrl) -> Result<FetchedBrandPage, BrandFetchError>;
 }
 
 /// Platform capabilities the UI and desktop shell provide: key-value storage,

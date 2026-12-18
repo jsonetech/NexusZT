@@ -22,6 +22,7 @@ use axum::extract::DefaultBodyLimit;
 use axum::routing::{delete, get, post};
 use axum::Router;
 
+use crate::ai::{self, AI_BODY_LIMIT};
 use crate::freelancer;
 use crate::growth;
 use crate::projects;
@@ -55,15 +56,28 @@ pub fn public_router(state: AtelierState) -> Router {
 
 /// Builds the protected Atelier router over the given state.
 ///
-/// It contains the resource catalog, the studio library, and the growth
-/// management endpoints. Mount it inside the gateway's Bearer layer, which must
-/// insert a `GrowthOwnerId` into the request extensions for every request that
-/// reaches a growth handler.
+/// It contains the resource catalog, the studio library, the growth
+/// management endpoints, and the AI routes. Mount it inside the gateway's
+/// Bearer layer, which must insert a `GrowthOwnerId` into the request
+/// extensions for every request that reaches a growth or AI handler.
+///
+/// The AI routes are always mounted: without a configured AI gateway they
+/// answer `503`, so the surface is honest instead of missing. Their bodies are
+/// capped at [`AI_BODY_LIMIT`] individually, leaving the larger library import
+/// route on the gateway-wide limit.
 pub fn router(state: AtelierState) -> Router {
     let mut router: Router<AtelierState> = Router::new()
         .route("/api/resources/catalog", get(resources::catalog))
         .route("/api/resources/bundle", get(resources::bundle))
         .route("/api/resources/snippet", get(resources::snippet))
+        .route(
+            "/api/agent/compose",
+            post(ai::compose).layer(DefaultBodyLimit::max(AI_BODY_LIMIT)),
+        )
+        .route(
+            "/api/brand/extract",
+            post(ai::extract_brand).layer(DefaultBodyLimit::max(AI_BODY_LIMIT)),
+        )
         .route(
             "/api/atelier/projects",
             get(projects::list_projects).post(projects::save_project),

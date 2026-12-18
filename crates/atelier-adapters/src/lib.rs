@@ -9,7 +9,9 @@
 //! Feature layout (no feature is enabled by default):
 //! - `server`: native adapters ([`SqliteProjectRepository`],
 //!   [`SqliteFreelancerRepository`], [`SqliteGrowthRepository`],
-//!   [`FilesystemResourceCatalog`]) used by `atelier-server` and the gateway.
+//!   [`FilesystemResourceCatalog`], the `nexus-providers` backed
+//!   [`ProviderAiGateway`] and the SSRF-safe [`ReqwestBrandPageFetcher`]) used
+//!   by `atelier-server` and the gateway.
 //! - `wasm`: browser-hosted adapters ([`BrowserPlatformStorage`],
 //!   [`LocalStorageFreelancerRepository`]) for WASM builds. This feature is for
 //!   platform capabilities, not UI business logic: `atelier-ui` never depends
@@ -21,6 +23,10 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "server")]
+pub mod ai;
+#[cfg(feature = "server")]
+pub mod brand_fetch;
 #[cfg(feature = "server")]
 pub mod freelancer;
 #[cfg(feature = "wasm")]
@@ -35,6 +41,10 @@ pub mod projects;
 #[cfg(feature = "server")]
 pub mod resources;
 
+#[cfg(feature = "server")]
+pub use ai::{AiProviderConfig, ProviderAiGateway, DEFAULT_AI_MODEL};
+#[cfg(feature = "server")]
+pub use brand_fetch::ReqwestBrandPageFetcher;
 #[cfg(feature = "server")]
 pub use freelancer::SqliteFreelancerRepository;
 #[cfg(feature = "wasm")]
