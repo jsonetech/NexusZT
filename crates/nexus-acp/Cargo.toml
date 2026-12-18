@@ -2,7 +2,7 @@
 name = "nexus-acp"
 version = "0.1.0"
 edition = "2021"
-license = "Apache-2.0"
+license-file = "LICENSE-APACHE"
 description = "Pure ACP policy gate core, SPI ports, v1.1 Ed25519 receipts, and ACP Hub catalog"
 
 [dependencies]

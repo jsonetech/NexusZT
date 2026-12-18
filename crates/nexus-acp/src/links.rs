@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! The check the pure policy engine cannot make: does a path that lies inside a root get
 //! there through a symbolic link?
 //!

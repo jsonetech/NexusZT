@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Service Provider Interface (SPI) ports for `nexus-acp`.
 //!
 //! Zero NEXUS crate types and zero ACP SDK types appear in any signature here.

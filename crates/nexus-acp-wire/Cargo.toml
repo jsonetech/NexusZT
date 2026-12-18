@@ -2,7 +2,7 @@
 name = "nexus-acp-wire"
 version = "0.1.0"
 edition = "2021"
-license = "Apache-2.0"
+license-file = "LICENSE-APACHE"
 description = "ACP v5 wire adapter, PolicyGate proxy, and stdio-to-HTTP MCP shim"
 
 [dependencies]

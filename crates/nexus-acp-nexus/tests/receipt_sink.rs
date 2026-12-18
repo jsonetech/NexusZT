@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! `FileReceiptSink`: one receipt per line, durable, and robust against a torn tail.
 
 use std::fs::OpenOptions;

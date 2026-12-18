@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Rules of the permission engine that the golden vectors do not pin: what a request that names
 //! no file is, which paths are sensitive, how roots contain paths, and which form fields ask for
 //! a credential.

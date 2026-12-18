@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Respawn/restore chain linkage: the first receipt after a restart must carry a
 //! signed predecessor reference built from the recovered chain state.
 

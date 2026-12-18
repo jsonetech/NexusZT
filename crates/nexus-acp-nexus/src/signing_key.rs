@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! The receipt signing key of the ACP proxy: where it lives, how it is created, and how
 //! the gateway learns which public key to trust.
 //!

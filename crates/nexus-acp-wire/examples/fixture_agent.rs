@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Conformant ACP v1 fixture agent over stdio for 3-lane `acp-tck` testing.
 //!
 //! - Returns distinct `sessionId`s on `session/new` (satisfies `ACP-SESSION-002`).

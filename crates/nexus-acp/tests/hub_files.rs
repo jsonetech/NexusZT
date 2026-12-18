@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! The files behind the ACP Hub (`acp.json`, `acp-policy.json`, `registry-cache.json`): what a
 //! damaged file does, what the HTTP API may write into them, and that concurrent writers neither
 //! lose each other's changes nor leave a half-written file for a reader.

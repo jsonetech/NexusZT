@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! `nexus-acp-wire` — ACP v5 wire adapter and stdio-to-HTTP MCP shim.
 //!
 //! Isolates `agent-client-protocol` SDK types from the pure `nexus-acp` core.

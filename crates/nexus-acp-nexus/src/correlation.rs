@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Redacted SQLite correlation store (`spans`, `receipts`, `proc`) joining
 //! wire spans, v1.1 Ed25519 receipts, and process teardown telemetry.
 //!

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Lightweight stdio JSON-RPC 2.0 <-> HTTP `POST /v1/mcp` shim.
 //!
 //! Allows stdio-only ACP agents to invoke NEXUS-ZT's HTTP MCP tools

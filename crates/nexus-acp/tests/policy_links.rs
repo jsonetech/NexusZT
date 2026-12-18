@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! `guard_links`: a path that gets into a root through a symbolic link is asked about, not
 //! allowed. Creating links needs privileges on Windows, so those tests are Unix-only; the
 //! others run everywhere.

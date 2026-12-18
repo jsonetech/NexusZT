@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Native ACP Hub catalog, local binary detection, presets, and `acp.json` persistence.
 
 #![forbid(unsafe_code)]

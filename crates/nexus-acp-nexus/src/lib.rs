@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! NEXUS adapters implementing `nexus-acp` SPI ports.
 
 #![forbid(unsafe_code)]
