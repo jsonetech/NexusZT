@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! The receipt signing key: created once, kept private, shared by concurrent first starts.
 
 use std::collections::BTreeSet;

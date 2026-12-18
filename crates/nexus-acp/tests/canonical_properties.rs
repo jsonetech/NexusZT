@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 use nexus_acp::{canonical_strict, canonical_strict_str, ReceiptError};
 use proptest::prelude::*;
 use serde_json::json;

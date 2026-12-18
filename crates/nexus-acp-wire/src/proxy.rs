@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Raw-layer ACP Proxy (`agent-client-protocol` v5) backed by `nexus-acp` SPI ports.
 
 #![forbid(unsafe_code)]

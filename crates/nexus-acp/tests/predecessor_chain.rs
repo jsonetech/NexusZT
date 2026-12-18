@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Predecessor-link validation at the receipt loader and restore boundaries.
 
 use std::collections::BTreeMap;

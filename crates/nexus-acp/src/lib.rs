@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! `nexus-acp` — Pure ACP Policy Gate core, SPI ports, v1.1 Ed25519 receipts, and ACP Hub catalog.
 //!
 //! Contains **zero** NEXUS crate dependencies and **zero** ACP SDK dependencies

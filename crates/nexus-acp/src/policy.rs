@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Deterministic, pure ACP permission and elicitation policy engine.
 //!
 //! Enforces invariants:

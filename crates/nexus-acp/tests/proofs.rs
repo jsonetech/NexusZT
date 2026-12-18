@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Bounded model checking harnesses (Kani) + unit test equivalents.
 
 use nexus_acp::domain::{AmountMin, DecisionOption, IdemClass, NonEmptyOptions, StrictToolKind};

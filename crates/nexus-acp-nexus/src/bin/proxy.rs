@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Composition root binary `nexus-acp-proxy` wiring `nexus-acp`, `nexus-acp-wire`,
 //! and `nexus-acp-nexus`.
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 use ed25519_dalek::{Signer as _, SigningKey};
 use nexus_acp::hub::{
     apply_preset, install_agent, load_hub_state, normalize_windows_command, resolve_legacy_alias,

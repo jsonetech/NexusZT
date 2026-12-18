@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! The receipt log on disk: chain recovery across restarts, torn writes, tampering, and
 //! the difference between "internally consistent" and "signed by our key".
 

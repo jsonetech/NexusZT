@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! The production [`Clock`]: wall-clock UTC time as an RFC 3339 timestamp.
 
 use std::time::{SystemTime, UNIX_EPOCH};

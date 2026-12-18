@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Canonical JSON serialization (zero-float), SHA-256 hashing, v1.1 Ed25519
 //! receipt signing with domain separation, `verify_strict`, and boot KAT.
 
