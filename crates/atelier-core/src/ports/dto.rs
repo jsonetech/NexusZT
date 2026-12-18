@@ -66,6 +66,12 @@ pub struct GrowthEventInput {
     /// Optional error message attached to an error event.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error_message: Option<String>,
+    /// User-Agent header of the request, filled by the HTTP handler.
+    ///
+    /// It is not part of the JSON body, so it never deserializes from it; the
+    /// collector uses it for bot classification.
+    #[serde(skip)]
+    pub user_agent: Option<String>,
 }
 
 /// Acknowledgement returned after a growth event is stored.

@@ -351,7 +351,10 @@ fn write_failed() -> StoreError {
 
 /// Current UTC time as an ISO-8601 string with milliseconds, matching
 /// `new Date().toISOString()`.
-fn now_iso8601() -> String {
+///
+/// Shared with the growth adapter so both stores timestamp records the same
+/// way.
+pub(crate) fn now_iso8601() -> String {
     let elapsed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();

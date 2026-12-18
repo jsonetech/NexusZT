@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 mod freelancer;
+mod growth;
 mod projects;
 mod resources;
 pub mod router;

@@ -25,6 +25,8 @@
 pub mod freelancer;
 #[cfg(feature = "wasm")]
 pub mod freelancer_wasm;
+#[cfg(feature = "server")]
+pub mod growth;
 pub mod platform;
 #[cfg(feature = "wasm")]
 pub mod platform_wasm;
@@ -37,6 +39,8 @@ pub mod resources;
 pub use freelancer::SqliteFreelancerRepository;
 #[cfg(feature = "wasm")]
 pub use freelancer_wasm::LocalStorageFreelancerRepository;
+#[cfg(feature = "server")]
+pub use growth::SqliteGrowthRepository;
 #[cfg(feature = "wasm")]
 pub use platform_wasm::BrowserPlatformStorage;
 #[cfg(feature = "server")]
