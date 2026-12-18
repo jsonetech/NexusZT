@@ -2,7 +2,7 @@
 
 High-performance, zero-trust AI gateway written in Rust. Combines an Axum HTTP server, resilient upstream LLM routing, Strands agent orchestration, SQLite-backed durable execution, ChaCha20-Poly1305 encrypted session storage, an ACP (Agent Client Protocol) permission gate with signed receipts and a hub for coding agents, WireGuard/Shadowsocks tunnel validation, and a 53-pattern **TOON (Token-Oriented Object Notation)** context optimization engine.
 
-"v5.0" names the product generation (the `nexus-zt-v5` service and `config/nexus-zt-v5.toml`). The crates are version 0.1.0, which is what `GET /health` reports.
+"v5.0" names the product generation (the `nexus-zt-v5` service and `config/nexus-zt-v5.toml`). `nexus-gateway` is version 0.1.0 (the workspace version), which is what `GET /health` reports; several newer crates (`nx-*`, `xtask`) are still 0.0.0.
 
 ---
 
@@ -12,7 +12,7 @@ High-performance, zero-trust AI gateway written in Rust. Combines an Axum HTTP s
 flowchart LR
     Client["Client / Agent"] -->|"Bearer Auth + Timeout + 10 MiB Limit"| GW["nexus-gateway (Axum + tower-resilience)"]
     GW -->|"/v1/chat/completions"| CTX["nexus-context (FormatArbiter + PromptPreprocessor)"]
-    CTX -->|"TOON / JSON / YAML"| AG["nexus-agent (Strands + BudgetGuard)"]
+    GW -->|"TOON / JSON / YAML prompt"| AG["nexus-agent (Strands + BudgetGuard)"]
     GW -->|"Upstream LLM"| PRV["nexus-providers (NvidiaKimiClient)"]
     GW -->|"Durable Step"| DUR["nexus-durable (SQLite agentscope-durable)"]
     GW --> SEC["nexus-secrets (SecretProvider + Basil broker client)"]
@@ -20,6 +20,12 @@ flowchart LR
     GW --> NET["nexus-network (WireGuard gotatun + Shadowsocks, validation only)"]
     GW --> CRY["nexus-crypto (aws-lc-rs TLS/PQC + ECDSA + Ed25519)"]
     GW -->|"/admin/acp*, acp, acp-agent"| ACP["nexus-acp, nexus-acp-wire, nexus-acp-nexus (permission gate, signed receipts, hub)"]
+    GW -->|"acp, acp-agent, posture, verify (delegates)"| SENT["nexus-sentinel (separate ACP / enforcement binary)"]
+    GW -->|"/admin/acp/posture"| RT["nx-runtime (honest posture probe + signed receipts)"]
+    SENT --> ACP
+    SENT --> RT
+    RT --> PLAT["nx-platform (OS adapters)"]
+    DESK["apps/nexus-desktop (Tauri shell, separate workspace)"] -->|"starts / stops the gateway process"| GW
     GW -->|"/ui (embedded)"| UI["Control Center (ui/ + nexus-context-wasm module)"]
 ```
 
@@ -27,10 +33,14 @@ flowchart LR
 
 ## Workspace Crates
 
+The root workspace has 23 members (`Cargo.toml`). Each responsibility below comes from the crate's own manifest, docs or public API.
+
+### Gateway, agent and ACP crates
+
 | Crate | Responsibility |
 | --- | --- |
 | [`nexus-core`](crates/nexus-core) | TOML configuration (`Config::load`) with recursive `${ENV_VAR}` / `${ENV_VAR:-default}` expansion and cycle detection. A key it does not know stops the load. |
-| [`nexus-gateway`](crates/nexus-gateway) | Axum HTTP server, bearer auth middleware, `tower-resilience` (retry, circuit breaker, time limiter), Windows Service support, the ACP Hub and receipt endpoints, the embedded Control Center (`ui/`), operational routes, and the `--setup`, `acp` and `acp-agent` subcommands. |
+| [`nexus-gateway`](crates/nexus-gateway) | Axum HTTP server, bearer auth middleware, `tower-resilience` (retry, circuit breaker, time limiter), Windows Service support, the ACP Hub and receipt endpoints, the embedded Control Center (`ui/`), operational routes, and the `--setup`, `acp`, `acp-agent`, `posture` and `verify` subcommands (the ACP ones delegate to `nexus-sentinel`). |
 | [`nexus-context`](crates/nexus-context) | Zero-copy iterative FSM `Document` parser, `ToonBuilder`, `FormatArbiter` (JSON/YAML/TOON), `PromptPreprocessor` (fenced JSON & YAML), `TokenSavingsEstimator`, and `toon-lab` 53-pattern benchmark harness. |
 | [`nexus-context-wasm`](crates/nexus-context-wasm) | C-ABI (`wasm_*`) around `FormatArbiter`, compiled to `ui/wasm/nexus_context_wasm.wasm` so the dashboard converts JSON/YAML to TOON in the browser. The module is committed; `scripts/build-wasm.sh` rebuilds it. |
 | [`nexus-agent`](crates/nexus-agent) | Strands 0.1.0 agent loop, context strategies (`summarize`, `offload`, `emergency-truncate`), `SessionInjector`, `SessionTools`, and per-user `BudgetGuard`. |
@@ -44,6 +54,23 @@ flowchart LR
 | [`nexus-acp`](crates/nexus-acp) | The ACP permission gate without any SDK or NEXUS dependency: the policy engine (profiles, workspace roots, sensitive paths, per-turn limits), the ports the host implements, Ed25519 hash-chained receipts, and the ACP Hub catalog and files. |
 | [`nexus-acp-wire`](crates/nexus-acp-wire) | ACP v5 wire adapter: `PolicyGate`, the proxy between an editor and an agent, and a stdio-to-HTTP shim for MCP. |
 | [`nexus-acp-nexus`](crates/nexus-acp-nexus) | The NEXUS side of the ACP ports (budget view, receipt signer and file sink, the persisted signing key, the SQLite correlation store) and the `nexus-acp-proxy` binary. |
+
+### SENTINEL, invariant, mechanism and custody crates
+
+| Crate | Responsibility |
+| --- | --- |
+| [`nexus-sentinel`](crates/nexus-sentinel) | The ACP/enforcement binary (`--setup`, `acp`, `acp-agent`, `posture [--interactive]`, `verify`) and the command path shared with `nexus-gateway`. It is deliberately separate from the gateway so its dependency closure cannot link capture, network or secrets crates; the architecture gate enforces that boundary. |
+| [`nx-assurance`](crates/nx-assurance) | Gate-enforced `no_std` assurance SPI (posture tiers, ports, typed errors) plus posture reconciliation, quorum verification, signed kill-level overrides, measurement manifests, CUSUM/EWMA anomaly detectors and two-stage review views. |
+| [`nx-crypto-ct`](crates/nx-crypto-ct) | Gate-enforced `no_std` constant-time helpers: `ct_eq` and a zeroizing 32-byte `SecretKeyBytes`, with RFC 8032 KAT vectors behind the `kat` feature. |
+| [`nx-platform`](crates/nx-platform) | The single platform crate: OS adapters for the assurance SPI (time, entropy, fail-closed enforcement probes) and filesystem attestation. |
+| [`nx-runtime`](crates/nx-runtime) | Runtime posture: the declared baseline, an honest probe and reconciliation against it, and emitting signed posture receipts through the ACP wire gate. |
+| [`nx-signer-service`](crates/nx-signer-service) | K2 custody seam: an isolated signer principal (never `LocalSystem`), validated IPC channel names with per-peer rate limiting, ACL setup, and honest platform capability findings. |
+| [`nx-receipt-format`](libs/nx-receipt-format) | Canonical receipt format and posture schema for NEXUS-SENTINEL: receipt versions 1.1/1.2, receipt kinds, posture payloads and canonical encoding. |
+| [`xtask`](xtask) | Workspace tasks: the architecture gate (`arch`: acyclicity, Sentinel linkage, crate isolation, `no_std`, BINSEC eligibility) and the ACP TCK runner (`tck`). |
+
+### Desktop shell (separate workspace)
+
+[`apps/nexus-desktop`](apps/nexus-desktop) is a Tauri 2 desktop shell (Windows WebView2) for the gateway, with its own Cargo workspace and `Cargo.lock`; root `--workspace` commands do not touch it. It serves the Control Center (`ui/`) and exposes commands to start, stop and inspect the `nexus-gateway` process.
 
 ---
 
@@ -71,6 +98,7 @@ Every route is traced, subject to the configured timeout and limited to a 10 MiB
 | `GET /admin/arbiter`, `POST /admin/arbiter/preview`, `POST /admin/arbiter/toggle` | Live `FormatArbiter` state (`toon_disabled`, `cache_size`, `cache_hit_ratio`, `network_healthy`, `auth_store_ready`), a dry-run conversion that calls no model, and the `toon_disabled` kill switch. |
 | `GET /admin/overview`, `GET /admin/network`, `GET /admin/browsers` | Sanitized status of every subsystem; the outbound transports (`healthy`, `unrouted`); a fixed `chromium_pool_ready: false` (the gateway does not use `nexus-browser`). |
 | `GET /admin/acp/receipts`, `GET /admin/acp/violations`, `POST /admin/acp/receipts/verify`, `GET /admin/acp/correlation` | Signed ACP receipts and whether each is valid, governance violations, receipt verification, and trace correlation rows. |
+| `GET /admin/acp/posture`, `GET /admin/acp/review/queue`, `POST /admin/acp/review/ack`, `POST /admin/acp/review/decide` | The verified `(E, I, A, K)` posture (read-only: it emits no receipt), the pending review evidence without agent recommendations, the reviewer's acknowledgement before the recommendation is revealed, and the forced-choice decision. |
 | `GET /admin/acp-hub/agents`, `POST /admin/acp-hub/agents/{id}/toggle`, `POST /admin/acp-hub/agents/{id}/mode`, `POST /admin/acp-hub/agents/{id}/install` | The ACP Hub catalog of coding agents, and enabling, switching mode of or installing one. |
 | `GET /admin/acp-hub/config`, `PUT /admin/acp-hub/config`, `POST /admin/acp-hub/presets`, `POST /admin/acp-hub/sync` | Read or replace `acp.json`, apply a policy preset, and refresh the registry. |
 
@@ -137,10 +165,10 @@ retry_max_attempts = 3    # provider calls: network errors and upstream 408/425/
 
 ### Measured `toon-lab` Highlights
 
-- **Mixed structured corpus (`default_corpus`, 25,497 tokens):**
-  - `53/53` (`100.0%` effectiveness), **`55.16%` token savings** preserved (`25,497 -> 11,432` tokens), `p50` latency **`-40.7%`** (`1.52 ms -> 0.90 ms`), `p99` **`-45.1%`** (`125.32 ms -> 68.74 ms`), `cache_hit = 1.000`.
-- **Large real-world JSON corpus (`5.70 MB`, 1,390,734 tokens across 4 heterogeneous files):**
-  - `53/53` (`100.0%` effectiveness), `FormatArbiter` correctly detects `unif = 0.000` and preserves original JSON with `0` token regressions, while cutting multi-turn `p50` latency by **`-58.7%`** (`18.72 ms -> 7.73 ms`) and `p99` by **`-59.5%`** (`37.18 ms -> 15.06 ms`) at `+472 B` cache overhead.
+Re-running `toon-lab` (release build) in this checkout:
+
+- **Mixed structured corpus (`default_corpus`):** with all 53 patterns on, `53/53` checks (`100.0%` effectiveness), **`55.16%` token savings** (`25,497 -> 11,432` tokens, the same as the all-off baseline), `cache_hit = 1.000`, and `4` round-trip failures recorded by the report. Latency deltas are hardware- and run-dependent, so no fixed percentages are claimed here.
+- **Large real-world JSON corpus (`5.70 MB`, 1,390,734 tokens across 4 heterogeneous files):** previously measured as `53/53`, with `FormatArbiter` detecting `unif = 0.000` and preserving the original JSON with `0` token regressions, and cutting multi-turn `p50` latency by `-58.7%` and `p99` by `-59.5%` at `+472 B` cache overhead. The corpus files are not part of this repository, so these numbers cannot be re-run from the checkout.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full technical details.
 
@@ -149,8 +177,10 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full technical details.
 ## Build, Test & Benchmark
 
 ```bash
-# Check formatting and lints across the whole workspace (what CI runs)
+# Check formatting and lints across the whole workspace and the desktop shell
+# (what CI runs); `--all` does not reach apps/nexus-desktop, a workspace of its own.
 cargo fmt --all -- --check
+cargo fmt --manifest-path apps/nexus-desktop/Cargo.toml -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 
 # Run the full workspace test suite
@@ -160,7 +190,7 @@ cargo test --workspace --locked
 node --test tests/ui/*.test.mjs
 
 # Rebuild the committed WebAssembly module (ui/wasm/) after changing nexus-context
-# (rustup target add wasm32-unknown-unknown); --check only compares
+# or nexus-context-wasm (rustup target add wasm32-unknown-unknown); --check only compares
 scripts/build-wasm.sh
 
 # Dependency rules and known vulnerabilities (cargo install cargo-deny --locked);
@@ -178,14 +208,21 @@ cargo run --release -p nexus-context --bin toon-lab -- --out ./lab-out
 # Run TOON benchmark on custom JSON/YAML/TOON files
 cargo run --release -p nexus-context --bin toon-lab -- --out ./lab-out \
   --file path/to/data1.json --file path/to/data2.json
+
+# Architecture gate: acyclicity, Sentinel linkage, crate isolation, no_std, BINSEC eligibility
+cargo run -p xtask -- arch
+
+# Documentation consistency (links, book chapters, AGENTS.md drift) and the mdBook build
+just docs-check
+just docs-build
 ```
 
 ### Continuous integration
 
-- `.github/workflows/ci.yml` runs on every pull request and every push to `main`: `cargo fmt --check`, clippy with `-D warnings` and the test suite on Linux and Windows, the Control Center tests, a rebuild of the WebAssembly module from source (the dashboard tests run against the fresh build, and a warning says when the committed `ui/wasm` module is not what the source builds), the dependency rules (`cargo deny check bans sources`), and a smoke boot of the shipped configs.
-- `.github/workflows/audit.yml` checks the dependencies against the RustSec advisory database every day and whenever a `Cargo.toml`, `Cargo.lock` or `deny.toml` changes. It is separate from `ci.yml` so that a newly published advisory does not block a release; `.github/dependabot.yml` opens the weekly update pull requests.
-- `.github/workflows/release.yml` runs on `vX.Y.Z` tags. It publishes only after the tag matches the workspace version (`scripts/ci/check_release_tag.py`) and `ci.yml` passes, and only the publishing job has write access.
-- `.github/workflows/nightly-acp.yml` runs the ACP conformance gate and the upstream drift tripwire.
+- `.github/workflows/ci.yml` runs on every pull request and every push to `main`, and is reused by the release workflow. Formatting (`cargo fmt --check` for the root workspace and the desktop shell) runs on Linux only; clippy with `-D warnings` and the test suite run on Linux and Windows. The remaining Linux jobs run the Control Center tests and the shape check of the committed WebAssembly module, a rebuild of the module from source (the dashboard tests run against the fresh build, and a warning says when the committed `ui/wasm` module is not what the source builds), the dependency rules (`cargo deny check bans sources`), a smoke boot of the shipped configs, the mdBook build, documentation consistency (`scripts/docs/check-docs-sync.sh`), and the `cross-check` (best-effort) and `mbx-cache` jobs. macOS is not in the matrix. Two more jobs run only on tags: `packslip-publish` and `communique-release-notes`.
+- `.github/workflows/audit.yml` checks the dependencies against the RustSec advisory database every day and whenever a `Cargo.toml`, `Cargo.lock` or `deny.toml` changes, for the root workspace and, separately, the desktop shell. It is separate from `ci.yml` so that a newly published advisory does not block a release; `.github/dependabot.yml` opens the weekly update pull requests (both Cargo workspaces and the Actions).
+- `.github/workflows/release.yml` runs on `vX.Y.Z` tags. `verify-tag` compares the tag with the workspace version (`scripts/ci/check_release_tag.py`) and `ci.yml` must pass; the Windows release job then builds `nexus-gateway.exe`, packages a zip with its SHA-256 and publishes the GitHub Release. Only the release job has write access.
+- `.github/workflows/nightly-acp.yml` runs daily on Windows: the pinned ACP conformance gate and a non-blocking upstream drift tripwire.
 - The Rust toolchain is pinned in `rust-toolchain.toml`; bump it deliberately rather than tracking `stable`. Third-party actions are pinned to commit SHAs.
 
 ---
