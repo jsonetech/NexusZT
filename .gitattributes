@@ -6,3 +6,7 @@
 *.logrotate text eol=lf
 *.template text eol=lf
 justfile text eol=lf
+# Atelier core golden fixtures are embedded with include_str! and compared byte-for-byte
+# against generated output that uses LF, so a CRLF checkout breaks the tests on Windows.
+# text=auto keeps genuinely binary fixtures untouched if any are added later.
+crates/atelier-core/tests/fixtures/** text=auto eol=lf

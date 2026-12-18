@@ -20,11 +20,11 @@
   "bundle": {
     "themeId": "133",
     "themeTitle": "Tema 133 · Yantra Radial",
-    "themeCss": ":root[data-theme=\"133\"] { --sys-accent: #c1440e; }\r\n/* theme sheet */",
+    "themeCss": ":root[data-theme=\"133\"] { --sys-accent: #c1440e; }\n/* theme sheet */",
     "patternId": "split",
     "patternTitle": "Split Editorial",
-    "patternCss": "/* pattern: split */\r\n[data-pattern=\"split\"] { display: grid; }",
-    "coreCss": "/* core */\r\n:root { --sys-radius-base: 6px; }"
+    "patternCss": "/* pattern: split */\n[data-pattern=\"split\"] { display: grid; }",
+    "coreCss": "/* core */\n:root { --sys-radius-base: 6px; }"
   },
   "snippet": {
     "styleId": "042",
