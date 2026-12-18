@@ -10,6 +10,7 @@
 
 use std::sync::Arc;
 
+use atelier_ui::api::{provide_config, Config};
 use atelier_ui::catalog::fetch::FetchTransport;
 use atelier_ui::catalog::{
     provide_catalog_source, HttpCatalogSource, SharedCatalogSource, CATALOG_PATH,
@@ -39,6 +40,9 @@ fn main() {
 
     let mount = move || {
         provide_catalog_source(source.clone());
+        // The API base and bearer token come from the hosting page; nothing is
+        // compiled in. A missing token leaves the Authorization header off.
+        provide_config(Config::from_window());
         view! { <AppShell store=store.clone() /> }
     };
 

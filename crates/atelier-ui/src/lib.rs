@@ -22,6 +22,7 @@ compile_error!("enable exactly one of the `ssr` or `hydrate` features");
 #[cfg(not(any(feature = "ssr", feature = "hydrate")))]
 compile_error!("enable one of the `ssr` or `hydrate` features");
 
+pub mod api;
 pub mod catalog;
 pub mod components;
 /// Explicitly labeled sample data. Compiled only for tests, never shipped.
@@ -31,6 +32,12 @@ pub mod export;
 pub mod platform;
 pub mod store;
 
+#[cfg(feature = "ssr")]
+pub use api::MockApiClient;
+pub use api::{
+    provide_api_client, provide_config, use_api_client, use_config, ApiClient, ApiError, Config,
+    SharedApiClient,
+};
 pub use catalog::{
     provide_catalog_source, use_catalog_source, CatalogError, CatalogSource, CatalogTransport,
     HttpCatalogSource, SharedCatalogSource, StaticCatalogSource,

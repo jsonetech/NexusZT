@@ -6,9 +6,15 @@
 use atelier_core::WorkspaceView;
 use leptos::prelude::*;
 
+use crate::api::{default_api_client, provide_api_client, SharedApiClient};
 use crate::catalog::use_catalog_source;
 use crate::components::export_drawer::ExportDrawer;
 use crate::components::studio::StudioWorkspace;
+use crate::components::views::{
+    calendar::CalendarView, catalog::CatalogView, crm::CrmView, growth::GrowthView,
+    habits::HabitsView, kanban::KanbanView, library::LibraryView, matrix::MatrixView,
+    styles::StylesView,
+};
 use crate::platform::{default_export_platform, provide_export_platform, SharedExportPlatform};
 use crate::store::{provide_studio_store, use_studio_store, StudioStore};
 
@@ -44,14 +50,17 @@ pub fn workspace_view_label(view: WorkspaceView) -> &'static str {
 
 /// Root shell component.
 ///
-/// `store` and `export_platform` are optional so server composition and tests
-/// can inject their own. When no store is injected, one is built from the
-/// [`CatalogSource`](crate::catalog::CatalogSource) in context, or left
-/// explicitly empty when no source was provided; sample data is never a
-/// production default.
+/// `store`, `api_client`, and `export_platform` are optional so server
+/// composition and tests can inject their own. When no store is injected, one
+/// is built from the [`CatalogSource`](crate::catalog::CatalogSource) in
+/// context, or left explicitly empty when no source was provided; sample data
+/// is never a production default. When no API client is injected, the default
+/// of the current render mode is used (see
+/// [`default_api_client`](crate::api::default_api_client)).
 #[component]
 pub fn AppShell(
     #[prop(optional)] store: Option<StudioStore>,
+    #[prop(optional)] api_client: Option<SharedApiClient>,
     #[prop(optional)] export_platform: Option<SharedExportPlatform>,
 ) -> impl IntoView {
     let store = store.unwrap_or_else(|| match use_catalog_source() {
@@ -59,6 +68,7 @@ pub fn AppShell(
         None => StudioStore::empty(),
     });
     provide_studio_store(store.clone());
+    provide_api_client(api_client.unwrap_or_else(default_api_client));
     provide_export_platform(export_platform.unwrap_or_else(default_export_platform));
 
     let mobile_menu_open = RwSignal::new(false);
@@ -164,25 +174,24 @@ fn nav_list(
 }
 
 /// Renders the active workspace view.
+///
+/// Navigation is a signal read, so every view is reachable without a router.
 #[component]
 pub fn WorkspaceOutlet() -> impl IntoView {
     let store = use_studio_store();
     view! {
         {move || match store.active_view.get() {
             WorkspaceView::Studio => view! { <StudioWorkspace /> }.into_any(),
-            other => view! { <PlaceholderPanel name=workspace_view_label(other) /> }.into_any(),
+            WorkspaceView::Catalog => view! { <CatalogView /> }.into_any(),
+            WorkspaceView::Styles => view! { <StylesView /> }.into_any(),
+            WorkspaceView::Matrix => view! { <MatrixView /> }.into_any(),
+            WorkspaceView::Growth => view! { <GrowthView /> }.into_any(),
+            WorkspaceView::Library => view! { <LibraryView /> }.into_any(),
+            WorkspaceView::Crm => view! { <CrmView /> }.into_any(),
+            WorkspaceView::Kanban => view! { <KanbanView /> }.into_any(),
+            WorkspaceView::Habits => view! { <HabitsView /> }.into_any(),
+            WorkspaceView::Calendar => view! { <CalendarView /> }.into_any(),
         }}
-    }
-}
-
-#[component]
-fn PlaceholderPanel(#[prop(into)] name: String) -> impl IntoView {
-    let body = format!("The {name} workspace is not implemented yet.");
-    view! {
-        <section class="atelier-placeholder">
-            <h1>{name}</h1>
-            <p>{body}</p>
-        </section>
     }
 }
 
@@ -310,6 +319,136 @@ const SHELL_CSS: &str = r#"
 .atelier-placeholder { padding: 48px 24px; }
 .atelier-placeholder h1 { margin: 0 0 8px; font-size: 24px; }
 .atelier-placeholder p { margin: 0; color: #9198a8; }
+.atelier-view { display: flex; flex-direction: column; gap: 16px; padding: 24px; }
+.atelier-view-header h1 { margin: 0; font-size: 24px; }
+.atelier-view-header p { margin: 4px 0 0; color: #9198a8; font-size: 13px; }
+.atelier-split {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 16px;
+    align-items: start;
+}
+.atelier-section { display: flex; flex-direction: column; gap: 10px; }
+.atelier-section h2 { margin: 0; font-size: 14px; color: #e6e8ee; }
+.atelier-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.atelier-inline { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.atelier-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px;
+}
+.atelier-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    align-items: start;
+}
+.atelier-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    text-align: left;
+    background: #11141b;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    color: #e6e8ee;
+    font: inherit;
+}
+.atelier-card.is-active { border-color: #5e6ad2; }
+.atelier-card h3 { margin: 0; font-size: 14px; }
+.atelier-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 11px;
+    color: #9198a8;
+}
+.atelier-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    background: #161a23;
+    color: #cbd5e1;
+    font-size: 11px;
+}
+.atelier-chip.is-active { background: #5e6ad2; border-color: #5e6ad2; color: #fff; }
+.atelier-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    color: #9198a8;
+}
+.atelier-field input,
+.atelier-field select,
+.atelier-field textarea {
+    padding: 6px 8px;
+    background: #0b0d11;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+    color: #e6e8ee;
+    font: inherit;
+}
+.atelier-field textarea { min-height: 96px; resize: vertical; }
+.atelier-toolbar button,
+.atelier-actions button,
+.atelier-panel > button,
+.atelier-inline > button {
+    padding: 6px 10px;
+    background: #161a23;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+    color: #e6e8ee;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.atelier-danger { border-color: rgba(239, 68, 68, 0.4) !important; color: #fca5a5 !important; }
+.atelier-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+}
+.atelier-kpi {
+    padding: 10px;
+    background: #11141b;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    font-size: 12px;
+    color: #9198a8;
+}
+.atelier-kpi strong { display: block; margin-top: 4px; font-size: 20px; color: #eef0f6; }
+.atelier-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.atelier-table th,
+.atelier-table td {
+    padding: 6px 8px;
+    text-align: left;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.atelier-swatch {
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+}
+.atelier-code {
+    margin: 0;
+    max-height: 240px;
+    overflow: auto;
+    padding: 12px;
+    background: #0b0d11;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    color: #cbd5e1;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
 .atelier-drawer-backdrop {
     position: fixed;
     inset: 0;
@@ -465,13 +604,25 @@ mod tests {
     }
 
     #[test]
-    fn placeholder_panel_names_the_other_workspaces() {
-        let store = StudioStore::demo();
-        store.active_view.set(WorkspaceView::Calendar);
+    fn outlet_routes_each_nav_item_to_its_view() {
+        for (view, label) in NAV_ITEMS {
+            let store = StudioStore::demo();
+            store.active_view.set(view);
 
-        let html = render_shell(store);
+            let html = render_shell(store);
 
-        assert!(html.contains("The Calendar workspace is not implemented yet."));
+            for (_, nav_label) in NAV_ITEMS {
+                assert!(html.contains(nav_label), "missing nav item {nav_label}");
+            }
+            if view == WorkspaceView::Studio {
+                assert!(html.contains("Live preview"), "studio view not rendered");
+            } else {
+                assert!(
+                    html.contains(&format!("<h1>{label}</h1>")),
+                    "missing heading for {label}"
+                );
+            }
+        }
     }
 
     #[test]

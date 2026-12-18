@@ -46,6 +46,22 @@ pub trait ExportPlatform: Send + Sync {
 /// Shared handle stored in Leptos context.
 pub type SharedExportPlatform = Arc<dyn ExportPlatform>;
 
+// Tauri adapter contract (`TauriExportPlatform`):
+//
+// The desktop shell lives in `apps/nexus-desktop`, a separate Cargo workspace,
+// so the actual adapter belongs there and not in this crate. It is expected to:
+//
+// - implement `ExportPlatform` over Tauri commands (clipboard write and a
+//   save-file dialog invoked through the Tauri IPC);
+// - be `Send + Sync`, because Leptos context values must be thread-safe;
+// - map a rejected command to `ExportPlatformError::Rejected` with a short,
+//   user-safe message, and a missing command or webview to
+//   `ExportPlatformError::Unavailable`;
+// - be provided with `provide_export_platform` before the shell renders.
+//
+// The browser build keeps using the `hydrate`-only implementation returned by
+// `default_export_platform`; the desktop shell overrides it with this adapter.
+
 /// Server-side implementation: every action reports [`ExportPlatformError::Unavailable`].
 #[derive(Debug, Default, Clone, Copy)]
 pub struct NoopExportPlatform;

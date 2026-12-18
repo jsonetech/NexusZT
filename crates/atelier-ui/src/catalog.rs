@@ -15,6 +15,9 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use atelier_core::model::catalog::{
+    CompatibilityMatch, InfoproductTemplate, LicenseTier, StrategicBundle, VisualStyle,
+};
 use atelier_core::model::resource::{
     ResourceBundlePayload, ResourceCatalogPayload, StyleSnippetResult,
 };
@@ -89,6 +92,37 @@ pub trait CatalogSource: Send + Sync {
         let _ = style_id;
         Ok(None)
     }
+
+    /// Returns the product catalog served by this source.
+    ///
+    /// Optional extension of the design-system port: the HTTP source serves no
+    /// products, so its default is empty and the catalog view keeps its
+    /// explicit empty state. A host that owns product data overrides it.
+    fn products(&self) -> Vec<InfoproductTemplate> {
+        Vec::new()
+    }
+
+    /// Returns the visual-style atlas served by this source.
+    ///
+    /// Optional extension with the same contract as [`Self::products`].
+    fn styles(&self) -> Vec<VisualStyle> {
+        Vec::new()
+    }
+
+    /// Returns the product-style compatibility matrix served by this source.
+    fn compatibility_matrix(&self) -> Vec<CompatibilityMatch> {
+        Vec::new()
+    }
+
+    /// Returns the strategic bundles served by this source.
+    fn bundles(&self) -> Vec<StrategicBundle> {
+        Vec::new()
+    }
+
+    /// Returns the commercial license tiers served by this source.
+    fn license_tiers(&self) -> Vec<LicenseTier> {
+        Vec::new()
+    }
 }
 
 /// Shared handle stored in Leptos context.
@@ -103,6 +137,11 @@ pub struct StaticCatalogSource {
     catalog: ResourceCatalogPayload,
     bundle: Option<ResourceBundlePayload>,
     snippet: Option<StyleSnippetResult>,
+    products: Vec<InfoproductTemplate>,
+    styles: Vec<VisualStyle>,
+    compatibility_matrix: Vec<CompatibilityMatch>,
+    bundles: Vec<StrategicBundle>,
+    license_tiers: Vec<LicenseTier>,
 }
 
 impl StaticCatalogSource {
@@ -112,6 +151,11 @@ impl StaticCatalogSource {
             catalog,
             bundle: None,
             snippet: None,
+            products: Vec::new(),
+            styles: Vec::new(),
+            compatibility_matrix: Vec::new(),
+            bundles: Vec::new(),
+            license_tiers: Vec::new(),
         }
     }
 
@@ -124,6 +168,36 @@ impl StaticCatalogSource {
     /// Adds the snippet served by [`CatalogSource::snippet`].
     pub fn with_snippet(mut self, snippet: StyleSnippetResult) -> Self {
         self.snippet = Some(snippet);
+        self
+    }
+
+    /// Adds the products served by [`CatalogSource::products`].
+    pub fn with_products(mut self, products: Vec<InfoproductTemplate>) -> Self {
+        self.products = products;
+        self
+    }
+
+    /// Adds the styles served by [`CatalogSource::styles`].
+    pub fn with_styles(mut self, styles: Vec<VisualStyle>) -> Self {
+        self.styles = styles;
+        self
+    }
+
+    /// Adds the compatibility matrix served by [`CatalogSource::compatibility_matrix`].
+    pub fn with_compatibility_matrix(mut self, matrix: Vec<CompatibilityMatch>) -> Self {
+        self.compatibility_matrix = matrix;
+        self
+    }
+
+    /// Adds the bundles served by [`CatalogSource::bundles`].
+    pub fn with_bundles(mut self, bundles: Vec<StrategicBundle>) -> Self {
+        self.bundles = bundles;
+        self
+    }
+
+    /// Adds the license tiers served by [`CatalogSource::license_tiers`].
+    pub fn with_license_tiers(mut self, license_tiers: Vec<LicenseTier>) -> Self {
+        self.license_tiers = license_tiers;
         self
     }
 }
@@ -154,6 +228,26 @@ impl CatalogSource for StaticCatalogSource {
 
     fn snippet(&self, _style_id: &str) -> Result<Option<StyleSnippetResult>, CatalogError> {
         Ok(self.snippet.clone())
+    }
+
+    fn products(&self) -> Vec<InfoproductTemplate> {
+        self.products.clone()
+    }
+
+    fn styles(&self) -> Vec<VisualStyle> {
+        self.styles.clone()
+    }
+
+    fn compatibility_matrix(&self) -> Vec<CompatibilityMatch> {
+        self.compatibility_matrix.clone()
+    }
+
+    fn bundles(&self) -> Vec<StrategicBundle> {
+        self.bundles.clone()
+    }
+
+    fn license_tiers(&self) -> Vec<LicenseTier> {
+        self.license_tiers.clone()
     }
 }
 
@@ -246,7 +340,7 @@ impl<T: CatalogTransport> CatalogSource for HttpCatalogSource<T> {
 }
 
 /// Percent-encodes one query value, keeping the unreserved characters.
-fn encode_query(value: &str) -> String {
+pub(crate) fn encode_query(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
         match byte {
