@@ -51,8 +51,11 @@ pub type SharedExportPlatform = Arc<dyn ExportPlatform>;
 // The desktop shell lives in `apps/nexus-desktop`, a separate Cargo workspace,
 // so the actual adapter belongs there and not in this crate. It is expected to:
 //
-// - implement `ExportPlatform` over Tauri commands (clipboard write and a
-//   save-file dialog invoked through the Tauri IPC);
+// - implement `ExportPlatform` over the Tauri commands registered by
+//   `apps/nexus-desktop` (`src/commands.rs`), invoked through the Tauri IPC:
+//   `atelier_write_clipboard` (`{ text }`),
+//   `atelier_save_text_file` (`{ fileName, mimeType, text }`),
+//   `atelier_print_html` (`{ html }`);
 // - be `Send + Sync`, because Leptos context values must be thread-safe;
 // - map a rejected command to `ExportPlatformError::Rejected` with a short,
 //   user-safe message, and a missing command or webview to
