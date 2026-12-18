@@ -39,24 +39,37 @@ digraph ACPCommunication {
   }
 
   subgraph cluster_receipt_store {
-    label = "Receipt Store\n(nexus-acp-nexus)";
+    label = "Receipt Store\n(nexus-acp + nexus-acp-nexus)";
     style="rounded,filled";
     fillcolor="#e8f5e9";
     color="#2e7d32";
     fontsize=13;
 
-    store [label="ReceiptStore\nrecover_chains()\nload_last_chains()\nsnapshot_chain()\nrestore_chain()\nFileReceiptSink (JSONL)", fontsize=10];
+    store [label="ReceiptStore (nexus-acp)\nrecover_chains()\nrecover_chains_anchored()\nload_last_chains()\nsnapshot_chain()\nrestore_chain()\nFileReceiptSink (JSONL, nexus-acp-nexus)", fontsize=10];
   }
 
   subgraph cluster_signing {
-    label = "Signing\n(nexus-acp-nexus)";
+    label = "Signing\n(nexus-acp + nexus-acp-nexus)";
     style="rounded,filled";
     fillcolor="#e8f5e9";
     color="#2e7d32";
     fontsize=13;
 
-    signer [label="CryptoReceiptSigner\nload_or_create_signer()\nsign_with_spi()\nverify_receipt_strict()\nverify_receipt_trusted()", fontsize=10];
+    signer [label="CryptoReceiptSigner (nexus-acp-nexus)\nload_or_create_signer()\nsign_with_spi() (nexus-acp)\nverify_receipt_strict()\nverify_receipt_trusted()", fontsize=10];
     keys [label="signing_key.rs\nEd25519 keypair\n~/.nexus-zt/", fontsize=10];
+  }
+
+  subgraph cluster_merkle_anchor {
+    label = "Merkle Log + Anchor Port\n(nexus-acp)";
+    style="rounded,filled";
+    fillcolor="#ede7f6";
+    color="#4527a0";
+    fontsize=13;
+
+    merkle [label="merkle.rs\nleaf = SHA-256(0x00 || canonical)\nnode = SHA-256(0x01 || l || r)\ninclusion_proof()\nconsistency_proof()", fontsize=10];
+    checkpoint [label="Checkpoint\n{tree_size, root}", fontsize=10];
+    anchor_port [label="trait Anchor (spi.rs)\npublish(&Checkpoint)\n-> AnchorReceipt\n(fail-closed)", fontsize=10];
+    anchor_impls [label="nexus-gateway impls\nTsaAnchor (RFC 3161)\nFileCheckpointAnchor", fontsize=10];
   }
 
   agent -> proxy [label="stdio JSON-RPC 2.0"];
@@ -69,4 +82,9 @@ digraph ACPCommunication {
   conductor -> agent [label="or direct agent"];
   xtask [label="xtask tck --agent\nreal Rust port\nof run-acp-tck.ps1", fontsize=10];
   xtask -> conductor [label="drives"];
+
+  store -> merkle [label="leaf hashes"];
+  store -> checkpoint [label="prefix verification"];
+  checkpoint -> anchor_port [label="publish"];
+  anchor_impls -> anchor_port [label="implements\n(gateway depends on acp)"];
 }

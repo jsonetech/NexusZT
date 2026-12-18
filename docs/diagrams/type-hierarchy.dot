@@ -70,7 +70,7 @@ digraph TypeHierarchy {
 
     policy_gate [label="PolicyGate\n{chains, session_parents,\ngap_tracker, emit_lock}", fontsize=10];
     chain_state [label="ChainState\n{seq, prev_hash}", fontsize=10];
-    chain_recovery [label="ChainRecovery\n{chains, predecessors:\nBTreeMap<String, PredecessorRef>}", fontsize=10];
+    chain_recovery [label="ChainRecovery\n{chains, predecessors:\nBTreeMap<String, PredecessorRef>,\nskipped_lines}", fontsize=10];
     verdict [label="Verdict\n{option_id: Option<String>,\ndecision, ...}", fontsize=10];
   }
 
@@ -85,6 +85,20 @@ digraph TypeHierarchy {
     sink_error [label="SinkError\n{fenced, lease,\nio, json}", fontsize=10];
     lease_error [label="LeaseError\n{StaleGeneration, Busy,\nInvalidGeneration}", fontsize=10];
     posture_error [label="PostureEmitError\n{EmptyAgentVersion,\nSessionClosed, ...}", fontsize=10];
+  }
+
+  subgraph cluster_acp_spi {
+    label = "ACP SPI Ports (nexus-acp/src/spi.rs)";
+    style="rounded,filled";
+    fillcolor="#ede7f6";
+    color="#4527a0";
+    fontsize=13;
+
+    checkpoint_type [label="Checkpoint\n{tree_size, root: [u8; 32]}\n(Clone, Copy, Debug, Eq)", fontsize=10];
+    anchor_receipt [label="AnchorReceipt\n{checkpoint, token: Vec<u8>}", fontsize=10];
+    anchor_error [label="AnchorError(String)\n(thiserror)", fontsize=10];
+    anchor_trait [label="Anchor (trait)\npublish(&Checkpoint)\n-> Result<AnchorReceipt, AnchorError>\nSend + Sync", fontsize=10];
+    receipt_signer_trait [label="ReceiptSigner (trait)\n{kid, public_key_bytes, sign}", fontsize=10];
   }
 
   receipt_kind -> posture_payload;
@@ -107,4 +121,9 @@ digraph TypeHierarchy {
   verdict -> policy_gate;
 
   receipt_error -> predecessor_ref [style=dotted, label="ChainFork references"];
+
+  checkpoint_type -> anchor_receipt [label="embedded in"];
+  anchor_trait -> anchor_receipt [label="returns"];
+  anchor_trait -> checkpoint_type [label="publishes"];
+  anchor_trait -> anchor_error [label="errors with"];
 }

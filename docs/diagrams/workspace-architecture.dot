@@ -14,7 +14,7 @@ digraph WorkspaceArchitecture {
     color="#33691e";
     fontsize=13;
 
-    nexus_acp [label="nexus-acp\npolicy + evidence chain\nreceipts (seq/prevHash)\ncanonical_strict + Ed25519", fontsize=10];
+    nexus_acp [label="nexus-acp\npolicy + evidence chain\nMerkle log (RFC 9162)\n+ Anchor port\nreceipts (seq/prevHash)\ncanonical_strict + Ed25519", fontsize=10];
     nx_assurance [label="nx-assurance\ntiers E/I/A/K\nkill switch\nCUSUM/EWMA\nquorum/measurement", fontsize=10];
     nx_receipt_format [label="libs/nx-receipt-format\nreceipt schema\nPosture, SessionEnd\nPostureRef, PredecessorRef", fontsize=10];
   }
@@ -51,12 +51,12 @@ digraph WorkspaceArchitecture {
     nx_signer [label="nx-signer-service\nK2 custody\nIpcChannel + ACL\nsetup_acl / verify_platform\nsign_for_peer", fontsize=10];
   }
 
-  nexus_acp -> nx_receipt_format [label="defines receipt kinds"];
-  nexus_acp -> nx_assurance [label="consumes tiers"];
-  nx_assurance -> nx_platform [label="drives enforcement"];
-  nx_platform -> nx_runtime [label="adapters feed"];
-  nx_runtime -> nexus_sentinel [label="emits receipts"];
-  nx_runtime -> nexus_gateway [label="exposes via /admin/acp/posture"];
+  nexus_sentinel -> nx_receipt_format [label="uses receipt schema"];
+  nx_runtime -> nexus_acp [label="emits receipt records"];
+  nx_platform -> nx_assurance [label="implements tier ports"];
+  nx_runtime -> nx_platform [label="adapters provide probe()"];
+  nexus_sentinel -> nx_runtime [label="runs posture"];
+  nexus_gateway -> nx_runtime [label="exposes via /admin/acp/posture"];
   nx_signer -> nx_assurance [label="KeyCustodyPort\nwrap/sign/lock"];
-  nexus_sentinel -> nexus_gateway [style=dashed, label="consume run_* (no secrets link)"];
+  nexus_gateway -> nexus_sentinel [style=dashed, label="consume run_* (no secrets link)"];
 }

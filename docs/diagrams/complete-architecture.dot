@@ -7,6 +7,9 @@ digraph CompleteArchitecture {
   node [shape=box, style="filled,rounded", fontname="Helvetica", fontsize=13, margin="0.25,0.15"];
   edge [color="#5f6368", fontname="Helvetica", fontsize=10, len=1.8];
 
+  // Solid arrows are real Cargo dependencies (cargo metadata). Dashed arrows
+  // are not links at all: xtask only reads the metadata to assert the gate.
+
   subgraph cluster_root {
     label = "Workspace Root";
     style="rounded,filled";
@@ -26,22 +29,22 @@ digraph CompleteArchitecture {
   }
 
   subgraph cluster_crates {
-    label = "crates/ (23 crates)";
+    label = "crates/ (21 workspace crates)";
     style="rounded,filled";
     fillcolor="#e8f5e9";
     color="#2e7d32";
     fontsize=14;
 
     nexus_core [label="nexus-core\n(core types + config)", fontsize=11];
-    nexus_acp [label="nexus-acp\n(ACP policy + evidence chain)", fontsize=11];
+    nexus_acp [label="nexus-acp\n(ACP policy + evidence chain\nMerkle log + Anchor port)", fontsize=11];
     nexus_acp_wire [label="nexus-acp-wire\n(PolicyGate + stdio proxy)", fontsize=11];
-    nexus_acp_nexus [label="nexus-acp-nexus\n(receipt store + lease/fencing)", fontsize=11];
+    nexus_acp_nexus [label="nexus-acp-nexus\n(receipt sink + lease/fencing)", fontsize=11];
     nexus_agent [label="nexus-agent\n(Agent SDK + BudgetGuardView)", fontsize=11];
     nexus_auth [label="nexus-auth\n(authentication)", fontsize=11];
     nexus_durable [label="nexus-durable\n(durable runtime)", fontsize=11];
     nexus_crypto [label="nexus-crypto\n(cryptography)", fontsize=11];
 
-    nexus_gateway [label="nexus-gateway\n(network/dashboard gateway)", fontsize=11];
+    nexus_gateway [label="nexus-gateway\n(network/dashboard gateway\nHome of the Anchor impls)", fontsize=11];
     nexus_sentinel [label="nexus-sentinel\n(ACP/enforcement binary\nP2-09: no net/sec)", style="filled,bold", fillcolor="#c8e6c9", fontsize=11];
 
     nexus_network [label="nexus-network\n(network stack)", fontsize=11];
@@ -77,26 +80,30 @@ digraph CompleteArchitecture {
   root_cargo -> nexus_sentinel;
   root_cargo -> nx_assurance;
   root_cargo -> nx_receipt_format;
-  root_cargo -> xtask_arch;
+  root_cargo -> root_xtask;
   root_cargo -> root_book;
   root_cargo -> root_odd;
-  root_cargo -> root_xtask;
   root_cargo -> root_mise;
 
-  nexus_core -> nexus_acp;
-  nexus_core -> nexus_agent;
-  nexus_core -> nexus_durable;
-  nexus_core -> nexus_crypto;
+  // ACP crates depend downward only: nexus-acp points at nothing in the workspace.
+  nexus_acp_wire -> nexus_acp [label="links"];
+  nexus_acp_nexus -> nexus_acp [label="implements sink over ReceiptStore"];
+  nexus_acp_nexus -> nexus_acp_wire [label="PolicyGate integration"];
+  nexus_agent -> nexus_acp [label="BudgetGuardView"];
 
-  nexus_acp -> nexus_acp_wire [label="defines PolicyGate"];
-  nexus_acp -> nexus_acp_nexus [label="defines ReceiptStore"];
-  nexus_acp_wire -> nexus_acp_nexus [label="uses ReceiptStore + signer"];
-  nexus_acp_nexus -> nexus_agent [label="BudgetGuardView (moved)"];
+  // Core and application crates.
+  nexus_agent -> nexus_core [label="depends on"];
   nexus_agent -> nexus_secrets [label="depends on"];
+  nexus_durable -> nexus_core [label="depends on"];
+  nexus_auth -> nexus_core [label="depends on"];
+  nexus_browser -> nexus_core [label="depends on"];
+  nexus_network -> nexus_core [label="depends on"];
+  nexus_secrets -> nexus_core [label="depends on"];
+  nexus_context_wasm -> nexus_context [label="depends on"];
 
   nexus_sentinel -> nexus_acp [label="uses"];
   nexus_sentinel -> nexus_acp_wire [label="uses PolicyGate"];
-  nexus_sentinel -> nexus_acp_nexus [label="uses receipt store"];
+  nexus_sentinel -> nexus_acp_nexus [label="uses receipt sink"];
   nexus_sentinel -> nx_runtime [label="uses posture runtime"];
   nexus_sentinel -> nx_receipt_format [label="uses receipt schema"];
 
@@ -107,21 +114,21 @@ digraph CompleteArchitecture {
   nexus_gateway -> nexus_context [label="uses"];
   nexus_gateway -> nexus_browser [label="links"];
   nexus_gateway -> nexus_providers [label="uses"];
+  nexus_gateway -> nexus_acp [label="links ACP crates"];
+  nexus_gateway -> nx_runtime [label="links"];
 
-  nx_assurance -> nx_platform [label="drives enforcement"];
-  nx_assurance -> nx_runtime [label="feeds tiers"];
-  nx_assurance -> nx_receipt_format [label="emits posture receipts"];
-  nx_platform -> nx_runtime [label="adapters provide probe()"];
-  nx_runtime -> nexus_sentinel [label="emit_posture_receipt"];
+  nx_platform -> nx_assurance [label="implements tier ports"];
+  nx_runtime -> nx_assurance [label="consumes tiers"];
+  nx_runtime -> nx_platform [label="adapters provide probe()"];
+  nx_runtime -> nexus_acp [label="emits receipt records"];
 
-  nx_crypto_ct -> nx_assurance [label="provides ct_eq, SecretKeyBytes"];
   nx_signer_service -> nx_assurance [label="KeyCustodyPort impl"];
-  nx_signer_service -> nexus_secrets [label="depends on"];
+  nx_signer_service -> nx_crypto_ct [label="uses ct primitives (ct_eq, SecretKeyBytes)"];
 
-  xtask_arch -> nexus_acp [label="asserts purity"];
-  xtask_arch -> nx_receipt_format [label="asserts libs isolated"];
-  xtask_arch -> nx_crypto_ct [label="asserts #![no_std]"];
-  xtask_arch -> nx_assurance [label="asserts #![no_std]"];
-  xtask_arch -> nexus_sentinel [label="assert_binary_linkage (P2-09)"];
-  xtask_tck -> nexus_sentinel [label="runs lanes A/B/C"];
+  xtask_arch -> nexus_acp [label="asserts purity", style=dashed];
+  xtask_arch -> nx_receipt_format [label="asserts libs isolated", style=dashed];
+  xtask_arch -> nx_crypto_ct [label="asserts #![no_std]", style=dashed];
+  xtask_arch -> nx_assurance [label="asserts #![no_std]", style=dashed];
+  xtask_arch -> nexus_sentinel [label="assert_binary_linkage (P2-09)", style=dashed];
+  xtask_tck -> nexus_sentinel [label="runs lanes A/B/C", style=dashed];
 }

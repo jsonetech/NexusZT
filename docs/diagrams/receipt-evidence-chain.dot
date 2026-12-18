@@ -1,5 +1,5 @@
 digraph ReceiptEvidenceChain {
-  graph [dpi=300, bgcolor="white", label="Receipt Evidence Chain — Hash-Chained Receipts & Session Close", labelloc=t, labeljust=c, fontsize=18];
+  graph [dpi=300, bgcolor="white", label="Receipt Evidence Chain — Hash-Chained Receipts, Merkle Checkpoints & Session Close", labelloc=t, labeljust=c, fontsize=18];
   rankdir=LR;
   nodesep=0.8;
   ranksep=1.2;
@@ -20,6 +20,18 @@ digraph ReceiptEvidenceChain {
     receipt_k [label="Receipt n+k\nseq=k\nprevHash=H{k-1}\npayload_sha256=Hk\nsigned (Ed25519)", fontsize=10];
   }
 
+  subgraph cluster_merkle {
+    label = "Merkle Log (RFC 9162, nexus-acp)";
+    style="rounded,filled";
+    fillcolor="#ede7f6";
+    color="#4527a0";
+    fontsize=13;
+
+    leaves [label="leaves\nSHA-256(0x00 || canonical_strict(record))\nfloats/duplicate keys rejected", fontsize=10];
+    nodes [label="nodes\nSHA-256(0x01 || left || right)\nmerkle_root()\ninclusion_proof(seq)\nconsistency_proof(old, new)", fontsize=10];
+    checkpoint [label="Checkpoint\n{tree_size, root}", fontsize=10];
+  }
+
   subgraph cluster_close {
     label = "Session Close (G3)";
     style="rounded,filled";
@@ -28,7 +40,18 @@ digraph ReceiptEvidenceChain {
     fontsize=13;
 
     session_end [label="SessionEnd receipt\nrecord_count,\nsession_hash,\nduration_ms,\nanchor\nsigned + hash-chained", fontsize=10];
-    anchor [label="External Anchor\n(TSA RFC3161 / Merkle)\nanchor_with_failover\n→ Pending if all\nproviders fail", fontsize=10];
+    anchor_port [label="Anchor port (spi)\npublish(&Checkpoint)\n-> AnchorReceipt\nMUST fail-closed or alert", fontsize=10];
+  }
+
+  subgraph cluster_anchor_impls {
+    label = "Anchor Implementations\n(nexus-gateway)";
+    style="rounded,filled";
+    fillcolor="#fffde7";
+    color="#f57f17";
+    fontsize=13;
+
+    tsa_anchor [label="TsaAnchor\nTSA RFC 3161\nverify_tsa_token_rfc3161\n5-point check", fontsize=10];
+    file_anchor [label="FileCheckpointAnchor\nappend_line_durably\nJSONL {treeSize, root}", fontsize=10];
   }
 
   subgraph cluster_validation {
@@ -39,6 +62,7 @@ digraph ReceiptEvidenceChain {
     fontsize=13;
 
     recover [label="recover_chains()\nverify each receipt\nseq/prevHash monotonic\nreject ChainFork", fontsize=10];
+    recover_anchored [label="recover_chains_anchored(&Checkpoint)\ntruncation: log shorter\nthan checkpoint -> ChainFork\nrewrite: prefix root\nmismatch -> ChainFork\nrejects skipped lines", fontsize=10];
     load [label="load_last_chains()\n→ (seq+1,\nterminalHash) per session", fontsize=10];
   }
 
@@ -46,7 +70,15 @@ digraph ReceiptEvidenceChain {
   receipt_1 -> receipt_2 [label="prevHash=H1"];
   receipt_2 -> receipt_k [label="prevHash=H{k-1}"];
   receipt_k -> session_end [label="close session"];
-  session_end -> anchor [label="anchor = root hash"];
+  receipt_k -> leaves [label="every receipt line"];
+  leaves -> nodes [label="build tree"];
+  nodes -> checkpoint [label="tree head"];
+  session_end -> checkpoint [label="anchor field carries\nthe anchored root"];
+  checkpoint -> anchor_port [label="publish"];
+  anchor_port -> tsa_anchor [label="impl"];
+  anchor_port -> file_anchor [label="impl"];
   recover -> receipt_0 [style=dotted, label="verify on startup"];
   load -> recover [style=dotted, label="bootstrap from"];
+  recover_anchored -> checkpoint [style=dotted, label="verify prefix against"];
+  recover_anchored -> recover [style=dotted, label="subsumes"];
 }
