@@ -24,7 +24,7 @@
 //!   medium, and referrer substrings after lowercasing.
 
 use crate::model::growth::{GrowthDevice, GrowthEventRecord, GrowthTrafficClass};
-use crate::ports::GrowthEventInput;
+use crate::ports::{GrowthError, GrowthEventInput};
 
 /// Marker stored in `botCategory` for human traffic.
 pub const HUMAN_BOT_CATEGORY: &str = "Human Verified";
@@ -190,6 +190,21 @@ pub fn sanitize_site_id(raw: &str) -> String {
     } else {
         DEFAULT_SITE_ID.to_string()
     }
+}
+
+/// Validates a site identifier supplied when registering or addressing a site.
+///
+/// Only the canonical form [`sanitize_site_id`] produces is accepted
+/// (`[a-zA-Z0-9_-]{2,64}`), so a registered site is always addressable by the
+/// identifiers the collector stores. Returns [`GrowthError::InvalidSiteId`]
+/// otherwise.
+pub fn validate_site_id(raw: &str) -> Result<&str, GrowthError> {
+    if raw.is_empty() || sanitize_site_id(raw) != raw {
+        return Err(GrowthError::InvalidSiteId(
+            "site id must be 2-64 characters of [a-zA-Z0-9_-]".to_string(),
+        ));
+    }
+    Ok(raw)
 }
 
 /// Ports `sanitizeEventName`: `[a-zA-Z0-9_.:-]{1,64}` or

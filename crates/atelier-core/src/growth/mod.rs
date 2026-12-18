@@ -16,7 +16,7 @@ pub mod utm;
 
 pub use collector::{
     classify_traffic_channel, classify_user_agent, clean_growth_str, collector_input,
-    sanitize_event, sanitize_event_name, sanitize_path_or_url, sanitize_site_id,
+    sanitize_event, sanitize_event_name, sanitize_path_or_url, sanitize_site_id, validate_site_id,
     SanitizedGrowthEvent, UserAgentProfile, DEFAULT_EVENT_NAME, DEFAULT_LOCALE, DEFAULT_SITE_ID,
     HUMAN_BOT_CATEGORY,
 };

@@ -14,7 +14,7 @@ mod resources;
 pub mod router;
 pub mod state;
 
-pub use router::router;
+pub use router::{all_routes, public_router, router};
 pub use state::AtelierState;
 
 // The dependency edges are part of the architecture contract (ADR 0007). Keep

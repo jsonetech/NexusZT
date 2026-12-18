@@ -66,6 +66,17 @@ impl std::error::Error for StoreError {}
 pub enum GrowthError {
     /// The incoming event payload is not usable.
     InvalidEvent(String),
+    /// The owner identifier is not usable.
+    InvalidOwner(String),
+    /// The site identifier is not usable.
+    InvalidSiteId(String),
+    /// The growth site does not exist or is not owned by the caller.
+    ///
+    /// Both cases share this variant on purpose: a caller must not be able to
+    /// tell somebody else's site from a missing one.
+    SiteNotFound(String),
+    /// A growth site with this identifier is already registered.
+    SiteAlreadyExists(String),
     /// The event store could not be read or written.
     StorageFailed(String),
     /// The aggregate report could not be produced.
@@ -76,6 +87,10 @@ impl fmt::Display for GrowthError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidEvent(detail) => write!(f, "invalid growth event: {detail}"),
+            Self::InvalidOwner(detail) => write!(f, "invalid growth owner: {detail}"),
+            Self::InvalidSiteId(detail) => write!(f, "invalid growth site id: {detail}"),
+            Self::SiteNotFound(site_id) => write!(f, "growth site not found: {site_id}"),
+            Self::SiteAlreadyExists(site_id) => write!(f, "growth site already exists: {site_id}"),
             Self::StorageFailed(detail) => write!(f, "growth storage failed: {detail}"),
             Self::ReportFailed(detail) => write!(f, "growth report failed: {detail}"),
         }

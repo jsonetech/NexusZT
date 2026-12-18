@@ -36,8 +36,11 @@ impl AtelierState {
     /// Attaches the growth analytics store and the origins allowed to call its
     /// public collector and tracker endpoints.
     ///
-    /// The allowlist is exact-match and intentional: the report and delete
-    /// endpoints never receive CORS headers, and no endpoint ever answers
+    /// The owner of a protected growth request is not part of the state: the
+    /// gateway's authentication layer inserts a `GrowthOwnerId` into the
+    /// request extensions, so one state serves every caller. The allowlist is
+    /// exact-match and intentional: the owner-scoped endpoints never receive
+    /// CORS headers, and no endpoint ever answers
     /// `Access-Control-Allow-Origin: *`.
     #[must_use]
     pub fn with_growth(

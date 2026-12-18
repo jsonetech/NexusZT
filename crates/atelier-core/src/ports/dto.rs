@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::error::GrowthError;
 use crate::model::vector::LiveTemplateArchetype;
 
 /// Favorite catalog entries of the studio.
@@ -82,6 +83,76 @@ pub struct CollectedEvent {
     pub id: String,
     /// Traffic classification assigned by the collector.
     pub quality: crate::model::growth::GrowthTrafficClass,
+}
+
+/// Identity of the principal that owns growth sites.
+///
+/// The server supplies it from its authentication layer; it is never derived
+/// from a request body. Construction validates the value, so an instance is
+/// always non-empty, trimmed, and at most [`GrowthOwnerId::MAX_LEN`] characters
+/// long. Serialization is transparent: on the wire it is a plain string.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct GrowthOwnerId(String);
+
+impl GrowthOwnerId {
+    /// Longest accepted owner identifier, in characters.
+    pub const MAX_LEN: usize = 128;
+
+    /// Validates and normalizes an owner identifier.
+    ///
+    /// Surrounding whitespace is trimmed; an empty result or one longer than
+    /// [`Self::MAX_LEN`] characters is rejected with
+    /// [`GrowthError::InvalidOwner`].
+    pub fn new(raw: impl Into<String>) -> Result<Self, GrowthError> {
+        let raw = raw.into();
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Err(GrowthError::InvalidOwner(
+                "owner id must not be empty".to_string(),
+            ));
+        }
+        if trimmed.chars().count() > Self::MAX_LEN {
+            return Err(GrowthError::InvalidOwner(format!(
+                "owner id must be at most {} characters",
+                Self::MAX_LEN
+            )));
+        }
+        Ok(Self(trimmed.to_string()))
+    }
+
+    /// Borrows the normalized identifier.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for GrowthOwnerId {
+    type Error = GrowthError;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::new(value)
+    }
+}
+
+impl From<GrowthOwnerId> for String {
+    fn from(value: GrowthOwnerId) -> Self {
+        value.0
+    }
+}
+
+/// One registered growth site and the owner it belongs to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GrowthSite {
+    /// Site identifier, unique across owners.
+    pub site_id: String,
+    /// Owner that registered the site.
+    pub owner_id: GrowthOwnerId,
+    /// Human-readable label.
+    pub label: String,
+    /// Registration timestamp, ISO-8601.
+    pub created_at: String,
 }
 
 /// One catalog entry offered to the creative agent.
