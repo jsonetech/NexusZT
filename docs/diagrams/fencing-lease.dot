@@ -41,11 +41,11 @@ digraph FencingLease {
     rollback [label="rollback on write error\nno silent corruption", fontsize=10];
   }
 
-  writer_A -> claim [label="gets lease gen=1"];
-  writer_B -> claim [label="takeover → gen=2,\nwriter_A stale"];
-  writer_A -> append [label="gen=1 → StaleGeneration\nREJECTED before writing bytes"];
-  writer_B -> append [label="gen=2 → OK,\nwrites receipt"];
-  append -> append_line [label="single write path"];
-  append_line -> rollback [label="on error"];
+  writer_A -> claim [xlabel="gets lease gen=1"];
+  writer_B -> claim [xlabel="takeover → gen=2,\nwriter_A stale"];
+  writer_A -> append [xlabel="gen=1 → StaleGeneration\nREJECTED before writing bytes"];
+  writer_B -> append [xlabel="gen=2 → OK,\nwrites receipt"];
+  append -> append_line [xlabel="single write path"];
+  append_line -> rollback [xlabel="on error"];
   claim -> snapshot [style=dotted];
 }

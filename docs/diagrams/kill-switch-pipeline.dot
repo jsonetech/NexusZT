@@ -69,8 +69,8 @@ digraph KillSwitchPipeline {
 
   current -> escalate -> deescalate -> permits;
   signer -> canonical -> verify -> reject;
-  reject -> deescalate [style=dashed, label="guards"];
-  escalate -> k0 [label="emit on transition"];
+  reject -> deescalate [style=dashed, xlabel="guards"];
+  escalate -> k0 [xlabel="emit on transition"];
   deescalate -> k0 [style=dashed];
-  kani -> escalate [style=dotted, label="verifies"];
+  kani -> escalate [style=dotted, xlabel="verifies"];
 }

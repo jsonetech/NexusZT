@@ -71,6 +71,6 @@ digraph PosturePipeline {
   declared -> probe -> reconcile -> report;
   report -> gate -> restore -> emit -> receipt;
   receipt -> jsonl -> verify -> vectors;
-  endpoint -> declared [style=dotted, label="reads same declared_base_posture()"];
-  endpoint -> receipt [style=dotted, label="no receipt from GET\n(idempotency)"];
+  endpoint -> declared [style=dotted, xlabel="reads same declared_base_posture()"];
+  endpoint -> receipt [style=dotted, xlabel="no receipt from GET\n(idempotency)"];
 }

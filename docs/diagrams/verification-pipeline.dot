@@ -92,7 +92,7 @@ digraph VerificationPipeline {
   v11 -> verify;
   v12 -> verify;
   clippy -> fmt;
-  acyclic -> kani_kill [style=dotted, label="graph feeds proofs"];
-  binary_linkage -> lane_c [style=dotted, label="sentinel closure"];
-  no_std -> kani_posture [style=dotted, label="no_std required for Kani"];
+  acyclic -> kani_kill [style=dotted, xlabel="graph feeds proofs"];
+  binary_linkage -> lane_c [style=dotted, xlabel="sentinel closure"];
+  no_std -> kani_posture [style=dotted, xlabel="no_std required for Kani"];
 }

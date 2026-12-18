@@ -66,19 +66,19 @@ digraph ReceiptEvidenceChain {
     load [label="load_last_chains()\n→ (seq+1,\nterminalHash) per session", fontsize=10];
   }
 
-  receipt_0 -> receipt_1 [label="prevHash=H0"];
-  receipt_1 -> receipt_2 [label="prevHash=H1"];
-  receipt_2 -> receipt_k [label="prevHash=H{k-1}"];
-  receipt_k -> session_end [label="close session"];
-  receipt_k -> leaves [label="every receipt line"];
-  leaves -> nodes [label="build tree"];
-  nodes -> checkpoint [label="tree head"];
-  session_end -> checkpoint [label="anchor field carries\nthe anchored root"];
-  checkpoint -> anchor_port [label="publish"];
-  anchor_port -> tsa_anchor [label="impl"];
-  anchor_port -> file_anchor [label="impl"];
-  recover -> receipt_0 [style=dotted, label="verify on startup"];
-  load -> recover [style=dotted, label="bootstrap from"];
-  recover_anchored -> checkpoint [style=dotted, label="verify prefix against"];
-  recover_anchored -> recover [style=dotted, label="subsumes"];
+  receipt_0 -> receipt_1 [xlabel="prevHash=H0"];
+  receipt_1 -> receipt_2 [xlabel="prevHash=H1"];
+  receipt_2 -> receipt_k [xlabel="prevHash=H{k-1}"];
+  receipt_k -> session_end [xlabel="close session"];
+  receipt_k -> leaves [xlabel="every receipt line"];
+  leaves -> nodes [xlabel="build tree"];
+  nodes -> checkpoint [xlabel="tree head"];
+  session_end -> checkpoint [xlabel="anchor field carries\nthe anchored root"];
+  checkpoint -> anchor_port [xlabel="publish"];
+  anchor_port -> tsa_anchor [xlabel="impl"];
+  anchor_port -> file_anchor [xlabel="impl"];
+  recover -> receipt_0 [style=dotted, xlabel="verify on startup"];
+  load -> recover [style=dotted, xlabel="bootstrap from"];
+  recover_anchored -> checkpoint [style=dotted, xlabel="verify prefix against"];
+  recover_anchored -> recover [style=dotted, xlabel="subsumes"];
 }

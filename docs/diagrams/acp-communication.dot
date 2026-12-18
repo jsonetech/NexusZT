@@ -72,19 +72,19 @@ digraph ACPCommunication {
     anchor_impls [label="nexus-gateway impls\nTsaAnchor (RFC 3161)\nFileCheckpointAnchor", fontsize=10];
   }
 
-  agent -> proxy [label="stdio JSON-RPC 2.0"];
-  proxy -> gate [label="uses"];
-  proxy -> store [label="append + recover"];
-  proxy -> signer [label="sign + verify"];
-  store -> keys [label="load/create"];
-  signer -> keys [label="uses"];
-  conductor -> proxy [label="runs lanes A/B/C\nagainst proxy binary"];
-  conductor -> agent [label="or direct agent"];
+  agent -> proxy [xlabel="stdio JSON-RPC 2.0"];
+  proxy -> gate [xlabel="uses"];
+  proxy -> store [xlabel="append + recover"];
+  proxy -> signer [xlabel="sign + verify"];
+  store -> keys [xlabel="load/create"];
+  signer -> keys [xlabel="uses"];
+  conductor -> proxy [xlabel="runs lanes A/B/C\nagainst proxy binary"];
+  conductor -> agent [xlabel="or direct agent"];
   xtask [label="xtask tck --agent\nreal Rust port\nof run-acp-tck.ps1", fontsize=10];
-  xtask -> conductor [label="drives"];
+  xtask -> conductor [xlabel="drives"];
 
-  store -> merkle [label="leaf hashes"];
-  store -> checkpoint [label="prefix verification"];
-  checkpoint -> anchor_port [label="publish"];
-  anchor_impls -> anchor_port [label="implements\n(gateway depends on acp)"];
+  store -> merkle [xlabel="leaf hashes"];
+  store -> checkpoint [xlabel="prefix verification"];
+  checkpoint -> anchor_port [xlabel="publish"];
+  anchor_impls -> anchor_port [xlabel="implements\n(gateway depends on acp)"];
 }
