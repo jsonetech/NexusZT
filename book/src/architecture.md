@@ -22,7 +22,7 @@ The root Cargo workspace has **23 members** (`crates/*` (21), `libs/nx-receipt-f
 ```
 NexusZT/
 ├── crates/
-│   ├── nexus-acp/          ACP policy + evidence chain (dependency-free, gate-enforced)
+│   ├── nexus-acp/          ACP policy + evidence chain + Merkle/anchor (dependency-free, gate-enforced)
 │   ├── nexus-acp-wire/     PolicyGate + stdio proxy
 │   ├── nexus-acp-nexus/    Receipt store + lease/fencing
 │   ├── nexus-sentinel/     ACP/enforcement binary (P2-09 boundary)
@@ -97,7 +97,7 @@ See [Diagrams](./diagrams.md) for the rendered architecture graphs.
 | `nexus-secrets` | `SecretProvider` for session cookies, provider token and audit key; `BasilSecretProvider` over a local Unix socket (gRPC), connection reused and reset on failure |
 | `nexus-network` | Validates WireGuard/Shadowsocks settings only: nothing routes traffic (`is_active()` false), and the gateway refuses to start when a `[network.*]` section is present |
 | `nexus-browser` | **Not used by the gateway**: the `[browser]` section is parsed and ignored; `GET /admin/browsers` reports `chromium_pool_ready: false`. Library kept for future browser-based providers |
-| `nexus-acp` trio | Permission gate split in three (`Apache-2.0`; rest of workspace `MIT`): `nexus-acp` decides (no workspace crate or ACP SDK dependency), `nexus-acp-wire` is the SDK side (signed receipt per decision, degrades to ask if the receipt cannot be written), `nexus-acp-nexus` implements the NEXUS ports (budget view, receipt signer, file sink, correlation store, proxy binary) |
+| `nexus-acp` trio | Permission gate split in three (`Apache-2.0`; rest of workspace `MIT`): `nexus-acp` decides (no workspace crate or ACP SDK dependency) and owns the Merkle log and the `Anchor` port, `nexus-acp-wire` is the SDK side (signed receipt per decision, degrades to ask if the receipt cannot be written), `nexus-acp-nexus` implements the NEXUS ports (budget view, receipt signer, file sink, correlation store, proxy binary) |
 | `nexus-context-wasm` + UI | Exposes `FormatArbiter` through a C ABI so the dashboard converts JSON/YAML to TOON offline; the compiled module is committed at `ui/wasm/nexus_context_wasm.wasm` and embedded by the gateway |
 | `nexus-crypto` | Installs the `aws-lc-rs` rustls provider (`X25519MLKEM768` PQC key exchange), ECDSA P-256 audit signing, Ed25519 receipt signing |
 

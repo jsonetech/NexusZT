@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-24cf37e6.js";
+            window.path_to_searchindex_js = "searchindex-c6ac180e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -197,7 +197,7 @@
 <p>The root Cargo workspace has <strong>23 members</strong> (<code>crates/*</code> (21), <code>libs/nx-receipt-format</code>, <code>xtask</code>); <code>apps/nexus-desktop</code> (Tauri) is a <strong>separate</strong> workspace with its own <code>Cargo.lock</code>.</p>
 <pre><code>NexusZT/
 ├── crates/
-│   ├── nexus-acp/          ACP policy + evidence chain (dependency-free, gate-enforced)
+│   ├── nexus-acp/          ACP policy + evidence chain + Merkle/anchor (dependency-free, gate-enforced)
 │   ├── nexus-acp-wire/     PolicyGate + stdio proxy
 │   ├── nexus-acp-nexus/    Receipt store + lease/fencing
 │   ├── nexus-sentinel/     ACP/enforcement binary (P2-09 boundary)
@@ -272,7 +272,7 @@
 <tr><td><code>nexus-secrets</code></td><td><code>SecretProvider</code> for session cookies, provider token and audit key; <code>BasilSecretProvider</code> over a local Unix socket (gRPC), connection reused and reset on failure</td></tr>
 <tr><td><code>nexus-network</code></td><td>Validates WireGuard/Shadowsocks settings only: nothing routes traffic (<code>is_active()</code> false), and the gateway refuses to start when a <code>[network.*]</code> section is present</td></tr>
 <tr><td><code>nexus-browser</code></td><td><strong>Not used by the gateway</strong>: the <code>[browser]</code> section is parsed and ignored; <code>GET /admin/browsers</code> reports <code>chromium_pool_ready: false</code>. Library kept for future browser-based providers</td></tr>
-<tr><td><code>nexus-acp</code> trio</td><td>Permission gate split in three (<code>Apache-2.0</code>; rest of workspace <code>MIT</code>): <code>nexus-acp</code> decides (no workspace crate or ACP SDK dependency), <code>nexus-acp-wire</code> is the SDK side (signed receipt per decision, degrades to ask if the receipt cannot be written), <code>nexus-acp-nexus</code> implements the NEXUS ports (budget view, receipt signer, file sink, correlation store, proxy binary)</td></tr>
+<tr><td><code>nexus-acp</code> trio</td><td>Permission gate split in three (<code>Apache-2.0</code>; rest of workspace <code>MIT</code>): <code>nexus-acp</code> decides (no workspace crate or ACP SDK dependency) and owns the Merkle log and the <code>Anchor</code> port, <code>nexus-acp-wire</code> is the SDK side (signed receipt per decision, degrades to ask if the receipt cannot be written), <code>nexus-acp-nexus</code> implements the NEXUS ports (budget view, receipt signer, file sink, correlation store, proxy binary)</td></tr>
 <tr><td><code>nexus-context-wasm</code> + UI</td><td>Exposes <code>FormatArbiter</code> through a C ABI so the dashboard converts JSON/YAML to TOON offline; the compiled module is committed at <code>ui/wasm/nexus_context_wasm.wasm</code> and embedded by the gateway</td></tr>
 <tr><td><code>nexus-crypto</code></td><td>Installs the <code>aws-lc-rs</code> rustls provider (<code>X25519MLKEM768</code> PQC key exchange), ECDSA P-256 audit signing, Ed25519 receipt signing</td></tr>
 </tbody>

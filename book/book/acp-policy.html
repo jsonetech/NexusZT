@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-24cf37e6.js";
+            window.path_to_searchindex_js = "searchindex-c6ac180e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -185,7 +185,7 @@
 <tr><th>Crate</th><th>Role</th></tr>
 </thead>
 <tbody>
-<tr><td><code>nexus-acp</code></td><td>The decision engine. Depends on no other workspace crate and no ACP SDK. Owns policy (launch-time profiles <code>observe</code>, <code>observer</code>, <code>developer</code>, <code>operator</code>; workspace roots; sensitive paths; per-turn limits), the ports the host implements, v1.2/v1.1 receipt building with Ed25519 signing over domain-separated canonical JSON and per-session <code>prevHash</code> chaining, chain recovery from the log (<code>ReceiptStore::recover_chains</code>), and the ACP Hub catalog + validated <code>acp.json</code>.</td></tr>
+<tr><td><code>nexus-acp</code></td><td>The decision engine. Depends on no other workspace crate and no ACP SDK. Owns policy (launch-time profiles <code>observe</code>, <code>observer</code>, <code>developer</code>, <code>operator</code>; workspace roots; sensitive paths; per-turn limits), the ports the host implements, v1.2/v1.1 receipt building with Ed25519 signing over domain-separated canonical JSON and per-session <code>prevHash</code> chaining, chain recovery from the log (<code>ReceiptStore::recover_chains</code>) and against an anchored checkpoint (<code>recover_chains_anchored</code>), the RFC 9162 Merkle log with inclusion and consistency proofs (<code>merkle</code>), the <code>Anchor</code> port with TSA anchoring (<code>anchor</code>), and the ACP Hub catalog + validated <code>acp.json</code>.</td></tr>
 <tr><td><code>nexus-acp-wire</code></td><td>The SDK side. <code>PolicyGate</code> is a handler in the ACP proxy chain (<code>run_stdio_proxy</code>): it decides <code>session/request_permission</code> and refuses credential elicitation, appends a signed receipt per decision (if the receipt cannot be written, the answer <strong>degrades to ask</strong>), records <code>fs/*</code> and <code>terminal/*</code> operations as observations, and forwards everything else untouched. Also provides <code>run_stdio_agent</code> (behind <code>nexus-gateway acp-agent</code>) and <code>mcp_stdio_shim</code> (stdio agent → gateway <code>POST /v1/mcp</code>).</td></tr>
 <tr><td><code>nexus-acp-nexus</code></td><td>The NEXUS side of the ports: <code>BudgetGuardView</code> (over <code>nexus-agent</code>), <code>CryptoReceiptSigner</code> (over <code>nexus-crypto</code>), <code>FileReceiptSink</code>, the persisted signing key, the SQLite <code>CorrelationStore</code>, and the <code>nexus-acp-proxy</code> binary (which runs the default policy, with no workspace root).</td></tr>
 </tbody>
@@ -216,6 +216,7 @@
 </div>
 <h2 id="evidence-chain"><a class="header" href="#evidence-chain">Evidence chain</a></h2>
 <p>Receipts are hash-chained per session: <code>seq</code>, <code>prevHash</code>, <code>payload_sha256</code>, Ed25519 signature. The chain is verified on startup via <code>recover_chains()</code>. On session close, a <code>SessionEnd</code> receipt carries the TSA-anchored root hash; if every anchor provider fails, <code>Pending</code> is recorded rather than an unsigned local clock.</p>
+<p>Against a previously published <code>Checkpoint { tree_size, root }</code>, <code>recover_chains_anchored(&amp;checkpoint)</code> also rejects a log shorter than the checkpoint (truncation) or a log whose prefix root differs (rewrite), both as <code>ChainFork</code>.</p>
 <h2 id="canonical-serialization"><a class="header" href="#canonical-serialization">Canonical serialization</a></h2>
 <p>All receipts use <code>canonical_strict</code> serialization:</p>
 <ul>
