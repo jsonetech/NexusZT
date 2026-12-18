@@ -234,6 +234,13 @@ jobs:
         shell: bash
         run: bash scripts/docs/check-docs-sync.sh
 
+      # PNG bytes depend on the Graphviz version, so this compares each .dot
+      # against render-manifest.txt (written by render-diagrams.sh) instead of
+      # re-rendering: a diagram edited without regenerating its PNG fails here.
+      - name: Check diagrams match their rendered PNGs
+        shell: bash
+        run: bash scripts/docs/render-diagrams.sh --check
+
   # Cross compilation check: best-effort. Reports which candidate targets were
   # attempted and which failed or are unsupported. Never fails the workflow when
   # cross is unavailable or a target cannot be checked.

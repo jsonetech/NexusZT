@@ -32,7 +32,7 @@ digraph CIPipeline {
     test [label="test\n(cargo test --workspace --locked)", fontsize=10];
     ui [label="UI tests\n(node --test)", fontsize=10];
     wasm [label="WASM module\n(build + shape check)", fontsize=10];
-    deny [label="deny\n(cargo-deny: bans/sources)", fontsize=10];
+    deny [label="deny\n(cargo-deny: bans/sources/licenses)", fontsize=10];
     smoke [label="smoke-boot\n(boot shipped configs)", fontsize=10];
     mdbook [label="mdBook\n(build book/)", fontsize=10];
     cross [label="cross-check\n(cross compile targets)", fontsize=10];

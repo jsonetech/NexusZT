@@ -70,7 +70,7 @@ digraph VerificationPipeline {
     fontsize=13;
 
     v11 [label="golden_v1_1.json\n13 vectors\n(publicKeyHex at lines 7,42,77,...)", fontsize=10];
-    v12 [label="golden_v1_2.json\n4 vectors\n(publicKeyHex at lines 7,43,82,...)", fontsize=10];
+    v12 [label="golden_v1_2.json\n5 vectors\n(publicKeyHex at lines 7,43,82,...)", fontsize=10];
     verify [label="verify_acp_vectors.py\ncanonical_strict + Ed25519\n+ cross-domain rejection", fontsize=10];
   }
 

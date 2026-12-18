@@ -45,6 +45,8 @@ digraph PackagingSplit {
     gate [label="assert_sentinel_binary_linkage()\ntransitive_closure(nexus-sentinel)\nmust NOT contain\nnexus-browser / nexus-network /\nnexus-secrets", fontsize=10];
   }
 
+  nexus_acp_wire [label="nexus-acp-wire\n(PolicyGate)", shape=box, style="filled,rounded", fillcolor="#e8f5e9", fontsize=10];
+
   gw_main -> gw_sentinel [label="consume"];
   gw_main -> gw_network [label="links"];
   gw_main -> gw_secrets [label="links (direct +\nvia nexus-agent)"];
