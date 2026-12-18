@@ -27,9 +27,9 @@ The diagram source is at `docs/diagrams/workspace-architecture.dot`.
 Render with:
 
 ```bash
-dot -Tpng docs/diagrams/workspace-architecture.dot -o workspace-architecture.png
+dot -Tsvg docs/diagrams/workspace-architecture.dot -o workspace-architecture.svg
 ```
 
 ## Diagram
 
-![Workspace Architecture](./images/workspace-architecture.png)
+![Workspace Architecture](./images/workspace-architecture.svg)

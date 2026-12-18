@@ -32,9 +32,9 @@ flowchart LR
 The full architecture, rendered from `docs/diagrams/complete-architecture.dot` (every crate, its real
 Cargo edges and the external boundary), alongside the workspace dependency graph:
 
-![Complete architecture](docs/diagrams/complete-architecture.png)
+![Complete architecture](docs/diagrams/complete-architecture.svg)
 
-![Workspace dependencies](docs/diagrams/crate-dependencies.png)
+![Workspace dependencies](docs/diagrams/crate-dependencies.svg)
 
 All diagrams under `docs/diagrams/` are regenerated from their `.dot` sources with
 `bash scripts/docs/render-diagrams.sh`; CI checks that no PNG is stale.

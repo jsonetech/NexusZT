@@ -17,7 +17,7 @@ This section contains the architecture diagrams rendered from Graphviz DOT sourc
 The DOT source files are in `docs/diagrams/`. Render them with Graphviz:
 
 ```bash
-dot -Tpng docs/diagrams/workspace-architecture.dot -o workspace-architecture.png
+dot -Tsvg docs/diagrams/workspace-architecture.dot -o workspace-architecture.svg
 dot -Tsvg docs/diagrams/receipt-evidence-chain.dot -o receipt-evidence-chain.svg
 ```
 
