@@ -1,19 +1,22 @@
 //! Shared state of the Atelier router.
 //!
 //! [`AtelierState`] carries the ports the HTTP handlers need: the resource
-//! catalog and the project library. Runtime configuration reaches the router
-//! through the adapters that implement those ports, so the state stays a thin,
-//! cloneable handle.
+//! catalog, the project library, and the optional growth analytics store.
+//! Runtime configuration reaches the router through the adapters that
+//! implement those ports, plus the CORS allowlist of the two public growth
+//! endpoints, so the state stays a thin, cloneable handle.
 
 use std::sync::Arc;
 
-use atelier_core::ports::{ProjectRepository, ResourceCatalogPort};
+use atelier_core::ports::{GrowthRepository, ProjectRepository, ResourceCatalogPort};
 
 /// Clonable handle to the Atelier ports used by the HTTP handlers.
 #[derive(Clone)]
 pub struct AtelierState {
     resources: Arc<dyn ResourceCatalogPort>,
     projects: Arc<dyn ProjectRepository>,
+    growth: Option<Arc<dyn GrowthRepository>>,
+    growth_public_origins: Arc<[String]>,
 }
 
 impl AtelierState {
@@ -25,7 +28,26 @@ impl AtelierState {
         Self {
             resources,
             projects,
+            growth: None,
+            growth_public_origins: Arc::from(Vec::new()),
         }
+    }
+
+    /// Attaches the growth analytics store and the origins allowed to call its
+    /// public collector and tracker endpoints.
+    ///
+    /// The allowlist is exact-match and intentional: the report and delete
+    /// endpoints never receive CORS headers, and no endpoint ever answers
+    /// `Access-Control-Allow-Origin: *`.
+    #[must_use]
+    pub fn with_growth(
+        mut self,
+        growth: Arc<dyn GrowthRepository>,
+        public_origins: Vec<String>,
+    ) -> Self {
+        self.growth = Some(growth);
+        self.growth_public_origins = Arc::from(public_origins);
+        self
     }
 
     /// Resource catalog used by `/api/resources/*`.
@@ -36,5 +58,15 @@ impl AtelierState {
     /// Project library used by `/api/atelier/*`.
     pub fn projects(&self) -> &Arc<dyn ProjectRepository> {
         &self.projects
+    }
+
+    /// Growth analytics store used by `/api/growth/*`, when configured.
+    pub fn growth(&self) -> Option<&Arc<dyn GrowthRepository>> {
+        self.growth.as_ref()
+    }
+
+    /// Origins allowed to call the public growth collector and tracker.
+    pub fn growth_public_origins(&self) -> &[String] {
+        &self.growth_public_origins
     }
 }

@@ -19,6 +19,8 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "server")]
+pub mod growth;
 pub mod platform;
 #[cfg(feature = "wasm")]
 pub mod platform_wasm;
@@ -27,6 +29,8 @@ pub mod projects;
 #[cfg(feature = "server")]
 pub mod resources;
 
+#[cfg(feature = "server")]
+pub use growth::SqliteGrowthRepository;
 #[cfg(feature = "wasm")]
 pub use platform_wasm::BrowserPlatformStorage;
 #[cfg(feature = "server")]

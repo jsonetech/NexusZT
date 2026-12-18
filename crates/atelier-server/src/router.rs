@@ -2,19 +2,24 @@
 //!
 //! The router is mounted by `nexus-gateway`. It intentionally ships no
 //! authentication layer of its own: when mounted under the gateway, the global
-//! Bearer layer protects every route, including the `/api/resources/*` and
-//! `/api/atelier/*` handlers composed here.
+//! Bearer layer protects every route, including the `/api/resources/*`,
+//! `/api/atelier/*`, and the growth report/delete handlers composed here. The
+//! growth collector and tracker are public by design (their CORS allowlist
+//! lives in [`AtelierState`]), so the gateway wiring must exempt exactly those
+//! two paths and protect every other route.
 
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{delete, get, post};
 use axum::Router;
 
+use crate::growth;
 use crate::projects;
 use crate::resources;
 use crate::state::AtelierState;
 
 /// Builds the Atelier router over the given state.
 pub fn router(state: AtelierState) -> Router {
-    Router::new()
+    let mut router = Router::new()
         .route("/api/resources/catalog", get(resources::catalog))
         .route("/api/resources/bundle", get(resources::bundle))
         .route("/api/resources/snippet", get(resources::snippet))
@@ -35,6 +40,23 @@ pub fn router(state: AtelierState) -> Router {
             get(projects::favorites).put(projects::save_favorites),
         )
         .route("/api/atelier/library/backup", get(projects::backup))
-        .route("/api/atelier/library/import", post(projects::import))
-        .with_state(state)
+        .route("/api/atelier/library/import", post(projects::import));
+
+    // The growth routes need the analytics store; without it they stay
+    // unmounted instead of answering with a half-configured surface.
+    if state.growth().is_some() {
+        router = router
+            .route(
+                "/api/growth/collect",
+                post(growth::collect)
+                    .options(growth::collect_options)
+                    // The TypeScript server capped collector bodies at 64kb.
+                    .layer(DefaultBodyLimit::max(64 * 1024)),
+            )
+            .route("/api/growth/report", get(growth::report))
+            .route("/api/growth/events", delete(growth::clear))
+            .route("/api/growth/tracker.js", get(growth::tracker));
+    }
+
+    router.with_state(state)
 }
