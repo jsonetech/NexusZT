@@ -71,10 +71,10 @@ digraph ReceiptPipeline {
 
   input -> validate -> build -> sign -> attach -> append -> advance;
   claim -> fence -> check;
-  check -> append [style=dashed, label="gate"];
+  check -> append [style=dashed, xlabel="gate"];
   append -> jsonl;
-  jsonl -> rollback [style=dashed, label="on error"];
+  jsonl -> rollback [style=dashed, xlabel="on error"];
   jsonl -> recover -> load -> validate_pred;
-  validate_pred -> fork [style=dashed, label="on mismatch"];
-  vectors -> recover [style=dotted, label="validates against"];
+  validate_pred -> fork [style=dashed, xlabel="on mismatch"];
+  vectors -> recover [style=dotted, xlabel="validates against"];
 }

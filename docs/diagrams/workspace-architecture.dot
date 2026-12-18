@@ -51,12 +51,12 @@ digraph WorkspaceArchitecture {
     nx_signer [label="nx-signer-service\nK2 custody\nIpcChannel + ACL\nsetup_acl / verify_platform\nsign_for_peer", fontsize=10];
   }
 
-  nexus_sentinel -> nx_receipt_format [label="uses receipt schema"];
-  nx_runtime -> nexus_acp [label="emits receipt records"];
-  nx_platform -> nx_assurance [label="implements tier ports"];
-  nx_runtime -> nx_platform [label="adapters provide probe()"];
-  nexus_sentinel -> nx_runtime [label="runs posture"];
-  nexus_gateway -> nx_runtime [label="exposes via /admin/acp/posture"];
-  nx_signer -> nx_assurance [label="KeyCustodyPort\nwrap/sign/lock"];
-  nexus_gateway -> nexus_sentinel [style=dashed, label="consume run_* (no secrets link)"];
+  nexus_sentinel -> nx_receipt_format [xlabel="uses receipt schema"];
+  nx_runtime -> nexus_acp [xlabel="emits receipt records"];
+  nx_platform -> nx_assurance [xlabel="implements tier ports"];
+  nx_runtime -> nx_platform [xlabel="adapters provide probe()"];
+  nexus_sentinel -> nx_runtime [xlabel="runs posture"];
+  nexus_gateway -> nx_runtime [xlabel="exposes via /admin/acp/posture"];
+  nx_signer -> nx_assurance [xlabel="KeyCustodyPort\nwrap/sign/lock"];
+  nexus_gateway -> nexus_sentinel [style=dashed, xlabel="consume run_* (no secrets link)"];
 }

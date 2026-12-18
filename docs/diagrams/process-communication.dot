@@ -66,13 +66,13 @@ digraph ProcessCommunication {
 
   sentinel_main -> sentinel_lib;
   gateway_main -> gateway_lib;
-  sentinel_lib -> stdout [label="ACP frames"];
-  sentinel_lib -> stderr [label="logs"];
-  stdin -> sentinel_lib [label="incoming frames"];
-  gateway_lib -> sentinel_lib [style=dashed, label="calls nexus_sentinel::run_*"];
-  sentinel_lib -> ipc_channel [style=dashed, label="K2 custody via IPC"];
+  sentinel_lib -> stdout [xlabel="ACP frames"];
+  sentinel_lib -> stderr [xlabel="logs"];
+  stdin -> sentinel_lib [xlabel="incoming frames"];
+  gateway_lib -> sentinel_lib [style=dashed, xlabel="calls nexus_sentinel::run_*"];
+  sentinel_lib -> ipc_channel [style=dashed, xlabel="K2 custody via IPC"];
   ipc_channel -> acl;
-  sentinel_lib -> receipt_log [label="append receipts"];
-  sentinel_lib -> policy_file [label="read policy"];
-  sentinel_lib -> state_dir [label="create/load"];
+  sentinel_lib -> receipt_log [xlabel="append receipts"];
+  sentinel_lib -> policy_file [xlabel="read policy"];
+  sentinel_lib -> state_dir [xlabel="create/load"];
 }

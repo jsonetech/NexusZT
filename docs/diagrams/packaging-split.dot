@@ -47,16 +47,16 @@ digraph PackagingSplit {
 
   nexus_acp_wire [label="nexus-acp-wire\n(PolicyGate)", shape=box, style="filled,rounded", fillcolor="#e8f5e9", fontsize=10];
 
-  gw_main -> gw_sentinel [label="consume"];
-  gw_main -> gw_network [label="links"];
-  gw_main -> gw_secrets [label="links (direct +\nvia nexus-agent)"];
+  gw_main -> gw_sentinel [xlabel="consume"];
+  gw_main -> gw_network [xlabel="links"];
+  gw_main -> gw_secrets [xlabel="links (direct +\nvia nexus-agent)"];
   sentinel_main -> acp_setup;
   sentinel_main -> acp_mode;
   sentinel_main -> acp_agent;
   sentinel_main -> posture;
   sentinel_main -> verify;
-  sentinel_main -> gate [label="verified clean"];
-  gw_network -> gate [style=dashed, label="NOT in sentinel closure"];
-  gw_secrets -> gate [style=dashed, label="NOT in sentinel closure"];
-  acp_mode -> nexus_acp_wire [label="PolicyGate + receipt sink", style=dotted];
+  sentinel_main -> gate [xlabel="verified clean"];
+  gw_network -> gate [style=dashed, xlabel="NOT in sentinel closure"];
+  gw_secrets -> gate [style=dashed, xlabel="NOT in sentinel closure"];
+  acp_mode -> nexus_acp_wire [xlabel="PolicyGate + receipt sink", style=dotted];
 }

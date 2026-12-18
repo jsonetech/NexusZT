@@ -120,10 +120,10 @@ digraph TypeHierarchy {
   chain_recovery -> chain_state;
   verdict -> policy_gate;
 
-  receipt_error -> predecessor_ref [style=dotted, label="ChainFork references"];
+  receipt_error -> predecessor_ref [style=dotted, xlabel="ChainFork references"];
 
-  checkpoint_type -> anchor_receipt [label="embedded in"];
-  anchor_trait -> anchor_receipt [label="returns"];
-  anchor_trait -> checkpoint_type [label="publishes"];
-  anchor_trait -> anchor_error [label="errors with"];
+  checkpoint_type -> anchor_receipt [xlabel="embedded in"];
+  anchor_trait -> anchor_receipt [xlabel="returns"];
+  anchor_trait -> checkpoint_type [xlabel="publishes"];
+  anchor_trait -> anchor_error [xlabel="errors with"];
 }
