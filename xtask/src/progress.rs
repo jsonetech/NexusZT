@@ -39,9 +39,7 @@ impl ProgressContext {
     /// Record a diagnostic frame (JSONL) if diagnostics are enabled.
     pub fn record_diagnostic(&self, event: &str, detail: &str) {
         if self.diagnostics {
-            eprintln!(
-                "[xtask-diagnostic] event={event} detail={detail}"
-            );
+            eprintln!("[xtask-diagnostic] event={event} detail={detail}");
         }
     }
 }

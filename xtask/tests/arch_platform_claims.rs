@@ -67,7 +67,8 @@ impl EnforcementPort for NativeE2Enforcer {
 "#,
     );
 
-    xtask::arch::check_platform_probe_claims(&sources).expect("Tier::T2 with real detection must pass");
+    xtask::arch::check_platform_probe_claims(&sources)
+        .expect("Tier::T2 with real detection must pass");
 }
 
 #[test]
@@ -86,7 +87,8 @@ impl EnforcementPort for ProtocolEnforcer {
 "#,
     );
 
-    xtask::arch::check_platform_probe_claims(&sources).expect("T0/T1 stub mode must pass (warning only)");
+    xtask::arch::check_platform_probe_claims(&sources)
+        .expect("T0/T1 stub mode must pass (warning only)");
 }
 
 #[test]
