@@ -13,8 +13,8 @@ Thanks for contributing. This guide covers the development workflow; `AGENTS.md`
 ## Setup
 
 ```sh
-git clone https://github.com/<org>/nexus-zt-rust.git
-cd nexus-zt-rust
+git clone https://github.com/<org>/NexusZT.git
+cd NexusZT
 cargo build --locked
 ```
 

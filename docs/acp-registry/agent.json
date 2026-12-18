@@ -4,15 +4,15 @@
   "name": "NEXUS-ZT ACP",
   "version": "0.1.0",
   "description": "Zero-Trust ACP terminal agent and cryptographic policy-gate proxy with Ed25519 receipt chains.",
-  "repository": "https://github.com/jsonetech/nexus-zt-rust",
+  "repository": "https://github.com/jsonetech/NexusZT",
   "license": "Apache-2.0",
-  "license_url": "https://github.com/jsonetech/nexus-zt-rust/blob/main/LICENSE",
+  "license_url": "https://github.com/jsonetech/NexusZT/blob/main/LICENSE",
   "icon": "icon.svg",
   "authors": ["NEXUS-ZT"],
   "distribution": {
     "binary": {
       "windows-x86_64": {
-        "archive": "https://github.com/jsonetech/nexus-zt-rust/releases/download/v0.1.0/nexus-gateway-windows-x86_64.zip",
+        "archive": "https://github.com/jsonetech/NexusZT/releases/download/v0.1.0/nexus-gateway-windows-x86_64.zip",
         "cmd": "./nexus-gateway.exe",
         "args": ["acp-agent"]
       }

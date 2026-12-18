@@ -8,7 +8,7 @@
     "NEXUS-ZT Contributors"
   ],
   "license": "Apache-2.0",
-  "repository": "https://github.com/sonetperez/nexus-zt-rust",
+  "repository": "https://github.com/jsonetech/NexusZT",
   "icon": "./icon.svg",
   "distribution": {
     "binary": {

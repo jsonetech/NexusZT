@@ -2473,15 +2473,15 @@ decision group and can contribute them as fixtures.
   "name": "NEXUS-ZT Gateway",
   "version": "5.0.0",
   "description": "Self-hosted zero-trust AI gateway with permission policy and signed audit receipts",
-  "repository": "https://github.com/<tu-org>/nexus-zt-rust",
+  "repository": "https://github.com/<tu-org>/NexusZT",
   "website": "https://<tu-dominio>/docs",
   "authors": ["SoneTech"],
   "license": "Apache-2.0",
-  "license_url": "https://github.com/<tu-org>/nexus-zt-rust/blob/main/LICENSE",
+  "license_url": "https://github.com/<tu-org>/NexusZT/blob/main/LICENSE",
   "distribution": {
     "binary": {
       "windows-x86_64": {
-        "archive": "https://github.com/<tu-org>/nexus-zt-rust/releases/download/v5.0.0/nexus-gateway-windows-x64.zip",
+        "archive": "https://github.com/<tu-org>/NexusZT/releases/download/v5.0.0/nexus-gateway-windows-x64.zip",
         "sha256": "<64-hex-del-archive>",
         "cmd": "nexus-gateway.exe",
         "args": ["acp"]

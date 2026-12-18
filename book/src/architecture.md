@@ -20,7 +20,7 @@ The architecture separates the **invariant layer** (portable, deterministic, ver
 The root Cargo workspace has **23 members** (`crates/*` (21), `libs/nx-receipt-format`, `xtask`); `apps/nexus-desktop` (Tauri) is a **separate** workspace with its own `Cargo.lock`.
 
 ```
-nexus-zt-rust/
+NexusZT/
 ├── crates/
 │   ├── nexus-acp/          ACP policy + evidence chain (dependency-free, gate-enforced)
 │   ├── nexus-acp-wire/     PolicyGate + stdio proxy

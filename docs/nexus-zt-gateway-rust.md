@@ -20,7 +20,7 @@ Esta fase define la base del proyecto: un **Cargo workspace** con múltiples cra
 ### 1.1. Estructura del workspace
 
 ```
-nexus-zt-rust/
+NexusZT/
 ├── Cargo.toml                  # Workspace raíz
 ├── crates/
 │   ├── nexus-core/             # Tipos compartidos, configuración, errores

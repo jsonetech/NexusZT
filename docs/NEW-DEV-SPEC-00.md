@@ -136,7 +136,7 @@ Mismo binario conceptual, misma cadena, misma política, distinta garantía veri
 ## 3. Estructura del workspace: aditiva, un solo producto
 
 ```
-nexus-zt-rust/                        ← MISMO workspace, MISMO repo
+NexusZT/                        ← MISMO workspace, MISMO repo
 ├── crates/
 │   ├── nexus-acp/                    EXISTE · core puro · +puertos (aditivo)
 │   ├── nexus-acp-wire/               EXISTE · ACP adapter (E1)
@@ -739,7 +739,7 @@ end note
 ## 1.⁠5 Topología del workspace (matklad aplicado)
 
 ```
-nexus-zt-rust/
+NexusZT/
 ├── Cargo.toml                  # virtual manifest: members = ["crates/*", "xtask"]
 ├── Cargo.lock                  # commiteado
 ├── rust-toolchain.toml         # pinned; edition 2024

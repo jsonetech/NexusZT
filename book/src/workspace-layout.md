@@ -1,6 +1,6 @@
 # Workspace Layout
 
-This document describes the physical organization of the `nexus-zt-rust` workspace.
+This document describes the physical organization of the `NexusZT` workspace.
 
 ## Root
 

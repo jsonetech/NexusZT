@@ -42,7 +42,7 @@ E3 kernel drivers / EV certificate, A3 hardware attestation, I2 hypervisor isola
 
 ## Authorized scope
 
-Full read/write inside `C:\Users\sonet\Documents\GitHub\nexus-zt-rust` for the five areas above. No remote operations, no repository-wide refactors outside those areas.
+Full read/write inside `C:\Users\sonet\Documents\GitHub\NexusZT` for the five areas above. No remote operations, no repository-wide refactors outside those areas.
 
 ## Acceptance criteria
 
@@ -221,7 +221,7 @@ Writer-reported PASS: `cargo test -p nx-assurance` 31 passed / 0 failed; `cargo 
 
 Independent spot-check (fresh general worker with shell, 9 commands all exit 0): same test/clippy/fmt/vector results as writer; code claims confirmed by path:line (kill.rs:335-336,352,354,374-381,390-397; posture.rs:58-59,84-110,161-205; nx-assurance/Cargo.toml:21-25; nexus-acp/Cargo.toml:15-20; canonical_properties.rs:6-46; wire_lanes.rs:1074-1088 with no fetch_update remaining; sentinel-ci.yml:9-22 with 3-OS matrix intact and frozen-vector step). Scope clean: only sentinel-ci.yml, Cargo.lock, wire_lanes.rs, nexus-acp/Cargo.toml, nx-assurance/Cargo.toml, kill.rs, posture.rs, canonical_properties.rs (new), plus this tracker. Verdict: ALL PASS.
 
-Follow-up formal execution in WSL2 Kali (user-reported installed resources, independently verified): Kani 0.68.0 + CBMC 6.11.0 ran `CARGO_TARGET_DIR=/tmp/nexus-zt-kani-target cargo kani -p nx-assurance` from `/mnt/c/Users/sonet/Documents/GitHub/nexus-zt-rust` with exit 0: 2 successfully verified harnesses, 0 failures. `kill::kani_proofs::monotonic_without_valid_override_and_allow_only_operational` VERIFIED (0 of 12918 failed, 2220 unreachable); `posture::kani_proofs::reconciliation_is_bounded_and_degrades_exactly` VERIFIED (0 of 49 failed). `cargo kani -p nexus-acp --tests` also VERIFIED the pre-existing `kani_amount_min_decimals_bounded` harness. BINSEC 0.11.3 is installed at `/home/sonetech/.opam/default/bin/binsec` (`-version`, not `--version`). No source or Cargo.lock changes resulted. Remaining Kani limitations: unsupported constructs would fail only if reachable; atomics are modeled sequentially.
+Follow-up formal execution in WSL2 Kali (user-reported installed resources, independently verified): Kani 0.68.0 + CBMC 6.11.0 ran `CARGO_TARGET_DIR=/tmp/nexus-zt-kani-target cargo kani -p nx-assurance` from `/mnt/c/Users/sonet/Documents/GitHub/NexusZT` with exit 0: 2 successfully verified harnesses, 0 failures. `kill::kani_proofs::monotonic_without_valid_override_and_allow_only_operational` VERIFIED (0 of 12918 failed, 2220 unreachable); `posture::kani_proofs::reconciliation_is_bounded_and_degrades_exactly` VERIFIED (0 of 49 failed). `cargo kani -p nexus-acp --tests` also VERIFIED the pre-existing `kani_amount_min_decimals_bounded` harness. BINSEC 0.11.3 is installed at `/home/sonetech/.opam/default/bin/binsec` (`-version`, not `--version`). No source or Cargo.lock changes resulted. Remaining Kani limitations: unsupported constructs would fail only if reachable; atomics are modeled sequentially.
 
 ### T5a-1 (assert_acyclic; writer-reported PASS + independent spot-check ALL PASS)
 
@@ -344,7 +344,7 @@ Continuation batch: G7 (3572a59), G5 (2b3ee22), G1 (08beaa4) and G2 (8e50b77) an
 
 Route: direct inline (user override — "Ejecuta la integracion e implementacion de todas las herramientas y repos catalogados como Medio, Alto y Muy Alto"). Trigger evidence: explicit user instruction; no subagents for this batch.
 
-Each tool below is classified by integration potential into `nexus-zt-rust`. Binaries that are external to the Rust workspace (mise, mbx, packslip CLI, cross, mdbook) are configured and documented in-repo; they are NOT installed by this batch unless the user explicitly authorizes binary installation. Rust library crates (clx, demand, usage-rs) are added as workspace dependencies where they have a real consumer.
+Each tool below is classified by integration potential into `NexusZT`. Binaries that are external to the Rust workspace (mise, mbx, packslip CLI, cross, mdbook) are configured and documented in-repo; they are NOT installed by this batch unless the user explicitly authorizes binary installation. Rust library crates (clx, demand, usage-rs) are added as workspace dependencies where they have a real consumer.
 
 ### MUY ALTO — mise (tool versions, env, task runner)
 - [x] Mise.1 Create `mise.toml` at repo root pinning: rust (stable), cargo, cargo-deny, mdbook, cross, kani; tasks for `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo check --workspace`, `cargo fmt --check`, `cargo run -p xtask -- arch`, `cargo run -p xtask -- tck --help`.
@@ -372,7 +372,7 @@ Each tool below is classified by integration potential into `nexus-zt-rust`. Bin
 ### ALTO — packslip (signed release manifest)
 - [x] Packslip.1 Add GitHub Actions job `packslip-publish` using `jdx/packslip@v1` that signs release artifacts and uploads `packslip.sigstore.json` beside the GitHub Release.
 - [x] Packslip.2 Add `packslip verify` step in CI for release artifact verification.
-- [x] Packslip.3 Document `packslip install github.com/jsonetech/nexus-zt-rust` as the verified install path (replaces `curl | sh`). Residual: packslip binary not installed locally.
+- [x] Packslip.3 Document `packslip install github.com/jsonetech/NexusZT` as the verified install path (replaces `curl | sh`). Residual: packslip binary not installed locally.
 
 ### ALTO — hk (parallel linters/fixers with file locks)
 - [x] Hk.1 Create `hk.pkl` at repo root with steps: `trailing_whitespace`, `newlines`, `oxfmt`, and custom steps for `cargo fmt --check` and `cargo clippy -D warnings`.

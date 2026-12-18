@@ -1,6 +1,6 @@
 # NEXUS-ZT Gateway Architecture (v5.0 Production)
 
-This document details the production architecture of the `nexus-zt-rust` workspace, the runtime integration of its crates, and the 53-pattern TOON context optimization pipeline.
+This document details the production architecture of the `NexusZT` workspace, the runtime integration of its crates, and the 53-pattern TOON context optimization pipeline.
 
 ---
 
