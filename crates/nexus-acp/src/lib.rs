@@ -7,9 +7,11 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+pub mod anchor;
 pub mod domain;
 pub mod hub;
 pub mod links;
+pub mod merkle;
 pub mod policy;
 pub mod receipt;
 pub mod spi;
@@ -30,6 +32,7 @@ pub use receipt::{
     GENESIS_PREV_HASH, RECEIPT_DOMAIN, RECEIPT_DOMAIN_V1_2, RECEIPT_VERSION, RECEIPT_VERSION_V1_2,
 };
 pub use spi::{
-    BudgetState, BudgetView, Clock, CompleteOnce, EpochGuard, PolicySource, ReceiptSigner,
-    ReceiptSink, Scope, SignError, SinkError, TurnCounterStore, TurnCounters,
+    Anchor, AnchorError, AnchorReceipt, BudgetState, BudgetView, Checkpoint, Clock, CompleteOnce,
+    EpochGuard, PolicySource, ReceiptSigner, ReceiptSink, Scope, SignError, SinkError,
+    TurnCounterStore, TurnCounters,
 };

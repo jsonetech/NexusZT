@@ -5,7 +5,6 @@
 #![deny(missing_docs)]
 
 pub mod aat_projector;
-pub mod anchor;
 pub mod correlation;
 pub mod lease;
 pub mod signing_key;

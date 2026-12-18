@@ -216,3 +216,44 @@ pub trait PolicySource: Send + Sync {
     /// Returns `(policy, policy_hash)` atomically, or `None` if unavailable.
     fn snapshot(&self) -> Option<(Arc<Policy>, String)>;
 }
+
+/// A Merkle checkpoint over the receipt log: `tree_size` leaves committed by
+/// `root` (an RFC 9162 tree head, see [`crate::merkle`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Checkpoint {
+    /// Number of receipt leaves covered by `root`.
+    pub tree_size: u64,
+    /// RFC 9162 Merkle root over the first `tree_size` leaves.
+    pub root: [u8; 32],
+}
+
+/// Proof that an [`Anchor`] published a [`Checkpoint`] externally.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnchorReceipt {
+    /// The checkpoint this receipt attests to.
+    pub checkpoint: Checkpoint,
+    /// Anchor-specific opaque proof token (RFC 3161 timestamp token, witness
+    /// signature, transparency-log index, ...).
+    pub token: Vec<u8>,
+}
+
+/// Anchor publication error returned by [`Anchor`].
+#[derive(Debug, thiserror::Error)]
+#[error("anchor failed: {0}")]
+pub struct AnchorError(pub String);
+
+/// External anchor for checkpoints: a TSA, a witness, or a transparency log.
+///
+/// Without an external anchor the holder of the signing key can rewrite and
+/// re-sign the whole log; with one, a rewrite is detectable by any party that
+/// kept the published checkpoint. Implementations MUST fail closed (or at
+/// least alert) instead of silently degrading an anchored attestation to
+/// operator-only. They live outside `nexus-acp-nexus`, which Sentinel links.
+pub trait Anchor: Send + Sync {
+    /// Publishes `checkpoint` and returns the anchor's proof for it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AnchorError`] if the anchor cannot publish the checkpoint.
+    fn publish(&self, checkpoint: &Checkpoint) -> Result<AnchorReceipt, AnchorError>;
+}

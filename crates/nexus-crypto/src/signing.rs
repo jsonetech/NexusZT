@@ -122,6 +122,13 @@ impl Ed25519ReceiptSigner {
 
     /// Generate a fresh Ed25519 signing key and return both the raw 32-byte seed and signer.
     ///
+    /// The returned seed is plain key material owned by the caller: `[u8; 32]`
+    /// is `Copy`, so a zeroizing wrapper such as `nx-crypto-ct`'s
+    /// `SecretKeyBytes` cannot remove the copies this contract hands out (it
+    /// would only add more). Callers that persist the seed (the ACP signing
+    /// key file) own its handling; callers that do not need it should use
+    /// [`Self::generate`] instead.
+    ///
     /// # Errors
     ///
     /// Returns [`CryptoError::KeyGenerationFailed`] if the OS RNG fails.
@@ -218,5 +225,59 @@ mod tests {
         // The raw public key is accepted by verification directly.
         verify_audit_entry(&public_key, message, &signature)
             .expect("verification with raw public key should succeed");
+    }
+
+    fn ed25519_signer() -> Ed25519ReceiptSigner {
+        Ed25519ReceiptSigner::from_bytes(&[7u8; 32])
+    }
+
+    #[test]
+    fn ed25519_sign_then_verify_roundtrip() {
+        let signer = ed25519_signer();
+        let payload = b"receipt payload";
+        let signature = signer.sign(payload);
+        verify_ed25519_receipt(&signer.public_key_bytes(), payload, &signature)
+            .expect("the receipt must verify");
+    }
+
+    #[test]
+    fn ed25519_verify_rejects_tampered_message() {
+        let signer = ed25519_signer();
+        let signature = signer.sign(b"original");
+        let result = verify_ed25519_receipt(&signer.public_key_bytes(), b"tampered", &signature);
+        assert!(matches!(result, Err(CryptoError::VerificationFailed)));
+    }
+
+    #[test]
+    fn ed25519_verify_rejects_wrong_key() {
+        let signer = ed25519_signer();
+        let other = Ed25519ReceiptSigner::from_bytes(&[8u8; 32]);
+        let signature = signer.sign(b"message");
+        let result = verify_ed25519_receipt(&other.public_key_bytes(), b"message", &signature);
+        assert!(matches!(result, Err(CryptoError::VerificationFailed)));
+    }
+
+    #[test]
+    fn ed25519_verify_strict_rejects_a_malleable_signature() {
+        // S' = S + L yields an equivalent signature for the same message under
+        // permissive verification; verify_strict must reject the non-canonical
+        // scalar. L is the order of the Ed25519 base point, little-endian.
+        const L: [u8; 32] = [
+            0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9,
+            0xde, 0x14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10,
+        ];
+        let signer = ed25519_signer();
+        let payload = b"malleability";
+        let mut malleable = signer.sign(payload);
+        let mut carry = 0u16;
+        for i in 0..32 {
+            let sum = u16::from(malleable[32 + i]) + u16::from(L[i]) + carry;
+            malleable[32 + i] = sum as u8;
+            carry = sum >> 8;
+        }
+        assert_eq!(carry, 0, "S + L must not overflow 256 bits");
+        assert_ne!(malleable, signer.sign(payload));
+        let result = verify_ed25519_receipt(&signer.public_key_bytes(), payload, &malleable);
+        assert!(matches!(result, Err(CryptoError::VerificationFailed)));
     }
 }

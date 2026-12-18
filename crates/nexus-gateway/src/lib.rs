@@ -1,5 +1,6 @@
 //! Axum gateway server, routes, and middleware for NEXUS-ZT.
 
+pub mod anchor;
 pub mod bootstrap;
 pub mod error;
 pub mod lifecycle;

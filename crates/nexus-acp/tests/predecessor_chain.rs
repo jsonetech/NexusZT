@@ -5,10 +5,11 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ed25519_dalek::{Signer as _, SigningKey};
+use nexus_acp::merkle::{leaf_hash, merkle_root};
 use nexus_acp::{
-    build_v1_1, compute_kid, sign_with_spi, validate_restore_predecessors, DecidedBy, Decision,
-    PredecessorRef, ReceiptBuildInput, ReceiptError, ReceiptSigner, ReceiptStore, SignError,
-    SignedReceipt, TurnCounters, Verdict, GENESIS_PREV_HASH,
+    build_v1_1, compute_kid, sign_with_spi, validate_restore_predecessors, Checkpoint, DecidedBy,
+    Decision, PredecessorRef, ReceiptBuildInput, ReceiptError, ReceiptSigner, ReceiptStore,
+    SignError, SignedReceipt, TurnCounters, Verdict, GENESIS_PREV_HASH,
 };
 use serde_json::{json, Value};
 
@@ -267,4 +268,69 @@ fn predecessor_ref_wire_shape_is_stable_and_parses_from_a_receipt() {
         Some(reference)
     );
     assert_eq!(PredecessorRef::from_receipt(&json!({})), None);
+}
+
+fn log_root(store: &ReceiptStore) -> [u8; 32] {
+    let raw = std::fs::read_to_string(store.path()).unwrap();
+    let leaves: Vec<[u8; 32]> = raw
+        .lines()
+        .map(|line| {
+            let value: Value = serde_json::from_str(line).unwrap();
+            leaf_hash(&value).unwrap()
+        })
+        .collect();
+    merkle_root(&leaves)
+}
+
+#[test]
+fn loader_rejects_a_rewritten_log_against_an_anchored_checkpoint() {
+    let dir = scratch("anchored-rewrite");
+    let store = ReceiptStore::new(dir.join("r.jsonl"));
+    let signer = TestSigner::new(7);
+    let original = chain(&signer, "s1", 3);
+    for item in &original {
+        store.append(item).unwrap();
+    }
+    let anchored = Checkpoint {
+        tree_size: 3,
+        root: log_root(&store),
+    };
+
+    // The honest log matches its anchor, and extending it still matches: the
+    // anchor commits to a prefix, not to the whole file.
+    store
+        .recover_chains_anchored(&anchored)
+        .expect("the honest log matches its anchor");
+    let fourth = receipt(&signer, "s1", 3, &original[2].payload_sha256, None);
+    store.append(&fourth).unwrap();
+    store
+        .recover_chains_anchored(&anchored)
+        .expect("an extension keeps the anchored prefix");
+
+    // Truncating below the anchored size is a fork.
+    let raw = std::fs::read_to_string(store.path()).unwrap();
+    let lines: Vec<&str> = raw.lines().collect();
+    std::fs::write(store.path(), lines[..2].join("\n") + "\n").unwrap();
+    let err = store.recover_chains_anchored(&anchored).unwrap_err();
+    assert!(
+        matches!(&err, ReceiptError::ChainFork(reason) if reason.contains("truncation")),
+        "{err}"
+    );
+
+    // A full rewrite: same session and shape, re-signed by another key, still
+    // internally coherent - only the anchored checkpoint can tell.
+    std::fs::remove_file(store.path()).unwrap();
+    let attacker = TestSigner::new(8);
+    for item in chain(&attacker, "s1", 3) {
+        store.append(&item).unwrap();
+    }
+    store
+        .recover_chains()
+        .expect("the rewritten log is self-consistent");
+    let err = store.recover_chains_anchored(&anchored).unwrap_err();
+    assert!(
+        matches!(&err, ReceiptError::ChainFork(reason) if reason.contains("rewritten")),
+        "{err}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }
