@@ -15,7 +15,7 @@ The original `nexus-gateway` linked all three (directly and transitively via `ne
 
 ## Diagrama
 
-![Packaging Split](./images/packaging-split.png)
+![Packaging Split](./images/packaging-split.svg)
 
 ## DOT Source
 

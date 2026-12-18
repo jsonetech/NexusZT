@@ -15,7 +15,7 @@ This diagram shows the lease + fencing mechanism that prevents ghost-writer atta
 
 ## Diagrama
 
-![Fencing & Lease](./images/fencing-lease.png)
+![Fencing & Lease](./images/fencing-lease.svg)
 
 ## DOT Source
 

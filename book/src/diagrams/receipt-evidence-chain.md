@@ -22,7 +22,7 @@ When a session closes:
 
 ## Diagrama
 
-![Receipt Evidence Chain](./images/receipt-evidence-chain.png)
+![Receipt Evidence Chain](./images/receipt-evidence-chain.svg)
 
 ## DOT Source
 

@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-c6ac180e.js";
+            window.path_to_searchindex_js = "searchindex-3bb57393.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -193,7 +193,7 @@
 </div>
 <h2 id="rendering"><a class="header" href="#rendering">Rendering</a></h2>
 <p>The DOT source files are in <code>docs/diagrams/</code>. Render them with Graphviz:</p>
-<pre><code class="language-bash">dot -Tpng docs/diagrams/workspace-architecture.dot -o workspace-architecture.png
+<pre><code class="language-bash">dot -Tsvg docs/diagrams/workspace-architecture.dot -o workspace-architecture.svg
 dot -Tsvg docs/diagrams/receipt-evidence-chain.dot -o receipt-evidence-chain.svg
 </code></pre>
 <p>See <a href="https://www.graphviz.org/doc/info/lang.html">Graphviz DOT language</a> for the full reference, including <a href="https://www.graphviz.org/doc/info/lang.html#subgraphs-and-clusters">subgraphs and clusters</a>.</p>
