@@ -10,7 +10,10 @@
 
 use anyhow::{Context, Result};
 use demand::{Confirm, DemandOption, Input, Select};
-use nexus_sentinel::{parse_acp_roots, run_acp_agent_mode, run_acp_mode, run_acp_setup, run_posture_mode, run_verify_mode};
+use nexus_sentinel::{
+    parse_acp_roots, run_acp_agent_mode, run_acp_mode, run_acp_setup, run_posture_mode,
+    run_verify_mode,
+};
 use nx_runtime;
 
 #[tokio::main]
@@ -28,7 +31,9 @@ async fn main() -> Result<()> {
         }
         Some("verify") => run_verify_mode(),
         _ => {
-            eprintln!("usage: nexus-sentinel [--setup|acp|acp-agent|posture [--interactive]|verify]");
+            eprintln!(
+                "usage: nexus-sentinel [--setup|acp|acp-agent|posture [--interactive]|verify]"
+            );
             std::process::exit(2);
         }
     }
@@ -52,7 +57,11 @@ fn run_posture_interactive() -> Result<()> {
 
     let platform_override = Select::new("Platform override")
         .description("Optional platform hint for the posture evidence.")
-        .option(DemandOption::new("none").label("None (auto-detect)").selected(true))
+        .option(
+            DemandOption::new("none")
+                .label("None (auto-detect)")
+                .selected(true),
+        )
         .option(DemandOption::new("linux").label("Linux"))
         .option(DemandOption::new("windows").label("Windows"))
         .option(DemandOption::new("macos").label("macOS"))

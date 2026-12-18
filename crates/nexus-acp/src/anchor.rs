@@ -1,26 +1,58 @@
 // SPDX-License-Identifier: Apache-2.0
-#![allow(missing_docs)]
+//! External anchoring of checkpoints: RFC 3161 timestamp verification, TSA
+//! failover, and the legacy RFC 6962 root helper.
+//!
+//! These are the pure verification primitives of an anchor: transport and
+//! token parsing live outside the invariant layer, in the composition root
+//! that implements [`crate::spi::Anchor`].
 
-use sha2::{Digest, Sha256};
+use crate::merkle::{leaf_hash_bytes, merkle_root};
 
+/// Outcome of trying to anchor a checkpoint root with one or more TSAs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AnchorStatus {
-    Anchored { root: [u8; 32], tsa_token: Vec<u8> },
-    Pending { root: [u8; 32], reason: String },
+    /// A TSA granted a token over the root.
+    Anchored {
+        /// The anchored Merkle root.
+        root: [u8; 32],
+        /// The TSA timestamp token.
+        tsa_token: Vec<u8>,
+    },
+    /// No TSA could anchor the root; the caller MUST treat this as unanchored.
+    Pending {
+        /// The Merkle root that is still unanchored.
+        root: [u8; 32],
+        /// Why every provider failed, in order.
+        reason: String,
+    },
 }
 
+/// Parsed fields of an RFC 3161 timestamp response.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TsaResponse {
+    /// `status` of the response is `granted`.
     pub status_granted: bool,
+    /// `messageImprint` of the token, which must equal the anchored root.
     pub message_imprint: [u8; 32],
+    /// The TSA certificate is valid at the current time.
     pub cert_valid_now: bool,
+    /// The TSA certificate is not revoked (or revocation status is fresh).
     pub cert_not_revoked: bool,
+    /// The token signature verifies against the TSA certificate.
     pub signature_valid: bool,
+    /// The encoded timestamp token.
     pub token_bytes: Vec<u8>,
 }
 
 /// RFC 3161 §2.4.2 5-point mandatory verification.
-/// Explicitly enforces certificate validity (`notBefore`/`notAfter`) and revocation.
+///
+/// Checks the granted status, the message imprint against `expected_root`,
+/// certificate validity (`notBefore`/`notAfter`) and revocation, and the
+/// token signature. Returns the first failing check as a static reason.
+///
+/// # Errors
+///
+/// Returns `Err(reason)` naming the first check that failed.
 pub fn verify_tsa_token_rfc3161(
     resp: &TsaResponse,
     expected_root: &[u8; 32],
@@ -44,7 +76,11 @@ pub fn verify_tsa_token_rfc3161(
 }
 
 /// Deterministic ordered failover across TSA providers.
-/// Never falls back to an unsigned local clock; returns `AnchorStatus::Pending` if all fail.
+///
+/// Providers are tried in order and the first granted, fully verified token
+/// wins. Never falls back to an unsigned local clock; returns
+/// [`AnchorStatus::Pending`] if all fail, so callers fail closed instead of
+/// treating the local clock as proof.
 pub fn anchor_with_failover<F>(root: [u8; 32], providers: &[F]) -> AnchorStatus
 where
     F: Fn(&[u8; 32]) -> Result<TsaResponse, &'static str>,
@@ -71,36 +107,15 @@ where
 }
 
 /// Computes an RFC 6962-compatible Merkle tree root over leaf hashes.
+///
+/// Each input is hashed with the leaf domain first (`SHA-256(0x00 || leaf)`),
+/// then combined pairwise with the node domain, exactly like
+/// [`merkle_root`] over [`leaf_hash_bytes`] of the same inputs. Kept for
+/// callers of the original API; new code should use [`crate::merkle`].
+#[must_use]
 pub fn merkle_root_rfc6962(leaves: &[[u8; 32]]) -> [u8; 32] {
-    if leaves.is_empty() {
-        return Sha256::digest([]).into();
-    }
-    let mut level: Vec<[u8; 32]> = leaves
-        .iter()
-        .map(|leaf| {
-            let mut h = Sha256::new();
-            h.update([0x00]);
-            h.update(leaf);
-            h.finalize().into()
-        })
-        .collect();
-
-    while level.len() > 1 {
-        let mut next = Vec::with_capacity(level.len().div_ceil(2));
-        for pair in level.chunks(2) {
-            if pair.len() == 2 {
-                let mut h = Sha256::new();
-                h.update([0x01]);
-                h.update(pair[0]);
-                h.update(pair[1]);
-                next.push(h.finalize().into());
-            } else {
-                next.push(pair[0]);
-            }
-        }
-        level = next;
-    }
-    level[0]
+    let hashed: Vec<[u8; 32]> = leaves.iter().map(|leaf| leaf_hash_bytes(leaf)).collect();
+    merkle_root(&hashed)
 }
 
 #[cfg(test)]
@@ -115,6 +130,16 @@ mod tests {
         let r2 = merkle_root_rfc6962(&[l1, l2]);
         assert_eq!(r1, r2);
         assert_ne!(r1, merkle_root_rfc6962(&[l2, l1]));
+    }
+
+    #[test]
+    fn rfc6962_helper_agrees_with_the_rfc9162_tree() {
+        for n in 0..9usize {
+            let leaves: Vec<[u8; 32]> = (0..n).map(|i| [(i + 1) as u8; 32]).collect();
+            let via_helper = merkle_root_rfc6962(&leaves);
+            let via_merkle: Vec<[u8; 32]> = leaves.iter().map(|l| leaf_hash_bytes(l)).collect();
+            assert_eq!(via_helper, merkle_root(&via_merkle), "n = {n}");
+        }
     }
 
     #[test]

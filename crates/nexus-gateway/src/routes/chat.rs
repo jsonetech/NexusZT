@@ -789,7 +789,10 @@ mod tests {
     #[test]
     fn only_replies_that_do_not_depend_on_the_user_are_cacheable() {
         assert_eq!(AGENT_MODEL, "nexus-agent", "the id clients see and name");
-        assert!(cacheable(AGENT_MODEL), "cache keyed by requested model + conversation");
+        assert!(
+            cacheable(AGENT_MODEL),
+            "cache keyed by requested model + conversation"
+        );
         assert!(cacheable("kimi-k3.1-pro"));
         assert!(cacheable("default"));
     }

@@ -474,7 +474,10 @@ async fn an_agent_reply_is_never_handed_to_another_user_through_the_cache() {
     let (alice_cache, alice) = ask("alice").await;
     assert_eq!(alice_cache.as_deref(), Some("MISS"));
     assert_eq!(alice["reply"], "alice's reply");
-    assert!(!cache.is_empty(), "an agent reply IS stored, keyed per-user");
+    assert!(
+        !cache.is_empty(),
+        "an agent reply IS stored, keyed per-user"
+    );
 
     let (bob_cache, bob) = ask("bob").await;
     assert_eq!(

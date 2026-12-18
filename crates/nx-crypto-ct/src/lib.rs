@@ -4,6 +4,13 @@
 use zeroize::Zeroize;
 
 /// Constant-time byte slice equality.
+///
+/// Best-effort constant time: every byte is always compared and the
+/// accumulator passes through [`core::hint::black_box`], so the optimizer
+/// cannot replace the loop with a short-circuiting (early-exit) comparison or
+/// prove it away. No barrier can prove the absence of every compiler
+/// transformation; use a vetted primitive such as `subtle` when a formal
+/// guarantee, rather than a best-effort one, is required.
 pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
@@ -12,7 +19,7 @@ pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     for i in 0..a.len() {
         acc |= a[i] ^ b[i];
     }
-    acc == 0
+    core::hint::black_box(acc) == 0
 }
 
 /// Stack-allocated 32-byte secret key material, zeroized on drop.
@@ -53,5 +60,9 @@ mod tests {
         assert!(ct_eq(b"hello", b"hello"));
         assert!(!ct_eq(b"hello", b"world"));
         assert!(!ct_eq(b"hello", b"hell"));
+        // A mismatch at the first and at the last byte must both be detected.
+        assert!(!ct_eq(&[1, 2, 3, 4], &[9, 2, 3, 4]));
+        assert!(!ct_eq(&[1, 2, 3, 4], &[1, 2, 3, 9]));
+        assert!(ct_eq(&[], &[]));
     }
 }
