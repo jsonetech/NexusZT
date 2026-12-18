@@ -17,11 +17,15 @@ use axum::Router;
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
-use atelier_adapters::{FilesystemResourceCatalog, SqliteProjectRepository};
+use atelier_adapters::{
+    FilesystemResourceCatalog, SqliteFreelancerRepository, SqliteProjectRepository,
+};
 use atelier_core::model::resource::{
     ResourceBundlePayload, ResourceCatalogPayload, StyleSnippetResult,
 };
-use atelier_core::ports::{ProjectRepository, ResourceCatalogPort, ResourceError};
+use atelier_core::ports::{
+    FreelancerRepository, ProjectRepository, ResourceCatalogPort, ResourceError,
+};
 use atelier_server::{router, AtelierState};
 
 // ── Temporary tree ────────────────────────────────────────────────────────
@@ -85,11 +89,17 @@ fn projects(tree: &TempTree) -> Arc<dyn ProjectRepository> {
     Arc::new(SqliteProjectRepository::open(tree.root.join("atelier.sqlite")).unwrap())
 }
 
+/// Freelancer workspace used by the resource tests: a real SQLite database in
+/// the throwaway tree, never queried by `/api/resources/*`.
+fn freelancer(tree: &TempTree) -> Arc<dyn FreelancerRepository> {
+    Arc::new(SqliteFreelancerRepository::open(tree.root.join("freelancer.sqlite")).unwrap())
+}
+
 fn state(label: &str) -> (TempTree, AtelierState) {
     let tree = TempTree::new(label);
     let assets = fixture(&tree);
     let resources: Arc<dyn ResourceCatalogPort> = Arc::new(FilesystemResourceCatalog::new(assets));
-    let state = AtelierState::new(resources, projects(&tree));
+    let state = AtelierState::new(resources, projects(&tree), freelancer(&tree));
     (tree, state)
 }
 
@@ -203,6 +213,7 @@ async fn read_failures_map_to_500_without_leaking_details() {
     let app = router(AtelierState::new(
         Arc::new(FailingResources),
         projects(&tree),
+        freelancer(&tree),
     ));
     let (status, body) = get_json(app, "/api/resources/catalog").await;
 

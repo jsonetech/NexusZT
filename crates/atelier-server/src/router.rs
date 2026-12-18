@@ -8,6 +8,7 @@
 use axum::routing::{delete, get, post};
 use axum::Router;
 
+use crate::freelancer;
 use crate::projects;
 use crate::resources;
 use crate::state::AtelierState;
@@ -36,5 +37,21 @@ pub fn router(state: AtelierState) -> Router {
         )
         .route("/api/atelier/library/backup", get(projects::backup))
         .route("/api/atelier/library/import", post(projects::import))
+        .route(
+            "/api/atelier/freelancer/clients",
+            get(freelancer::list_clients).put(freelancer::save_clients),
+        )
+        .route(
+            "/api/atelier/freelancer/tasks",
+            get(freelancer::list_tasks).put(freelancer::save_tasks),
+        )
+        .route(
+            "/api/atelier/freelancer/habits",
+            get(freelancer::list_habits).put(freelancer::save_habits),
+        )
+        .route(
+            "/api/atelier/freelancer/calendar",
+            get(freelancer::list_calendar).put(freelancer::save_calendar),
+        )
         .with_state(state)
 }

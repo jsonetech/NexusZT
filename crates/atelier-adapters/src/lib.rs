@@ -8,17 +8,23 @@
 //!
 //! Feature layout (no feature is enabled by default):
 //! - `server`: native adapters ([`SqliteProjectRepository`],
-//!   [`FilesystemResourceCatalog`]) used by `atelier-server` and the gateway.
-//! - `wasm`: browser-hosted adapters ([`BrowserPlatformStorage`]) for WASM
-//!   builds. This feature is for platform capabilities, not UI business logic:
-//!   `atelier-ui` never depends on this crate; it reaches persistence through
-//!   the server HTTP API or Tauri commands (ADR 0007).
+//!   [`SqliteFreelancerRepository`], [`FilesystemResourceCatalog`]) used by
+//!   `atelier-server` and the gateway.
+//! - `wasm`: browser-hosted adapters ([`BrowserPlatformStorage`],
+//!   [`LocalStorageFreelancerRepository`]) for WASM builds. This feature is for
+//!   platform capabilities, not UI business logic: `atelier-ui` never depends
+//!   on this crate; it reaches persistence through the server HTTP API or Tauri
+//!   commands (ADR 0007).
 //!
 //! [`platform`] stays available with every feature combination because its
 //! rules are pure and shared by the native and browser adapters.
 
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "server")]
+pub mod freelancer;
+#[cfg(feature = "wasm")]
+pub mod freelancer_wasm;
 pub mod platform;
 #[cfg(feature = "wasm")]
 pub mod platform_wasm;
@@ -27,6 +33,10 @@ pub mod projects;
 #[cfg(feature = "server")]
 pub mod resources;
 
+#[cfg(feature = "server")]
+pub use freelancer::SqliteFreelancerRepository;
+#[cfg(feature = "wasm")]
+pub use freelancer_wasm::LocalStorageFreelancerRepository;
 #[cfg(feature = "wasm")]
 pub use platform_wasm::BrowserPlatformStorage;
 #[cfg(feature = "server")]

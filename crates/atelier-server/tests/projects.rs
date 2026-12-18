@@ -17,11 +17,15 @@ use axum::Router;
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
-use atelier_adapters::{FilesystemResourceCatalog, SqliteProjectRepository};
+use atelier_adapters::{
+    FilesystemResourceCatalog, SqliteFreelancerRepository, SqliteProjectRepository,
+};
 use atelier_core::model::{
     BrandKitDna, LiveTemplateArchetype, MarketingSubFormat, SavedStudioProject, TextEffectPreset,
 };
-use atelier_core::ports::{Favorites, ProjectRepository, ResourceCatalogPort, StoreError};
+use atelier_core::ports::{
+    Favorites, FreelancerRepository, ProjectRepository, ResourceCatalogPort, StoreError,
+};
 use atelier_server::{router, AtelierState};
 
 // ── Temporary directory ─────────────────────────────────────────────────
@@ -63,7 +67,9 @@ fn state(label: &str) -> (TempDir, AtelierState) {
         Arc::new(FilesystemResourceCatalog::new(dir.root.join("aistudio")));
     let projects: Arc<dyn ProjectRepository> =
         Arc::new(SqliteProjectRepository::open(dir.root.join("atelier.sqlite")).unwrap());
-    (dir, AtelierState::new(resources, projects))
+    let freelancer: Arc<dyn FreelancerRepository> =
+        Arc::new(SqliteFreelancerRepository::open(dir.root.join("freelancer.sqlite")).unwrap());
+    (dir, AtelierState::new(resources, projects, freelancer))
 }
 
 // ── Fixtures ────────────────────────────────────────────────────────────
@@ -406,7 +412,11 @@ async fn storage_failures_map_to_500_without_leaking_details() {
     let dir = TempDir::new("failing");
     let resources: Arc<dyn ResourceCatalogPort> =
         Arc::new(FilesystemResourceCatalog::new(dir.root.join("aistudio")));
-    let app = router(AtelierState::new(resources, Arc::new(FailingProjects)));
+    let app = router(AtelierState::new(
+        resources,
+        Arc::new(FailingProjects),
+        Arc::new(SqliteFreelancerRepository::open(dir.root.join("freelancer.sqlite")).unwrap()),
+    ));
 
     let (status, body) = call(app, Method::GET, "/api/atelier/projects", None).await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);

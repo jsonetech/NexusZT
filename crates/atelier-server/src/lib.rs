@@ -8,6 +8,7 @@
 
 #![forbid(unsafe_code)]
 
+mod freelancer;
 mod projects;
 mod resources;
 pub mod router;

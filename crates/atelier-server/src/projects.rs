@@ -129,7 +129,7 @@ pub(crate) async fn import(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn parse_body<T: DeserializeOwned>(body: &str) -> Result<T, ApiError> {
+pub(crate) fn parse_body<T: DeserializeOwned>(body: &str) -> Result<T, ApiError> {
     serde_json::from_str(body).map_err(|_| {
         ApiError(StoreError::InvalidPayload(
             "invalid request body".to_string(),
@@ -139,6 +139,12 @@ fn parse_body<T: DeserializeOwned>(body: &str) -> Result<T, ApiError> {
 
 /// HTTP projection of a [`StoreError`].
 pub(crate) struct ApiError(StoreError);
+
+impl From<StoreError> for ApiError {
+    fn from(error: StoreError) -> Self {
+        Self(error)
+    }
+}
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
