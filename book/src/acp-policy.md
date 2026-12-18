@@ -10,7 +10,7 @@ The gate is split so the deciding part has no dependencies to speak of. These th
 
 | Crate | Role |
 |---|---|
-| `nexus-acp` | The decision engine. Depends on no other workspace crate and no ACP SDK. Owns policy (launch-time profiles `observe`, `observer`, `developer`, `operator`; workspace roots; sensitive paths; per-turn limits), the ports the host implements, v1.2/v1.1 receipt building with Ed25519 signing over domain-separated canonical JSON and per-session `prevHash` chaining, chain recovery from the log (`ReceiptStore::recover_chains`), and the ACP Hub catalog + validated `acp.json`. |
+| `nexus-acp` | The decision engine. Depends on no other workspace crate and no ACP SDK. Owns policy (launch-time profiles `observe`, `observer`, `developer`, `operator`; workspace roots; sensitive paths; per-turn limits), the ports the host implements, v1.2/v1.1 receipt building with Ed25519 signing over domain-separated canonical JSON and per-session `prevHash` chaining, chain recovery from the log (`ReceiptStore::recover_chains`) and against an anchored checkpoint (`recover_chains_anchored`), the RFC 9162 Merkle log with inclusion and consistency proofs (`merkle`), the `Anchor` port with TSA anchoring (`anchor`), and the ACP Hub catalog + validated `acp.json`. |
 | `nexus-acp-wire` | The SDK side. `PolicyGate` is a handler in the ACP proxy chain (`run_stdio_proxy`): it decides `session/request_permission` and refuses credential elicitation, appends a signed receipt per decision (if the receipt cannot be written, the answer **degrades to ask**), records `fs/*` and `terminal/*` operations as observations, and forwards everything else untouched. Also provides `run_stdio_agent` (behind `nexus-gateway acp-agent`) and `mcp_stdio_shim` (stdio agent → gateway `POST /v1/mcp`). |
 | `nexus-acp-nexus` | The NEXUS side of the ports: `BudgetGuardView` (over `nexus-agent`), `CryptoReceiptSigner` (over `nexus-crypto`), `FileReceiptSink`, the persisted signing key, the SQLite `CorrelationStore`, and the `nexus-acp-proxy` binary (which runs the default policy, with no workspace root). |
 
@@ -37,6 +37,8 @@ The receipt schema is `docs/security/receipt-v1.2.schema.json`.
 ## Evidence chain
 
 Receipts are hash-chained per session: `seq`, `prevHash`, `payload_sha256`, Ed25519 signature. The chain is verified on startup via `recover_chains()`. On session close, a `SessionEnd` receipt carries the TSA-anchored root hash; if every anchor provider fails, `Pending` is recorded rather than an unsigned local clock.
+
+Against a previously published `Checkpoint { tree_size, root }`, `recover_chains_anchored(&checkpoint)` also rejects a log shorter than the checkpoint (truncation) or a log whose prefix root differs (rewrite), both as `ChainFork`.
 
 ## Canonical serialization
 

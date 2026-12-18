@@ -16,7 +16,7 @@ jobs:
       - run: cargo run -p xtask -- arch
       - run: cargo test -p nx-receipt-format -p nx-assurance -p nx-crypto-ct -p nx-platform -p nx-runtime -p nexus-acp
       - run: cargo test -p nexus-acp-nexus --lib lease
-      - run: cargo test -p nexus-acp-nexus --lib anchor
+      - run: cargo test -p nexus-acp --lib anchor
       - name: Verify frozen ACP vectors
         shell: bash
         run: uv run --with cryptography python scripts/verify_acp_vectors.py

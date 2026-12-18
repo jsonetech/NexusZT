@@ -24,7 +24,7 @@ The macOS matrix row and a dedicated posture-degradation job required by `NEW-DE
 
 | Workflow | Trigger | Purpose |
 |---|---|---|
-| `sentinel-ci.yml` | Every pull request and push to main | Core-invariant matrix on ubuntu, windows **and macos**: `xtask arch`, the invariant-crate tests (`nx-receipt-format`, `nx-assurance`, `nx-crypto-ct`, `nx-platform`, `nx-runtime`, `nexus-acp`), the `nexus-acp-nexus` lease and anchor tests, and the frozen ACP vector check (`verify_acp_vectors.py`) |
+| `sentinel-ci.yml` | Every pull request and push to main | Core-invariant matrix on ubuntu, windows **and macos**: `xtask arch`, the invariant-crate tests (`nx-receipt-format`, `nx-assurance`, `nx-crypto-ct`, `nx-platform`, `nx-runtime`, `nexus-acp`), the `nexus-acp-nexus` lease tests and the `nexus-acp` anchor and Merkle tests, and the frozen ACP vector check (`verify_acp_vectors.py`) |
 | `release.yml` | `v*.*.*` tags | `verify-tag` checks the tag against the workspace version, `ci` reuses `ci.yml`, then the Windows release job builds `nexus-gateway.exe`, runs the `authMethods` preflight, and publishes `nexus-gateway-windows-x86_64.zip` with its SHA-256 |
 | `nightly-acp.yml` | Daily cron (04:00 UTC) and manual dispatch | Pinned gate on windows-latest (fmt, Clippy, workspace tests, frozen vectors, 3-lane TCK) that blocks on regression, plus a non-blocking tripwire against upstream `main` to surface spec drift |
 | `audit.yml` | Daily, and on changes to a manifest, lock file or `deny.toml` | `cargo deny check advisories` for the workspace and for `apps/nexus-desktop` |

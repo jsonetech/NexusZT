@@ -51,7 +51,7 @@ The root workspace has 23 members (`Cargo.toml`). Each responsibility below come
 | [`nexus-crypto`](crates/nexus-crypto) | `aws-lc-rs` rustls provider (optional FIPS 140-3, X25519MLKEM768 PQC), ECDSA P-256 `AuditSigner`, and `Ed25519ReceiptSigner` (`ed25519-dalek`). |
 | [`nexus-durable`](crates/nexus-durable) | Self-hosted SQLite `DurableBackend` (`agentscope-durable-sqlite`) recording completed steps. |
 | [`nexus-providers`](crates/nexus-providers) | Upstream Kimi/NVIDIA API client (`NvidiaKimiClient`), and a cookie-replay `WebSessionClient` that the gateway does not use. |
-| [`nexus-acp`](crates/nexus-acp) | The ACP permission gate without any SDK or NEXUS dependency: the policy engine (profiles, workspace roots, sensitive paths, per-turn limits), the ports the host implements, Ed25519 hash-chained receipts, and the ACP Hub catalog and files. |
+| [`nexus-acp`](crates/nexus-acp) | The ACP permission gate without any SDK or NEXUS dependency: the policy engine (profiles, workspace roots, sensitive paths, per-turn limits), the ports the host implements, Ed25519 hash-chained receipts, the RFC 9162 Merkle log with inclusion and consistency proofs, the `Anchor` port with TSA anchoring, and the ACP Hub catalog and files. |
 | [`nexus-acp-wire`](crates/nexus-acp-wire) | ACP v5 wire adapter: `PolicyGate`, the proxy between an editor and an agent, and a stdio-to-HTTP shim for MCP. |
 | [`nexus-acp-nexus`](crates/nexus-acp-nexus) | The NEXUS side of the ACP ports (budget view, receipt signer and file sink, the persisted signing key, the SQLite correlation store) and the `nexus-acp-proxy` binary. |
 

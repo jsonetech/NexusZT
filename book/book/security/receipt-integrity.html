@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-24cf37e6.js";
+            window.path_to_searchindex_js = "../searchindex-c6ac180e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-1673633e.js"></script>
@@ -211,6 +211,18 @@
 <li>Anchor from <code>anchor_with_failover</code> (TSA RFC3161 / Merkle)</li>
 <li><code>Pending</code> when all providers fail (never unsigned local clock)</li>
 <li>Truncate/replay after close detected by anchor mismatch (<code>verify_close_anchor</code>)</li>
+<li>Anchored checkpoint verification: <code>recover_chains_anchored(&amp;Checkpoint { tree_size, root })</code> fails closed on truncation or rewrite (<code>ChainFork</code>)</li>
+<li><code>Anchor</code> port (<code>spi::Anchor</code>): publishes checkpoints externally; implementations must fail closed or alert, never degrade silently to operator-only</li>
+<li>Production <code>Anchor</code> implementations live in <code>nexus-gateway</code> (<code>TsaAnchor</code>, <code>FileCheckpointAnchor</code>), never in <code>nexus-acp-nexus</code> (Sentinel links it)</li>
+</ul>
+<h2 id="merkle-log-rfc-9162"><a class="header" href="#merkle-log-rfc-9162">Merkle Log (RFC 9162)</a></h2>
+<p><code>merkle</code> in <code>nexus-acp</code>:</p>
+<ul>
+<li>Leaf: <code>SHA-256(0x00 || canonical_strict(record))</code>; node: <code>SHA-256(0x01 || left || right)</code></li>
+<li><code>merkle_root</code> over leaf hashes (empty tree = SHA-256 of the empty string)</li>
+<li><code>inclusion_proof</code> / <code>verify_inclusion</code> (RFC 9162 §2.1.3): prove one receipt is in a tree of a given size without handing over the log</li>
+<li><code>consistency_proof</code> / <code>verify_consistency</code> (§2.1.4): prove a newer tree extends an older one</li>
+<li>Tested against the known Certificate Transparency tree heads for the eight-leaf corpus</li>
 </ul>
 <h2 id="see-also"><a class="header" href="#see-also">See Also</a></h2>
 <ul>

@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-24cf37e6.js";
+            window.path_to_searchindex_js = "searchindex-c6ac180e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -198,7 +198,7 @@
 <p>The root Cargo workspace has <strong>23 members</strong> (<code>crates/*</code> (21), <code>libs/nx-receipt-format</code>, <code>xtask</code>); <code>apps/nexus-desktop</code> (Tauri) is a <strong>separate</strong> workspace with its own <code>Cargo.lock</code>.</p>
 <pre><code>NexusZT/
 ├── crates/
-│   ├── nexus-acp/          ACP policy + evidence chain (dependency-free, gate-enforced)
+│   ├── nexus-acp/          ACP policy + evidence chain + Merkle/anchor (dependency-free, gate-enforced)
 │   ├── nexus-acp-wire/     PolicyGate + stdio proxy
 │   ├── nexus-acp-nexus/    Receipt store + lease/fencing
 │   ├── nexus-sentinel/     ACP/enforcement binary (P2-09 boundary)
@@ -273,7 +273,7 @@
 <tr><td><code>nexus-secrets</code></td><td><code>SecretProvider</code> for session cookies, provider token and audit key; <code>BasilSecretProvider</code> over a local Unix socket (gRPC), connection reused and reset on failure</td></tr>
 <tr><td><code>nexus-network</code></td><td>Validates WireGuard/Shadowsocks settings only: nothing routes traffic (<code>is_active()</code> false), and the gateway refuses to start when a <code>[network.*]</code> section is present</td></tr>
 <tr><td><code>nexus-browser</code></td><td><strong>Not used by the gateway</strong>: the <code>[browser]</code> section is parsed and ignored; <code>GET /admin/browsers</code> reports <code>chromium_pool_ready: false</code>. Library kept for future browser-based providers</td></tr>
-<tr><td><code>nexus-acp</code> trio</td><td>Permission gate split in three (<code>Apache-2.0</code>; rest of workspace <code>MIT</code>): <code>nexus-acp</code> decides (no workspace crate or ACP SDK dependency), <code>nexus-acp-wire</code> is the SDK side (signed receipt per decision, degrades to ask if the receipt cannot be written), <code>nexus-acp-nexus</code> implements the NEXUS ports (budget view, receipt signer, file sink, correlation store, proxy binary)</td></tr>
+<tr><td><code>nexus-acp</code> trio</td><td>Permission gate split in three (<code>Apache-2.0</code>; rest of workspace <code>MIT</code>): <code>nexus-acp</code> decides (no workspace crate or ACP SDK dependency) and owns the Merkle log and the <code>Anchor</code> port, <code>nexus-acp-wire</code> is the SDK side (signed receipt per decision, degrades to ask if the receipt cannot be written), <code>nexus-acp-nexus</code> implements the NEXUS ports (budget view, receipt signer, file sink, correlation store, proxy binary)</td></tr>
 <tr><td><code>nexus-context-wasm</code> + UI</td><td>Exposes <code>FormatArbiter</code> through a C ABI so the dashboard converts JSON/YAML to TOON offline; the compiled module is committed at <code>ui/wasm/nexus_context_wasm.wasm</code> and embedded by the gateway</td></tr>
 <tr><td><code>nexus-crypto</code></td><td>Installs the <code>aws-lc-rs</code> rustls provider (<code>X25519MLKEM768</code> PQC key exchange), ECDSA P-256 audit signing, Ed25519 receipt signing</td></tr>
 </tbody>
@@ -474,7 +474,7 @@
 <tr><th>Crate</th><th>Role</th></tr>
 </thead>
 <tbody>
-<tr><td><code>nexus-acp</code></td><td>The decision engine. Depends on no other workspace crate and no ACP SDK. Owns policy (launch-time profiles <code>observe</code>, <code>observer</code>, <code>developer</code>, <code>operator</code>; workspace roots; sensitive paths; per-turn limits), the ports the host implements, v1.2/v1.1 receipt building with Ed25519 signing over domain-separated canonical JSON and per-session <code>prevHash</code> chaining, chain recovery from the log (<code>ReceiptStore::recover_chains</code>), and the ACP Hub catalog + validated <code>acp.json</code>.</td></tr>
+<tr><td><code>nexus-acp</code></td><td>The decision engine. Depends on no other workspace crate and no ACP SDK. Owns policy (launch-time profiles <code>observe</code>, <code>observer</code>, <code>developer</code>, <code>operator</code>; workspace roots; sensitive paths; per-turn limits), the ports the host implements, v1.2/v1.1 receipt building with Ed25519 signing over domain-separated canonical JSON and per-session <code>prevHash</code> chaining, chain recovery from the log (<code>ReceiptStore::recover_chains</code>) and against an anchored checkpoint (<code>recover_chains_anchored</code>), the RFC 9162 Merkle log with inclusion and consistency proofs (<code>merkle</code>), the <code>Anchor</code> port with TSA anchoring (<code>anchor</code>), and the ACP Hub catalog + validated <code>acp.json</code>.</td></tr>
 <tr><td><code>nexus-acp-wire</code></td><td>The SDK side. <code>PolicyGate</code> is a handler in the ACP proxy chain (<code>run_stdio_proxy</code>): it decides <code>session/request_permission</code> and refuses credential elicitation, appends a signed receipt per decision (if the receipt cannot be written, the answer <strong>degrades to ask</strong>), records <code>fs/*</code> and <code>terminal/*</code> operations as observations, and forwards everything else untouched. Also provides <code>run_stdio_agent</code> (behind <code>nexus-gateway acp-agent</code>) and <code>mcp_stdio_shim</code> (stdio agent → gateway <code>POST /v1/mcp</code>).</td></tr>
 <tr><td><code>nexus-acp-nexus</code></td><td>The NEXUS side of the ports: <code>BudgetGuardView</code> (over <code>nexus-agent</code>), <code>CryptoReceiptSigner</code> (over <code>nexus-crypto</code>), <code>FileReceiptSink</code>, the persisted signing key, the SQLite <code>CorrelationStore</code>, and the <code>nexus-acp-proxy</code> binary (which runs the default policy, with no workspace root).</td></tr>
 </tbody>
@@ -505,6 +505,7 @@
 </div>
 <h2 id="evidence-chain"><a class="header" href="#evidence-chain">Evidence chain</a></h2>
 <p>Receipts are hash-chained per session: <code>seq</code>, <code>prevHash</code>, <code>payload_sha256</code>, Ed25519 signature. The chain is verified on startup via <code>recover_chains()</code>. On session close, a <code>SessionEnd</code> receipt carries the TSA-anchored root hash; if every anchor provider fails, <code>Pending</code> is recorded rather than an unsigned local clock.</p>
+<p>Against a previously published <code>Checkpoint { tree_size, root }</code>, <code>recover_chains_anchored(&amp;checkpoint)</code> also rejects a log shorter than the checkpoint (truncation) or a log whose prefix root differs (rewrite), both as <code>ChainFork</code>.</p>
 <h2 id="canonical-serialization"><a class="header" href="#canonical-serialization">Canonical serialization</a></h2>
 <p>All receipts use <code>canonical_strict</code> serialization:</p>
 <ul>
@@ -751,7 +752,7 @@
 <tr><th>Workflow</th><th>Trigger</th><th>Purpose</th></tr>
 </thead>
 <tbody>
-<tr><td><code>sentinel-ci.yml</code></td><td>Every pull request and push to main</td><td>Core-invariant matrix on ubuntu, windows <strong>and macos</strong>: <code>xtask arch</code>, the invariant-crate tests (<code>nx-receipt-format</code>, <code>nx-assurance</code>, <code>nx-crypto-ct</code>, <code>nx-platform</code>, <code>nx-runtime</code>, <code>nexus-acp</code>), the <code>nexus-acp-nexus</code> lease and anchor tests, and the frozen ACP vector check (<code>verify_acp_vectors.py</code>)</td></tr>
+<tr><td><code>sentinel-ci.yml</code></td><td>Every pull request and push to main</td><td>Core-invariant matrix on ubuntu, windows <strong>and macos</strong>: <code>xtask arch</code>, the invariant-crate tests (<code>nx-receipt-format</code>, <code>nx-assurance</code>, <code>nx-crypto-ct</code>, <code>nx-platform</code>, <code>nx-runtime</code>, <code>nexus-acp</code>), the <code>nexus-acp-nexus</code> lease tests and the <code>nexus-acp</code> anchor and Merkle tests, and the frozen ACP vector check (<code>verify_acp_vectors.py</code>)</td></tr>
 <tr><td><code>release.yml</code></td><td><code>v*.*.*</code> tags</td><td><code>verify-tag</code> checks the tag against the workspace version, <code>ci</code> reuses <code>ci.yml</code>, then the Windows release job builds <code>nexus-gateway.exe</code>, runs the <code>authMethods</code> preflight, and publishes <code>nexus-gateway-windows-x86_64.zip</code> with its SHA-256</td></tr>
 <tr><td><code>nightly-acp.yml</code></td><td>Daily cron (04:00 UTC) and manual dispatch</td><td>Pinned gate on windows-latest (fmt, Clippy, workspace tests, frozen vectors, 3-lane TCK) that blocks on regression, plus a non-blocking tripwire against upstream <code>main</code> to surface spec drift</td></tr>
 <tr><td><code>audit.yml</code></td><td>Daily, and on changes to a manifest, lock file or <code>deny.toml</code></td><td><code>cargo deny check advisories</code> for the workspace and for <code>apps/nexus-desktop</code></td></tr>
@@ -969,6 +970,18 @@
 <li>Anchor from <code>anchor_with_failover</code> (TSA RFC3161 / Merkle)</li>
 <li><code>Pending</code> when all providers fail (never unsigned local clock)</li>
 <li>Truncate/replay after close detected by anchor mismatch (<code>verify_close_anchor</code>)</li>
+<li>Anchored checkpoint verification: <code>recover_chains_anchored(&amp;Checkpoint { tree_size, root })</code> fails closed on truncation or rewrite (<code>ChainFork</code>)</li>
+<li><code>Anchor</code> port (<code>spi::Anchor</code>): publishes checkpoints externally; implementations must fail closed or alert, never degrade silently to operator-only</li>
+<li>Production <code>Anchor</code> implementations live in <code>nexus-gateway</code> (<code>TsaAnchor</code>, <code>FileCheckpointAnchor</code>), never in <code>nexus-acp-nexus</code> (Sentinel links it)</li>
+</ul>
+<h2 id="merkle-log-rfc-9162"><a class="header" href="#merkle-log-rfc-9162">Merkle Log (RFC 9162)</a></h2>
+<p><code>merkle</code> in <code>nexus-acp</code>:</p>
+<ul>
+<li>Leaf: <code>SHA-256(0x00 || canonical_strict(record))</code>; node: <code>SHA-256(0x01 || left || right)</code></li>
+<li><code>merkle_root</code> over leaf hashes (empty tree = SHA-256 of the empty string)</li>
+<li><code>inclusion_proof</code> / <code>verify_inclusion</code> (RFC 9162 §2.1.3): prove one receipt is in a tree of a given size without handing over the log</li>
+<li><code>consistency_proof</code> / <code>verify_consistency</code> (§2.1.4): prove a newer tree extends an older one</li>
+<li>Tested against the known Certificate Transparency tree heads for the eight-leaf corpus</li>
 </ul>
 <h2 id="see-also-8"><a class="header" href="#see-also-8">See Also</a></h2>
 <ul>
