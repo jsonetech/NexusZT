@@ -109,8 +109,9 @@ pub fn build_network(config: &Config) -> anyhow::Result<Arc<NetworkManager>> {
 /// # Errors
 ///
 /// Returns an error if the crypto provider, the agent engine, the durable
-/// ledger or the `[network]` section cannot be set up, or if the ACP state
-/// directory cannot be located.
+/// ledger or the `[network]` section cannot be set up, if the ACP state
+/// directory cannot be located, or if the Atelier surface cannot be opened
+/// (see [`AtelierRuntime::from_env`](crate::atelier::AtelierRuntime::from_env)).
 pub fn build_state(config: Config) -> anyhow::Result<AppState> {
     // The ACP Hub and receipt endpoints keep their files in this directory for as
     // long as the process runs. Without a home directory it used to be the
@@ -207,7 +208,12 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
         Some(cache) => state.with_response_cache(cache),
         None => state,
     };
-    Ok(state)
+
+    // 8. Atelier surface (resource catalog, project library, growth store).
+    //    Required: a half-configured Atelier would answer 500 on every route.
+    let atelier =
+        crate::atelier::AtelierRuntime::from_env().context("opening the Atelier stores")?;
+    Ok(state.with_atelier(atelier))
 }
 
 #[cfg(test)]
