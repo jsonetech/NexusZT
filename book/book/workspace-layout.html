@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-781512c3.js";
+            window.path_to_searchindex_js = "searchindex-d5dd1ddb.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -183,7 +183,7 @@
 <tr><th>Path</th><th>Purpose</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Cargo.toml</code></td><td>Workspace manifest; 28 members: <code>crates/*</code>, <code>libs/nx-receipt-format</code>, <code>xtask</code></td></tr>
+<tr><td><code>Cargo.toml</code></td><td>Workspace manifest; 24 members: <code>crates/*</code>, <code>libs/nx-receipt-format</code>, <code>xtask</code></td></tr>
 <tr><td><code>Cargo.lock</code></td><td>Locked dependency versions</td></tr>
 <tr><td><code>rust-toolchain.toml</code></td><td>Pinned Rust toolchain</td></tr>
 <tr><td><code>deny.toml</code></td><td>cargo-deny configuration (advisories, bans, licenses, sources)</td></tr>
@@ -209,10 +209,6 @@
 <tr><th>Crate</th><th>Purpose</th></tr>
 </thead>
 <tbody>
-<tr><td><code>atelier-adapters</code></td><td>I/O adapters behind traits (SQLite/filesystem, AI gateway, WASM <code>localStorage</code>, Tauri platform)</td></tr>
-<tr><td><code>atelier-core</code></td><td>Pure product domain: catalog, styles, tokens, compatibility, bundles, licenses, exporters, Paged Media builder</td></tr>
-<tr><td><code>atelier-server</code></td><td>Axum HTTP router library mounted by <code>nexus-gateway</code></td></tr>
-<tr><td><code>atelier-ui</code></td><td>Leptos UI: SSR, hydration, WASM client, Tauri webview</td></tr>
 <tr><td><code>nexus-acp</code></td><td>ACP policy + evidence chain (receipts, canonical_strict, Ed25519)</td></tr>
 <tr><td><code>nexus-acp-wire</code></td><td>PolicyGate + stdio proxy + agent</td></tr>
 <tr><td><code>nexus-acp-nexus</code></td><td>Receipt store + lease/fencing + signing key</td></tr>
@@ -234,7 +230,6 @@
 <tr><td><code>nx-platform</code></td><td>OS-specific E/I/A/K adapters</td></tr>
 <tr><td><code>nx-runtime</code></td><td>probe_runtime_posture, reconcile_posture, fail-closed actuators</td></tr>
 <tr><td><code>nx-signer-service</code></td><td>K2 custody service (IPC + ACL)</td></tr>
-<tr><td><code>upa-core</code></td><td>Pure UPA-2027 domain: phases, artifacts, quality gates, roles, <code>PROJECT_STATE</code>, gate evaluation</td></tr>
 </tbody>
 </table>
 </div>
@@ -254,7 +249,7 @@
 <h2 id="book"><a class="header" href="#book"><code>book/</code></a></h2>
 <p>Enterprise documentation built with mdBook (see <code>book/book.toml</code> and <code>book/src/SUMMARY.md</code>; build with <code>just docs-build</code>, check with <code>just docs-check</code>).</p>
 <h2 id="docs"><a class="header" href="#docs"><code>docs/</code></a></h2>
-<p>Specifications (<code>NEW-DEV-SPEC-00.md</code>, <code>ARCHITECTURE.md</code>, <code>OLD-DEV-SPEC-01/02/03.md</code> marked obsolete), architecture decision records (<code>docs/adr/</code>), and Graphviz diagrams (<code>docs/diagrams/</code>).</p>
+<p>Specifications (<code>NEW-DEV-SPEC-00.md</code>, <code>ARCHITECTURE.md</code>, <code>OLD-DEV-SPEC-01/02/03.md</code> marked obsolete) and Graphviz diagrams (<code>docs/diagrams/</code>).</p>
 <h2 id="odd"><a class="header" href="#odd"><code>odd/</code></a></h2>
 <p>ODD (Organic Driven Development) task tracking (<code>odd/tasks/dev-spec-00-completion.md</code>).</p>
 <h2 id="user-owned-not-touched"><a class="header" href="#user-owned-not-touched">User-Owned (NOT touched)</a></h2>

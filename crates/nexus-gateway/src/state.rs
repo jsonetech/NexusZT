@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use crate::atelier::AtelierRuntime;
 use crate::response_cache::ResponseCache;
 use crate::session_queue::SessionQueueManager;
 use nexus_agent::{BudgetGuard, NexusAgent};
@@ -89,9 +88,6 @@ pub struct AppState {
     pub session_queue: Arc<SessionQueueManager>,
     /// SQLite-backed exact + semantic response cache.
     pub response_cache: Option<Arc<ResponseCache>>,
-    /// Atelier HTTP surface (resource catalog, studio library, freelancer
-    /// workspace, growth), if wired.
-    pub atelier: Option<AtelierRuntime>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -102,7 +98,6 @@ impl std::fmt::Debug for AppState {
             .field("agent", &self.agent.is_some())
             .field("durable", &self.durable.is_some())
             .field("provider", &self.provider.is_some())
-            .field("atelier", &self.atelier.is_some())
             .finish()
     }
 }
@@ -143,7 +138,6 @@ impl AppState {
             cache_metrics,
             session_queue,
             response_cache: None,
-            atelier: None,
         }
     }
 
@@ -158,13 +152,6 @@ impl AppState {
     #[must_use]
     pub fn with_response_cache(mut self, response_cache: Arc<ResponseCache>) -> Self {
         self.response_cache = Some(response_cache);
-        self
-    }
-
-    /// Attach the Atelier HTTP surface.
-    #[must_use]
-    pub fn with_atelier(mut self, atelier: AtelierRuntime) -> Self {
-        self.atelier = Some(atelier);
         self
     }
 

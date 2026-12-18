@@ -6,9 +6,6 @@ license.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-atelier-adapters = { path = "../atelier-adapters", features = ["server"] }
-atelier-core = { path = "../atelier-core" }
-atelier-server = { path = "../atelier-server" }
 axum.workspace = true
 nexus-acp = { path = "../nexus-acp" }
 nexus-acp-nexus = { path = "../nexus-acp-nexus" }

@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Default capabilities for NEXUS-ZT Desktop Control Center","local":true,"windows":["main"],"permissions":["core:default","core:event:default","clipboard-manager:allow-write-text","dialog:allow-save"]}}
+{"default":{"identifier":"default","description":"Default capabilities for NEXUS-ZT Desktop Control Center","local":true,"windows":["main"],"permissions":["core:default","core:event:default"]}}

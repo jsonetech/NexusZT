@@ -109,13 +109,9 @@ pub fn build_network(config: &Config) -> anyhow::Result<Arc<NetworkManager>> {
 /// # Errors
 ///
 /// Returns an error if the crypto provider, the agent engine, the durable
-/// ledger or the `[network]` section cannot be set up, if the ACP state
-/// directory cannot be located, or if the Atelier surface cannot be opened
-/// (see [`AtelierRuntime::from_env`](crate::atelier::AtelierRuntime::from_env)).
+/// ledger or the `[network]` section cannot be set up, or if the ACP state
+/// directory cannot be located.
 pub fn build_state(config: Config) -> anyhow::Result<AppState> {
-    // The Atelier AI gateway is configured from the same provider section as
-    // the chat route; keep it before `config` moves into the state.
-    let providers = config.providers.clone();
     // The ACP Hub and receipt endpoints keep their files in this directory for as
     // long as the process runs. Without a home directory it used to be the
     // working directory, which a repository can fill with its own policy.
@@ -211,18 +207,7 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
         Some(cache) => state.with_response_cache(cache),
         None => state,
     };
-
-    // 8. Atelier surface (resource catalog, project library, freelancer
-    //    workspace, growth store, AI gateway). Required: a half-configured
-    //    Atelier would answer 500 on every route. The AI gateway is optional:
-    //    without a provider key its routes answer 503 but the surface serves.
-    let mut atelier_settings = crate::atelier::AtelierSettings::from_env()?;
-    if let Some(ai) = crate::atelier::AiProviderSettings::from_providers(&providers) {
-        atelier_settings = atelier_settings.with_ai_provider(ai);
-    }
-    let atelier = crate::atelier::AtelierRuntime::open(atelier_settings)
-        .context("opening the Atelier stores")?;
-    Ok(state.with_atelier(atelier))
+    Ok(state)
 }
 
 #[cfg(test)]

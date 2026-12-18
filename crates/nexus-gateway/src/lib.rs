@@ -1,6 +1,5 @@
 //! Axum gateway server, routes, and middleware for NEXUS-ZT.
 
-pub mod atelier;
 pub mod bootstrap;
 pub mod error;
 pub mod lifecycle;
@@ -15,7 +14,6 @@ pub mod session_queue;
 pub mod smart_router;
 pub mod state;
 
-pub use atelier::{growth_owner_middleware, AiProviderSettings, AtelierRuntime, AtelierSettings};
 pub use error::GatewayError;
 pub use resilience::{into_resilient_service, ResilientService};
 pub use state::{AppState, Readiness, SubsystemState};
@@ -41,11 +39,6 @@ pub const MAX_REQUEST_BODY_BYTES: usize = 10 * 1024 * 1024;
 /// `/v1/chat/completions` endpoints). The resilience layers are applied around
 /// it by [`build_app`], because tower-resilience's typed errors and the retry
 /// layer's `Clone` bound do not compose with `Router::layer`.
-///
-/// When the state carries an [`AtelierRuntime`](atelier::AtelierRuntime), the
-/// Atelier routers are mounted too: the public growth endpoints before the
-/// Bearer layer and every other Atelier route inside it, with the configured
-/// growth owner inserted after authentication. See [`atelier`] for the policy.
 pub fn build_router(state: AppState) -> Router {
     let protected = Router::new()
         .route("/ready", get(routes::ready::handler))
@@ -131,8 +124,7 @@ pub fn build_router(state: AppState) -> Router {
             middleware_auth::auth_middleware,
         ));
 
-    let timeout = Duration::from_secs(state.config.gateway.request_timeout_secs);
-    let gateway = Router::new()
+    Router::new()
         .route("/", get(routes::ui::root_redirect))
         .route("/ui", get(routes::ui::index_handler))
         .route("/ui/", get(routes::ui::index_handler))
@@ -142,48 +134,14 @@ pub fn build_router(state: AppState) -> Router {
         .route("/assets/{*path}", get(routes::ui::assets_handler))
         .route("/health", get(routes::health::handler))
         .merge(protected)
-        .layer(CorsLayer::permissive());
-    let mut app: Router = request_guards(gateway, timeout).with_state(state.clone());
-
-    // The Atelier routers are merged after the gateway-wide layers: the public
-    // growth endpoints bring their own exact CORS allowlist (never `*`), and
-    // the protected ones get this gateway's Bearer layer plus the owner
-    // middleware. See `atelier` for the route policy.
-    if let Some(atelier) = state.atelier.clone() {
-        let owner = atelier.owner().clone();
-        let protected_atelier = atelier_server::router(atelier.state())
-            .layer(middleware::from_fn(move |request, next| {
-                let owner = owner.clone();
-                async move { atelier::growth_owner_middleware(owner, request, next).await }
-            }))
-            .layer(middleware::from_fn_with_state(
-                state.clone(),
-                middleware_auth::auth_middleware,
-            ));
-        app = app
-            .merge(request_guards(
-                atelier_server::public_router(atelier.state()),
-                timeout,
-            ))
-            .merge(request_guards(protected_atelier, timeout));
-    }
-
-    app
-}
-
-/// Layers shared by every served surface: tracing, the per-request timeout,
-/// and the maximum request body size.
-fn request_guards<S>(router: Router<S>, timeout: Duration) -> Router<S>
-where
-    S: Clone + Send + Sync + 'static,
-{
-    router
+        .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
-            timeout,
+            Duration::from_secs(state.config.gateway.request_timeout_secs),
         ))
         .layer(RequestBodyLimitLayer::new(MAX_REQUEST_BODY_BYTES))
+        .with_state(state)
 }
 
 /// Build the full application service: the router with the tower-resilience

@@ -22,11 +22,6 @@ members = [
     "crates/nx-platform",
     "crates/nx-runtime",
     "crates/nx-signer-service",
-    "crates/upa-core",
-    "crates/atelier-core",
-    "crates/atelier-adapters",
-    "crates/atelier-server",
-    "crates/atelier-ui",
     "libs/nx-receipt-format",
     "xtask",
 ]
