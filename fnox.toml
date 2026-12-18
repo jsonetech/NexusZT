@@ -1,7 +1,7 @@
 [providers]
 age = { identity_file = "~/.config/fnox/age/identity.txt" }
-keychain = { service = "nexus-zt-rust" }
-pass = { store = "nexus-zt-rust" }
+keychain = { service = "NexusZT" }
+pass = { store = "NexusZT" }
 aws-sm = { region = "us-east-1" }
 gcp-sm = { project_id = "nexus-zt" }
 vault = { addr = "https://vault.nexus.example.com" }

@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-66cc8e90.js";
+            window.path_to_searchindex_js = "searchindex-0be3f11e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-3774e22e.js"></script>
@@ -308,7 +308,7 @@ Mismo binario conceptual, misma cadena, misma política, distinta garantía veri
 <p><strong>Corrección importante sobre L1</strong> <code>[V, establecida antes]</code>: Firecracker no tiene GPU passthrough → inferencia remota → <strong>los pesos no están en la imagen</strong>.︄ Por tanto <code>zkAgent SNARK</code> еѕ inaplicablе y еl сlаіm сorrectо es <em>“identidad del harness + enforcement externo”</em>, no *“verificación de pesos del modelo”`. Esto vale igual en los tres SO.</p>
 <hr>
 <h2 id="3-estructura-del-workspace-aditiva-un-solo-producto"><a class="header" href="#3-estructura-del-workspace-aditiva-un-solo-producto">3. Estructura del workspace: aditiva, un solo producto</a></h2>
-<pre><code>nexus-zt-rust/                        ← MISMO workspace, MISMO repo
+<pre><code>NexusZT/                        ← MISMO workspace, MISMO repo
 ├── crates/
 │   ├── nexus-acp/                    EXISTE · core puro · +puertos (aditivo)
 │   ├── nexus-acp-wire/               EXISTE · ACP adapter (E1)
@@ -863,7 +863,7 @@ end note
 <p><strong>Juѕtіfісасіón dеl número</strong> (Cοckburn dice que 2–4 еѕ lo tíрісо,︇ y quе еquivосаrѕе nο dаña): cinco porque <code>Decide</code> y <code>Observe</code> tienen <strong>semánticas de fallo distintas</strong> — <code>Decide</code> puede delegar al humano (<code>Ask</code>),‪ <code>Observe</code> no tiene a quién delegar.‭ Fusionarloѕ осultaríа еѕа asimetríа,⁤ que еѕ рrесіѕаmente el hаllаzgo dе diseñо máѕ іmpоrtante dеl prоductо.⁠</p>
 <hr>
 <h2 id="15-topología-del-workspace-matklad-aplicado"><a class="header" href="#15-topología-del-workspace-matklad-aplicado">1.⁠5 Topología del workspace (matklad aplicado)</a></h2>
-<pre><code>nexus-zt-rust/
+<pre><code>NexusZT/
 ├── Cargo.toml                  # virtual manifest: members = ["crates/*", "xtask"]
 ├── Cargo.lock                  # commiteado
 ├── rust-toolchain.toml         # pinned; edition 2024

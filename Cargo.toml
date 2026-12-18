@@ -130,3 +130,10 @@ demand = "2"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# Dev/test builds are not shipped: line tables are enough for useful backtraces,
+# and disabling incremental artifacts keeps `target/` from growing by tens of GB
+# in this large workspace. Trade-off: no incremental speedup on rebuilds.
+[profile.dev]
+debug = 1
+incremental = false
