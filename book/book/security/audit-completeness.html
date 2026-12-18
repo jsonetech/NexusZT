@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-d5dd1ddb.js";
+            window.path_to_searchindex_js = "../searchindex-9f7b8438.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-1673633e.js"></script>
@@ -191,7 +191,7 @@
 <tr><td>Session close</td><td>Complete</td><td>SessionEnd + anchor_with_failover</td></tr>
 <tr><td>Architecture gates</td><td>Complete</td><td>no_std, acyclic, binary-linkage, BINSEC eligibility</td></tr>
 <tr><td>TCK runner</td><td>Complete</td><td>Rust port of run-acp-tck.ps1, lanes A/B/C</td></tr>
-<tr><td>CI parity</td><td>Partial</td><td>verify_acp_vectors.py in nightly; not in PR matrix</td></tr>
+<tr><td>CI parity</td><td>Complete</td><td><code>sentinel-ci.yml</code> runs the core-invariant matrix (3 OS) and <code>verify_acp_vectors.py</code> on every PR and push to main</td></tr>
 </tbody>
 </table>
 </div>

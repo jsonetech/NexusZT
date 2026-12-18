@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-d5dd1ddb.js";
+            window.path_to_searchindex_js = "../searchindex-9f7b8438.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-1673633e.js"></script>
@@ -188,11 +188,20 @@
 <tr><td><code>cargo test --workspace</code></td><td>Must pass</td></tr>
 <tr><td><code>cargo run -p xtask -- arch</code></td><td>Must pass (all purity assertions)</td></tr>
 <tr><td><code>cargo run -p xtask -- tck --help</code></td><td>Must show the real CLI</td></tr>
-<tr><td><code>cargo deny check</code></td><td>Advisories OK, sources OK</td></tr>
+<tr><td><code>cargo deny check bans sources</code></td><td>Bans and sources OK (the <code>deny</code> CI job)</td></tr>
+<tr><td><code>cargo deny check advisories</code></td><td>No unignored advisory (run daily by <code>audit.yml</code>)</td></tr>
 <tr><td><code>just docs-check</code></td><td>Documentation links, chapters and AGENTS.md drift clean</td></tr>
 </tbody>
 </table>
 </div>
+<h2 id="release-workflow-githubworkflowsreleaseyml"><a class="header" href="#release-workflow-githubworkflowsreleaseyml">Release workflow (<code>.github/workflows/release.yml</code>)</a></h2>
+<p>Triggered by a <code>v*.*.*</code> tag:</p>
+<ol>
+<li><code>verify-tag</code> checks the tag against the workspace version (<code>scripts/ci/check_release_tag.py</code>).</li>
+<li><code>ci</code> reuses <code>.github/workflows/ci.yml</code>: fmt, Clippy, tests and smoke boot must pass before anything is published.</li>
+<li><code>release</code> (granted <code>contents: write</code> for this job only) builds <code>nexus-gateway.exe</code> on Windows, runs the <code>authMethods</code> preflight against the binary, packages <code>nexus-gateway-windows-x86_64.zip</code>, and publishes the archive with its SHA-256 as GitHub Release assets.</li>
+</ol>
+<p><code>nightly-acp.yml</code> complements it: each day on windows-latest it runs a pinned gate (fmt, Clippy, workspace tests, frozen vectors, 3-lane TCK) that blocks on regression, plus a non-blocking tripwire that re-runs the TCK against upstream <code>main</code> to surface spec drift early.</p>
 <h2 id="binary-linkage-p2-09"><a class="header" href="#binary-linkage-p2-09">Binary linkage P2-09</a></h2>
 <p><code>nexus-sentinel</code> (ACP/enforcement) must NOT transitively link <code>nexus-browser</code>, <code>nexus-network</code>, or <code>nexus-secrets</code>. Verified via <code>assert_sentinel_binary_linkage()</code> in <code>xtask</code>.</p>
 <h2 id="versioning"><a class="header" href="#versioning">Versioning</a></h2>

@@ -10,8 +10,19 @@
 | `cargo test --workspace` | Must pass |
 | `cargo run -p xtask -- arch` | Must pass (all purity assertions) |
 | `cargo run -p xtask -- tck --help` | Must show the real CLI |
-| `cargo deny check` | Advisories OK, sources OK |
+| `cargo deny check bans sources` | Bans and sources OK (the `deny` CI job) |
+| `cargo deny check advisories` | No unignored advisory (run daily by `audit.yml`) |
 | `just docs-check` | Documentation links, chapters and AGENTS.md drift clean |
+
+## Release workflow (`.github/workflows/release.yml`)
+
+Triggered by a `v*.*.*` tag:
+
+1. `verify-tag` checks the tag against the workspace version (`scripts/ci/check_release_tag.py`).
+2. `ci` reuses `.github/workflows/ci.yml`: fmt, Clippy, tests and smoke boot must pass before anything is published.
+3. `release` (granted `contents: write` for this job only) builds `nexus-gateway.exe` on Windows, runs the `authMethods` preflight against the binary, packages `nexus-gateway-windows-x86_64.zip`, and publishes the archive with its SHA-256 as GitHub Release assets.
+
+`nightly-acp.yml` complements it: each day on windows-latest it runs a pinned gate (fmt, Clippy, workspace tests, frozen vectors, 3-lane TCK) that blocks on regression, plus a non-blocking tripwire that re-runs the TCK against upstream `main` to surface spec drift early.
 
 ## Binary linkage P2-09
 

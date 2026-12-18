@@ -6,7 +6,7 @@ This document describes the physical organization of the `nexus-zt-rust` workspa
 
 | Path | Purpose |
 |------|---------|
-| `Cargo.toml` | Workspace manifest; 24 members: `crates/*`, `libs/nx-receipt-format`, `xtask` |
+| `Cargo.toml` | Workspace manifest; 23 members: `crates/*` (21), `libs/nx-receipt-format`, `xtask` |
 | `Cargo.lock` | Locked dependency versions |
 | `rust-toolchain.toml` | Pinned Rust toolchain |
 | `deny.toml` | cargo-deny configuration (advisories, bans, licenses, sources) |

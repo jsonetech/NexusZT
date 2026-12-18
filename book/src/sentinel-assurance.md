@@ -76,7 +76,7 @@ The specification requires one product with a three-OS matrix:
 
 The degradation test is what makes the product honest: without it, the tier model is marketing.
 
-Repository CI as currently configured (`.github/workflows/ci.yml`) runs format, Clippy, tests and UI checks on Ubuntu and Windows, plus WASM, cargo-deny, smoke boot, mdBook, best-effort cross builds and the documentation check. The macOS matrix row and a dedicated posture-degradation job are specification targets: verify their presence before claiming them.
+Repository CI as currently configured runs format, Clippy, tests and UI checks on Ubuntu and Windows in `.github/workflows/ci.yml`, plus WASM, cargo-deny, smoke boot, mdBook, best-effort cross builds and the documentation check. The core-invariant matrix, including the frozen ACP vector check, runs on Ubuntu, Windows **and macOS** in `.github/workflows/sentinel-ci.yml` on every pull request. The dedicated posture-degradation job is still a specification target: verify its presence before claiming it.
 
 ## Real blockers
 

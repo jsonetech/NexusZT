@@ -11,11 +11,13 @@ Removed non-applicable controls (no surface in this product): SEC 15c3-5, FINRA 
 | Identifier | Meaning |
 |---|---|
 | **Pipeline `REL`** | `.github/workflows/release.yml` — tagged binary build, `authMethods` preflight, `.zip` + `.sha256` |
-| **Pipeline `REG`** | `docs/acp-registry/agent.json` — ACP Registry manifest (`verify_agents.py --auth-check`, `build_registry.py`) |
+| **Pipeline `REG`** | `docs/acp-registry/agent.json` — ACP Registry manifest, validated with external registry tooling (`verify_agents.py --auth-check`, `build_registry.py`); manual prerequisite, see the note below |
 | **Pipeline `DRIFT`** | `.github/workflows/nightly-acp.yml` — pinned gate + upstream `main` spec-drift tripwire |
 | **TCK Lane `A`** | Baseline `fixture_agent` solo |
 | **TCK Lane `B`** | `agent-client-protocol-conductor` + `fixture_agent` |
 | **TCK Lane `C`** | `agent-client-protocol-conductor` + `nexus-acp-proxy` + `fixture_agent` |
+
+> **Manual prerequisite — Pipeline `REG`:** `build_registry.py` and `verify_agents.py` belong to external registry tooling and are NOT shipped in this repository. Run them from that external tooling (or verify the manifest manually); the local check reproducible from this checkout is the `authMethods` preflight of `nexus-gateway acp-agent`.
 
 ## 3. Three-Pin Version Discipline
 

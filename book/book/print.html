@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-d5dd1ddb.js";
+            window.path_to_searchindex_js = "searchindex-9f7b8438.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -195,7 +195,7 @@
 </table>
 </div>
 <h2 id="workspace-layout"><a class="header" href="#workspace-layout">Workspace layout</a></h2>
-<p>The root Cargo workspace has <strong>24 members</strong> (<code>crates/*</code>, <code>libs/nx-receipt-format</code>, <code>xtask</code>); <code>apps/nexus-desktop</code> (Tauri) is a <strong>separate</strong> workspace with its own <code>Cargo.lock</code>.</p>
+<p>The root Cargo workspace has <strong>23 members</strong> (<code>crates/*</code> (21), <code>libs/nx-receipt-format</code>, <code>xtask</code>); <code>apps/nexus-desktop</code> (Tauri) is a <strong>separate</strong> workspace with its own <code>Cargo.lock</code>.</p>
 <pre><code>nexus-zt-rust/
 ├── crates/
 │   ├── nexus-acp/          ACP policy + evidence chain (dependency-free, gate-enforced)
@@ -312,7 +312,7 @@
 <tr><th>Path</th><th>Purpose</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Cargo.toml</code></td><td>Workspace manifest; 24 members: <code>crates/*</code>, <code>libs/nx-receipt-format</code>, <code>xtask</code></td></tr>
+<tr><td><code>Cargo.toml</code></td><td>Workspace manifest; 23 members: <code>crates/*</code> (21), <code>libs/nx-receipt-format</code>, <code>xtask</code></td></tr>
 <tr><td><code>Cargo.lock</code></td><td>Locked dependency versions</td></tr>
 <tr><td><code>rust-toolchain.toml</code></td><td>Pinned Rust toolchain</td></tr>
 <tr><td><code>deny.toml</code></td><td>cargo-deny configuration (advisories, bans, licenses, sources)</td></tr>
@@ -637,7 +637,7 @@
 </table>
 </div>
 <p>The degradation test is what makes the product honest: without it, the tier model is marketing.</p>
-<p>Repository CI as currently configured (<code>.github/workflows/ci.yml</code>) runs format, Clippy, tests and UI checks on Ubuntu and Windows, plus WASM, cargo-deny, smoke boot, mdBook, best-effort cross builds and the documentation check. The macOS matrix row and a dedicated posture-degradation job are specification targets: verify their presence before claiming them.</p>
+<p>Repository CI as currently configured runs format, Clippy, tests and UI checks on Ubuntu and Windows in <code>.github/workflows/ci.yml</code>, plus WASM, cargo-deny, smoke boot, mdBook, best-effort cross builds and the documentation check. The core-invariant matrix, including the frozen ACP vector check, runs on Ubuntu, Windows <strong>and macOS</strong> in <code>.github/workflows/sentinel-ci.yml</code> on every pull request. The dedicated posture-degradation job is still a specification target: verify its presence before claiming it.</p>
 <h2 id="real-blockers"><a class="header" href="#real-blockers">Real blockers</a></h2>
 <div class="table-wrapper">
 <table>
@@ -743,7 +743,21 @@
 </tbody>
 </table>
 </div>
-<p>The macOS matrix row and a dedicated posture-degradation job required by <code>NEW-DEV-SPEC-00</code> §8 are not present yet.</p>
+<p>The macOS matrix row and a dedicated posture-degradation job required by <code>NEW-DEV-SPEC-00</code> §8 are not present in <code>ci.yml</code> yet. (macOS is covered by <code>sentinel-ci.yml</code> below, not by <code>ci.yml</code>.)</p>
+<h2 id="other-workflows"><a class="header" href="#other-workflows">Other workflows</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Workflow</th><th>Trigger</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td><code>sentinel-ci.yml</code></td><td>Every pull request and push to main</td><td>Core-invariant matrix on ubuntu, windows <strong>and macos</strong>: <code>xtask arch</code>, the invariant-crate tests (<code>nx-receipt-format</code>, <code>nx-assurance</code>, <code>nx-crypto-ct</code>, <code>nx-platform</code>, <code>nx-runtime</code>, <code>nexus-acp</code>), the <code>nexus-acp-nexus</code> lease and anchor tests, and the frozen ACP vector check (<code>verify_acp_vectors.py</code>)</td></tr>
+<tr><td><code>release.yml</code></td><td><code>v*.*.*</code> tags</td><td><code>verify-tag</code> checks the tag against the workspace version, <code>ci</code> reuses <code>ci.yml</code>, then the Windows release job builds <code>nexus-gateway.exe</code>, runs the <code>authMethods</code> preflight, and publishes <code>nexus-gateway-windows-x86_64.zip</code> with its SHA-256</td></tr>
+<tr><td><code>nightly-acp.yml</code></td><td>Daily cron (04:00 UTC) and manual dispatch</td><td>Pinned gate on windows-latest (fmt, Clippy, workspace tests, frozen vectors, 3-lane TCK) that blocks on regression, plus a non-blocking tripwire against upstream <code>main</code> to surface spec drift</td></tr>
+<tr><td><code>audit.yml</code></td><td>Daily, and on changes to a manifest, lock file or <code>deny.toml</code></td><td><code>cargo deny check advisories</code> for the workspace and for <code>apps/nexus-desktop</code></td></tr>
+</tbody>
+</table>
+</div>
 <h2 id="tooling-acceptance"><a class="header" href="#tooling-acceptance">Tooling acceptance</a></h2>
 <div class="table-wrapper">
 <table>
@@ -834,11 +848,20 @@
 <tr><td><code>cargo test --workspace</code></td><td>Must pass</td></tr>
 <tr><td><code>cargo run -p xtask -- arch</code></td><td>Must pass (all purity assertions)</td></tr>
 <tr><td><code>cargo run -p xtask -- tck --help</code></td><td>Must show the real CLI</td></tr>
-<tr><td><code>cargo deny check</code></td><td>Advisories OK, sources OK</td></tr>
+<tr><td><code>cargo deny check bans sources</code></td><td>Bans and sources OK (the <code>deny</code> CI job)</td></tr>
+<tr><td><code>cargo deny check advisories</code></td><td>No unignored advisory (run daily by <code>audit.yml</code>)</td></tr>
 <tr><td><code>just docs-check</code></td><td>Documentation links, chapters and AGENTS.md drift clean</td></tr>
 </tbody>
 </table>
 </div>
+<h2 id="release-workflow-githubworkflowsreleaseyml"><a class="header" href="#release-workflow-githubworkflowsreleaseyml">Release workflow (<code>.github/workflows/release.yml</code>)</a></h2>
+<p>Triggered by a <code>v*.*.*</code> tag:</p>
+<ol>
+<li><code>verify-tag</code> checks the tag against the workspace version (<code>scripts/ci/check_release_tag.py</code>).</li>
+<li><code>ci</code> reuses <code>.github/workflows/ci.yml</code>: fmt, Clippy, tests and smoke boot must pass before anything is published.</li>
+<li><code>release</code> (granted <code>contents: write</code> for this job only) builds <code>nexus-gateway.exe</code> on Windows, runs the <code>authMethods</code> preflight against the binary, packages <code>nexus-gateway-windows-x86_64.zip</code>, and publishes the archive with its SHA-256 as GitHub Release assets.</li>
+</ol>
+<p><code>nightly-acp.yml</code> complements it: each day on windows-latest it runs a pinned gate (fmt, Clippy, workspace tests, frozen vectors, 3-lane TCK) that blocks on regression, plus a non-blocking tripwire that re-runs the TCK against upstream <code>main</code> to surface spec drift early.</p>
 <h2 id="binary-linkage-p2-09"><a class="header" href="#binary-linkage-p2-09">Binary linkage P2-09</a></h2>
 <p><code>nexus-sentinel</code> (ACP/enforcement) must NOT transitively link <code>nexus-browser</code>, <code>nexus-network</code>, or <code>nexus-secrets</code>. Verified via <code>assert_sentinel_binary_linkage()</code> in <code>xtask</code>.</p>
 <h2 id="versioning"><a class="header" href="#versioning">Versioning</a></h2>
@@ -1008,7 +1031,7 @@
 <tr><td>Session close</td><td>Complete</td><td>SessionEnd + anchor_with_failover</td></tr>
 <tr><td>Architecture gates</td><td>Complete</td><td>no_std, acyclic, binary-linkage, BINSEC eligibility</td></tr>
 <tr><td>TCK runner</td><td>Complete</td><td>Rust port of run-acp-tck.ps1, lanes A/B/C</td></tr>
-<tr><td>CI parity</td><td>Partial</td><td>verify_acp_vectors.py in nightly; not in PR matrix</td></tr>
+<tr><td>CI parity</td><td>Complete</td><td><code>sentinel-ci.yml</code> runs the core-invariant matrix (3 OS) and <code>verify_acp_vectors.py</code> on every PR and push to main</td></tr>
 </tbody>
 </table>
 </div>
@@ -1038,15 +1061,27 @@ multiple-versions = "warn"
 wildcards = "allow"
 
 [bans.workspace-dependencies]
-duplicates = "deny"
-unused = "deny"
+duplicates = "warn"
+unused = "warn"
+include-path-dependencies = false
 
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-allow-registry = ["crates.io-index"]
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = []
+
+[licenses]
+# Allow-list of accepted SPDX license expressions: every crate in the lock
+# must be under one of these (dual-licensed crates match if either does).
+allow = [
+    "MIT", "MIT-0", "Apache-2.0", "0BSD", "BSD-2-Clause", "BSD-3-Clause",
+    "ISC", "Unicode-DFS-2016", "Unicode-3.0", "Zlib", "MPL-2.0", "CC0-1.0",
+    "Unlicense", "AGPL-3.0-only", "LicenseRef-Commercial", "WTFPL",
+    "CDLA-Permissive-2.0",
+]
 </code></pre>
+<p>The <code>[bans.workspace-dependencies]</code> rules (<code>duplicates</code>, <code>unused</code>) are warnings: they report drift but do not fail the build. <code>ci.yml</code> runs <code>cargo deny check bans sources</code>; advisories run daily in <code>audit.yml</code>.</p>
 <h2 id="key-dependencies-by-crate"><a class="header" href="#key-dependencies-by-crate">Key Dependencies by Crate</a></h2>
 <div class="table-wrapper">
 <table>
@@ -1158,13 +1193,11 @@ dot -Tsvg docs/diagrams/receipt-evidence-chain.dot -o receipt-evidence-chain.svg
 </ul>
 <h2 id="dot-source"><a class="header" href="#dot-source">DOT Source</a></h2>
 <p>The diagram source is at <code>docs/diagrams/workspace-architecture.dot</code>.</p>
-<h2 id="diagrama"><a class="header" href="#diagrama">Diagrama</a></h2>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="diagrams/images/workspace-architecture.png" alt="Workspace Architecture"><span class="img-wrapper"><img src="diagrams/images/workspace-architecture.png" alt="Workspace Architecture"></span></label></p>
-<h2 id="dot-source-1"><a class="header" href="#dot-source-1">DOT Source</a></h2>
-<p>The diagram source is at <code>docs/diagrams/workspace-architecture.dot</code>.</p>
 <p>Render with:</p>
 <pre><code class="language-bash">dot -Tpng docs/diagrams/workspace-architecture.dot -o workspace-architecture.png
 </code></pre>
+<h2 id="diagram"><a class="header" href="#diagram">Diagram</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="diagrams/images/workspace-architecture.png" alt="Workspace Architecture"><span class="img-wrapper"><img src="diagrams/images/workspace-architecture.png" alt="Workspace Architecture"></span></label></p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="receipt-evidence-chain"><a class="header" href="#receipt-evidence-chain">Receipt Evidence Chain</a></h1>
 <p>This diagram shows the hash-chained receipt lifecycle for a single session.</p>
@@ -1185,9 +1218,9 @@ dot -Tsvg docs/diagrams/receipt-evidence-chain.dot -o receipt-evidence-chain.svg
 <li>If all anchor providers fail, <code>Pending</code> is recorded (never an unsigned local clock)</li>
 <li>Any attempt to truncate/replay after close fails closed if the anchor root doesn’t match (<code>verify_close_anchor</code>)</li>
 </ol>
-<h2 id="diagrama-1"><a class="header" href="#diagrama-1">Diagrama</a></h2>
+<h2 id="diagrama"><a class="header" href="#diagrama">Diagrama</a></h2>
 <p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="diagrams/images/receipt-evidence-chain.png" alt="Receipt Evidence Chain"><span class="img-wrapper"><img src="diagrams/images/receipt-evidence-chain.png" alt="Receipt Evidence Chain"></span></label></p>
-<h2 id="dot-source-2"><a class="header" href="#dot-source-2">DOT Source</a></h2>
+<h2 id="dot-source-1"><a class="header" href="#dot-source-1">DOT Source</a></h2>
 <p>The diagram source is at <code>docs/diagrams/receipt-evidence-chain.dot</code>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="packaging-split"><a class="header" href="#packaging-split">Packaging Split</a></h1>
@@ -1201,9 +1234,9 @@ dot -Tsvg docs/diagrams/receipt-evidence-chain.dot -o receipt-evidence-chain.svg
 <li><code>nexus-gateway</code> now calls <code>nexus_sentinel::run_*</code> instead of duplicating ACP functions</li>
 <li>Retargeted the P2-09 arch gate to <code>nexus-sentinel</code></li>
 </ol>
-<h2 id="diagrama-2"><a class="header" href="#diagrama-2">Diagrama</a></h2>
+<h2 id="diagrama-1"><a class="header" href="#diagrama-1">Diagrama</a></h2>
 <p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="diagrams/images/packaging-split.png" alt="Packaging Split"><span class="img-wrapper"><img src="diagrams/images/packaging-split.png" alt="Packaging Split"></span></label></p>
-<h2 id="dot-source-3"><a class="header" href="#dot-source-3">DOT Source</a></h2>
+<h2 id="dot-source-2"><a class="header" href="#dot-source-2">DOT Source</a></h2>
 <p>The diagram source is at <code>docs/diagrams/packaging-split.dot</code>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="fencing--lease"><a class="header" href="#fencing--lease">Fencing &amp; Lease</a></h1>
@@ -1217,9 +1250,9 @@ dot -Tsvg docs/diagrams/receipt-evidence-chain.dot -o receipt-evidence-chain.svg
 <li><code>FileReceiptSink::append</code> delegates to <code>append_fenced</code> — <code>append_line_durably()</code> is the ONLY write site, after the fence succeeds</li>
 <li>On write error, rollback occurs (no silent corruption)</li>
 </ol>
-<h2 id="diagrama-3"><a class="header" href="#diagrama-3">Diagrama</a></h2>
+<h2 id="diagrama-2"><a class="header" href="#diagrama-2">Diagrama</a></h2>
 <p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="diagrams/images/fencing-lease.png" alt="Fencing &amp; Lease"><span class="img-wrapper"><img src="diagrams/images/fencing-lease.png" alt="Fencing &amp; Lease"></span></label></p>
-<h2 id="dot-source-4"><a class="header" href="#dot-source-4">DOT Source</a></h2>
+<h2 id="dot-source-3"><a class="header" href="#dot-source-3">DOT Source</a></h2>
 <p>The diagram source is at <code>docs/diagrams/fencing-lease.dot</code>.</p>
 
                     </main>

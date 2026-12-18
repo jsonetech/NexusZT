@@ -25,7 +25,7 @@ node --test tests/ui/*.test.mjs
 node scripts/ci/check_wasm_abi.mjs
 ```
 
-The desktop app is a separate Cargo workspace; root `--all` does not format it. `just ci` runs only root format, Clippy, Rust tests, and UI tests—it does **not** run the desktop format check, WASM checks, smoke boot, mdBook, cargo-deny, or architecture gates. Use `just fmt-fix` to apply formatting.
+The desktop app is a separate Cargo workspace; root `--all` does not format it. `just ci` runs format (including the desktop workspace), Clippy, Rust tests, and UI tests (the UI job includes the WASM ABI check of the committed module, but not the WASM build or the fresh-vs-committed comparison) - it does **not** run smoke boot, mdBook, cargo-deny, or architecture gates. Use `just fmt-fix` to apply formatting.
 
 Useful focused commands:
 

@@ -13,7 +13,7 @@
 | Session close | Complete | SessionEnd + anchor_with_failover |
 | Architecture gates | Complete | no_std, acyclic, binary-linkage, BINSEC eligibility |
 | TCK runner | Complete | Rust port of run-acp-tck.ps1, lanes A/B/C |
-| CI parity | Partial | verify_acp_vectors.py in nightly; not in PR matrix |
+| CI parity | Complete | `sentinel-ci.yml` runs the core-invariant matrix (3 OS) and `verify_acp_vectors.py` on every PR and push to main |
 
 ## Honest Limitations
 

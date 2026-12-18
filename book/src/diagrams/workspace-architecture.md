@@ -24,16 +24,12 @@ This diagram shows the high-level architecture of the NEXUS-ZT workspace.
 
 The diagram source is at `docs/diagrams/workspace-architecture.dot`.
 
-## Diagrama
-
-![Workspace Architecture](./images/workspace-architecture.png)
-
-## DOT Source
-
-The diagram source is at `docs/diagrams/workspace-architecture.dot`.
-
 Render with:
 
 ```bash
 dot -Tpng docs/diagrams/workspace-architecture.dot -o workspace-architecture.png
 ```
+
+## Diagram
+
+![Workspace Architecture](./images/workspace-architecture.png)

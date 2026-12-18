@@ -12,4 +12,4 @@ NEXUS-SENTINEL must run as a single product across Linux, Windows, and macOS wit
    - `Enforcement` (E0..E3), `Isolation` (I0..I3), `Attestation` (A0..A3), `KeyCustody` (K0..K3).
    - `probe()` determines the actual runtime tier; `declared()` is only the target. If `probe() < declared()`, the runtime degrades honestly and records the verified tier in a `Posture` receipt.
 3. **Regulatory Boundary**: The product is strictly an **evidence and policy control layer**. It never holds funds, settles payments, or acts as a money transmitter.
-4. **Backward Compatibility**: All new receipt fields (`postureRef`, `predecessorRef`, `SessionEnd`) are optional and omitted when absent, preserving byte-for-byte parity with the 17 frozen `v1.1` and `v1.2` vectors.
+4. **Backward Compatibility**: All new receipt fields (`postureRef`, `predecessorRef`, `SessionEnd`) are optional and omitted when absent, preserving byte-for-byte parity with the 18 frozen vectors (13 `v1.1` + 5 `v1.2`).

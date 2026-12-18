@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-d5dd1ddb.js";
+            window.path_to_searchindex_js = "searchindex-9f7b8438.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -198,7 +198,21 @@
 </tbody>
 </table>
 </div>
-<p>The macOS matrix row and a dedicated posture-degradation job required by <code>NEW-DEV-SPEC-00</code> §8 are not present yet.</p>
+<p>The macOS matrix row and a dedicated posture-degradation job required by <code>NEW-DEV-SPEC-00</code> §8 are not present in <code>ci.yml</code> yet. (macOS is covered by <code>sentinel-ci.yml</code> below, not by <code>ci.yml</code>.)</p>
+<h2 id="other-workflows"><a class="header" href="#other-workflows">Other workflows</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Workflow</th><th>Trigger</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td><code>sentinel-ci.yml</code></td><td>Every pull request and push to main</td><td>Core-invariant matrix on ubuntu, windows <strong>and macos</strong>: <code>xtask arch</code>, the invariant-crate tests (<code>nx-receipt-format</code>, <code>nx-assurance</code>, <code>nx-crypto-ct</code>, <code>nx-platform</code>, <code>nx-runtime</code>, <code>nexus-acp</code>), the <code>nexus-acp-nexus</code> lease and anchor tests, and the frozen ACP vector check (<code>verify_acp_vectors.py</code>)</td></tr>
+<tr><td><code>release.yml</code></td><td><code>v*.*.*</code> tags</td><td><code>verify-tag</code> checks the tag against the workspace version, <code>ci</code> reuses <code>ci.yml</code>, then the Windows release job builds <code>nexus-gateway.exe</code>, runs the <code>authMethods</code> preflight, and publishes <code>nexus-gateway-windows-x86_64.zip</code> with its SHA-256</td></tr>
+<tr><td><code>nightly-acp.yml</code></td><td>Daily cron (04:00 UTC) and manual dispatch</td><td>Pinned gate on windows-latest (fmt, Clippy, workspace tests, frozen vectors, 3-lane TCK) that blocks on regression, plus a non-blocking tripwire against upstream <code>main</code> to surface spec drift</td></tr>
+<tr><td><code>audit.yml</code></td><td>Daily, and on changes to a manifest, lock file or <code>deny.toml</code></td><td><code>cargo deny check advisories</code> for the workspace and for <code>apps/nexus-desktop</code></td></tr>
+</tbody>
+</table>
+</div>
 <h2 id="tooling-acceptance"><a class="header" href="#tooling-acceptance">Tooling acceptance</a></h2>
 <div class="table-wrapper">
 <table>

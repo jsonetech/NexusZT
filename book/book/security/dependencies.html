@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-d5dd1ddb.js";
+            window.path_to_searchindex_js = "../searchindex-9f7b8438.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-1673633e.js"></script>
@@ -190,15 +190,27 @@ multiple-versions = "warn"
 wildcards = "allow"
 
 [bans.workspace-dependencies]
-duplicates = "deny"
-unused = "deny"
+duplicates = "warn"
+unused = "warn"
+include-path-dependencies = false
 
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-allow-registry = ["crates.io-index"]
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = []
+
+[licenses]
+# Allow-list of accepted SPDX license expressions: every crate in the lock
+# must be under one of these (dual-licensed crates match if either does).
+allow = [
+    "MIT", "MIT-0", "Apache-2.0", "0BSD", "BSD-2-Clause", "BSD-3-Clause",
+    "ISC", "Unicode-DFS-2016", "Unicode-3.0", "Zlib", "MPL-2.0", "CC0-1.0",
+    "Unlicense", "AGPL-3.0-only", "LicenseRef-Commercial", "WTFPL",
+    "CDLA-Permissive-2.0",
+]
 </code></pre>
+<p>The <code>[bans.workspace-dependencies]</code> rules (<code>duplicates</code>, <code>unused</code>) are warnings: they report drift but do not fail the build. <code>ci.yml</code> runs <code>cargo deny check bans sources</code>; advisories run daily in <code>audit.yml</code>.</p>
 <h2 id="key-dependencies-by-crate"><a class="header" href="#key-dependencies-by-crate">Key Dependencies by Crate</a></h2>
 <div class="table-wrapper">
 <table>

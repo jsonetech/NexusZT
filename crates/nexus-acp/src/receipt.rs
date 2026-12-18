@@ -415,7 +415,7 @@ pub struct ReceiptV12BuildInput<'a> {
     /// Optional reference to the authorizing decision receipt (`seq`, `requestHash`).
     pub decision_ref: Option<&'a DecisionRef>,
     /// Optional reference to the posture receipt this receipt was taken under.
-    /// Omitted from canonical bytes when `None` so the 17 frozen vectors stay identical.
+    /// Omitted from canonical bytes when `None` so the 18 frozen vectors stay identical.
     pub posture_ref: Option<&'a PostureRef>,
     /// Optional gap metadata payload when `kind == ReceiptKind::AuditGap`.
     pub gap: Option<Value>,

@@ -17,15 +17,28 @@ multiple-versions = "warn"
 wildcards = "allow"
 
 [bans.workspace-dependencies]
-duplicates = "deny"
-unused = "deny"
+duplicates = "warn"
+unused = "warn"
+include-path-dependencies = false
 
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-allow-registry = ["crates.io-index"]
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = []
+
+[licenses]
+# Allow-list of accepted SPDX license expressions: every crate in the lock
+# must be under one of these (dual-licensed crates match if either does).
+allow = [
+    "MIT", "MIT-0", "Apache-2.0", "0BSD", "BSD-2-Clause", "BSD-3-Clause",
+    "ISC", "Unicode-DFS-2016", "Unicode-3.0", "Zlib", "MPL-2.0", "CC0-1.0",
+    "Unlicense", "AGPL-3.0-only", "LicenseRef-Commercial", "WTFPL",
+    "CDLA-Permissive-2.0",
+]
 ```
+
+The `[bans.workspace-dependencies]` rules (`duplicates`, `unused`) are warnings: they report drift but do not fail the build. `ci.yml` runs `cargo deny check bans sources`; advisories run daily in `audit.yml`.
 
 ## Key Dependencies by Crate
 

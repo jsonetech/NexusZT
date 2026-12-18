@@ -3,7 +3,7 @@
 #
 # Hard failures (exit 1):
 #   - a relative Markdown link or image path that does not resolve
-#   - a book/SUMMARY.md entry that points to a missing file
+#   - a book/src/SUMMARY.md entry that points to a missing file
 #
 # Warnings (never fail):
 #   - a justfile recipe or CI job that AGENTS.md does not mention
@@ -50,9 +50,16 @@ fi
 # 1. Relative links and images resolve.
 for file in "${md_files[@]}"; do
   dir="$(dirname "$file")"
-  # Inline links/images: ](target) and reference-style defs: ]: target
-  grep -o -E '\]\([^)#]+\)|\]: *[^ ]+' "$file" 2>/dev/null \
-    | sed -E 's/^\]\(//; s/\)$//; s/^\]: *//' \
+  # Fenced code blocks are skipped: they hold commands and examples, not links.
+  # Inline links/images are ](target); reference-style definitions are only
+  # recognized at the start of a line ([label]: target), so prose that happens
+  # to contain "]: word" is not mistaken for a link.
+  awk '
+    /^[[:space:]]*(```|~~~)/ { fence = !fence; next }
+    !fence
+  ' "$file" 2>/dev/null \
+    | grep -o -E '\]\([^)#]+\)|^\[[^]]+\]: *[^ ]+' \
+    | sed -E 's/^\]\(//; s/\)$//; s/^\[[^]]*\]: *//; s/ "[^"]*"$//' \
     | while IFS= read -r target; do
         case "$target" in
           ''|'#'*|http://*|https://*|mailto:*|tel:*|data:*|\<*|\>* ) continue ;;
@@ -96,7 +103,7 @@ fi
 
 # 4. Generated HTML freshness (warn only).
 if [ -d book/book ] && [ -d book/src ]; then
-  newest_src="$(find book/src book/SUMMARY.md -newer book/book/index.html -type f 2>/dev/null | head -n 1 || true)"
+  newest_src="$(find book/src -newer book/book/index.html -type f 2>/dev/null | head -n 1 || true)"
   [ -n "$newest_src" ] && warn "book/book/ is older than $newest_src; rebuild with: cd book && mdbook build"
 fi
 

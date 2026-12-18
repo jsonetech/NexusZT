@@ -19,9 +19,12 @@ this repository, and it must not stop an unrelated fix from being released. The 
 it instead, and a pull request that changes the dependencies fails if it leaves a vulnerable
 crate in.
 
-`licenses` is not checked. An allow-list has to be built from the licence of every crate in the
-lock, which needs the crates.io index; until it exists, do not run a bare `cargo deny check`
-(without a list it rejects every crate).
+`licenses` is checked against an allow-list: `[licenses] allow` in `deny.toml` names the accepted
+SPDX expressions (MIT, Apache-2.0, BSD, ISC, MPL-2.0, Unicode, Zlib, CC0-1.0, Unlicense and a few
+others), and a crate under any other licence is rejected by `cargo deny check licenses`. The
+workflows run `bans sources` and `advisories`, so run the licence check locally when changing
+dependencies. The `[bans.workspace-dependencies]` rules (`duplicates`, `unused`) are warnings:
+they report drift in the shared-dependency policy but do not fail the build.
 
 Run the checks locally:
 
@@ -98,7 +101,6 @@ lists optional dependencies) but not in a default build.
   input) before `max_input_bytes` is checked, so the limit does not bound its cost. With the
   committed wasm, 120 KB of `{"a":` repeated takes about 3.6 s and 140 KB of `[{a: ` about 13.8 s.
   Reject oversized input before detecting, and replace the parser in the same change.
-* **Licences** (see above).
 * **`cargo-deny` has not been run on this configuration**: the files were checked against the
   cargo-deny 0.22.2 documentation and source, and the advisory results above come from reading
   the RustSec database directly. The first run of `audit.yml` and the `deny` job is the real test.
@@ -107,6 +109,7 @@ lists optional dependencies) but not in a default build.
 
 * Declare it in `[workspace.dependencies]` of the root `Cargo.toml` as soon as a second crate
   needs it, and inherit it with `name.workspace = true` (extra `features` can be added per crate).
-  `bans.workspace-dependencies` fails the build otherwise, and also when an entry there is unused.
+  `bans.workspace-dependencies` warns about a duplicate or an unused entry there (it does not
+  fail the build).
 * Keep `Cargo.lock` committed and build with `--locked`, as CI does.
 * A new advisory ignore needs a `reason` and an `expiry`, and a paragraph in this file.

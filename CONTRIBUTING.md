@@ -32,7 +32,7 @@ cargo test --workspace --locked
 node --test tests/ui/*.test.mjs
 ```
 
-`just ci` runs only root format, Clippy, Rust tests, and UI tests. It does not run the desktop format check, WASM checks, smoke boot, mdBook, cargo-deny, or the architecture gates.
+`just ci` runs format (including the desktop workspace), Clippy, Rust tests, and UI tests. The UI job includes the WASM ABI check of the committed module, but not the WASM build or the fresh-vs-committed comparison. It does not run smoke boot, mdBook, cargo-deny, or the architecture gates.
 
 Focused iteration is encouraged: `cargo test -p <crate> --locked` or `cargo test -p <crate> --lib <filter> --locked`.
 

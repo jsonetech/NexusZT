@@ -1,5 +1,7 @@
 # V0-Canal CI, Audit Completeness & TCK Optimization Implementation Plan
 
+> **Status: completed; superseded.** Kept as a historical record. The registry scripts it names (`build_registry.py`, `verify_agents.py`) never landed in this repository: registry validation is external tooling, so those steps are not reproducible from this checkout.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ship the V0-canal ACP Registry release & nightly drift-detection pipelines (with real `authMethods` handshake preflight), close the audit-completeness blind spots on unpermissioned `fs/*`/`terminal/*`/subagent/fork/replay paths, and optimize the 3-lane `acp-tck` runner and fixture.
