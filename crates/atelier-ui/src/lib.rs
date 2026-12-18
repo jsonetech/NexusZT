@@ -12,6 +12,9 @@
 //! - `hydrate`: attach interactivity in the browser. Build the WASM client with
 //!   `--no-default-features --features hydrate`.
 //!
+//! `tauri` is an addition to `hydrate`, not a render mode: it enables the IPC
+//! export bridge for the desktop shell (`--features hydrate,tauri`).
+//!
 //! Exactly one mode must be active per build target.
 
 #![forbid(unsafe_code)]
@@ -47,7 +50,10 @@ pub use components::shell::{AppShell, WorkspaceOutlet};
 pub use components::studio::StudioWorkspace;
 pub use export::{compute_export, ExportOutput, ExportTab};
 pub use platform::{
-    default_export_platform, provide_export_platform, use_export_platform, ExportPlatform,
-    ExportPlatformError, SharedExportPlatform,
+    default_export_platform, export_platform_for, provide_export_platform, select_export_platform,
+    use_export_platform, ExportPlatform, ExportPlatformError, ExportPlatformKind,
+    SharedExportPlatform,
 };
+#[cfg(feature = "tauri")]
+pub use platform::{tauri_export_available, TauriExportPlatform};
 pub use store::{provide_studio_store, use_studio_store, StudioStore};

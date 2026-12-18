@@ -46,6 +46,9 @@ hydrate = [
     "dep:web-sys",
     "dep:js-sys",
 ]
+# The Tauri desktop shell: hydration plus the IPC export bridge. The
+# `web-sys`/`js-sys` bindings arrive through `hydrate`.
+tauri = ["hydrate"]
 
 # The browser entry point. It is only meaningful for the `hydrate` render mode,
 # so Cargo skips it entirely for the default `ssr` library build and its tests.
