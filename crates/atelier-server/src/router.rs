@@ -1,12 +1,22 @@
-//! Axum router of the Atelier HTTP surface.
+//! Axum routers of the Atelier HTTP surface.
 //!
-//! The router is mounted by `nexus-gateway`. It intentionally ships no
-//! authentication layer of its own: when mounted under the gateway, the global
-//! Bearer layer protects every route, including the `/api/resources/*`,
-//! `/api/atelier/*`, and the growth report/delete handlers composed here. The
-//! growth collector and tracker are public by design (their CORS allowlist
-//! lives in [`AtelierState`]), so the gateway wiring must exempt exactly those
-//! two paths and protect every other route.
+//! The routers are mounted by `nexus-gateway` and ship no authentication layer
+//! of their own:
+//!
+//! - [`public_router`] holds the two public growth endpoints: `POST`/`OPTIONS
+//!   /api/growth/collect` and `GET /api/growth/tracker.js`. The gateway mounts
+//!   it BEFORE its Bearer layer, so a website can beacon events and serve its
+//!   tracker without a token.
+//! - [`router`] holds every protected route: the resource catalog, the studio
+//!   library, and the owner-scoped growth management endpoints. The gateway
+//!   mounts it INSIDE its Bearer layer, and that layer inserts the caller's
+//!   `GrowthOwnerId` into the request extensions; the handlers read it from
+//!   there and never from a body or query string.
+//! - [`all_routes`] merges both for tests and single-app consumers that do
+//!   their own auth wiring.
+//!
+//! The public growth CORS allowlist lives in [`AtelierState`] and is exact
+//! match: no endpoint ever answers `Access-Control-Allow-Origin: *`.
 
 use axum::extract::DefaultBodyLimit;
 use axum::routing::{delete, get, post};
@@ -18,9 +28,39 @@ use crate::projects;
 use crate::resources;
 use crate::state::AtelierState;
 
-/// Builds the Atelier router over the given state.
+/// Builds the public Atelier router over the given state.
+///
+/// It contains only the growth collector and tracker, which are public by
+/// design and must be mounted before the gateway's authentication layer. The
+/// collector body is capped at 64 KiB, matching the TypeScript server.
+pub fn public_router(state: AtelierState) -> Router {
+    let mut router: Router<AtelierState> = Router::new();
+
+    // The growth routes need the analytics store; without it they stay
+    // unmounted instead of answering with a half-configured surface.
+    if state.growth().is_some() {
+        router = router
+            .route(
+                "/api/growth/collect",
+                post(growth::collect)
+                    .options(growth::collect_options)
+                    // The TypeScript server capped collector bodies at 64kb.
+                    .layer(DefaultBodyLimit::max(64 * 1024)),
+            )
+            .route("/api/growth/tracker.js", get(growth::tracker));
+    }
+
+    router.with_state(state)
+}
+
+/// Builds the protected Atelier router over the given state.
+///
+/// It contains the resource catalog, the studio library, and the growth
+/// management endpoints. Mount it inside the gateway's Bearer layer, which must
+/// insert a `GrowthOwnerId` into the request extensions for every request that
+/// reaches a growth handler.
 pub fn router(state: AtelierState) -> Router {
-    let mut router = Router::new()
+    let mut router: Router<AtelierState> = Router::new()
         .route("/api/resources/catalog", get(resources::catalog))
         .route("/api/resources/bundle", get(resources::bundle))
         .route("/api/resources/snippet", get(resources::snippet))
@@ -59,21 +99,27 @@ pub fn router(state: AtelierState) -> Router {
             get(freelancer::list_calendar).put(freelancer::save_calendar),
         );
 
-    // The growth routes need the analytics store; without it they stay
-    // unmounted instead of answering with a half-configured surface.
+    // Owner-scoped growth management: every handler reads the owner from the
+    // request extension inserted by the auth layer above this router.
     if state.growth().is_some() {
         router = router
             .route(
-                "/api/growth/collect",
-                post(growth::collect)
-                    .options(growth::collect_options)
-                    // The TypeScript server capped collector bodies at 64kb.
-                    .layer(DefaultBodyLimit::max(64 * 1024)),
+                "/api/growth/sites",
+                get(growth::list_sites).post(growth::register_site),
             )
+            .route("/api/growth/sites/{site_id}", delete(growth::delete_site))
             .route("/api/growth/report", get(growth::report))
-            .route("/api/growth/events", delete(growth::clear))
-            .route("/api/growth/tracker.js", get(growth::tracker));
+            .route("/api/growth/events", delete(growth::clear));
     }
 
     router.with_state(state)
+}
+
+/// Merges the public and protected routers into one application.
+///
+/// Convenience for tests and single-app consumers: production wiring mounts
+/// [`public_router`] before its auth layer and [`router`] inside it, never
+/// this combined router.
+pub fn all_routes(state: AtelierState) -> Router {
+    public_router(state.clone()).merge(router(state))
 }

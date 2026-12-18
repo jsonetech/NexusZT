@@ -8,8 +8,8 @@
 //!
 //! Feature layout (no feature is enabled by default):
 //! - `server`: native adapters ([`SqliteProjectRepository`],
-//!   [`SqliteFreelancerRepository`], [`FilesystemResourceCatalog`]) used by
-//!   `atelier-server` and the gateway.
+//!   [`SqliteFreelancerRepository`], [`SqliteGrowthRepository`],
+//!   [`FilesystemResourceCatalog`]) used by `atelier-server` and the gateway.
 //! - `wasm`: browser-hosted adapters ([`BrowserPlatformStorage`],
 //!   [`LocalStorageFreelancerRepository`]) for WASM builds. This feature is for
 //!   platform capabilities, not UI business logic: `atelier-ui` never depends

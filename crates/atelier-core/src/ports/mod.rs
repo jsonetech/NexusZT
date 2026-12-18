@@ -16,6 +16,7 @@ pub mod error;
 pub use dto::{
     BrandExtractRequest, BrandExtractResult, BrandStyleEntry, CollectedEvent, ComposeCatalogEntry,
     ComposeRequest, ComposeStyleEntry, Favorites, FontCollectionRef, GrowthEventInput,
+    GrowthOwnerId, GrowthSite,
 };
 pub use error::{AiError, GrowthError, ResourceError, StorageError, StoreError};
 
@@ -75,23 +76,67 @@ pub trait ProjectRepository: Send + Sync {
 }
 
 /// Storage and aggregation of first-party growth events.
+///
+/// Sites are registered per owner before events are collected: an event for an
+/// unknown site is rejected with [`GrowthError::SiteNotFound`] and never
+/// registers the site implicitly. Every read or destructive operation is
+/// scoped to the [`GrowthOwnerId`] supplied by the caller, and a site owned by
+/// somebody else behaves exactly like a missing one.
 pub trait GrowthRepository: Send + Sync {
     /// Stores one event and returns its assigned identifier and quality.
+    ///
+    /// The event is rejected with [`GrowthError::SiteNotFound`] when its site
+    /// is not registered.
     fn collect(&self, event: GrowthEventInput) -> Result<CollectedEvent, GrowthError>;
 
-    /// Builds the aggregate report of one site for a range and quality filter.
+    /// Registers a site for an owner and returns the stored record.
+    ///
+    /// Fails with [`GrowthError::SiteAlreadyExists`] when the site identifier
+    /// is already taken, even by another owner.
+    fn register_site(
+        &self,
+        owner: &GrowthOwnerId,
+        site_id: &str,
+        label: &str,
+    ) -> Result<GrowthSite, GrowthError>;
+
+    /// Lists the sites owned by `owner`, newest first.
+    fn list_sites(&self, owner: &GrowthOwnerId) -> Result<Vec<GrowthSite>, GrowthError>;
+
+    /// Returns the owner of a site, or `None` when it is not registered.
+    ///
+    /// The server compares it with the authenticated owner and answers `404`
+    /// on mismatch, so ownership never leaks to the client.
+    fn owner_of(&self, site_id: &str) -> Result<Option<GrowthOwnerId>, GrowthError>;
+
+    /// Deletes one owned site and, by cascade, every stored event of it.
+    ///
+    /// A missing or non-owned site is [`GrowthError::SiteNotFound`].
+    fn delete_site(&self, owner: &GrowthOwnerId, site_id: &str) -> Result<(), GrowthError>;
+
+    /// Builds the aggregate report of one owned site for a range and quality
+    /// filter.
+    ///
+    /// A missing or non-owned site is [`GrowthError::SiteNotFound`].
     fn report(
         &self,
+        owner: &GrowthOwnerId,
         site_id: &str,
         range: GrowthRange,
         quality: GrowthTrafficQuality,
     ) -> Result<GrowthReportSummary, GrowthError>;
 
-    /// Deletes every stored event of a site.
-    fn clear(&self, site_id: &str) -> Result<(), GrowthError>;
+    /// Deletes every stored event of one owned site.
+    ///
+    /// A missing or non-owned site is [`GrowthError::SiteNotFound`].
+    fn clear(&self, owner: &GrowthOwnerId, site_id: &str) -> Result<(), GrowthError>;
 
-    /// Returns the tracker JavaScript for one site.
-    fn tracker_script(&self, site_id: &str) -> Result<String, GrowthError>;
+    /// Returns the tracker JavaScript of one site, or `None` when the site is
+    /// not registered.
+    ///
+    /// The script only embeds the public site identifier, so this stays
+    /// owner-agnostic; `None` lets the server answer `404`.
+    fn tracker_script(&self, site_id: &str) -> Result<Option<String>, GrowthError>;
 }
 
 /// Persistence of the freelancer workspace: CRM, kanban, habits, and calendar.

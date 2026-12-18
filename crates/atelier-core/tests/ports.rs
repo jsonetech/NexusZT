@@ -21,8 +21,9 @@ use atelier_core::model::{
 use atelier_core::ports::{
     AiError, AiGateway, BrandExtractRequest, BrandExtractResult, BrandStyleEntry, CollectedEvent,
     ComposeCatalogEntry, ComposeRequest, ComposeStyleEntry, Favorites, FontCollectionRef,
-    FreelancerRepository, GrowthError, GrowthEventInput, GrowthRepository, PlatformStorage,
-    ProjectRepository, ResourceCatalogPort, ResourceError, StorageError, StoreError,
+    FreelancerRepository, GrowthError, GrowthEventInput, GrowthOwnerId, GrowthRepository,
+    GrowthSite, PlatformStorage, ProjectRepository, ResourceCatalogPort, ResourceError,
+    StorageError, StoreError,
 };
 
 // ── Mocks ───────────────────────────────────────────────────────────────────
@@ -155,36 +156,118 @@ impl ProjectRepository for MockProjects {
 
 #[derive(Default)]
 struct MockGrowth {
-    events: Mutex<Vec<CollectedEvent>>,
+    sites: Mutex<Vec<GrowthSite>>,
+    events: Mutex<Vec<(String, CollectedEvent)>>,
+}
+
+impl MockGrowth {
+    fn owner_of_site(&self, site_id: &str) -> Option<GrowthOwnerId> {
+        self.sites
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|site| site.site_id == site_id)
+            .map(|site| site.owner_id.clone())
+    }
+
+    fn require_owner(&self, owner: &GrowthOwnerId, site_id: &str) -> Result<(), GrowthError> {
+        if self.owner_of_site(site_id).as_ref() == Some(owner) {
+            Ok(())
+        } else {
+            Err(GrowthError::SiteNotFound(site_id.to_string()))
+        }
+    }
 }
 
 impl GrowthRepository for MockGrowth {
-    fn collect(&self, _event: GrowthEventInput) -> Result<CollectedEvent, GrowthError> {
+    fn collect(&self, event: GrowthEventInput) -> Result<CollectedEvent, GrowthError> {
+        if self.owner_of_site(&event.site_id).is_none() {
+            return Err(GrowthError::SiteNotFound(event.site_id));
+        }
         let mut events = self.events.lock().unwrap();
         let collected = CollectedEvent {
             id: format!("ev-{}", events.len() + 1),
             quality: GrowthTrafficClass::Human,
         };
-        events.push(collected.clone());
+        events.push((event.site_id, collected.clone()));
         Ok(collected)
+    }
+
+    fn register_site(
+        &self,
+        owner: &GrowthOwnerId,
+        site_id: &str,
+        label: &str,
+    ) -> Result<GrowthSite, GrowthError> {
+        let mut sites = self.sites.lock().unwrap();
+        if sites.iter().any(|site| site.site_id == site_id) {
+            return Err(GrowthError::SiteAlreadyExists(site_id.to_string()));
+        }
+        let site = GrowthSite {
+            site_id: site_id.to_string(),
+            owner_id: owner.clone(),
+            label: label.to_string(),
+            created_at: "2026-12-18T00:00:00.000Z".to_string(),
+        };
+        sites.push(site.clone());
+        Ok(site)
+    }
+
+    fn list_sites(&self, owner: &GrowthOwnerId) -> Result<Vec<GrowthSite>, GrowthError> {
+        Ok(self
+            .sites
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|site| &site.owner_id == owner)
+            .cloned()
+            .collect())
+    }
+
+    fn owner_of(&self, site_id: &str) -> Result<Option<GrowthOwnerId>, GrowthError> {
+        Ok(self.owner_of_site(site_id))
+    }
+
+    fn delete_site(&self, owner: &GrowthOwnerId, site_id: &str) -> Result<(), GrowthError> {
+        self.require_owner(owner, site_id)?;
+        self.sites
+            .lock()
+            .unwrap()
+            .retain(|site| site.site_id != site_id);
+        self.events
+            .lock()
+            .unwrap()
+            .retain(|(stored_site, _)| stored_site != site_id);
+        Ok(())
     }
 
     fn report(
         &self,
+        owner: &GrowthOwnerId,
         site_id: &str,
         range: GrowthRange,
         quality: GrowthTrafficQuality,
     ) -> Result<GrowthReportSummary, GrowthError> {
+        self.require_owner(owner, site_id)?;
         Ok(empty_report(site_id, range, quality))
     }
 
-    fn clear(&self, _site_id: &str) -> Result<(), GrowthError> {
-        self.events.lock().unwrap().clear();
+    fn clear(&self, owner: &GrowthOwnerId, site_id: &str) -> Result<(), GrowthError> {
+        self.require_owner(owner, site_id)?;
+        self.events
+            .lock()
+            .unwrap()
+            .retain(|(stored_site, _)| stored_site != site_id);
         Ok(())
     }
 
-    fn tracker_script(&self, site_id: &str) -> Result<String, GrowthError> {
-        Ok(format!("window.AtelierGrowth={{siteId:\"{site_id}\"}};"))
+    fn tracker_script(&self, site_id: &str) -> Result<Option<String>, GrowthError> {
+        if self.owner_of_site(site_id).is_none() {
+            return Ok(None);
+        }
+        Ok(Some(format!(
+            "window.AtelierGrowth={{siteId:\"{site_id}\"}};"
+        )))
     }
 }
 
@@ -331,8 +414,15 @@ fn ports_are_object_safe_and_thread_safe() {
 
     assert!(resources.catalog().is_ok());
     assert!(projects.list().unwrap().is_empty());
+    let growth_owner = GrowthOwnerId::new("tests").unwrap();
+    assert!(growth.register_site(&growth_owner, "site", "Site").is_ok());
     assert!(growth
-        .report("site", GrowthRange::Days30, GrowthTrafficQuality::All)
+        .report(
+            &growth_owner,
+            "site",
+            GrowthRange::Days30,
+            GrowthTrafficQuality::All
+        )
         .is_ok());
     assert!(freelancer.clients().unwrap().is_empty());
     assert!(ai
@@ -404,21 +494,68 @@ fn project_repository_mock_round_trips_state() {
 #[test]
 fn growth_repository_mock_collects_and_reports() {
     let repo: Box<dyn GrowthRepository> = Box::new(MockGrowth::default());
+    let owner = GrowthOwnerId::new("owner-a").unwrap();
+    let intruder = GrowthOwnerId::new("owner-b").unwrap();
+
+    let site = repo.register_site(&owner, "site", "Demo").unwrap();
+    assert_eq!(site.site_id, "site");
+    assert_eq!(repo.list_sites(&owner).unwrap(), vec![site]);
+    assert_eq!(repo.owner_of("site").unwrap(), Some(owner.clone()));
+    assert_eq!(
+        repo.register_site(&owner, "site", "Again").unwrap_err(),
+        GrowthError::SiteAlreadyExists("site".to_string())
+    );
 
     let collected = repo.collect(sample_growth_event()).unwrap();
     assert_eq!(collected.id, "ev-1");
     assert_eq!(collected.quality, GrowthTrafficClass::Human);
 
     let report = repo
-        .report("site", GrowthRange::Days7, GrowthTrafficQuality::Human)
+        .report(
+            &owner,
+            "site",
+            GrowthRange::Days7,
+            GrowthTrafficQuality::Human,
+        )
         .unwrap();
     assert_eq!(report.site_id, "site");
     assert_eq!(report.range, GrowthRange::Days7);
     assert_eq!(report.total_events, 0.0);
 
-    assert!(repo.tracker_script("site").unwrap().contains("site"));
+    assert!(repo
+        .tracker_script("site")
+        .unwrap()
+        .unwrap()
+        .contains("site"));
+    assert_eq!(repo.tracker_script("other").unwrap(), None);
 
-    repo.clear("site").unwrap();
+    // Another owner sees the site as missing, for every scoped operation.
+    assert_eq!(
+        repo.report(
+            &intruder,
+            "site",
+            GrowthRange::Days7,
+            GrowthTrafficQuality::All
+        )
+        .unwrap_err(),
+        GrowthError::SiteNotFound("site".to_string())
+    );
+    assert_eq!(
+        repo.clear(&intruder, "site").unwrap_err(),
+        GrowthError::SiteNotFound("site".to_string())
+    );
+    assert_eq!(
+        repo.delete_site(&intruder, "site").unwrap_err(),
+        GrowthError::SiteNotFound("site".to_string())
+    );
+
+    repo.clear(&owner, "site").unwrap();
+    repo.delete_site(&owner, "site").unwrap();
+    assert_eq!(repo.owner_of("site").unwrap(), None);
+    assert_eq!(
+        repo.collect(sample_growth_event()).unwrap_err(),
+        GrowthError::SiteNotFound("site".to_string())
+    );
 }
 
 #[test]
@@ -537,6 +674,51 @@ fn collected_event_round_trips() {
 }
 
 #[test]
+fn growth_owner_id_validates_and_normalizes() {
+    assert_eq!(
+        GrowthOwnerId::new("  tenant-a  ").unwrap().as_str(),
+        "tenant-a"
+    );
+    assert_eq!(
+        GrowthOwnerId::new("tenant-a").unwrap(),
+        GrowthOwnerId::new("tenant-a").unwrap()
+    );
+
+    for raw in ["", "   ", "\t\n"] {
+        assert!(
+            matches!(GrowthOwnerId::new(raw), Err(GrowthError::InvalidOwner(_))),
+            "input {raw:?}"
+        );
+    }
+
+    let max = "o".repeat(GrowthOwnerId::MAX_LEN);
+    let too_long = "o".repeat(GrowthOwnerId::MAX_LEN + 1);
+    assert!(GrowthOwnerId::new(max).is_ok());
+    assert!(matches!(
+        GrowthOwnerId::new(too_long),
+        Err(GrowthError::InvalidOwner(_))
+    ));
+}
+
+#[test]
+fn growth_site_round_trips_and_validates_the_owner_on_deserialize() {
+    let site = GrowthSite {
+        site_id: "site-a".to_string(),
+        owner_id: GrowthOwnerId::new("tenant-a").unwrap(),
+        label: "Site A".to_string(),
+        created_at: "2026-12-18T00:00:00.000Z".to_string(),
+    };
+    assert_eq!(
+        serde_json::to_string(&site).unwrap(),
+        r#"{"siteId":"site-a","ownerId":"tenant-a","label":"Site A","createdAt":"2026-12-18T00:00:00.000Z"}"#
+    );
+    round_trip(&site);
+
+    let invalid = r#"{"siteId":"site-a","ownerId":"   ","label":"","createdAt":""}"#;
+    assert!(serde_json::from_str::<GrowthSite>(invalid).is_err());
+}
+
+#[test]
 fn compose_request_round_trips() {
     let request = ComposeRequest {
         brief: "Launch a studio".to_string(),
@@ -633,6 +815,22 @@ fn error_display_messages_are_stable() {
     assert_eq!(
         GrowthError::ReportFailed("bad range".to_string()).to_string(),
         "growth report failed: bad range"
+    );
+    assert_eq!(
+        GrowthError::InvalidOwner("empty".to_string()).to_string(),
+        "invalid growth owner: empty"
+    );
+    assert_eq!(
+        GrowthError::InvalidSiteId("bad site".to_string()).to_string(),
+        "invalid growth site id: bad site"
+    );
+    assert_eq!(
+        GrowthError::SiteNotFound("site-a".to_string()).to_string(),
+        "growth site not found: site-a"
+    );
+    assert_eq!(
+        GrowthError::SiteAlreadyExists("site-a".to_string()).to_string(),
+        "growth site already exists: site-a"
     );
 
     assert_eq!(
