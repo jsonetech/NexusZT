@@ -2,7 +2,7 @@
 
 ## Workspace layout
 
-The root workspace (`Cargo.toml`) has 24 members: `crates/*`, `libs/nx-receipt-format`, and `xtask`.
+The root workspace (`Cargo.toml`) has 23 members: `crates/*`, `libs/nx-receipt-format`, and `xtask`.
 
 - **Invariant layer** (portable): `nexus-acp` (gate-enforced dependency-free), `nx-assurance` and `nx-crypto-ct` (gate-enforced `no_std`), `libs/nx-receipt-format`.
 - **Mechanism layer**: `nx-platform` — the single platform crate; `nx-runtime`.
