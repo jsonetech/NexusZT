@@ -50,6 +50,22 @@ All receipts use `canonical_strict`:
 * `consistency_proof` / `verify_consistency` (§2.1.4): prove a newer tree extends an older one
 * Tested against the known Certificate Transparency tree heads for the eight-leaf corpus
 
+## Anchor Observability
+
+`anchor_pending_total` (counter, registered in the gateway's Prometheus registry) counts anchor publications that failed closed because no TSA produced a valid token. Any increase means checkpoints are not reaching the witness, so the attestation has dropped to operator-only. Recommended alert:
+
+```yaml
+- alert: AnchorPending
+  expr: increase(anchor_pending_total[5m]) > 0
+  for: 5m
+  labels: { severity: page }
+  annotations:
+    summary: "ACP checkpoints are not being anchored"
+    description: "anchor_pending_total increased: the TSA failed closed for at least one checkpoint."
+```
+
+The `[acp.anchor]` configuration section types the anchor settings: `enabled`, `providers` (TSA URLs tried in order), `roots_file` (trusted TSA roots), `timeout_secs`, `checkpoint_interval_secs` and `require_anchor` (default `true`: fail closed instead of degrading).
+
 ## See Also
 
 * [Evidence Chain](../diagrams/receipt-evidence-chain.md)

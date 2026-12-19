@@ -5,12 +5,42 @@
 //! verification primitives, this module owns the external publication.
 
 pub mod aggregator;
+pub mod double_signer;
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use nexus_acp::anchor::{anchor_with_failover, AnchorStatus, TsaResponse};
 use nexus_acp::spi::{Anchor, AnchorError, AnchorReceipt, Checkpoint};
 use nexus_acp::{append_line_durably, encode_hex};
+use prometheus::IntCounter;
+
+/// Process-wide `anchor_pending_total` counter, registered once in the metrics registry.
+static ANCHOR_PENDING_TOTAL: OnceLock<IntCounter> = OnceLock::new();
+
+/// Registers (once per process) and returns the `anchor_pending_total` counter.
+///
+/// It counts anchor publications that failed closed: no TSA produced a valid
+/// token. A sustained increase means checkpoints are not reaching a third
+/// party and the log is temporarily operator-only.
+pub fn anchor_pending_counter(registry: &prometheus::Registry) -> prometheus::Result<IntCounter> {
+    if let Some(counter) = ANCHOR_PENDING_TOTAL.get() {
+        return Ok(counter.clone());
+    }
+    let counter = IntCounter::new(
+        "anchor_pending_total",
+        "Anchor publications that failed closed (no TSA produced a valid token).",
+    )?;
+    registry.register(Box::new(counter.clone()))?;
+    let _ = ANCHOR_PENDING_TOTAL.set(counter.clone());
+    Ok(counter)
+}
+
+fn record_anchor_pending() {
+    if let Some(counter) = ANCHOR_PENDING_TOTAL.get() {
+        counter.inc();
+    }
+}
 
 /// Anchors checkpoints with an RFC 3161 TSA and fails closed.
 ///
@@ -43,9 +73,12 @@ where
                 },
                 token: tsa_token,
             }),
-            AnchorStatus::Pending { reason, .. } => Err(AnchorError(format!(
-                "the TSA could not anchor the checkpoint: {reason}"
-            ))),
+            AnchorStatus::Pending { reason, .. } => {
+                record_anchor_pending();
+                Err(AnchorError(format!(
+                    "the TSA could not anchor the checkpoint: {reason}"
+                )))
+            }
         }
     }
 }
@@ -179,5 +212,22 @@ mod tests {
             })
         };
         assert!(TsaAnchor::new(wrong_imprint).publish(&checkpoint).is_err());
+    }
+
+    #[test]
+    fn a_pending_anchor_increments_the_pending_counter() {
+        let registry = prometheus::Registry::new();
+        let counter = anchor_pending_counter(&registry).expect("the counter registers");
+        let before = counter.get();
+        let pending = |_: &[u8; 32]| Err("tsa down");
+        let checkpoint = Checkpoint {
+            tree_size: 1,
+            root: [1u8; 32],
+        };
+        assert!(TsaAnchor::new(pending).publish(&checkpoint).is_err());
+        assert!(
+            counter.get() > before,
+            "a fail-closed publication is counted"
+        );
     }
 }

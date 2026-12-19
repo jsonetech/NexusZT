@@ -110,6 +110,48 @@ pub struct Config {
     pub cache: ResponseCacheConfig,
     /// Per-user token budget enforced before an upstream model is called.
     pub budget: BudgetConfig,
+    /// ACP anchoring settings.
+    pub acp: Option<AcpConfig>,
+}
+
+/// ACP (Agent Client Protocol) settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct AcpConfig {
+    /// External anchoring of receipt checkpoints.
+    pub anchor: AnchorConfig,
+}
+
+/// External anchor settings for receipt checkpoints.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AnchorConfig {
+    /// Whether checkpoints are anchored at all.
+    pub enabled: bool,
+    /// TSA endpoints, tried in order until one returns a valid token.
+    pub providers: Vec<String>,
+    /// PEM bundle of the TSA roots the gateway trusts.
+    pub roots_file: Option<PathBuf>,
+    /// Per-provider request timeout, in seconds.
+    pub timeout_secs: u64,
+    /// How often a checkpoint is published, in seconds.
+    pub checkpoint_interval_secs: u64,
+    /// Whether an anchor failure must fail the operation closed instead of
+    /// degrading silently to an operator-only log.
+    pub require_anchor: bool,
+}
+
+impl Default for AnchorConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            providers: Vec::new(),
+            roots_file: None,
+            timeout_secs: 10,
+            checkpoint_interval_secs: 60,
+            require_anchor: true,
+        }
+    }
 }
 
 impl Config {

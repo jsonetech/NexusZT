@@ -6,3 +6,6 @@
 *.logrotate text eol=lf
 *.template text eol=lf
 justfile text eol=lf
+
+# Timestamp fixtures are the byte-exact inputs of a signed token: never convert their line endings.
+crates/nexus-gateway/tests/fixtures/** -text

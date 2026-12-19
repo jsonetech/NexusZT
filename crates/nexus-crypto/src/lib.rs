@@ -32,6 +32,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+pub mod ml_dsa;
 mod signing;
 mod tls;
 
