@@ -59,3 +59,50 @@ An auditor reads the bucket and checks:
 A smaller `tree_size` for the same log is the same truncation signal that
 `AnchorAggregator` refuses with `TruncatedLog` and that
 `recover_chains_anchored` reports as `ChainFork`.
+
+## Future implementation: SigV4 over reqwest
+
+The production witness client signs S3 requests itself with AWS Signature
+Version 4 on top of `reqwest` (already a nexus-gateway dependency), not with
+`aws-sdk-s3`.
+
+**Why not aws-sdk-s3.** It brings the whole aws-smithy/aws-config tree
+(credential providers, retries, pagination, presigning) for what is one PUT per
+checkpoint plus the auditor's GET/LIST. That tree is a large compile-time and
+supply-chain cost that `cargo deny` would have to vet, against this
+repository's policy of keeping dependency closures small - the same reasoning
+that chose the RustCrypto TSA stack.
+
+**What to implement** (~100-150 lines, fully specified by AWS):
+
+- `canonical_request`: method, canonical URI (each path segment URI-encoded
+  exactly once), canonical query string (parameters sorted and encoded),
+  canonical headers (lowercase names, trimmed values, sorted, each as
+  `name:value\n`), the signed-headers list, and the payload hash.
+- `string_to_sign`: `AWS4-HMAC-SHA256\n<amz-date>\n<scope>\n<sha256(canonical_request)>`
+  where scope is `<date>/<region>/s3/aws4_request`.
+- `signing_key`: the HMAC-SHA256 chain `AWS4<secret>` -> date -> region ->
+  service -> `aws4_request`.
+- Headers on every request: `host`, `x-amz-date`, `x-amz-content-sha256`
+  (hex SHA-256 of the body, available through `sha2`), and
+  `Authorization: AWS4-HMAC-SHA256 Credential=<key>/<scope>, SignedHeaders=...,
+  Signature=<hex>`.
+
+**Object Lock headers** on the PUT: `x-amz-object-lock-mode: COMPLIANCE` and
+`x-amz-object-lock-retain-until-date: <ISO 8601>`; the bucket must be created
+with versioning and object lock enabled.
+
+**Credentials** come from the gateway configuration (access key id, secret
+key, region, bucket, endpoint) - no credential chain in the first version -
+and the witness account is configured outside the repository.
+
+**Operations needed**: `PutObject` (one record per checkpoint), `GetObject`
+and `ListObjectsV2` (auditor read-back).
+
+**Verification.** Sign requests against the AWS SigV4 test vectors, then do a
+round-trip against a local S3-compatible server (for example MinIO) in a test
+skipped when the server is absent; object-lock behaviour itself can only be
+verified against a real locked bucket.
+
+**Prerequisite.** The locked bucket in a separate account. Until it exists the
+client can be written and unit-tested but not exercised end to end.

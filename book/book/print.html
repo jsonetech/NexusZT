@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-87bde0ea.js";
+            window.path_to_searchindex_js = "searchindex-74aa6657.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -733,10 +733,10 @@
 <tr><td><code>test</code></td><td>ubuntu, windows</td><td><code>cargo test --workspace</code></td></tr>
 <tr><td><code>ui</code></td><td>ubuntu</td><td><code>node --test tests/ui/*.test.mjs</code> + <code>node scripts/ci/check_wasm_abi.mjs</code></td></tr>
 <tr><td><code>wasm</code></td><td>ubuntu</td><td>Fresh WASM build to <code>target/wasm-check</code>, bridge test with <code>NEXUS_WASM_FILE</code>, ABI check. Comparing against the committed module reports a warning only</td></tr>
-<tr><td><code>deny</code></td><td>ubuntu</td><td><code>cargo-deny</code> bans/sources check</td></tr>
+<tr><td><code>deny</code></td><td>ubuntu</td><td><code>cargo-deny</code> bans/sources/licenses check, plus the cryptography inventory (CBOM) comparison against its baseline (<code>scripts/ci/gen-cbom.mjs</code>, <code>diff-cbom.mjs</code>)</td></tr>
 <tr><td><code>smoke-boot</code></td><td>ubuntu</td><td>Boot the gateway and check <code>/health</code> plus bearer protection</td></tr>
 <tr><td><code>mdbook</code></td><td>ubuntu</td><td><code>cd book &amp;&amp; mdbook build</code> (skipped if there is no <code>book.toml</code>)</td></tr>
-<tr><td><code>docs-sync</code></td><td>ubuntu</td><td><code>bash scripts/docs/check-docs-sync.sh</code></td></tr>
+<tr><td><code>docs-sync</code></td><td>ubuntu</td><td><code>bash scripts/docs/check-docs-sync.sh</code> and <code>bash scripts/docs/render-diagrams.sh --check</code></td></tr>
 <tr><td><code>cross-check</code></td><td>ubuntu</td><td>Best-effort cross builds (<code>x86_64-pc-windows-gnu</code>, <code>aarch64-unknown-linux-gnu</code>); reports honestly and exits 0</td></tr>
 <tr><td><code>mbx-cache</code></td><td>ubuntu</td><td><code>mbx test</code> with a <code>cargo test</code> fallback; <code>continue-on-error</code></td></tr>
 <tr><td><code>packslip-publish</code></td><td>ubuntu</td><td>Tag-only publishing (needs <code>test</code> and <code>clippy</code>)</td></tr>

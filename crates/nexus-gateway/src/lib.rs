@@ -1,9 +1,9 @@
 //! Axum gateway server, routes, and middleware for NEXUS-ZT.
 
 pub mod anchor;
-pub mod landmark;
 pub mod bootstrap;
 pub mod error;
+pub mod landmark;
 pub mod lifecycle;
 pub mod logging;
 pub mod middleware_auth;
@@ -48,7 +48,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/metrics", get(routes::metrics::handler))
         .route("/v1/models", get(routes::models::handler))
         .route("/v1/landmarks/latest", get(routes::landmarks::latest))
-        .route("/v1/landmarks/standalone", get(routes::landmarks::standalone))
+        .route(
+            "/v1/landmarks/standalone",
+            get(routes::landmarks::standalone),
+        )
         .route(
             "/v1/landmarks/{tree_size}",
             get(routes::landmarks::by_tree_size),

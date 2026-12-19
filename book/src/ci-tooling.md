@@ -9,10 +9,10 @@
 | `test` | ubuntu, windows | `cargo test --workspace` |
 | `ui` | ubuntu | `node --test tests/ui/*.test.mjs` + `node scripts/ci/check_wasm_abi.mjs` |
 | `wasm` | ubuntu | Fresh WASM build to `target/wasm-check`, bridge test with `NEXUS_WASM_FILE`, ABI check. Comparing against the committed module reports a warning only |
-| `deny` | ubuntu | `cargo-deny` bans/sources check |
+| `deny` | ubuntu | `cargo-deny` bans/sources/licenses check, plus the cryptography inventory (CBOM) comparison against its baseline (`scripts/ci/gen-cbom.mjs`, `diff-cbom.mjs`) |
 | `smoke-boot` | ubuntu | Boot the gateway and check `/health` plus bearer protection |
 | `mdbook` | ubuntu | `cd book && mdbook build` (skipped if there is no `book.toml`) |
-| `docs-sync` | ubuntu | `bash scripts/docs/check-docs-sync.sh` |
+| `docs-sync` | ubuntu | `bash scripts/docs/check-docs-sync.sh` and `bash scripts/docs/render-diagrams.sh --check` |
 | `cross-check` | ubuntu | Best-effort cross builds (`x86_64-pc-windows-gnu`, `aarch64-unknown-linux-gnu`); reports honestly and exits 0 |
 | `mbx-cache` | ubuntu | `mbx test` with a `cargo test` fallback; `continue-on-error` |
 | `packslip-publish` | ubuntu | Tag-only publishing (needs `test` and `clippy`) |

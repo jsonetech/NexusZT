@@ -27,8 +27,8 @@ pub struct MlDsaSigner {
 impl MlDsaSigner {
     /// Generate a fresh ML-DSA-65 key pair.
     pub fn generate() -> Result<Self, CryptoError> {
-        let key_pair =
-            PqdsaKeyPair::generate(&ML_DSA_65_SIGNING).map_err(|_| CryptoError::KeyGenerationFailed)?;
+        let key_pair = PqdsaKeyPair::generate(&ML_DSA_65_SIGNING)
+            .map_err(|_| CryptoError::KeyGenerationFailed)?;
         Ok(Self { key_pair })
     }
 
