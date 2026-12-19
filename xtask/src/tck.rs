@@ -105,7 +105,6 @@ pub struct ReportAnalysis {
     pub c_skipped: usize,
 }
 
-#[allow(dead_code)] // Used by the xtask binary; integration tests include this file as a module.
 pub fn run_tck(lanes: &str, agent_command: &str, options: TckOptions) -> Result<()> {
     let lanes = parse_lanes(lanes)?;
     if agent_command.trim().is_empty() {
@@ -166,7 +165,6 @@ pub fn run_tck(lanes: &str, agent_command: &str, options: TckOptions) -> Result<
     )
 }
 
-#[allow(dead_code)] // Used by the xtask binary; integration tests include this file as a module.
 fn run_status(spec: &CommandSpec, message: &str) -> Result<()> {
     let output = run_command(spec)?;
     print_lane_output("setup", &output);
@@ -176,7 +174,6 @@ fn run_status(spec: &CommandSpec, message: &str) -> Result<()> {
     Ok(())
 }
 
-#[allow(dead_code)] // Used by the xtask binary; integration tests include this file as a module.
 fn run_command(spec: &CommandSpec) -> Result<CommandOutput> {
     let output = Command::new(&spec.program)
         .args(&spec.args)
