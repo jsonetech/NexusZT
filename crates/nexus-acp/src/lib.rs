@@ -15,6 +15,7 @@ pub mod merkle;
 pub mod policy;
 pub mod receipt;
 pub mod spi;
+pub mod verify_policy;
 
 pub use links::{guard_links, RULE_SYMLINK_IN_PATH};
 pub use policy::{
