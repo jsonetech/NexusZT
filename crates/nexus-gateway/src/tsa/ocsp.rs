@@ -15,8 +15,7 @@ use der::{Decode, Encode, Sequence};
 use spki::AlgorithmIdentifierOwned;
 use x509_cert::Certificate;
 
-const OID_PKIX_OCSP_BASIC: ObjectIdentifier =
-    ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.48.1.1");
+const OID_PKIX_OCSP_BASIC: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.48.1.1");
 const OID_SHA1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.14.3.2.26");
 const OID_SHA256: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.1");
 
@@ -148,11 +147,17 @@ pub fn check_ocsp_response(
     let single = data
         .responses
         .iter()
-        .find(|single| single.cert_id.serial_number.as_bytes() == signer.tbs_certificate.serial_number.as_bytes())
+        .find(|single| {
+            single.cert_id.serial_number.as_bytes()
+                == signer.tbs_certificate.serial_number.as_bytes()
+        })
         .ok_or_else(|| anyhow!("the OCSP response has no entry for the signer"))?;
     check_cert_id(&single.cert_id, issuer)?;
     let this_update = single.this_update.to_unix_duration();
-    let next_update = single.next_update.as_ref().map(GeneralizedTime::to_unix_duration);
+    let next_update = single
+        .next_update
+        .as_ref()
+        .map(GeneralizedTime::to_unix_duration);
     if gen_time < this_update || next_update.is_none_or(|next| gen_time > next) {
         bail!("the OCSP response is not fresh at genTime");
     }
@@ -181,14 +186,17 @@ fn verify_ocsp_signature(basic: &BasicOcspResponse, issuer: &Certificate) -> Res
                     .extensions
                     .as_ref()
                     .and_then(|extensions| {
-                        extensions
-                            .iter()
-                            .find(|extension| extension.extn_id == ObjectIdentifier::new_unwrap("2.5.29.37"))
+                        extensions.iter().find(|extension| {
+                            extension.extn_id == ObjectIdentifier::new_unwrap("2.5.29.37")
+                        })
                     })
                     .map(|extension| {
-                        ExtendedKeyUsage::from_der(extension.extn_value.as_bytes()).is_ok_and(|eku| {
-                            eku.0.contains(&ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.9"))
-                        })
+                        ExtendedKeyUsage::from_der(extension.extn_value.as_bytes()).is_ok_and(
+                            |eku| {
+                                eku.0
+                                    .contains(&ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.9"))
+                            },
+                        )
                     })
                     .unwrap_or(false);
                 if authorized {
@@ -219,7 +227,10 @@ fn check_cert_id(cert_id: &CertId, issuer: &Certificate) -> Result<()> {
     } else if cert_id.hash_algorithm.oid == OID_SHA256 {
         &digest::SHA256
     } else {
-        bail!("unsupported OCSP CertID hash {}", cert_id.hash_algorithm.oid);
+        bail!(
+            "unsupported OCSP CertID hash {}",
+            cert_id.hash_algorithm.oid
+        );
     };
     let name_hash = digest::digest(algorithm, &issuer.tbs_certificate.subject.to_der()?);
     let key_hash = digest::digest(
@@ -276,6 +287,14 @@ mod tests {
         std::fs::read(path).expect("read fixture")
     }
 
+    fn chain_fixture(name: &str) -> Vec<u8> {
+        let path = format!(
+            "{}/tests/fixtures/ocsp-chain/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        std::fs::read(path).expect("read fixture")
+    }
+
     fn ca() -> Certificate {
         Certificate::from_der(&fixture("ca.der")).expect("parse ca")
     }
@@ -284,34 +303,67 @@ mod tests {
         Certificate::from_der(&fixture("signer.der")).expect("parse signer")
     }
 
-    fn now() -> Duration {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("after the epoch")
+    /// A time inside the response's validity window, read from the response
+    /// itself so the test does not rot when `nextUpdate` passes.
+    fn response_time(response_der: &[u8]) -> Duration {
+        let response = OcspResponse::from_der(response_der).expect("parse ocsp");
+        let bytes = response.response_bytes.expect("response bytes");
+        let basic = BasicOcspResponse::from_der(bytes.response.as_bytes()).expect("parse basic");
+        basic.tbs_response_data.responses[0]
+            .this_update
+            .to_unix_duration()
+            + Duration::from_secs(1)
     }
 
     #[test]
     fn a_good_response_is_reported_as_good() {
-        let status = check_ocsp_response(&fixture("resp-good.der"), &signer(), &ca(), now())
+        let response = fixture("resp-good.der");
+        let at = response_time(&response);
+        let status = check_ocsp_response(&response, &signer(), &ca(), at)
             .expect("the good response checks out");
         assert_eq!(status, OcspStatus::Good);
     }
 
     #[test]
     fn a_revoked_response_is_reported_as_revoked() {
-        let status = check_ocsp_response(&fixture("resp-revoked.der"), &signer(), &ca(), now())
+        let response = fixture("resp-revoked.der");
+        let at = response_time(&response);
+        let status = check_ocsp_response(&response, &signer(), &ca(), at)
             .expect("the revoked response checks out");
         assert_eq!(status, OcspStatus::Revoked);
     }
 
     #[test]
     fn a_stale_check_time_is_refused() {
-        let a_year_later = now() + Duration::from_secs(365 * 24 * 3600);
-        assert!(check_ocsp_response(&fixture("resp-good.der"), &signer(), &ca(), a_year_later).is_err());
+        let response = fixture("resp-good.der");
+        let a_year_later = response_time(&response) + Duration::from_secs(365 * 24 * 3600);
+        assert!(check_ocsp_response(&response, &signer(), &ca(), a_year_later).is_err());
     }
 
     #[test]
     fn a_wrong_issuer_is_refused() {
-        assert!(check_ocsp_response(&fixture("resp-good.der"), &signer(), &signer(), now()).is_err());
+        let response = fixture("resp-good.der");
+        let at = response_time(&response);
+        assert!(check_ocsp_response(&response, &signer(), &signer(), at).is_err());
+    }
+
+    #[test]
+    fn a_full_chain_responder_response_is_verified() {
+        // root CA -> intermediate CA -> TSA leaf, with the OCSP responses
+        // signed by a dedicated responder certificate issued by the
+        // intermediate, as a real responder deployment does.
+        let intermediate =
+            Certificate::from_der(&chain_fixture("int.der")).expect("parse intermediate");
+        let tsa = Certificate::from_der(&chain_fixture("tsa.der")).expect("parse tsa");
+        for (name, expected) in [
+            ("resp-good.der", OcspStatus::Good),
+            ("resp-revoked.der", OcspStatus::Revoked),
+        ] {
+            let response = chain_fixture(name);
+            let at = response_time(&response);
+            let status = check_ocsp_response(&response, &tsa, &intermediate, at)
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert_eq!(status, expected, "{name}");
+        }
     }
 }

@@ -459,6 +459,26 @@ mod tests {
     }
 
     #[test]
+    fn a_token_from_an_intermediate_ca_chain_verifies() {
+        let (_, token) = parse_timestamp_response(&fixture("resp-chain.tsr")).expect("parse resp");
+        let token = token.expect("the chain response is granted");
+        let root_bytes = std::fs::read(format!(
+            "{}/tests/fixtures/ocsp-chain/root.der",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .expect("read root");
+        let root = Certificate::from_der(&root_bytes).expect("parse root");
+        let options = VerifyOptions {
+            trusted_roots: &[root],
+            expected_imprint: None,
+            expected_nonce: None,
+        };
+        let verified = verify_token(&token, &options)
+            .expect("the token signed by an intermediate chain verifies");
+        assert_eq!(verified.revocation, RevocationStatus::NotChecked);
+    }
+
+    #[test]
     fn rejects_a_tampered_signature() {
         let mut token = token();
         let signature = token.signer_info.signature.as_bytes().to_vec();
