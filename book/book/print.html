@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-74aa6657.js";
+            window.path_to_searchindex_js = "searchindex-f1365093.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -982,6 +982,16 @@
 <li><code>inclusion_proof</code> / <code>verify_inclusion</code> (RFC 9162 §2.1.3): prove one receipt is in a tree of a given size without handing over the log</li>
 <li><code>consistency_proof</code> / <code>verify_consistency</code> (§2.1.4): prove a newer tree extends an older one</li>
 <li>Tested against the known Certificate Transparency tree heads for the eight-leaf corpus</li>
+<li><code>mtc_leaf</code>: Merkle Tree Certificate landmarks (a signed tree head a client already trusts) with <code>verify_leaf_in_landmark</code>, <code>verify_landmark_consistency</code> and <code>require_fresh</code></li>
+</ul>
+<h2 id="crypto-agility"><a class="header" href="#crypto-agility">Crypto Agility</a></h2>
+<p><code>verify_policy</code> in <code>nexus-acp</code>:</p>
+<ul>
+<li><code>AlgorithmId</code> is a closed enum (Ed25519, ML-DSA-44/65/87); an unknown code is a typed reject, never a guess</li>
+<li><code>CheckpointV2</code> carries one <code>SignatureSlot</code> per algorithm, and its signing message excludes the signatures, so adding a slot never invalidates an existing one</li>
+<li><code>VerifyPolicy { version, trusted_algs, min_signatures }</code> is data (TOML/JSON), not code: the 2035 migration is a configuration change</li>
+<li><code>verify_with_mode</code> is pure: <code>Observe</code> accepts and records what <code>Enforce</code> would decide, and a test guarantees the shadow never disagrees with the enforced verdict</li>
+<li>ML-DSA-65 signing lives in <code>nexus-crypto::ml_dsa</code>; the gateway <code>DoubleSigner</code> puts the Ed25519 and ML-DSA-65 slots on a checkpoint</li>
 </ul>
 <h2 id="anchor-observability"><a class="header" href="#anchor-observability">Anchor Observability</a></h2>
 <p><code>anchor_pending_total</code> (counter, registered in the gateway’s Prometheus registry) counts anchor publications that failed closed because no TSA produced a valid token. Any increase means checkpoints are not reaching the witness, so the attestation has dropped to operator-only. Recommended alert:</p>
@@ -1004,7 +1014,7 @@
 <li><strong>Revocation</strong>: a fresh CRL when the token carries one, and OCSP responses parsed and checked (responder signature against the issuer or an issuer-authorized certificate, <code>CertID</code> issuer hashes, serial match, freshness at <code>genTime</code>). Without revocation evidence the result is <code>NotChecked</code>, never <code>Good</code>.</li>
 </ul>
 <h2 id="external-evidence-bundle"><a class="header" href="#external-evidence-bundle">External Evidence Bundle</a></h2>
-<p><code>scripts/anchor/make-bundle.sh</code> writes a self-contained evidence bundle (checkpoint, token, roots, signer certificate, stamped data) and <code>scripts/anchor/verify-bundle.sh</code> checks it with nothing but <code>openssl</code> and <code>sha256sum</code> - no repository and no private key. A tampered bundle fails with the same divergence <code>recover_chains_anchored</code> reports as a <code>ChainFork</code>.</p>
+<p><code>scripts/anchor/make-bundle.sh</code> writes a self-contained evidence bundle: one receipt, its Merkle inclusion proof, the checkpoint (<code>tree_size</code>, root and leaf index), the root bytes, an RFC 3161 token over the root, the trusted roots and the signer certificate. <code>scripts/anchor/verify-bundle.sh</code> needs nothing but <code>openssl</code>, <code>sha256sum</code> and <code>xxd</code> - no repository and no private key: it recomputes the leaf from the receipt, walks the proof (RFC 9162 §2.1.3) back to the checkpoint root without the other receipts, and then verifies the token covers that root. A tampered receipt, proof or root fails with the same divergence <code>recover_chains_anchored</code> reports as a <code>ChainFork</code>.</p>
 <h2 id="see-also-8"><a class="header" href="#see-also-8">See Also</a></h2>
 <ul>
 <li><a href="#receipt-evidence-chain">Evidence Chain</a></li>
