@@ -165,6 +165,13 @@ jobs:
         with:
           command: check bans sources licenses
 
+      # The cryptography inventory (CBOM) is a baseline: a new or re-versioned
+      # cryptographic component fails until the baseline is updated on purpose.
+      - name: Check the cryptography inventory (CBOM)
+        run: |
+          node scripts/ci/gen-cbom.mjs > "$RUNNER_TEMP/cbom.json"
+          node scripts/ci/diff-cbom.mjs
+
   # Start the real binary with each shipped config, the way an operator would on
   # a clean machine, and check /health and bearer-token auth.
   smoke-boot:

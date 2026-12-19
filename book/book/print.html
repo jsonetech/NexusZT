@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3bb57393.js";
+            window.path_to_searchindex_js = "searchindex-87bde0ea.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -983,6 +983,28 @@
 <li><code>consistency_proof</code> / <code>verify_consistency</code> (§2.1.4): prove a newer tree extends an older one</li>
 <li>Tested against the known Certificate Transparency tree heads for the eight-leaf corpus</li>
 </ul>
+<h2 id="anchor-observability"><a class="header" href="#anchor-observability">Anchor Observability</a></h2>
+<p><code>anchor_pending_total</code> (counter, registered in the gateway’s Prometheus registry) counts anchor publications that failed closed because no TSA produced a valid token. Any increase means checkpoints are not reaching the witness, so the attestation has dropped to operator-only. Recommended alert:</p>
+<pre><code class="language-yaml">- alert: AnchorPending
+  expr: increase(anchor_pending_total[5m]) &gt; 0
+  for: 5m
+  labels: { severity: page }
+  annotations:
+    summary: "ACP checkpoints are not being anchored"
+    description: "anchor_pending_total increased: the TSA failed closed for at least one checkpoint."
+</code></pre>
+<p>The <code>[acp.anchor]</code> configuration section types the anchor settings: <code>enabled</code>, <code>providers</code> (TSA URLs tried in order), <code>roots_file</code> (trusted TSA roots), <code>timeout_secs</code>, <code>checkpoint_interval_secs</code> and <code>require_anchor</code> (default <code>true</code>: fail closed instead of degrading).</p>
+<h2 id="tsa-token-verification"><a class="header" href="#tsa-token-verification">TSA Token Verification</a></h2>
+<p><code>nexus-gateway</code> parses real DER <code>TimeStampResp</code> tokens and checks them before trusting a timestamp:</p>
+<ul>
+<li><strong>CMS signature</strong> over the signed attributes, with <code>messageDigest</code> matched against the encapsulated <code>TSTInfo</code> and <code>contentType</code> pinned to <code>id-ct-TSTInfo</code></li>
+<li><strong>X.509 chain</strong> from the signer to a caller-supplied trusted root, verifying every certificate signature</li>
+<li><strong>Critical <code>id-kp-timeStamping</code> EKU</strong>, mandated by RFC 3161/5280 for TSA certificates</li>
+<li><strong>Validity at <code>genTime</code></strong>, not at the local clock: a token is judged by the time it attests</li>
+<li><strong>Revocation</strong>: a fresh CRL when the token carries one, and OCSP responses parsed and checked (responder signature against the issuer or an issuer-authorized certificate, <code>CertID</code> issuer hashes, serial match, freshness at <code>genTime</code>). Without revocation evidence the result is <code>NotChecked</code>, never <code>Good</code>.</li>
+</ul>
+<h2 id="external-evidence-bundle"><a class="header" href="#external-evidence-bundle">External Evidence Bundle</a></h2>
+<p><code>scripts/anchor/make-bundle.sh</code> writes a self-contained evidence bundle (checkpoint, token, roots, signer certificate, stamped data) and <code>scripts/anchor/verify-bundle.sh</code> checks it with nothing but <code>openssl</code> and <code>sha256sum</code> - no repository and no private key. A tampered bundle fails with the same divergence <code>recover_chains_anchored</code> reports as a <code>ChainFork</code>.</p>
 <h2 id="see-also-8"><a class="header" href="#see-also-8">See Also</a></h2>
 <ul>
 <li><a href="#receipt-evidence-chain">Evidence Chain</a></li>

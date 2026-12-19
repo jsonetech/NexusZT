@@ -12,6 +12,7 @@ pub mod domain;
 pub mod hub;
 pub mod links;
 pub mod merkle;
+pub mod mtc_leaf;
 pub mod policy;
 pub mod receipt;
 pub mod spi;
