@@ -1567,7 +1567,10 @@ pub async fn run_stdio_agent() -> Result<(), Box<dyn std::error::Error + Send + 
                     }
                     match launch_mcp_servers(req.params(), cwd).await {
                         Ok(mut spawned) => {
-                            mcp_children.lock().unwrap().append(&mut spawned);
+                            mcp_children
+                                .lock()
+                                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                                .append(&mut spawned);
                         }
                         Err(error) => {
                             responder.respond_with_error(
@@ -1580,7 +1583,10 @@ pub async fn run_stdio_agent() -> Result<(), Box<dyn std::error::Error + Send + 
                     }
                     let id = next_id.fetch_add(1, Ordering::Relaxed);
                     let session_id = format!("nexus-sess-{id}");
-                    sessions.lock().unwrap().insert(session_id.clone());
+                    sessions
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .insert(session_id.clone());
                     responder.respond(json!({ "sessionId": session_id }))?;
                     Ok(Handled::Yes)
                 }
@@ -1590,7 +1596,10 @@ pub async fn run_stdio_agent() -> Result<(), Box<dyn std::error::Error + Send + 
                         .get("sessionId")
                         .and_then(Value::as_str)
                         .unwrap_or_default();
-                    if !sessions.lock().unwrap().contains(session_id) {
+                    if !sessions
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .contains(session_id) {
                         responder.respond_with_error(
                             agent_client_protocol::Error::new(-32002, "session not found")
                                 .data(json!({"sessionId": session_id})),
