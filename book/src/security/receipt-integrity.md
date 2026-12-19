@@ -49,6 +49,16 @@ All receipts use `canonical_strict`:
 * `inclusion_proof` / `verify_inclusion` (RFC 9162 §2.1.3): prove one receipt is in a tree of a given size without handing over the log
 * `consistency_proof` / `verify_consistency` (§2.1.4): prove a newer tree extends an older one
 * Tested against the known Certificate Transparency tree heads for the eight-leaf corpus
+* `mtc_leaf`: Merkle Tree Certificate landmarks (a signed tree head a client already trusts) with `verify_leaf_in_landmark`, `verify_landmark_consistency` and `require_fresh`
+
+## Crypto Agility
+
+`verify_policy` in `nexus-acp`:
+* `AlgorithmId` is a closed enum (Ed25519, ML-DSA-44/65/87); an unknown code is a typed reject, never a guess
+* `CheckpointV2` carries one `SignatureSlot` per algorithm, and its signing message excludes the signatures, so adding a slot never invalidates an existing one
+* `VerifyPolicy { version, trusted_algs, min_signatures }` is data (TOML/JSON), not code: the 2035 migration is a configuration change
+* `verify_with_mode` is pure: `Observe` accepts and records what `Enforce` would decide, and a test guarantees the shadow never disagrees with the enforced verdict
+* ML-DSA-65 signing lives in `nexus-crypto::ml_dsa`; the gateway `DoubleSigner` puts the Ed25519 and ML-DSA-65 slots on a checkpoint
 
 ## Anchor Observability
 
@@ -78,7 +88,7 @@ The `[acp.anchor]` configuration section types the anchor settings: `enabled`, `
 
 ## External Evidence Bundle
 
-`scripts/anchor/make-bundle.sh` writes a self-contained evidence bundle (checkpoint, token, roots, signer certificate, stamped data) and `scripts/anchor/verify-bundle.sh` checks it with nothing but `openssl` and `sha256sum` - no repository and no private key. A tampered bundle fails with the same divergence `recover_chains_anchored` reports as a `ChainFork`.
+`scripts/anchor/make-bundle.sh` writes a self-contained evidence bundle: one receipt, its Merkle inclusion proof, the checkpoint (`tree_size`, root and leaf index), the root bytes, an RFC 3161 token over the root, the trusted roots and the signer certificate. `scripts/anchor/verify-bundle.sh` needs nothing but `openssl`, `sha256sum` and `xxd` - no repository and no private key: it recomputes the leaf from the receipt, walks the proof (RFC 9162 §2.1.3) back to the checkpoint root without the other receipts, and then verifies the token covers that root. A tampered receipt, proof or root fails with the same divergence `recover_chains_anchored` reports as a `ChainFork`.
 
 ## See Also
 

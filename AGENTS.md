@@ -42,7 +42,7 @@ cargo test -p nexus-acp-nexus --lib lease
 cargo test -p nexus-acp --lib anchor
 ```
 
-The toolchain is pinned to 1.100.1 in `rust-toolchain.toml` (minimal profile + rustfmt + Clippy) **on purpose**, so a new compiler or Clippy release cannot turn the build red alone. Do not bump it casually: an upgrade changes `channel`, fixes every new warning in the same change, and lets CI confirm. UI tests need Node 22 but no package installation. Shell-based checks need Bash (Git Bash on Windows). Dependency audits need `cargo-deny`; advisories need network access and also cover the desktop manifest separately:
+The toolchain is pinned to 1.100.1 in `rust-toolchain.toml` (minimal profile + rustfmt + Clippy) **on purpose**, so a new compiler or Clippy release cannot turn the build red alone. Do not bump it casually: an upgrade changes `channel`, fixes every new warning in the same change, and lets CI confirm. UI tests need Node 22 but no package installation. Shell-based checks need Bash (Git Bash on Windows). On Windows invoke Git Bash explicitly (C:\Program Files\Git\bin\bash.exe): plain `bash` may resolve to WSL, whose Graphviz differs and would rewrite every committed SVG. Dependency audits need `cargo-deny`; advisories need network access and also cover the desktop manifest separately:
 
 ```sh
 cargo deny check bans sources licenses
