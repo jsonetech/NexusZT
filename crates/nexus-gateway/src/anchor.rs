@@ -4,6 +4,8 @@
 //! Sentinel links): `nexus-acp` owns the [`Anchor`] port and the pure
 //! verification primitives, this module owns the external publication.
 
+pub mod aggregator;
+
 use std::path::PathBuf;
 
 use nexus_acp::anchor::{anchor_with_failover, AnchorStatus, TsaResponse};

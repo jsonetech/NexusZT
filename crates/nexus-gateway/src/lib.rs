@@ -14,6 +14,7 @@ pub mod service;
 pub mod session_queue;
 pub mod smart_router;
 pub mod state;
+pub mod tsa;
 
 pub use error::GatewayError;
 pub use resilience::{into_resilient_service, ResilientService};
