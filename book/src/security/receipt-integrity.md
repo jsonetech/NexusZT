@@ -66,6 +66,20 @@ All receipts use `canonical_strict`:
 
 The `[acp.anchor]` configuration section types the anchor settings: `enabled`, `providers` (TSA URLs tried in order), `roots_file` (trusted TSA roots), `timeout_secs`, `checkpoint_interval_secs` and `require_anchor` (default `true`: fail closed instead of degrading).
 
+## TSA Token Verification
+
+`nexus-gateway` parses real DER `TimeStampResp` tokens and checks them before trusting a timestamp:
+
+* **CMS signature** over the signed attributes, with `messageDigest` matched against the encapsulated `TSTInfo` and `contentType` pinned to `id-ct-TSTInfo`
+* **X.509 chain** from the signer to a caller-supplied trusted root, verifying every certificate signature
+* **Critical `id-kp-timeStamping` EKU**, mandated by RFC 3161/5280 for TSA certificates
+* **Validity at `genTime`**, not at the local clock: a token is judged by the time it attests
+* **Revocation**: a fresh CRL when the token carries one, and OCSP responses parsed and checked (responder signature against the issuer or an issuer-authorized certificate, `CertID` issuer hashes, serial match, freshness at `genTime`). Without revocation evidence the result is `NotChecked`, never `Good`.
+
+## External Evidence Bundle
+
+`scripts/anchor/make-bundle.sh` writes a self-contained evidence bundle (checkpoint, token, roots, signer certificate, stamped data) and `scripts/anchor/verify-bundle.sh` checks it with nothing but `openssl` and `sha256sum` - no repository and no private key. A tampered bundle fails with the same divergence `recover_chains_anchored` reports as a `ChainFork`.
+
 ## See Also
 
 * [Evidence Chain](../diagrams/receipt-evidence-chain.md)
