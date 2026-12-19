@@ -1,0 +1,178 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "nexus-zt"
+    },
+    "tools": [
+      {
+        "name": "gen-cbom.mjs",
+        "externalReferences": [
+          {
+            "type": "other",
+            "url": "scripts/ci/gen-cbom.mjs"
+          }
+        ]
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "cryptographic-asset",
+      "name": "aws-lc-rs",
+      "version": "1.20.0",
+      "bom-ref": "pkg:cargo/aws-lc-rs@1.20.0",
+      "description": "General-purpose cryptography provider (aws-lc, FIPS-capable)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "chacha20poly1305",
+      "version": "0.10.1",
+      "bom-ref": "pkg:cargo/chacha20poly1305@0.10.1",
+      "description": "ChaCha20-Poly1305 AEAD",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "chacha20poly1305",
+      "version": "0.11.0",
+      "bom-ref": "pkg:cargo/chacha20poly1305@0.11.0",
+      "description": "ChaCha20-Poly1305 AEAD",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "ed25519-dalek",
+      "version": "3.0.0",
+      "bom-ref": "pkg:cargo/ed25519-dalek@3.0.0",
+      "description": "Ed25519 signatures",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "gotatun",
+      "version": "0.10.3",
+      "bom-ref": "pkg:cargo/gotatun@0.10.3",
+      "description": "WireGuard protocol",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "rustls-webpki",
+      "version": "0.103.17",
+      "bom-ref": "pkg:cargo/rustls-webpki@0.103.17",
+      "description": "X.509 path validation for TLS",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "rustls",
+      "version": "0.23.49",
+      "bom-ref": "pkg:cargo/rustls@0.23.49",
+      "description": "TLS protocol implementation",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "sha2",
+      "version": "0.10.9",
+      "bom-ref": "pkg:cargo/sha2@0.10.9",
+      "description": "SHA-2 hash functions",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "sha2",
+      "version": "0.11.3",
+      "bom-ref": "pkg:cargo/sha2@0.11.3",
+      "description": "SHA-2 hash functions",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "shadowsocks-rust",
+      "version": "1.25.0",
+      "bom-ref": "pkg:cargo/shadowsocks-rust@1.25.0",
+      "description": "Shadowsocks AEAD protocol",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "zeroize",
+      "version": "1.9.2",
+      "bom-ref": "pkg:cargo/zeroize@1.9.2",
+      "description": "Secret erasure (support)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,274 @@
+//! Landmark distribution for relying parties (F5 of SEC-DEV-SPEC00 §5).
+//!
+//! The gateway serves the newest MTC landmark so a client verifies a tree head
+//! against the landmark it already trusts, with a per-client-class freshness
+//! window, a hard `not_after` on embedded landmarks (fail-closed on expiry),
+//! and a two-signature minimum for clients that cannot use landmarks at all.
+
+use std::sync::{OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
+
+use nexus_acp::mtc_leaf::{Landmark, LandmarkError, LandmarkStore};
+use nexus_acp::verify_policy::SignatureSlot;
+
+/// How often a class of client may reuse a landmark.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClientClass {
+    /// Human-driven tools.
+    Interactive,
+    /// Batch consumers.
+    Batch,
+    /// Long-lived devices rotated over the air.
+    Iot,
+}
+
+impl ClientClass {
+    /// Maximum landmark age in seconds before the client must refresh.
+    #[must_use]
+    pub const fn freshness_max_age(self) -> u64 {
+        match self {
+            Self::Interactive => 3_600,
+            Self::Batch => 86_400,
+            Self::Iot => 2_592_000,
+        }
+    }
+
+    /// Parse the class a client announces; unknown values are `Batch`.
+    #[must_use]
+    pub fn parse(name: Option<&str>) -> Self {
+        match name {
+            Some("interactive") => Self::Interactive,
+            Some("iot") => Self::Iot,
+            _ => Self::Batch,
+        }
+    }
+}
+
+/// A landmark with a hard expiry.
+#[derive(Clone, Debug)]
+pub struct EmbeddedLandmark {
+    /// The landmark itself.
+    pub landmark: Landmark,
+    /// Unix seconds after which the landmark must not be served.
+    pub not_after: u64,
+}
+
+impl EmbeddedLandmark {
+    /// Fail closed when expired: an expired landmark is never served.
+    pub fn verify(&self, now: u64) -> Result<&Landmark, LandmarkError> {
+        if now > self.not_after {
+            return Err(LandmarkError::Stale);
+        }
+        Ok(&self.landmark)
+    }
+}
+
+/// Whether a standalone tree head can be trusted: it needs two signatures.
+#[must_use]
+pub fn accepts_standalone(signatures: &[SignatureSlot]) -> bool {
+    signatures.len() >= 2
+}
+
+/// The answer to a client's announcement.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Distribution {
+    /// The client already holds the newest landmark and it is still fresh.
+    UpToDate,
+    /// The client holds an older landmark the newest one extends.
+    Update {
+        /// The newest landmark.
+        landmark: Landmark,
+        /// Consistency proof from the client's landmark, when the server can build one.
+        consistency_proof: Option<Vec<[u8; 32]>>,
+    },
+    /// The client has no usable landmark; serve the newest one.
+    Latest(Landmark),
+}
+
+/// Landmark distribution shared by the HTTP handlers.
+#[derive(Debug, Default)]
+pub struct LandmarkService {
+    store: RwLock<LandmarkStore>,
+    embedded: RwLock<Option<EmbeddedLandmark>>,
+}
+
+impl LandmarkService {
+    /// An empty service.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn store(&self) -> RwLockReadGuard<'_, LandmarkStore> {
+        self.store.read().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn store_mut(&self) -> RwLockWriteGuard<'_, LandmarkStore> {
+        self.store.write().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Record a landmark; the newest per tree size wins.
+    pub fn publish(&self, landmark: Landmark) {
+        self.store_mut().insert(landmark);
+    }
+
+    /// The newest landmark.
+    #[must_use]
+    pub fn latest(&self) -> Option<Landmark> {
+        self.store().latest().cloned()
+    }
+
+    /// The landmark at exactly `tree_size`.
+    #[must_use]
+    pub fn by_tree_size(&self, tree_size: u64) -> Option<Landmark> {
+        self.store().get(tree_size).cloned()
+    }
+
+    /// Set the embedded landmark clients ship with.
+    pub fn set_embedded(&self, embedded: EmbeddedLandmark) {
+        let mut slot = self
+            .embedded
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *slot = Some(embedded);
+    }
+
+    /// The embedded landmark, if any.
+    #[must_use]
+    pub fn embedded(&self) -> Option<EmbeddedLandmark> {
+        self.embedded
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Decide what to serve a client that announces `announced` at `now`.
+    #[must_use]
+    pub fn for_client(
+        &self,
+        announced: Option<u64>,
+        now: u64,
+        class: ClientClass,
+    ) -> Option<Distribution> {
+        let latest = self.latest()?;
+        if let Some(announced) = announced {
+            if announced == latest.tree_size
+                && latest.is_fresh(now, class.freshness_max_age())
+            {
+                return Some(Distribution::UpToDate);
+            }
+            if announced < latest.tree_size {
+                return Some(Distribution::Update {
+                    landmark: latest,
+                    consistency_proof: None,
+                });
+            }
+        }
+        Some(Distribution::Latest(latest))
+    }
+}
+
+/// The process-wide landmark service the HTTP handlers read.
+pub fn service() -> &'static LandmarkService {
+    static SERVICE: OnceLock<LandmarkService> = OnceLock::new();
+    SERVICE.get_or_init(LandmarkService::new)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nexus_acp::mtc_leaf::{verify_landmark, LandmarkStore};
+    use nexus_acp::verify_policy::{AlgorithmId, VerifyPolicy};
+
+    fn landmark(tree_size: u64, fetched_at: u64) -> Landmark {
+        Landmark {
+            tree_size,
+            root: [tree_size as u8; 32],
+            fetched_at,
+            signatures: vec![SignatureSlot {
+                alg: AlgorithmId::MlDsa65.code(),
+                key_id: [7u8; 32],
+                signed_at: fetched_at,
+                bytes: vec![8u8; 16],
+            }],
+        }
+    }
+
+    #[test]
+    fn freshness_windows_differ_per_client_class() {
+        assert!(ClientClass::Interactive.freshness_max_age()
+            < ClientClass::Batch.freshness_max_age());
+        assert!(ClientClass::Batch.freshness_max_age() < ClientClass::Iot.freshness_max_age());
+        assert_eq!(ClientClass::parse(Some("iot")), ClientClass::Iot);
+        assert_eq!(ClientClass::parse(Some("nonsense")), ClientClass::Batch);
+    }
+
+    #[test]
+    fn an_expired_embedded_landmark_is_never_served() {
+        let embedded = EmbeddedLandmark {
+            landmark: landmark(5, 1_000),
+            not_after: 2_000,
+        };
+        assert!(embedded.verify(2_000).is_ok());
+        assert_eq!(embedded.verify(2_001), Err(LandmarkError::Stale));
+    }
+
+    #[test]
+    fn a_standalone_tree_head_needs_two_signatures() {
+        let slot = SignatureSlot {
+            alg: AlgorithmId::Ed25519.code(),
+            key_id: [1u8; 32],
+            signed_at: 0,
+            bytes: vec![2u8; 8],
+        };
+        assert!(!accepts_standalone(std::slice::from_ref(&slot)));
+        assert!(accepts_standalone(&[slot.clone(), slot]));
+    }
+
+    #[test]
+    fn distribution_follows_the_announcement_and_the_clock() {
+        let service = LandmarkService::new();
+        assert_eq!(service.for_client(None, 0, ClientClass::Batch), None);
+        service.publish(landmark(5, 1_000));
+
+        assert_eq!(
+            service.for_client(None, 1_010, ClientClass::Batch),
+            Some(Distribution::Latest(landmark(5, 1_000)))
+        );
+        assert_eq!(
+            service.for_client(Some(5), 1_010, ClientClass::Interactive),
+            Some(Distribution::UpToDate)
+        );
+        assert_eq!(
+            service.for_client(Some(4), 1_010, ClientClass::Batch),
+            Some(Distribution::Update {
+                landmark: landmark(5, 1_000),
+                consistency_proof: None
+            })
+        );
+        // Stale for an interactive client even though the size matches.
+        assert_eq!(
+            service.for_client(Some(5), 5_000, ClientClass::Interactive),
+            Some(Distribution::Latest(landmark(5, 1_000)))
+        );
+        assert_eq!(service.by_tree_size(5), Some(landmark(5, 1_000)));
+        assert_eq!(service.by_tree_size(6), None);
+    }
+
+    #[test]
+    fn the_store_exposes_the_newest_landmark() {
+        let mut store = LandmarkStore::new();
+        store.insert(landmark(3, 0));
+        store.insert(landmark(8, 0));
+        assert_eq!(store.latest().expect("latest").tree_size, 8);
+    }
+
+    #[test]
+    fn a_landmark_can_be_checked_against_a_policy() {
+        let policy = VerifyPolicy {
+            version: 1,
+            trusted_algs: vec![AlgorithmId::MlDsa65],
+            min_signatures: 1,
+        };
+        verify_landmark(&landmark(5, 0), &policy).expect("policy accepts");
+    }
+}
