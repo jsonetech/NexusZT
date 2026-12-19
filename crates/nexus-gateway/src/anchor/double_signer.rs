@@ -92,14 +92,20 @@ fn algorithm_name(algorithm: AlgorithmId) -> &'static str {
 }
 
 /// Verify a double-signed checkpoint under a policy that trusts both algorithms.
-pub fn verify_checkpoint_policy(signed: &CheckpointV2, policy: &nexus_acp::verify_policy::VerifyPolicy) -> Result<()> {
+pub fn verify_checkpoint_policy(
+    signed: &CheckpointV2,
+    policy: &nexus_acp::verify_policy::VerifyPolicy,
+) -> Result<()> {
     let verdict = nexus_acp::verify_policy::verify_with_mode(
         signed,
         policy,
         nexus_acp::verify_policy::VerifyMode::Enforce,
     );
     if verdict.decision != nexus_acp::verify_policy::VerifyDecision::Accept {
-        bail!("the checkpoint is rejected by the policy: {}", verdict.rule_id);
+        bail!(
+            "the checkpoint is rejected by the policy: {}",
+            verdict.rule_id
+        );
     }
     Ok(())
 }
@@ -149,7 +155,12 @@ mod tests {
             min_signatures: 2,
         };
         let verdict = verify_with_mode(&signed, &policy, VerifyMode::Enforce);
-        assert_eq!(verdict.decision, VerifyDecision::Accept, "{}", verdict.rule_id);
+        assert_eq!(
+            verdict.decision,
+            VerifyDecision::Accept,
+            "{}",
+            verdict.rule_id
+        );
         verify_checkpoint_policy(&signed, &policy).expect("policy accepts");
     }
 

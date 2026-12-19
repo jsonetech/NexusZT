@@ -55,10 +55,8 @@ fn checkpoint(size: u64) -> Checkpoint {
 }
 
 fn scratch(label: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "nexus-anchor-chaos-{label}-{}",
-        std::process::id()
-    ));
+    let dir =
+        std::env::temp_dir().join(format!("nexus-anchor-chaos-{label}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     dir.join("witness.jsonl")
@@ -106,10 +104,13 @@ fn a_tsa_outage_never_yields_a_silent_ok() {
         aggregator.publish("replica-a", &checkpoint(1)),
         Err(AggregatorError::Anchor(_))
     ));
-    assert!(FileWitness::new(path.clone())
-        .records()
-        .expect("read witness")
-        .is_empty(), "a failed anchor writes nothing to the witness");
+    assert!(
+        FileWitness::new(path.clone())
+            .records()
+            .expect("read witness")
+            .is_empty(),
+        "a failed anchor writes nothing to the witness"
+    );
 
     healthy.store(true, Ordering::SeqCst);
     aggregator
@@ -135,11 +136,17 @@ fn a_replica_regression_is_reported_before_any_tsa_call() {
     let clock = FakeClock(Rc::new(Cell::new(Duration::ZERO)));
     let mut aggregator = AnchorAggregator::new(anchor, FileWitness::new(scratch("regress")), clock);
 
-    aggregator.publish("replica-a", &checkpoint(3)).expect("first");
+    aggregator
+        .publish("replica-a", &checkpoint(3))
+        .expect("first");
     let calls_after_first = calls.load(Ordering::SeqCst);
     assert!(matches!(
         aggregator.publish("replica-a", &checkpoint(2)),
-        Err(AggregatorError::TruncatedLog { got: 2, last: 3, .. })
+        Err(AggregatorError::TruncatedLog {
+            got: 2,
+            last: 3,
+            ..
+        })
     ));
     assert_eq!(
         calls.load(Ordering::SeqCst),
@@ -152,10 +159,7 @@ fn a_replica_regression_is_reported_before_any_tsa_call() {
 fn a_network_split_rate_limits_the_next_replica_then_recovers() {
     let calls = Arc::new(AtomicU32::new(0));
     let healthy = Arc::new(AtomicBool::new(true));
-    let anchor = FlakyAnchor {
-        calls,
-        healthy,
-    };
+    let anchor = FlakyAnchor { calls, healthy };
     let times = Rc::new(Cell::new(Duration::ZERO));
     let clock = FakeClock(Rc::clone(&times));
     let mut aggregator = AnchorAggregator::new(anchor, FileWitness::new(scratch("split")), clock)

@@ -34,7 +34,7 @@ if $check; then
     for dotfile in "$diagrams"/*.dot; do
         name="$(basename "$dotfile" .dot)"
         hash="$(sha256sum "$dotfile" | cut -d' ' -f1)"
-        recorded="$(grep -E " $name\$" "$manifest" 2>/dev/null | cut -d' ' -f1 || true)"
+        recorded="$(tr -d '\r' <"$manifest" | grep -E " $name\$" | cut -d' ' -f1 || true)"
         if [[ -z "$recorded" ]]; then
             fail "$name.dot is not in the manifest; regenerate the diagrams"
         elif [[ "$hash" != "$recorded" ]]; then
@@ -54,6 +54,7 @@ if $check; then
     # leave its SVG, book mirror and manifest line behind unnoticed. Verify the
     # other direction too: every manifest entry, SVG and mirror needs its .dot.
     while read -r recorded_hash name; do
+        name="${name%$'\r'}"
         [[ "$recorded_hash" == \#* || -z "${name:-}" ]] && continue
         if [[ ! -f "$diagrams/$name.dot" ]]; then
             fail "manifest entry '$name' has no $name.dot; regenerate the diagrams"

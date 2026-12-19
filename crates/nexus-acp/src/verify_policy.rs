@@ -191,8 +191,8 @@ impl VerifyPolicy {
     /// `canonical_strict` keeps rejecting floats and duplicate keys here too.
     pub fn policy_hash(&self) -> Result<[u8; 32], VerifyKeyError> {
         let value = serde_json::to_value(self)?;
-        let canonical =
-            canonical_strict(&value).map_err(|error| VerifyKeyError::Canonical(error.to_string()))?;
+        let canonical = canonical_strict(&value)
+            .map_err(|error| VerifyKeyError::Canonical(error.to_string()))?;
         Ok(Sha256::digest(canonical).into())
     }
 
@@ -268,10 +268,7 @@ pub fn verify_with_mode(
     }
 }
 
-fn verify_enforced(
-    signed: &CheckpointV2,
-    policy: &VerifyPolicy,
-) -> (VerifyDecision, &'static str) {
+fn verify_enforced(signed: &CheckpointV2, policy: &VerifyPolicy) -> (VerifyDecision, &'static str) {
     if signed
         .signatures
         .iter()
@@ -325,11 +322,23 @@ mod tests {
     #[test]
     fn observe_shadow_equals_enforce_decision() {
         let cases = [
-            (checkpoint(vec![slot(AlgorithmId::Ed25519, 1)]), policy(vec![AlgorithmId::Ed25519], 1)),
-            (checkpoint(vec![slot(AlgorithmId::Ed25519, 1)]), policy(vec![AlgorithmId::MlDsa65], 1)),
-            (checkpoint(vec![slot(AlgorithmId::MlDsa65, 2)]), policy(vec![AlgorithmId::MlDsa65], 2)),
             (
-                checkpoint(vec![SignatureSlot { alg: 99, ..slot(AlgorithmId::Ed25519, 1) }]),
+                checkpoint(vec![slot(AlgorithmId::Ed25519, 1)]),
+                policy(vec![AlgorithmId::Ed25519], 1),
+            ),
+            (
+                checkpoint(vec![slot(AlgorithmId::Ed25519, 1)]),
+                policy(vec![AlgorithmId::MlDsa65], 1),
+            ),
+            (
+                checkpoint(vec![slot(AlgorithmId::MlDsa65, 2)]),
+                policy(vec![AlgorithmId::MlDsa65], 2),
+            ),
+            (
+                checkpoint(vec![SignatureSlot {
+                    alg: 99,
+                    ..slot(AlgorithmId::Ed25519, 1)
+                }]),
                 policy(vec![AlgorithmId::Ed25519], 1),
             ),
         ];
@@ -339,7 +348,10 @@ mod tests {
             assert_eq!(observed.decision, VerifyDecision::Accept, "observe accepts");
             assert_eq!(observed.rule_id, "V1.observe_accept");
             let shadow = observed.shadow.expect("observe carries a shadow");
-            assert_eq!(shadow.decision, enforced.decision, "the shadow must not lie");
+            assert_eq!(
+                shadow.decision, enforced.decision,
+                "the shadow must not lie"
+            );
             assert_eq!(shadow.rule_id, enforced.rule_id);
         }
     }
@@ -379,8 +391,15 @@ mod tests {
     fn unknown_algorithm_codes_are_typed_rejects() {
         assert_eq!(AlgorithmId::from_code(0), Ok(AlgorithmId::Ed25519));
         assert!(AlgorithmId::from_code(42).is_err());
-        let signed = checkpoint(vec![SignatureSlot { alg: 42, ..slot(AlgorithmId::Ed25519, 1) }]);
-        let verdict = verify_with_mode(&signed, &policy(vec![AlgorithmId::Ed25519], 1), VerifyMode::Enforce);
+        let signed = checkpoint(vec![SignatureSlot {
+            alg: 42,
+            ..slot(AlgorithmId::Ed25519, 1)
+        }]);
+        let verdict = verify_with_mode(
+            &signed,
+            &policy(vec![AlgorithmId::Ed25519], 1),
+            VerifyMode::Enforce,
+        );
         assert_eq!(verdict.decision, VerifyDecision::Reject);
         assert_eq!(verdict.rule_id, "V1.unknown_algorithm");
     }
@@ -392,27 +411,41 @@ mod tests {
         )
         .expect("policy from data");
         assert_eq!(policy.trusted_algs.len(), 2);
-        assert_eq!(policy.policy_hash().expect("hash"), policy.policy_hash().expect("hash"));
+        assert_eq!(
+            policy.policy_hash().expect("hash"),
+            policy.policy_hash().expect("hash")
+        );
     }
 
     #[test]
     fn cache_keys_separate_modes_policies_and_roots() {
         let policy = policy(vec![AlgorithmId::Ed25519], 1);
-        let other = VerifyPolicy { version: 2, ..policy.clone() };
+        let other = VerifyPolicy {
+            version: 2,
+            ..policy.clone()
+        };
         let signatures = [7u8; 32];
         let root = [0xde; 32];
-        let observe = policy.verify_cache_key(VerifyMode::Observe, &root, 3, &signatures).expect("key");
-        let enforce = policy.verify_cache_key(VerifyMode::Enforce, &root, 3, &signatures).expect("key");
+        let observe = policy
+            .verify_cache_key(VerifyMode::Observe, &root, 3, &signatures)
+            .expect("key");
+        let enforce = policy
+            .verify_cache_key(VerifyMode::Enforce, &root, 3, &signatures)
+            .expect("key");
         assert!(observe.starts_with("vk:"));
         assert_ne!(observe, enforce, "modes never share a key");
         assert_ne!(
             enforce,
-            other.verify_cache_key(VerifyMode::Enforce, &root, 3, &signatures).expect("key"),
+            other
+                .verify_cache_key(VerifyMode::Enforce, &root, 3, &signatures)
+                .expect("key"),
             "different policies never share a key"
         );
         assert_ne!(
             enforce,
-            policy.verify_cache_key(VerifyMode::Enforce, &[1u8; 32], 3, &signatures).expect("key"),
+            policy
+                .verify_cache_key(VerifyMode::Enforce, &[1u8; 32], 3, &signatures)
+                .expect("key"),
             "different roots never share a key"
         );
     }
@@ -429,14 +462,21 @@ mod tests {
         assert_eq!(&message[CHECKPOINT_SIGNING_DOMAIN.len() + 8..], &base.root);
         let mut other = base.clone();
         other.signatures.clear();
-        assert_eq!(other.signing_message(), message, "signatures are not signed");
+        assert_eq!(
+            other.signing_message(),
+            message,
+            "signatures are not signed"
+        );
         other.root = [1u8; 32];
         assert_ne!(other.signing_message(), message);
     }
 
     #[test]
     fn v1_checkpoints_lift_into_the_v2_shape() {
-        let v1 = Checkpoint { tree_size: 5, root: [9u8; 32] };
+        let v1 = Checkpoint {
+            tree_size: 5,
+            root: [9u8; 32],
+        };
         let lifted = CheckpointV2::from_v1(&v1, slot(AlgorithmId::Ed25519, 1));
         assert_eq!(lifted.tree_size, 5);
         assert_eq!(lifted.root, [9u8; 32]);

@@ -6,6 +6,11 @@
 *.logrotate text eol=lf
 *.template text eol=lf
 justfile text eol=lf
+# The diagram manifest is matched line by line: it must stay LF on every checkout.
+docs/diagrams/render-manifest.txt text eol=lf
 
 # Timestamp fixtures are the byte-exact inputs of a signed token: never convert their line endings.
 crates/nexus-gateway/tests/fixtures/** -text
+# The render manifest is parsed by bash: keep LF so diagram names never carry
+# a trailing CR in a Windows checkout.
+docs/diagrams/render-manifest.txt text eol=lf

@@ -99,11 +99,15 @@ impl LandmarkService {
     }
 
     fn store(&self) -> RwLockReadGuard<'_, LandmarkStore> {
-        self.store.read().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.store
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn store_mut(&self) -> RwLockWriteGuard<'_, LandmarkStore> {
-        self.store.write().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.store
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// Record a landmark; the newest per tree size wins.
@@ -151,9 +155,7 @@ impl LandmarkService {
     ) -> Option<Distribution> {
         let latest = self.latest()?;
         if let Some(announced) = announced {
-            if announced == latest.tree_size
-                && latest.is_fresh(now, class.freshness_max_age())
-            {
+            if announced == latest.tree_size && latest.is_fresh(now, class.freshness_max_age()) {
                 return Some(Distribution::UpToDate);
             }
             if announced < latest.tree_size {
@@ -195,8 +197,9 @@ mod tests {
 
     #[test]
     fn freshness_windows_differ_per_client_class() {
-        assert!(ClientClass::Interactive.freshness_max_age()
-            < ClientClass::Batch.freshness_max_age());
+        assert!(
+            ClientClass::Interactive.freshness_max_age() < ClientClass::Batch.freshness_max_age()
+        );
         assert!(ClientClass::Batch.freshness_max_age() < ClientClass::Iot.freshness_max_age());
         assert_eq!(ClientClass::parse(Some("iot")), ClientClass::Iot);
         assert_eq!(ClientClass::parse(Some("nonsense")), ClientClass::Batch);

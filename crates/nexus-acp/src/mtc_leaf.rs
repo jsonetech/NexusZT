@@ -219,13 +219,7 @@ mod tests {
         let root = merkle_root(&leaves[..5]);
         let landmark = landmark(5, root, AlgorithmId::MlDsa65);
         let proof = inclusion_proof(&leaves[..5], 2).expect("proof");
-        verify_leaf_in_landmark(
-            &[0x10],
-            2,
-            &proof,
-            &landmark,
-        )
-        .expect("leaf 2 is included");
+        verify_leaf_in_landmark(&[0x10], 2, &proof, &landmark).expect("leaf 2 is included");
         assert_eq!(
             verify_leaf_in_landmark(&[0x10], 3, &proof, &landmark),
             Err(LandmarkError::NotIncluded)

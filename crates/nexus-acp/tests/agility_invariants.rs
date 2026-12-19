@@ -87,7 +87,10 @@ fn the_anchor_is_the_time_bridge_not_the_clock() {
     let observed = verify_with_mode(&signed, &policy, VerifyMode::Observe);
     assert_eq!(enforced.decision, VerifyDecision::Accept);
     assert_eq!(
-        observed.shadow.expect("observe carries the shadow").decision,
+        observed
+            .shadow
+            .expect("observe carries the shadow")
+            .decision,
         enforced.decision
     );
 }

@@ -4,11 +4,11 @@
 
 The root workspace (`Cargo.toml`) has 23 members: `crates/*`, `libs/nx-receipt-format`, and `xtask`.
 
-- **Invariant layer** (portable): `nexus-acp` (gate-enforced dependency-free; owns the RFC 9162 Merkle log and the `Anchor` SPI port), `nx-assurance` and `nx-crypto-ct` (gate-enforced `no_std`), `libs/nx-receipt-format`.
+- **Invariant layer** (portable): `nexus-acp` (gate-enforced dependency-free; owns the RFC 9162 Merkle log, the MTC landmark types, the `VerifyPolicy` crypto-agility module and the `Anchor` SPI port), `nx-assurance` and `nx-crypto-ct` (gate-enforced `no_std`), `libs/nx-receipt-format`.
 - **Mechanism layer**: `nx-platform` — the single platform crate; `nx-runtime`.
 - **Custody**: `nx-signer-service`.
 - **Binaries**: `nexus-gateway` (network/dashboard) and `nexus-sentinel` (ACP/enforcement) are separate programs; gateway checks never cover Sentinel.
-- **Anchor implementations** never live in `nexus-acp-nexus` (Sentinel links it); `nexus-gateway` hosts `TsaAnchor` and `FileCheckpointAnchor`.
+- **Anchor implementations** never live in `nexus-acp-nexus` (Sentinel links it); `nexus-gateway` hosts `TsaAnchor`, `FileCheckpointAnchor`, the `AnchorAggregator` and the Ed25519 + ML-DSA-65 `DoubleSigner` (`ML-DSA-65` signing itself is in `nexus-crypto::ml_dsa`).
 - **Licenses**: the workspace is MIT; `nexus-acp`, `nexus-acp-wire` and `nexus-acp-nexus` are Apache-2.0 via `license-file`, and every source file there starts with `// SPDX-License-Identifier: Apache-2.0` — keep the header on new files.
 - **Gates**: `xtask` runs the architecture and TCK gates.
 
@@ -45,7 +45,7 @@ cargo test -p nexus-acp --lib anchor
 The toolchain is pinned to 1.100.1 in `rust-toolchain.toml` (minimal profile + rustfmt + Clippy) **on purpose**, so a new compiler or Clippy release cannot turn the build red alone. Do not bump it casually: an upgrade changes `channel`, fixes every new warning in the same change, and lets CI confirm. UI tests need Node 22 but no package installation. Shell-based checks need Bash (Git Bash on Windows). Dependency audits need `cargo-deny`; advisories need network access and also cover the desktop manifest separately:
 
 ```sh
-cargo deny check bans sources
+cargo deny check bans sources licenses
 cargo deny check advisories
 ```
 
@@ -126,3 +126,5 @@ Do not edit generated `book/book/` HTML by hand. Update the Markdown sources, im
 ## Local tooling
 
 `.graf/` is a local code-graph cache owned by the `ctx` CLI (`index.db*` is gitignored; the scan manifest is tracked). Re-index from the repo root with `ctx graph index .` and commit the manifest change; if the database points at an old checkout path, delete `.graf/index.db*` first. Never hand-edit the manifest.
+
+`crates/nexus-gateway/tests/fixtures/` is `-text` in `.gitattributes`: the timestamp fixtures are the byte-exact inputs of a signed token, so never convert their line endings. Adding or re-versioning a cryptographic dependency fails the CBOM check in CI; update the baseline deliberately with `node scripts/ci/gen-cbom.mjs > docs/security/cbom-baseline.json`.

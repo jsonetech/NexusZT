@@ -103,6 +103,7 @@ Every route is traced, subject to the configured timeout and limited to a 10 MiB
 | `GET /ready` | Subsystem readiness (`crypto`, `durable`, `secrets`, `agent`). |
 | `GET /metrics` | Prometheus text exposition (`toon_cache_hits_total`, `toon_cache_misses_total`, `toon_cache_entries`, `toon_tokens_saved_total`). |
 | `GET /v1/models` | OpenAI-style list of the models `/v1/chat/completions` can serve (the configured provider and the agent engine). |
+| `GET /v1/landmarks/latest`, `GET /v1/landmarks/{tree_size}`, `GET /v1/landmarks/standalone` | MTC landmark distribution: the newest signed tree head (honoring a client announcement with a per-client-class freshness window), a historic landmark by tree size, and a standalone tree head that requires two signatures. |
 | `POST /v1/chat/completions` | Chat completion with opt-in `x-preprocess-structured: true` (`PromptPreprocessor`) or `x-format-arbiter: true` (persistent `FormatArbiter`), per-user `BudgetGuard` (`429`, with `Retry-After` when the window resets, once a user's token allowance is used up; see `[budget]`), the concurrency limit, circuit breaker and time limiter (`[resilience]`), provider retries, and durable step recording. |
 | `POST /v1/mcp` | JSON-RPC 2.0 MCP tool server (`initialize`, `tools/list`, `tools/call`). |
 | `GET /admin/errors` | Bounded O(1) `RecentErrorsRing` snapshot and observed `rate_per_second`. |
@@ -111,6 +112,7 @@ Every route is traced, subject to the configured timeout and limited to a 10 MiB
 | `GET /admin/acp/receipts`, `GET /admin/acp/violations`, `POST /admin/acp/receipts/verify`, `GET /admin/acp/correlation` | Signed ACP receipts and whether each is valid, governance violations, receipt verification, and trace correlation rows. |
 | `GET /admin/acp/posture`, `GET /admin/acp/review/queue`, `POST /admin/acp/review/ack`, `POST /admin/acp/review/decide` | The verified `(E, I, A, K)` posture (read-only: it emits no receipt), the pending review evidence without agent recommendations, the reviewer's acknowledgement before the recommendation is revealed, and the forced-choice decision. |
 | `GET /admin/acp-hub/agents`, `POST /admin/acp-hub/agents/{id}/toggle`, `POST /admin/acp-hub/agents/{id}/mode`, `POST /admin/acp-hub/agents/{id}/install` | The ACP Hub catalog of coding agents, and enabling, switching mode of or installing one. |
+| `GET /v1/landmarks/latest`, `GET /v1/landmarks/{tree_size}`, `GET /v1/landmarks/standalone` | MTC landmark distribution: the newest landmark (honoring a client announcement and its freshness class), one landmark by tree size, and a two-signature standalone tree head for clients that cannot use landmarks. |
 | `GET /admin/acp-hub/config`, `PUT /admin/acp-hub/config`, `POST /admin/acp-hub/presets`, `POST /admin/acp-hub/sync` | Read or replace `acp.json`, apply a policy preset, and refresh the registry. |
 
 The ACP endpoints read and write the ACP state directory; see [docs/deployment/self-hosted.md](docs/deployment/self-hosted.md) sections 9 to 11.
