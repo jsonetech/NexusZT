@@ -50,7 +50,30 @@ if $check; then
             fail "$mirror differs from $svg; run scripts/docs/render-diagrams.sh"
         fi
     done
-    if ((failures > 0)); then
+    # The checks above only walk existing .dot files, so a deleted source would
+    # leave its SVG, book mirror and manifest line behind unnoticed. Verify the
+    # other direction too: every manifest entry, SVG and mirror needs its .dot.
+    while read -r recorded_hash name; do
+        [[ "$recorded_hash" == \#* || -z "${name:-}" ]] && continue
+        if [[ ! -f "$diagrams/$name.dot" ]]; then
+            fail "manifest entry '$name' has no $name.dot; regenerate the diagrams"
+        fi
+    done <"$manifest"
+    for svg in "$diagrams"/*.svg; do
+        [[ -e "$svg" ]] || continue
+        name="$(basename "$svg" .svg)"
+        if [[ ! -f "$diagrams/$name.dot" ]]; then
+            fail "$svg has no $name.dot source"
+        fi
+    done
+    for mirror in "$book_images"/*.svg; do
+        [[ -e "$mirror" ]] || continue
+        name="$(basename "$mirror" .svg)"
+        if [[ ! -f "$diagrams/$name.dot" ]]; then
+            fail "$mirror has no $name.dot source"
+        fi
+    done
+    if ((failures > 0 )); then
         exit 1
     fi
     echo "render-diagrams: all SVGs match their .dot sources and the book mirror"
@@ -64,6 +87,10 @@ fi
 
 : >"$manifest.tmp"
 mkdir -p "$book_images"
+# The header records the Graphviz version that produced these SVG bytes: the
+# rendering depends on it, so a re-render after a Graphviz upgrade is expected
+# to change the committed files. --check ignores comment lines.
+echo "# rendered with $(dot -V 2>&1)" >>"$manifest.tmp"
 for dotfile in "$diagrams"/*.dot; do
     name="$(basename "$dotfile" .dot)"
     dot -Tsvg "$dotfile" -o "$diagrams/$name.svg"
