@@ -234,10 +234,10 @@ jobs:
         shell: bash
         run: bash scripts/docs/check-docs-sync.sh
 
-      # PNG bytes depend on the Graphviz version, so this compares each .dot
+      # SVG bytes depend on the Graphviz version, so this compares each .dot
       # against render-manifest.txt (written by render-diagrams.sh) instead of
-      # re-rendering: a diagram edited without regenerating its PNG fails here.
-      - name: Check diagrams match their rendered PNGs
+      # re-rendering: a diagram edited without regenerating its SVG fails here.
+      - name: Check diagrams match their rendered SVGs
         shell: bash
         run: bash scripts/docs/render-diagrams.sh --check
 

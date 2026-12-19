@@ -1967,11 +1967,14 @@ db_path = "${{{dir}}}/cache.db"
         }
 
         let readme = std::fs::read_to_string(format!("{root}/README.md")).expect("the README");
+        // The checkout may have CRLF line endings (core.autocrlf on Windows), so match the
+        // fence without its newline and trim whatever line ending follows it.
         let sample = readme
             .split("## Configuration")
             .nth(1)
-            .and_then(|rest| rest.split("```toml\n").nth(1))
+            .and_then(|rest| rest.split("```toml").nth(1))
             .and_then(|rest| rest.split("```").next())
+            .map(|rest| rest.trim_start_matches(['\r', '\n']))
             .expect("a ```toml block under \"## Configuration\"");
         if let Err(err) = toml::from_str::<Config>(sample) {
             panic!("the README's configuration sample: {err}");

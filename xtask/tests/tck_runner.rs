@@ -1,6 +1,3 @@
-#[path = "../src/lib.rs"]
-mod xtask;
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};

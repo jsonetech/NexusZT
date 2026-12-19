@@ -29,7 +29,7 @@ node scripts/ci/check_wasm_abi.mjs
 
 The desktop app is a separate Cargo workspace; root `--all` does not format it. `just ci` runs format (including the desktop workspace), Clippy, Rust tests, and UI tests (the UI job includes the WASM ABI check of the committed module, but not the WASM build or the fresh-vs-committed comparison) - it does **not** run smoke boot, mdBook, cargo-deny, or architecture gates. Use `just fmt-fix` to apply formatting.
 
-Two local gotchas on Windows. With `core.autocrlf=true` the checkout is CRLF, so plain `cargo fmt --all -- --check` reports newline-style diffs repo-wide; add `--config newline_style=Windows` to see the real formatting diffs. And `cargo clippy --workspace --all-targets` currently fails only in xtask's `tck_runner` test (it embeds `src/lib.rs` via `#[path]`, turning unused lib items into dead_code errors); that failure is pre-existing - do not silence it with allows.
+Two local gotchas on Windows. With `core.autocrlf=true` the checkout is CRLF, so plain `cargo fmt --all -- --check` reports newline-style diffs repo-wide; add `--config newline_style=Windows` to see the real formatting diffs. And tests that read repository files must tolerate CRLF: match content without its line ending and trim it, never split on a literal `\n` that the checkout may have turned into `\r\n`.
 
 Useful focused commands:
 

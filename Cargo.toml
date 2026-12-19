@@ -94,6 +94,13 @@ ed25519-dalek = "3.0.0"
 sha2 = "0.11.3"
 base64 = "0.22"
 
+# v5.0 TSA token verification (RFC 3161): CMS SignedData over X.509, parsed in
+# nexus-gateway. The RustCrypto stack, matching ed25519-dalek/sha2 already used.
+cms = "0.2"
+der = { version = "0.7", features = ["derive"] }
+spki = "0.7"
+x509-cert = "0.2"
+
 # v5.0 TOON (Token-Oriented Object Notation) context encoding (F10). The default
 # `cli` feature pulls a TUI/clap/tiktoken stack that the gateway never uses, so
 # it is disabled; the core `encode`/`decode` API and option types are always
