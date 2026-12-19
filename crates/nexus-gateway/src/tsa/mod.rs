@@ -6,5 +6,7 @@
 //! signature and the X.509 chain needs RSA/ECDSA verification support and is
 //! added separately.
 
+pub mod transport;
+pub mod ocsp;
 pub mod tst;
 pub mod verify;
