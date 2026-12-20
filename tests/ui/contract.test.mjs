@@ -62,6 +62,9 @@ test("every gateway route is referenced by the dashboard", () => {
     .map(read)
     .join("\n");
   const missing = gateway_routes.filter((route) => {
+    if (route === "/" || route === "/ui" || route === "/ui/") {
+      return false; // the dashboard serving itself is a degenerate prefix of every path
+    }
     if (route.includes("{*path}")) {
       // A wildcard mount serves a directory of static files: the contract is that the
       // directory exists, not that a string appears in the dashboard. `/ui/` serves the
@@ -69,9 +72,43 @@ test("every gateway route is referenced by the dashboard", () => {
       const mount = route.split("/")[1] === "ui" ? "" : `${route.split("/")[1]}/`;
       return !existsSync(new URL(`../../ui/${mount}`, import.meta.url));
     }
-    // A path parameter is interpolated in the UI, so only the static prefix must appear.
+    // A path parameter is interpolated in the UI, so a parameterized route needs its prefix
+    // followed by the separator; a plain route needs a boundary so a longer route never
+    // covers a shorter one for free.
     const prefix = route.split("/{")[0];
-    return !ui.includes(prefix);
+    if (route.includes("/{")) {
+      return !ui.includes(`${prefix}/`);
+    }
+    const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return !new RegExp(`${escaped}(?![\\w/.-])`).test(ui);
   });
   assert.deepEqual(missing, [], `the dashboard never calls: ${missing.join(", ")}`);
+});
+
+test("every path the dashboard calls is served by the gateway", () => {
+  // The other direction: a route deleted from the router while the UI still calls it.
+  const ui = ["../../ui/app.js", "../../ui/api.js"].map(read).join("\n");
+  const called = new Set(
+    [...ui.matchAll(/["'`](\/(?:admin|v1|health|ready|metrics)[^"'`]*)["'`]/g)].map((m) =>
+      m[1].split("?")[0],
+    ),
+  );
+  assert.ok(called.size >= 10, `found only ${JSON.stringify([...called])}`);
+  // Routes registered through a constant (e.g. resilience::MODEL_ROUTE) still count as served.
+  const route_consts = [
+    ...read("../../crates/nexus-gateway/src/resilience.rs").matchAll(
+      /pub const \w+:\s*&str\s*=\s*"(\/[^"]+)"/g,
+    ),
+  ].map((m) => m[1]);
+  const served = [...gateway_routes, ...route_consts];
+  const unserved = [...called].filter((path) => {
+    // Interpolated segments (ids, query strings) are not part of the route identity.
+    const clean = path.replace(/\$\{[^}]*\}/g, "");
+    return !served.some((route) => {
+      if (clean === route) return true;
+      const base = route.split("/{")[0];
+      return route.includes("/{") && clean.startsWith(base);
+    });
+  });
+  assert.deepEqual(unserved, [], `the dashboard calls paths the gateway does not serve: ${unserved.join(", ")}`);
 });
