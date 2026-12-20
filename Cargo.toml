@@ -117,7 +117,7 @@ shadowsocks-rust = "1.25.0"
 # feature (`tiktoken` / `tokenizers`) is enabled, so the default build stays
 # light and uses the char/4 heuristic only.
 tiktoken-rs = "0.12"
-tokenizers = "0.21"
+tokenizers = "1.0"
 
 # Prometheus client: the counters/gauges/histograms of the `lab` module and the cache metrics
 # the gateway serves on /metrics as text. The default `protobuf` feature is off on purpose: it
