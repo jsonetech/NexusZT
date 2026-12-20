@@ -2,7 +2,7 @@
 // nothing but a test notices when one side renames what the other reads.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { METRICS } from "../../ui/api.js";
@@ -40,4 +40,38 @@ test("the README lists the metrics the dashboard reads", () => {
   for (const name of Object.values(METRICS)) {
     assert.ok(readme.includes(name), `README.md does not mention ${name}`);
   }
+});
+
+// Every route the gateway exposes is reachable from the dashboard: a renamed path would
+// otherwise leave the UI calling a 404 with no test noticing.
+const GATEWAY_LIB = "../../crates/nexus-gateway/src/lib.rs";
+const gateway_routes = [...read(GATEWAY_LIB).matchAll(/\.route\(\s*"([^"]+)"/g)].map((m) => m[1]);
+
+test("the gateway router is enumerated (the check below is not vacuous)", () => {
+  assert.ok(gateway_routes.length >= 15, `found only ${JSON.stringify(gateway_routes)}`);
+  assert.ok(gateway_routes.includes("/v1/models"));
+});
+
+test("every gateway route is referenced by the dashboard", () => {
+  const ui = [
+    "../../ui/app.js",
+    "../../ui/api.js",
+    "../../ui/index.html",
+    "../../ui/styles.css",
+  ]
+    .map(read)
+    .join("\n");
+  const missing = gateway_routes.filter((route) => {
+    if (route.includes("{*path}")) {
+      // A wildcard mount serves a directory of static files: the contract is that the
+      // directory exists, not that a string appears in the dashboard. `/ui/` serves the
+      // dashboard itself, so its mount is the ui root.
+      const mount = route.split("/")[1] === "ui" ? "" : `${route.split("/")[1]}/`;
+      return !existsSync(new URL(`../../ui/${mount}`, import.meta.url));
+    }
+    // A path parameter is interpolated in the UI, so only the static prefix must appear.
+    const prefix = route.split("/{")[0];
+    return !ui.includes(prefix);
+  });
+  assert.deepEqual(missing, [], `the dashboard never calls: ${missing.join(", ")}`);
 });
