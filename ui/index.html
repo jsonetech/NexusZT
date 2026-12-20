@@ -225,6 +225,7 @@
                           <div><dt>Tokens Saved</dt><dd id="m-saved">--</dd></div>
                           <div><dt>FIPS / PQC</dt><dd id="m-crypto-flags">--</dd></div>
                           <div><dt>Response Cache</dt><dd id="m-resp-cache">--</dd></div>
+                          <div><dt>Anchor pending</dt><dd id="m-anchor-pending">--</dd></div>
                           <div><dt>Native MCP</dt><dd id="m-mcp-url">/v1/mcp</dd></div>
                         </dl>
                       </div>
@@ -381,6 +382,7 @@
                       <button type="button" id="acp-violations-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">O3 Violations</button>
                       <button type="button" id="acp-receipts-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Ed25519 Receipts</button>
                       <button type="button" id="acp-presets-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Manage Presets...</button>
+                      <button type="button" id="acp-sync-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Sync Registry</button>
                     </div>
                   </div>
 
@@ -411,6 +413,43 @@
                           <button type="button" id="acp-trace-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Inspect Trace</button>
                         </div>
                         <pre id="acp-trace-pre" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen">Query SQLite correlation spans, receipts, and tool-call lineage.</pre>
+                      </div>
+                    </article>
+                  </div>
+
+                  <div class="acp-section">
+                    <h2 class="acp-section-title">Verified Posture (/admin/acp/posture)</h2>
+                    <article class="kk-bezel-titanium kk-card-hardware">
+                      <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
+                        <div class="actions-row" style="margin:0;">
+                          <button type="button" id="acp-posture-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Probe Posture</button>
+                        </div>
+                        <pre id="acp-posture-pre" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen">Read-only probe of the verified (E, I, A, K) posture. Emits no receipt.</pre>
+                      </div>
+                    </article>
+                  </div>
+
+                  <div class="acp-section">
+                    <h2 class="acp-section-title">Human Review Queue (/admin/acp/review)</h2>
+                    <article class="kk-bezel-titanium kk-card-hardware">
+                      <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
+                        <div class="actions-row" style="margin:0;">
+                          <button type="button" id="acp-review-refresh-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Load Queue</button>
+                        </div>
+                        <div id="acp-review-list"></div>
+                        <pre id="acp-review-pre" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen">The queue shows evidence without agent recommendations (anti-anchoring).</pre>
+                      </div>
+                    </article>
+                  </div>
+
+                  <div class="acp-section">
+                    <h2 class="acp-section-title">Receipt Verification (POST /admin/acp/receipts/verify)</h2>
+                    <article class="kk-bezel-titanium kk-card-hardware">
+                      <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
+                        <div class="actions-row" style="margin:0;">
+                          <button type="button" id="acp-verify-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Verify Latest Stored Receipt</button>
+                        </div>
+                        <pre id="acp-verify-pre" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen">Checks the newest stored receipt's signature, chain and trusted key.</pre>
                       </div>
                     </article>
                   </div>
@@ -471,6 +510,19 @@
                       </div>
                     </article>
                   </div>
+
+                  <article class="kk-bezel-titanium kk-card-hardware">
+                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
+                    <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
+                      <div class="card-header">
+                        <h2>MTC Landmarks (/v1/landmarks/latest)</h2>
+                        <div class="actions-row" style="margin:0;">
+                          <button type="button" id="landmark-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Fetch Latest Landmark</button>
+                        </div>
+                      </div>
+                      <pre id="landmark-pre" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen">No landmark fetched yet.</pre>
+                    </div>
+                  </article>
 
                   <article class="kk-bezel-titanium kk-card-hardware">
                     <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
