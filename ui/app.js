@@ -1,4 +1,4 @@
-import { METRICS, encodeBase64Utf8, gwRequest, loadSettings, parsePrometheusMetrics, saveSettings } from "./api.js";
+import { METRICS, ackReviewItem, encodeBase64Utf8, getAcpPosture, getReviewQueue, gwRequest, loadSettings, parsePrometheusMetrics, saveSettings, submitReviewChoice } from "./api.js";
 import { arbitrateOfflineWasm } from "./wasm_bridge.js";
 
 const $ = (id) => document.getElementById(id);
@@ -303,6 +303,7 @@ async function refreshAll() {
     setKvValue("m-hits", cacheHits);
     setKvValue("m-misses", cacheMisses);
     setKvValue("m-saved", tokensSaved);
+    setKvValue("m-anchor-pending", m ? (m["anchor_pending_total"] ?? null) : null);
     setKvValue("m-hit-ratio", hitRatioPct, (v) => v.toFixed(3));
 
     renderKpi("hud-tokens", "hud-tokens-note", tokensSaved, (v) => String(v));
@@ -853,7 +854,117 @@ async function onKillSwitchClick() {
   refreshAll();
 }
 
+/* Human review queue: evidence first, then a forced choice per item. */
+async function refreshReviewQueue() {
+  const list = $("acp-review-list");
+  const pre = $("acp-review-pre");
+  if (list) list.replaceChildren();
+  if (pre) pre.textContent = "Loading the review queue...";
+  try {
+    const res = await getReviewQueue();
+    const items = res.json?.items;
+    if (!Array.isArray(items)) {
+      if (pre) pre.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
+      return;
+    }
+    if (pre) pre.textContent = items.length ? "" : "The review queue is empty.";
+    for (const item of items) {
+      if (!list) break;
+      const row = document.createElement("div");
+      row.className = "acp-preset-item";
+      const info = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = String(item.id ?? "item");
+      const detail = document.createElement("div");
+      detail.className = "acp-desc";
+      detail.textContent = JSON.stringify(item);
+      info.append(title, detail);
+      const actions = document.createElement("div");
+      actions.className = "actions-row";
+      actions.style.margin = "0";
+      const ack = document.createElement("button");
+      ack.type = "button";
+      ack.className = "btn-secondary";
+      ack.textContent = "Ack";
+      ack.addEventListener("click", async () => {
+        const note = prompt("Reviewer note (what you observed):");
+        if (!note) return;
+        const ackRes = await ackReviewItem(item.id, note);
+        if (pre) pre.textContent = ackRes.json ? JSON.stringify(ackRes.json, null, 2) : `HTTP ${ackRes.status}: ${ackRes.text}`;
+        refreshReviewQueue();
+      });
+      const decide = document.createElement("button");
+      decide.type = "button";
+      decide.className = "btn-primary";
+      decide.textContent = "Decide";
+      decide.addEventListener("click", async () => {
+        const choiceName = prompt("Choice: Approve, Edit, Reject or Escalate", "Approve");
+        if (!choiceName) return;
+        let choice;
+        if (choiceName === "Approve") choice = { Approve: { reason: prompt("Reason (optional)") || null } };
+        else if (choiceName === "Edit") choice = { Edit: { feedback: prompt("Feedback") || "" } };
+        else if (choiceName === "Reject") choice = { Reject: { reason: prompt("Reason") || "" } };
+        else if (choiceName === "Escalate") choice = { Escalate: { to: prompt("Escalate to") || "", reason: prompt("Reason") || "" } };
+        else { alert("Unknown choice"); return; }
+        const decideRes = await submitReviewChoice(item.id, choice);
+        if (pre) pre.textContent = decideRes.json ? JSON.stringify(decideRes.json, null, 2) : `HTTP ${decideRes.status}: ${decideRes.text}`;
+        refreshReviewQueue();
+      });
+      actions.append(ack, decide);
+      row.append(info, actions);
+      list.appendChild(row);
+    }
+  } catch (e) {
+    if (pre) pre.textContent = String(e);
+  }
+}
+
 function wireEvents() {
+  $("acp-sync-btn")?.addEventListener("click", async () => {
+    const res = await gwRequest("/admin/acp-hub/sync", { method: "POST", body: "{}" });
+    if (res.ok && res.json) {
+      cachedAcpHub = res.json;
+      renderAcpHub();
+    } else {
+      showHubError(res);
+    }
+  });
+
+  $("acp-posture-btn")?.addEventListener("click", async () => {
+    const pre = $("acp-posture-pre");
+    if (pre) pre.textContent = "Loading verified posture...";
+    try {
+      const res = await getAcpPosture();
+      if (pre) pre.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
+    } catch (e) {
+      if (pre) pre.textContent = String(e);
+    }
+  });
+
+  $("acp-review-refresh-btn")?.addEventListener("click", refreshReviewQueue);
+
+  $("acp-verify-btn")?.addEventListener("click", async () => {
+    const pre = $("acp-verify-pre");
+    const raw = prompt("Signed receipt JSON to verify:");
+    if (!raw) return;
+    let signed;
+    try {
+      signed = JSON.parse(raw);
+    } catch {
+      if (pre) pre.textContent = "Invalid JSON: paste one signed receipt object.";
+      return;
+    }
+    const res = await gwRequest("/admin/acp/receipts/verify", { method: "POST", body: JSON.stringify(signed) });
+    if (pre) pre.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
+  });
+
+  $("landmark-btn")?.addEventListener("click", async () => {
+    const pre = $("landmark-pre");
+    if (pre) pre.textContent = "Fetching the latest landmark...";
+    const res = await gwRequest("/v1/landmarks/latest");
+    if (pre) pre.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
+  });
+
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchView(btn.dataset.view, btn.textContent.trim()));
   });
