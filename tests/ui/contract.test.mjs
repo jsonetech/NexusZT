@@ -72,15 +72,18 @@ test("every gateway route is referenced by the dashboard", () => {
       const mount = route.split("/")[1] === "ui" ? "" : `${route.split("/")[1]}/`;
       return !existsSync(new URL(`../../ui/${mount}`, import.meta.url));
     }
-    // A path parameter is interpolated in the UI, so a parameterized route needs its prefix
-    // followed by the separator; a plain route needs a boundary so a longer route never
-    // covers a shorter one for free.
-    const prefix = route.split("/{")[0];
-    if (route.includes("/{")) {
-      return !ui.includes(`${prefix}/`);
-    }
-    const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return !new RegExp(`${escaped}(?![\\w/.-])`).test(ui);
+    // One shape for both kinds of route: literals escaped, each parameter one interpolated
+    // segment, and a boundary after the last segment so a longer route never covers a
+    // shorter one for free (the UI interpolates a parameter, it never writes "{id}").
+    const pattern = route
+      .split(/(\{[^}]+\})/)
+      .map((part) =>
+        part.startsWith("{")
+          ? "[^\"'`/]+"
+          : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+      )
+      .join("");
+    return !new RegExp(`${pattern}(?![\\w/.-])`).test(ui);
   });
   assert.deepEqual(missing, [], `the dashboard never calls: ${missing.join(", ")}`);
 });
