@@ -257,7 +257,7 @@ async function refreshAll() {
   }
 
   try {
-    const [overview, network, browsers, metrics, models, acpHub, violations] = await Promise.all([
+    const [overview, network, browsers, metrics, models, acpHub, violations, errors, arbiter] = await Promise.all([
       gwRequest("/admin/overview"),
       gwRequest("/admin/network"),
       gwRequest("/admin/browsers"),
@@ -265,6 +265,8 @@ async function refreshAll() {
       gwRequest("/v1/models"),
       gwRequest("/admin/acp-hub/agents"),
       gwRequest("/admin/acp/violations"),
+      gwRequest("/admin/errors"),
+      gwRequest("/admin/arbiter"),
     ]);
 
     if (overview.ok && overview.json) {
@@ -278,14 +280,15 @@ async function refreshAll() {
       setSubsystemState("sub-auth", ov.auth_store_ready ? "ready" : "unavailable");
       setSubsystemState("sub-acp-hub", `${ov.acp_hub_enabled_count ?? 0} enabled`);
       setSubsystemState("sub-arbiter", ov.arbiter?.toon_disabled ? "disabled" : "active");
-      enforcementDisabled = Boolean(ov.arbiter?.toon_disabled);
+      const arb = arbiter.ok && arbiter.json ? arbiter.json : ov.arbiter;
+      enforcementDisabled = Boolean(arb?.toon_disabled);
       renderKillSwitch();
 
-      $("m-cache-size").textContent = String(ov.arbiter?.cache_size ?? "--");
+      $("m-cache-size").textContent = String(arb?.cache_size ?? "--");
       $("m-crypto-flags").textContent = `FIPS:${ov.config?.fips_enabled} PQC:${ov.config?.pqc_enabled}`;
       $("m-resp-cache").textContent = `${ov.response_cache_entries ?? 0} entries`;
 
-      const errs = ov.errors || { count: 0, recent_errors: [] };
+      const errs = errors.ok && errors.json ? errors.json : (ov.errors || { count: 0, recent_errors: [] });
       setPill($("err-rate-badge"), `${errs.count} errors`, errs.count > 0 ? "warn" : "ok");
       $("recent-errors-pre").textContent = errs.recent_errors?.length ? JSON.stringify(errs.recent_errors, null, 2) : "No errors recorded.";
       if ($("auth-banner")) $("auth-banner").hidden = true;
@@ -920,6 +923,21 @@ async function refreshReviewQueue() {
 }
 
 function wireEvents() {
+  $("landmark-size-btn")?.addEventListener("click", async () => {
+    const pre = $("landmark-pre");
+    const size = $("landmark-tree-size")?.value;
+    if (!size) {
+      if (pre) pre.textContent = "Enter a tree size first.";
+      return;
+    }
+    const res = await gwRequest(`/v1/landmarks/${encodeURIComponent(size)}`);
+    if (pre) pre.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
+  });
+  $("landmark-standalone-btn")?.addEventListener("click", async () => {
+    const pre = $("landmark-pre");
+    const res = await gwRequest("/v1/landmarks/standalone");
+    if (pre) pre.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
+  });
   $("acp-sync-btn")?.addEventListener("click", async () => {
     const res = await gwRequest("/admin/acp-hub/sync", { method: "POST", body: "{}" });
     if (res.ok && res.json) {
