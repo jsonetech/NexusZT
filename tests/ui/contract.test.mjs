@@ -109,8 +109,17 @@ test("every path the dashboard calls is served by the gateway", () => {
     const clean = path.replace(/\$\{[^}]*\}/g, "");
     return !served.some((route) => {
       if (clean === route) return true;
-      const base = route.split("/{")[0];
-      return route.includes("/{") && clean.startsWith(base);
+      // Same construction as the forward check, but the parameter is already stripped
+      // from `clean`, so its segment is empty: match zero or more characters, anchored.
+      const pattern = route
+        .split(/(\{[^}]+\})/)
+        .map((part) =>
+          part.startsWith("{")
+            ? "[^\"'`/]*"
+            : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+        )
+        .join("");
+      return new RegExp(`^${pattern}$`).test(clean);
     });
   });
   assert.deepEqual(unserved, [], `the dashboard calls paths the gateway does not serve: ${unserved.join(", ")}`);
