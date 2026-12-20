@@ -515,9 +515,12 @@
                     <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
                     <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
                       <div class="card-header">
-                        <h2>MTC Landmarks (/v1/landmarks/latest)</h2>
+                        <h2>MTC Landmarks (/v1/landmarks/*)</h2>
                         <div class="actions-row" style="margin:0;">
                           <button type="button" id="landmark-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Fetch Latest Landmark</button>
+                          <input type="number" min="1" id="landmark-tree-size" class="neo-well-input" style="max-width:160px;" placeholder="tree_size" aria-label="Landmark tree size" />
+                          <button type="button" id="landmark-size-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Fetch by Tree Size</button>
+                          <button type="button" id="landmark-standalone-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Standalone Tree Head</button>
                         </div>
                       </div>
                       <pre id="landmark-pre" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen">No landmark fetched yet.</pre>
