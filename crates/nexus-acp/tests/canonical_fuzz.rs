@@ -5,6 +5,7 @@
 //! `canonical_strict` surfaces without a hand-written case.
 
 use nexus_acp::receipt::canonical_strict;
+use nexus_acp::receipt::MAX_CANONICAL_DEPTH;
 use proptest::prelude::*;
 use serde_json::{Map, Value};
 
@@ -36,4 +37,26 @@ proptest! {
         let back: Value = serde_json::from_slice(&bytes).expect("the canonical form is JSON");
         prop_assert_eq!(back, value);
     }
+}
+
+/// The generator above is bounded to 4 levels, so it can never reach the depth
+/// limit; this test builds the nesting the limit exists for. It runs on a
+/// large-stack thread because dropping such a value is itself recursive.
+#[test]
+fn a_ten_thousand_level_payload_is_refused_not_overflowed() {
+    let handle = std::thread::Builder::new()
+        .stack_size(64 * 1024 * 1024)
+        .spawn(|| {
+            let mut value = Value::Array(Vec::new());
+            for _ in 0..10_000 {
+                value = Value::Array(vec![value]);
+            }
+            canonical_strict(&value)
+        })
+        .expect("spawn");
+    let result = handle.join().expect("no stack overflow");
+    assert!(matches!(
+        result,
+        Err(nexus_acp::receipt::ReceiptError::NestingTooDeep { limit: MAX_CANONICAL_DEPTH })
+    ));
 }
