@@ -341,9 +341,14 @@ fn check_no_duplicate_keys(raw: &str) -> Result<(), ReceiptError> {
 }
 
 /// Best-effort canonical JSON serialization (for internal cache keys).
+///
+/// Bounded like [`canonical_strict`]: past [`MAX_CANONICAL_DEPTH`] the value is
+/// returned as-is instead of recursing further, so a hostile payload cannot
+/// overflow the stack. Callers hashing request data should prefer
+/// [`canonical_strict`], which reports the refusal.
 #[must_use]
 pub fn canonical(v: &Value) -> Vec<u8> {
-    let sorted = sort_value_lenient(v);
+    let sorted = sort_value_lenient(v, 0);
     serde_json::to_vec(&sorted).unwrap_or_default()
 }
 
@@ -391,12 +396,15 @@ fn sort_and_check_value_at(v: &Value, depth: usize) -> Result<Value, ReceiptErro
     }
 }
 
-fn sort_value_lenient(v: &Value) -> Value {
+fn sort_value_lenient(v: &Value, depth: usize) -> Value {
+    if depth > MAX_CANONICAL_DEPTH {
+        return v.clone();
+    }
     match v {
         Value::Object(map) => {
             let mut btree = BTreeMap::new();
             for (k, val) in map {
-                btree.insert(k.clone(), sort_value_lenient(val));
+                btree.insert(k.clone(), sort_value_lenient(val, depth + 1));
             }
             let mut ordered = Map::new();
             for (k, val) in btree {
@@ -404,7 +412,9 @@ fn sort_value_lenient(v: &Value) -> Value {
             }
             Value::Object(ordered)
         }
-        Value::Array(arr) => Value::Array(arr.iter().map(sort_value_lenient).collect()),
+        Value::Array(arr) => {
+            Value::Array(arr.iter().map(|val| sort_value_lenient(val, depth + 1)).collect())
+        }
         other => other.clone(),
     }
 }
