@@ -25,5 +25,8 @@ __pycache__/
 # Windows Explorer folder metadata; it describes a local checkout, not the repository.
 desktop.ini
 
+# cargo-mutants scratch output (never commit mutation results)
+mutants.out/
+
 # Swift Package Manager build output.
 .build/

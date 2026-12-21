@@ -89,6 +89,17 @@ pub fn inclusion_proof(leaf_hashes: &[[u8; 32]], seq: u64) -> Option<Vec<[u8; 32
     Some(audit_path(index, leaf_hashes))
 }
 
+/// Advances the `(fn, sn)` pair past the common trailing zero bits after a
+/// fold, as both RFC 9162 walks require: while the index is even and not
+/// zero, both it and the sibling count halve together.
+fn normalize(fn_: &mut u64, sn: &mut u64) {
+    if *fn_ != 0 {
+        let shift = fn_.trailing_zeros();
+        *fn_ >>= shift;
+        *sn >>= shift;
+    }
+}
+
 /// Verifies an inclusion proof per RFC 9162 §2.1.3.2.
 ///
 /// `leaf` is the leaf hash of the record, `seq` its index, `tree_size` the
@@ -114,10 +125,7 @@ pub fn verify_inclusion(
         }
         if fn_ & 1 == 1 || fn_ == sn {
             r = node_hash(p, &r);
-            while fn_ & 1 == 0 && fn_ != 0 {
-                fn_ >>= 1;
-                sn >>= 1;
-            }
+            normalize(&mut fn_, &mut sn);
         } else {
             r = node_hash(&r, p);
         }
@@ -177,10 +185,9 @@ pub fn verify_consistency(
 
     let mut fn_ = old_size - 1;
     let mut sn = new_size - 1;
-    while fn_ & 1 == 1 {
-        fn_ >>= 1;
-        sn >>= 1;
-    }
+    let shift = fn_.trailing_ones();
+    fn_ >>= shift;
+    sn >>= shift;
 
     // If the first tree is a complete subtree (fn == 0), its root is known;
     // otherwise the first proof element is the root of the deepest complete
@@ -204,10 +211,7 @@ pub fn verify_consistency(
         if fn_ & 1 == 1 || fn_ == sn {
             fr = node_hash(p, &fr);
             sr = node_hash(p, &sr);
-            while fn_ & 1 == 0 && fn_ != 0 {
-                fn_ >>= 1;
-                sn >>= 1;
-            }
+            normalize(&mut fn_, &mut sn);
         } else {
             sr = node_hash(&sr, p);
         }
@@ -220,11 +224,7 @@ pub fn verify_consistency(
 /// Largest power of two strictly less than `n` (`n > 1`).
 fn largest_power_of_two_less_than(n: usize) -> usize {
     debug_assert!(n > 1);
-    let mut k = 1;
-    while k << 1 < n {
-        k <<= 1;
-    }
-    k
+    1 << (n - 1).ilog2()
 }
 
 /// RFC 9162 §2.1.3.1 `PATH(m, D[n])`.
@@ -411,5 +411,75 @@ mod tests {
     fn leaf_hash_rejects_floats() {
         assert!(leaf_hash(&serde_json::json!({"a": 1.5})).is_err());
         assert!(leaf_hash(&serde_json::json!({"a": 1})).is_ok());
+    }
+
+    /// A `seq` outside the tree must be refused even when the path walk would
+    /// otherwise rebuild the supplied root (this pins the range check itself,
+    /// which a walk-only test can never reach).
+    #[test]
+    fn an_out_of_range_sequence_is_refused_before_the_path_walk() {
+        let leaves = ct_leaves();
+        let leaf = leaves[1];
+        let proof = inclusion_proof(&leaves[..2], 1).unwrap();
+        // seq == tree_size with this proof rebuilds exactly `crafted`.
+        let crafted = node_hash(&leaf, &proof[0]);
+        assert!(!verify_inclusion(&leaf, 2, 2, &proof, &crafted));
+    }
+
+    #[test]
+    fn consistency_proof_refuses_impossible_sizes() {
+        let leaves = ct_leaves();
+        assert_eq!(consistency_proof(&leaves, 2, 1), None);
+        assert_eq!(consistency_proof(&leaves[..1], 1, 2), None);
+    }
+
+    #[test]
+    fn an_equal_size_checkpoint_needs_an_empty_proof_and_the_same_root() {
+        let leaves = ct_leaves();
+        let root = merkle_root(&leaves[..3]);
+        let other = merkle_root(&leaves[..4]);
+        assert!(verify_consistency(3, &root, 3, &root, &[]));
+        assert!(!verify_consistency(3, &root, 3, &root, &[other]));
+        assert!(!verify_consistency(3, &root, 3, &other, &[]));
+    }
+
+    /// A proof longer than the tree requires must be refused: extra elements
+    /// may not be folded in after the accumulator is already exhausted.
+    #[test]
+    fn a_trailing_proof_element_after_the_tree_is_exhausted_is_refused() {
+        let old_root = merkle_root(&ct_leaves()[..2]);
+        let p1 = merkle_root(&ct_leaves()[2..4]);
+        let p2 = leaf_hash_bytes(b"extra");
+        let new_root = node_hash(&node_hash(&old_root, &p1), &p2);
+        assert!(!verify_consistency(2, &old_root, 4, &new_root, &[p1, p2]));
+    }
+
+    /// Every single-element corruption of a consistency proof must be
+    /// refused: no subset of the path may still satisfy verification.
+    #[test]
+    fn every_tampered_consistency_proof_is_detected() {
+        let leaves = ct_leaves();
+        for new_size in 1..=8usize {
+            for old_size in 1..=new_size {
+                let (old, new) = (old_size as u64, new_size as u64);
+                let Some(proof) = consistency_proof(&leaves[..new_size], old, new) else {
+                    continue;
+                };
+                if proof.is_empty() {
+                    continue;
+                }
+                let old_root = merkle_root(&leaves[..old_size]);
+                let new_root = merkle_root(&leaves[..new_size]);
+                assert!(verify_consistency(old, &old_root, new, &new_root, &proof));
+                for i in 0..proof.len() {
+                    let mut tampered = proof.clone();
+                    tampered[i][0] ^= 1;
+                    assert!(
+                        !verify_consistency(old, &old_root, new, &new_root, &tampered),
+                        "tampered consistency proof element {i} verified for old={old} new={new}"
+                    );
+                }
+            }
+        }
     }
 }
