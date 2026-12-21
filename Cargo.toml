@@ -37,7 +37,7 @@ license = "MIT"
 tokio = { version = "1", features = ["full"] }
 axum = "0.8"
 tower = "0.5"
-tower-http = { version = "0.6", features = ["cors", "trace", "timeout", "limit"] }
+tower-http = { version = "0.7", features = ["cors", "trace", "timeout", "limit"] }
 # HTTP client of the gateway and the providers: rustls only, so no OpenSSL.
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
 
@@ -51,7 +51,7 @@ toml = "1"
 rusqlite = { version = "0.31", features = ["bundled"] }
 
 # Cryptography and credential storage
-keyring = "4"
+keyring = "3"
 
 # Browser automation (native CDP via chromiumoxide). The `fetcher`/`rustls`
 # features are intentionally NOT enabled: they pull `chromiumoxide_fetcher`,
@@ -84,20 +84,25 @@ rustls = "0.23"
 rustls-native-certs = "0.8"
 
 # v5.0 self-hosted durable runtime.
-agentscope-durable = "0.3.0"
-agentscope-durable-sqlite = "0.3.0"
+agentscope-durable = "0.4.0"
+agentscope-durable-sqlite = "0.4.0"
 
 # v5.0 resilience.
 tower-resilience = "0.13.0"
 
 # v5.0 signing, hashing and encoding utilities.
 ed25519-dalek = "3.0.0"
-sha2 = "0.11.3"
-base64 = "0.22"
+sha2 = "0.11.0"
+base64 = "0.23"
 
 # v5.0 TSA token verification (RFC 3161): CMS SignedData over X.509, parsed in
 # nexus-gateway. The RustCrypto stack, matching ed25519-dalek/sha2 already used.
 cms = "0.2"
+# Keep the RustCrypto ASN.1 set on the der 0.7 generation while cms is 0.2:
+# cms 0.2.3 is the latest STABLE cms and is built on der 0.7 / x509-cert 0.2.
+# Mixing der 0.8 with cms 0.2 makes the CMS ContentInfo type mismatch
+# (two der generations in one signature path). cms 0.3.0-rc.2 is the only
+# newer release and it is a release candidate, not a stable one.
 der = { version = "0.7", features = ["derive"] }
 spki = "0.7"
 x509-cert = "0.2"
@@ -111,26 +116,26 @@ toon-format = { version = "0.7.0", default-features = false }
 # v5.0 browser and network stack (crates.io releases, no git dependencies).
 stygian-browser = "0.17"
 gotatun = "0.10.3"
-shadowsocks-rust = "1.25.0"
+shadowsocks-rust = "1.23.5"
 
 # v5.0 token accounting (F11). Both backends are heavy and OPTIONAL: they are
 # resolved into the lockfile but only compiled when the matching `nexus-context`
 # feature (`tiktoken` / `tokenizers`) is enabled, so the default build stays
 # light and uses the char/4 heuristic only.
 tiktoken-rs = "0.12"
-tokenizers = "0.21"
+tokenizers = "1.0"
 
 # Prometheus client: the counters/gauges/histograms of the `lab` module and the cache metrics
 # the gateway serves on /metrics as text. The default `protobuf` feature is off on purpose: it
 # pulls in protobuf 2.x (RUSTSEC-2024-0437: a crash through unbounded recursion when parsing
 # untrusted protobuf) for the protobuf wire format, and nothing here uses that format.
-prometheus = { version = "0.13", default-features = false }
+prometheus = { version = "0.14", default-features = false }
 
 # jdx ecosystem tooling integration (authorized 2026-12-15).
 # clx: CLI components (progress jobs, OSC, styling, diagnostics JSONL) for xtask tck/arch output.
-clx = "1"
+clx = "2"
 # console: terminal detection (isatty, user_attended_stderr) used by progress module.
-console = "0.15"
+console = "0.16"
 # demand: Rust prompt library (input/select/multiselect/confirm/dialog/spinner) for nexus-sentinel interactive mode.
 demand = "2"
 

@@ -8,7 +8,7 @@ use base64::Engine as _;
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
 use nexus_core::config::MasterKeySource;
-use rand::RngCore;
+use rand::RngExt as _;
 use zeroize::Zeroizing;
 
 use crate::AuthError;
@@ -66,7 +66,7 @@ impl SessionCipher {
     #[must_use]
     pub fn generate_key() -> String {
         let mut bytes = Zeroizing::new([0u8; 32]);
-        rand::thread_rng().fill_bytes(bytes.as_mut_slice());
+        rand::rng().fill(bytes.as_mut_slice());
         URL_SAFE_NO_PAD.encode(bytes.as_slice())
     }
 
@@ -83,13 +83,14 @@ impl SessionCipher {
     ///
     /// Returns [`AuthError::Decryption`] if AEAD encryption fails.
     pub fn encrypt(&self, plaintext: &[u8], context: &[&str]) -> Result<String, AuthError> {
-        let cipher = ChaCha20Poly1305::new(Key::from_slice(self.key_bytes.as_slice()));
+        let key: &Key = (&*self.key_bytes).into();
+        let cipher = ChaCha20Poly1305::new(key);
         let mut nonce_bytes = [0u8; NONCE_LEN];
-        rand::thread_rng().fill_bytes(&mut nonce_bytes);
+        rand::rng().fill(&mut nonce_bytes);
         let aad = associated_data(context);
         let ct = cipher
             .encrypt(
-                Nonce::from_slice(&nonce_bytes),
+                &Nonce::from(nonce_bytes),
                 Payload {
                     msg: plaintext,
                     aad: &aad,
@@ -128,11 +129,15 @@ impl SessionCipher {
             return Err(AuthError::Decryption("ciphertext too short".to_owned()));
         }
         let (nonce_bytes, ct) = raw.split_at(NONCE_LEN);
-        let cipher = ChaCha20Poly1305::new(Key::from_slice(self.key_bytes.as_slice()));
+        let nonce: [u8; NONCE_LEN] = nonce_bytes
+            .try_into()
+            .map_err(|_| AuthError::Decryption("invalid nonce length".to_owned()))?;
+        let key: &Key = (&*self.key_bytes).into();
+        let cipher = ChaCha20Poly1305::new(key);
         let aad = associated_data(context);
         cipher
             .decrypt(
-                Nonce::from_slice(nonce_bytes),
+                &Nonce::from(nonce),
                 Payload { msg: ct, aad: &aad },
             )
             .map(Zeroizing::new)
@@ -325,10 +330,10 @@ mod tests {
         let cipher = cipher();
         // The previous format: base64url(nonce || ciphertext), no authenticated data.
         let old_token = {
-            let raw_cipher = ChaCha20Poly1305::new(Key::from_slice(cipher.key_bytes.as_slice()));
+            let raw_cipher = ChaCha20Poly1305::new((&*cipher.key_bytes).into());
             let nonce = [7u8; NONCE_LEN];
             let ct = raw_cipher
-                .encrypt(Nonce::from_slice(&nonce), &b"old payload"[..])
+                .encrypt(&Nonce::from(nonce), &b"old payload"[..])
                 .expect("encrypts");
             let mut combined = nonce.to_vec();
             combined.extend_from_slice(&ct);
@@ -346,10 +351,10 @@ mod tests {
     fn a_token_cannot_be_passed_off_with_the_marker_added() {
         let cipher = cipher();
         let old_token = {
-            let raw_cipher = ChaCha20Poly1305::new(Key::from_slice(cipher.key_bytes.as_slice()));
+            let raw_cipher = ChaCha20Poly1305::new((&*cipher.key_bytes).into());
             let nonce = [9u8; NONCE_LEN];
             let ct = raw_cipher
-                .encrypt(Nonce::from_slice(&nonce), &b"old payload"[..])
+                .encrypt(&Nonce::from(nonce), &b"old payload"[..])
                 .expect("encrypts");
             let mut combined = nonce.to_vec();
             combined.extend_from_slice(&ct);
@@ -386,10 +391,10 @@ mod tests {
             aad.extend_from_slice(&len.to_be_bytes());
             aad.extend_from_slice(part.as_bytes());
         }
-        let raw_cipher = ChaCha20Poly1305::new(Key::from_slice(cipher.key_bytes.as_slice()));
+        let raw_cipher = ChaCha20Poly1305::new((&*cipher.key_bytes).into());
         let opened = raw_cipher
             .decrypt(
-                Nonce::from_slice(nonce),
+                &Nonce::try_from(nonce).expect("12-byte nonce"),
                 Payload {
                     msg: sealed,
                     aad: &aad,

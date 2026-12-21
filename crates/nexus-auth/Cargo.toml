@@ -6,10 +6,10 @@ license.workspace = true
 
 [dependencies]
 base64.workspace = true
-chacha20poly1305 = "0.10"
+chacha20poly1305 = "0.11"
 keyring.workspace = true
 nexus-core = { path = "../nexus-core" }
-rand = "0.8"
+rand = "0.10"
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true

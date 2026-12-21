@@ -326,13 +326,13 @@ fn workspace_dependency_graph(meta: &Metadata) -> Result<BTreeMap<String, Vec<St
                         dependency.pkg
                     )
                 })?;
-                dependencies.push(dependency_package.name.clone());
+                dependencies.push(dependency_package.name.to_string());
             }
         }
 
         dependencies.sort();
         dependencies.dedup();
-        graph.insert(package.name.clone(), dependencies);
+        graph.insert(package.name.to_string(), dependencies);
     }
 
     if graph.is_empty() {
@@ -472,7 +472,7 @@ fn dependency_closure(meta: &Metadata, root_name: &str) -> Result<HashSet<String
                     dep.pkg
                 )
             })?;
-            if visited.insert(pkg.name.clone()) {
+            if visited.insert(pkg.name.to_string()) {
                 queue.push_back(&pkg.id);
             }
         }
