@@ -344,7 +344,9 @@ fn check_no_duplicate_keys(raw: &str) -> Result<(), ReceiptError> {
 ///
 /// Bounded like [`canonical_strict`]: past [`MAX_CANONICAL_DEPTH`] the value is
 /// returned as-is instead of recursing further, so a hostile payload cannot
-/// overflow the stack. Callers hashing request data should prefer
+/// overflow the stack. This matches [`serde_json`]'s own parse limit (128
+/// levels), so any value parsed from network input stays inside the bound;
+/// callers that build values programmatically should prefer
 /// [`canonical_strict`], which reports the refusal.
 #[must_use]
 pub fn canonical(v: &Value) -> Vec<u8> {
