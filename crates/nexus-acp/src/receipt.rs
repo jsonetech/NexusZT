@@ -199,6 +199,13 @@ pub enum ReceiptError {
     /// receipt regressed its sequence: continuing would fork the audit trail.
     #[error("chain bifurcation detected: {0}")]
     ChainFork(String),
+    /// A JSON value nested deeper than [`MAX_CANONICAL_DEPTH`]: refusing it keeps
+    /// canonicalization from recursing until the stack overflows.
+    #[error("JSON nesting exceeds {limit} levels")]
+    NestingTooDeep {
+        /// The maximum accepted nesting depth.
+        limit: usize,
+    },
     /// File I/O error.
     #[error("receipt store I/O error: {0}")]
     Io(#[from] std::io::Error),
@@ -340,7 +347,21 @@ pub fn canonical(v: &Value) -> Vec<u8> {
     serde_json::to_vec(&sorted).unwrap_or_default()
 }
 
+/// Deepest JSON nesting `canonical_strict` accepts. Real receipts are shallow
+/// (a handful of levels); the limit exists so a hostile payload cannot recurse
+/// until the stack overflows.
+pub const MAX_CANONICAL_DEPTH: usize = 128;
+
 fn sort_and_check_value(v: &Value) -> Result<Value, ReceiptError> {
+    sort_and_check_value_at(v, 0)
+}
+
+fn sort_and_check_value_at(v: &Value, depth: usize) -> Result<Value, ReceiptError> {
+    if depth > MAX_CANONICAL_DEPTH {
+        return Err(ReceiptError::NestingTooDeep {
+            limit: MAX_CANONICAL_DEPTH,
+        });
+    }
     match v {
         Value::Number(n) => {
             if !n.is_i64() && !n.is_u64() {
@@ -351,7 +372,7 @@ fn sort_and_check_value(v: &Value) -> Result<Value, ReceiptError> {
         Value::Object(map) => {
             let mut btree = BTreeMap::new();
             for (k, val) in map {
-                btree.insert(k.clone(), sort_and_check_value(val)?);
+                btree.insert(k.clone(), sort_and_check_value_at(val, depth + 1)?);
             }
             let mut ordered = Map::new();
             for (k, val) in btree {
@@ -362,7 +383,7 @@ fn sort_and_check_value(v: &Value) -> Result<Value, ReceiptError> {
         Value::Array(arr) => {
             let mut out = Vec::with_capacity(arr.len());
             for item in arr {
-                out.push(sort_and_check_value(item)?);
+                out.push(sort_and_check_value_at(item, depth + 1)?);
             }
             Ok(Value::Array(out))
         }

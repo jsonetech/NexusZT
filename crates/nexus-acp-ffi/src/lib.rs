@@ -73,6 +73,7 @@ fn code_for(error: &ReceiptError) -> i32 {
         | ReceiptError::FloatForbidden
         | ReceiptError::DuplicateKey(_)
         | ReceiptError::InvalidHex(_)
+        | ReceiptError::NestingTooDeep { .. }
         | ReceiptError::InvalidLength { .. } => ERR_MALFORMED,
     }
 }
