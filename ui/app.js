@@ -976,6 +976,20 @@ function wireEvents() {
     if (pre) pre.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
   });
 
+  $("acp-receipt-append-btn")?.addEventListener("click", async () => {
+    const pre = $("acp-verify-pre");
+    const kind = Number($("acp-receipt-kind")?.value ?? 1);
+    let payload;
+    try {
+      payload = JSON.parse($("acp-receipt-payload")?.value || "{}");
+    } catch {
+      if (pre) pre.textContent = "Invalid JSON: the payload must be one JSON object.";
+      return;
+    }
+    const res = await gwRequest("/v1/acp/receipt", { method: "POST", body: JSON.stringify({ kind_code: kind, payload }) });
+    if (pre) pre.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
+  });
+
   $("landmark-btn")?.addEventListener("click", async () => {
     const pre = $("landmark-pre");
     if (pre) pre.textContent = "Fetching the latest landmark...";

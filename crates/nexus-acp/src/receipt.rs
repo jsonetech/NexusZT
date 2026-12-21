@@ -48,6 +48,41 @@ pub enum ReceiptKind {
     SessionEnd,
 }
 
+impl ReceiptKind {
+    /// Stable wire code. Never reuse a code of a retired kind.
+    #[must_use]
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::Decision => 1,
+            Self::Observation => 2,
+            Self::AuditGap => 3,
+            Self::Posture => 4,
+            Self::SessionEnd => 5,
+        }
+    }
+
+    /// Decode a wire code; an unknown code is a typed reject, never a guess.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UnknownKind`] for any code this build does not know.
+    pub fn from_code(code: u32) -> Result<Self, UnknownKind> {
+        match code {
+            1 => Ok(Self::Decision),
+            2 => Ok(Self::Observation),
+            3 => Ok(Self::AuditGap),
+            4 => Ok(Self::Posture),
+            5 => Ok(Self::SessionEnd),
+            other => Err(UnknownKind(other)),
+        }
+    }
+}
+
+/// A receipt kind code this build does not know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("unknown receipt kind code {0}")]
+pub struct UnknownKind(pub u32);
+
 /// Reference linking an observation receipt back to its authorizing decision.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

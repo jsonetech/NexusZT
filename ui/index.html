@@ -449,6 +449,18 @@
                         <div class="actions-row" style="margin:0;">
                           <button type="button" id="acp-verify-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Verify Latest Stored Receipt</button>
                         </div>
+                        <div class="form-row">
+                          <label>Seal Kind
+                            <select id="acp-receipt-kind" class="neo-well-input">
+                              <option value="1">1 - Decision</option>
+                              <option value="3">3 - AuditGap</option>
+                            </select>
+                          </label>
+                          <label>Payload (JSON: integers and strings only)
+                            <textarea id="acp-receipt-payload" class="neo-well-input" rows="3" placeholder='{"note":"reviewed"}'></textarea>
+                          </label>
+                          <button type="button" id="acp-receipt-append-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Seal Attestation</button>
+                        </div>
                         <pre id="acp-verify-pre" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen">Checks the newest stored receipt's signature, chain and trusted key.</pre>
                       </div>
                     </article>

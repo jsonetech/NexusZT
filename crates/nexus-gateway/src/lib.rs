@@ -47,6 +47,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/ready", get(routes::ready::handler))
         .route("/metrics", get(routes::metrics::handler))
         .route("/v1/models", get(routes::models::handler))
+        .route("/v1/acp/receipt", post(routes::receipts::post_receipt))
         .route("/v1/landmarks/latest", get(routes::landmarks::latest))
         .route(
             "/v1/landmarks/standalone",
