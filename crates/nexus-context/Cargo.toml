@@ -35,7 +35,7 @@ name = "toon-lab"
 path = "src/bin/toon-lab.rs"
 
 [dev-dependencies]
-criterion = "0.5"
+criterion = "0.8"
 
 [[bench]]
 name = "format_lab"

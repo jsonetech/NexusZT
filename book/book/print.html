@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-9f2f5c02.js";
+            window.path_to_searchindex_js = "searchindex-fd6eba24.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -1126,7 +1126,14 @@ allow = [
     "CDLA-Permissive-2.0",
 ]
 </code></pre>
-<p>The <code>[bans.workspace-dependencies]</code> rules (<code>duplicates</code>, <code>unused</code>) are warnings: they report drift but do not fail the build. <code>ci.yml</code> runs <code>cargo deny check bans sources</code>; advisories run daily in <code>audit.yml</code>.</p>
+<p>The <code>[bans.workspace-dependencies]</code> rules (<code>duplicates</code>, <code>unused</code>) are warnings: they report drift but do not fail the build. <code>ci.yml</code> runs <code>cargo deny check bans sources licenses</code>; advisories run daily in <code>audit.yml</code>.</p>
+<h2 id="coordinated-version-pins"><a class="header" href="#coordinated-version-pins">Coordinated version pins</a></h2>
+<p>Two requirements are held back on purpose because their latest upstream releases do not agree with the rest of the graph:</p>
+<ul>
+<li><strong>rusqlite 0.31</strong> - <code>agentscope-durable-sqlite</code> (even its latest 0.4.0) requires <code>rusqlite ^0.31</code>, while rusqlite itself is much newer. Two <code>libsqlite3-sys</code> versions cannot both link the native <code>sqlite3</code> library, so rusqlite stays at the version the durable backend supports.</li>
+<li><strong>der 0.7 / spki 0.7 / x509-cert 0.2 with cms 0.2</strong> - <code>cms</code> 0.2.3 is the latest <em>stable</em> CMS release and is built on the der 0.7 / x509-cert 0.2 generation. der 0.8 with cms 0.2 puts two der generations in one signature path and does not compile. cms 0.3 is still a release candidate.</li>
+</ul>
+<p>Revisit both when the upstream crates publish aligned stable releases.</p>
 <h2 id="key-dependencies-by-crate"><a class="header" href="#key-dependencies-by-crate">Key Dependencies by Crate</a></h2>
 <div class="table-wrapper">
 <table>
@@ -1134,19 +1141,22 @@ allow = [
 <tr><th>Crate</th><th>Key Dependencies</th></tr>
 </thead>
 <tbody>
-<tr><td>nexus-acp</td><td>ed25519-dalek, serde, sha2, thiserror</td></tr>
-<tr><td>nexus-acp-wire</td><td>nexus-acp, nexus-acp-nexus, tokio</td></tr>
-<tr><td>nexus-acp-nexus</td><td>nexus-acp, nexus-acp-wire, rusqlite, sha2</td></tr>
-<tr><td>nexus-agent</td><td>nexus-acp, nexus-core, nexus-secrets, serde_json, thiserror, tracing</td></tr>
-<tr><td>nexus-gateway</td><td>nexus-acp, nexus-acp-nexus, nexus-acp-wire, nexus-agent, nexus-sentinel, nexus-network, nexus-secrets, axum, tokio, tracing</td></tr>
-<tr><td>nexus-sentinel</td><td>nexus-acp, nexus-acp-nexus, nexus-acp-wire, nx-runtime, demand, serde_json, tokio, tracing</td></tr>
-<tr><td>nx-assurance</td><td>serde, thiserror, sha2, ed25519-dalek (#![no_std], alloc)</td></tr>
+<tr><td>nexus-acp</td><td>ed25519-dalek, serde, serde_json, sha2, thiserror (dev: hex, proptest)</td></tr>
+<tr><td>nexus-acp-wire</td><td>agent-client-protocol, ed25519-dalek, nexus-acp, serde_json, tokio, tracing</td></tr>
+<tr><td>nexus-acp-nexus</td><td>nexus-acp, nexus-acp-wire, nexus-crypto, rusqlite, serde, serde_json, sha2, tokio</td></tr>
+<tr><td>nexus-acp-ffi</td><td>nexus-acp, nexus-acp-nexus, nexus-crypto, serde_json</td></tr>
+<tr><td>nexus-agent</td><td>nexus-acp, nexus-core, nexus-secrets, serde_json, strands, thiserror, toon-format, tokio, tracing</td></tr>
+<tr><td>nexus-auth</td><td>base64, chacha20poly1305, keyring, nexus-core, rand, rusqlite, serde, serde_json, thiserror, zeroize</td></tr>
+<tr><td>nexus-crypto</td><td>aws-lc-rs, ed25519-dalek, rustls, rustls-native-certs, thiserror</td></tr>
+<tr><td>nexus-gateway</td><td>the ACP trio, agent, auth, context, core, crypto, durable, network, providers, secrets, sentinel, nx-assurance, nx-runtime, axum, aws-lc-rs, cms, der, spki, x509-cert, prometheus, reqwest, rusqlite, rustls, serde, serde_json, sha2, strands, thiserror, tokio, tower, tower-http, tower-resilience, tracing, tracing-subscriber</td></tr>
+<tr><td>nexus-sentinel</td><td>nexus-acp, nexus-acp-nexus, nexus-acp-wire, nx-runtime, demand, serde_json, tokio, tracing, tracing-subscriber</td></tr>
+<tr><td>nx-assurance</td><td>ed25519-dalek, serde, sha2, thiserror (#![no_std], alloc; dev: proptest)</td></tr>
 <tr><td>nx-crypto-ct</td><td>zeroize (#![no_std], #![forbid(unsafe_code)])</td></tr>
-<tr><td>nx-platform</td><td>thiserror</td></tr>
-<tr><td>nx-runtime</td><td>thiserror</td></tr>
-<tr><td>nx-signer-service</td><td>nexus-acp, nexus-core, nexus-secrets, serde_json, thiserror, tracing</td></tr>
-<tr><td>xtask</td><td>anyhow, clap, cargo_metadata, serde_json, sha2, shell-words, clx, usage-rs</td></tr>
-<tr><td>nx-receipt-format</td><td>serde, thiserror</td></tr>
+<tr><td>nx-platform</td><td>nx-assurance, thiserror</td></tr>
+<tr><td>nx-runtime</td><td>nexus-acp, nexus-acp-wire, nx-assurance, nx-platform, serde_json, thiserror</td></tr>
+<tr><td>nx-signer-service</td><td>nx-assurance, nx-crypto-ct, thiserror</td></tr>
+<tr><td>xtask</td><td>anyhow, cargo_metadata, clap, clx, console, serde_json, sha2, shell-words</td></tr>
+<tr><td>nx-receipt-format</td><td>serde, serde_json, thiserror</td></tr>
 </tbody>
 </table>
 </div>

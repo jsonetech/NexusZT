@@ -38,25 +38,37 @@ allow = [
 ]
 ```
 
-The `[bans.workspace-dependencies]` rules (`duplicates`, `unused`) are warnings: they report drift but do not fail the build. `ci.yml` runs `cargo deny check bans sources`; advisories run daily in `audit.yml`.
+The `[bans.workspace-dependencies]` rules (`duplicates`, `unused`) are warnings: they report drift but do not fail the build. `ci.yml` runs `cargo deny check bans sources licenses`; advisories run daily in `audit.yml`.
+
+## Coordinated version pins
+
+Two requirements are held back on purpose because their latest upstream releases do not agree with the rest of the graph:
+
+* **rusqlite 0.31** - `agentscope-durable-sqlite` (even its latest 0.4.0) requires `rusqlite ^0.31`, while rusqlite itself is much newer. Two `libsqlite3-sys` versions cannot both link the native `sqlite3` library, so rusqlite stays at the version the durable backend supports.
+* **der 0.7 / spki 0.7 / x509-cert 0.2 with cms 0.2** - `cms` 0.2.3 is the latest *stable* CMS release and is built on the der 0.7 / x509-cert 0.2 generation. der 0.8 with cms 0.2 puts two der generations in one signature path and does not compile. cms 0.3 is still a release candidate.
+
+Revisit both when the upstream crates publish aligned stable releases.
 
 ## Key Dependencies by Crate
 
 | Crate | Key Dependencies |
 |-------|-----------------|
-| nexus-acp | ed25519-dalek, serde, sha2, thiserror |
-| nexus-acp-wire | nexus-acp, nexus-acp-nexus, tokio |
-| nexus-acp-nexus | nexus-acp, nexus-acp-wire, rusqlite, sha2 |
-| nexus-agent | nexus-acp, nexus-core, nexus-secrets, serde_json, thiserror, tracing |
-| nexus-gateway | nexus-acp, nexus-acp-nexus, nexus-acp-wire, nexus-agent, nexus-sentinel, nexus-network, nexus-secrets, axum, tokio, tracing |
-| nexus-sentinel | nexus-acp, nexus-acp-nexus, nexus-acp-wire, nx-runtime, demand, serde_json, tokio, tracing |
-| nx-assurance | serde, thiserror, sha2, ed25519-dalek (#![no_std], alloc) |
+| nexus-acp | ed25519-dalek, serde, serde_json, sha2, thiserror (dev: hex, proptest) |
+| nexus-acp-wire | agent-client-protocol, ed25519-dalek, nexus-acp, serde_json, tokio, tracing |
+| nexus-acp-nexus | nexus-acp, nexus-acp-wire, nexus-crypto, rusqlite, serde, serde_json, sha2, tokio |
+| nexus-acp-ffi | nexus-acp, nexus-acp-nexus, nexus-crypto, serde_json |
+| nexus-agent | nexus-acp, nexus-core, nexus-secrets, serde_json, strands, thiserror, toon-format, tokio, tracing |
+| nexus-auth | base64, chacha20poly1305, keyring, nexus-core, rand, rusqlite, serde, serde_json, thiserror, zeroize |
+| nexus-crypto | aws-lc-rs, ed25519-dalek, rustls, rustls-native-certs, thiserror |
+| nexus-gateway | the ACP trio, agent, auth, context, core, crypto, durable, network, providers, secrets, sentinel, nx-assurance, nx-runtime, axum, aws-lc-rs, cms, der, spki, x509-cert, prometheus, reqwest, rusqlite, rustls, serde, serde_json, sha2, strands, thiserror, tokio, tower, tower-http, tower-resilience, tracing, tracing-subscriber |
+| nexus-sentinel | nexus-acp, nexus-acp-nexus, nexus-acp-wire, nx-runtime, demand, serde_json, tokio, tracing, tracing-subscriber |
+| nx-assurance | ed25519-dalek, serde, sha2, thiserror (#![no_std], alloc; dev: proptest) |
 | nx-crypto-ct | zeroize (#![no_std], #![forbid(unsafe_code)]) |
-| nx-platform | thiserror |
-| nx-runtime | thiserror |
-| nx-signer-service | nexus-acp, nexus-core, nexus-secrets, serde_json, thiserror, tracing |
-| xtask | anyhow, clap, cargo_metadata, serde_json, sha2, shell-words, clx, usage-rs |
-| nx-receipt-format | serde, thiserror |
+| nx-platform | nx-assurance, thiserror |
+| nx-runtime | nexus-acp, nexus-acp-wire, nx-assurance, nx-platform, serde_json, thiserror |
+| nx-signer-service | nx-assurance, nx-crypto-ct, thiserror |
+| xtask | anyhow, cargo_metadata, clap, clx, console, serde_json, sha2, shell-words |
+| nx-receipt-format | serde, serde_json, thiserror |
 
 ## Workspace Isolation Rules
 

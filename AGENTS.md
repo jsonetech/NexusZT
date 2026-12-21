@@ -54,6 +54,8 @@ Pre-commit hooks check whitespace, final newlines, and formatting; they do not r
 
 `just` recipes run under PowerShell on Windows (`set windows-shell`); keep bash-specific syntax out of recipes.
 
+`Cargo.toml` holds two coordinated version pins on purpose: `rusqlite 0.31` (the latest `agentscope-durable-sqlite` still requires it, and two `libsqlite3-sys` versions cannot both link sqlite3) and the RustCrypto ASN.1 set `der 0.7 / spki 0.7 / x509-cert 0.2` next to `cms 0.2` (the latest stable `cms` is built on `der 0.7`; mixing generations breaks the CMS types). `cargo upgrade --incompatible` breaks both - see `book/src/security/dependencies.md` before bumping them.
+
 ## Generated WASM
 
 `ui/wasm/nexus_context_wasm.wasm` is committed and embedded by the gateway. It is never rebuilt automatically. After changing `nexus-context` or `nexus-context-wasm`, rebuild and commit it:
@@ -131,3 +133,5 @@ Do not edit generated `book/book/` HTML by hand. Update the Markdown sources, im
 `crates/nexus-gateway/tests/fixtures/` is `-text` in `.gitattributes`: the timestamp fixtures are the byte-exact inputs of a signed token, so never convert their line endings. Adding or re-versioning a cryptographic dependency fails the CBOM check in CI; update the baseline deliberately with `node scripts/ci/gen-cbom.mjs > docs/security/cbom-baseline.json`.
 
 `fuzz/` is a detached cargo-fuzz workspace (nightly, its own `[workspace]`): run it with `cargo +nightly fuzz run <target>` from the repo root. On Windows the DER targets are commented out in `fuzz/Cargo.toml` because `gotatun` fails to link under the fuzz profile; on Linux they currently fail to compile `strands` (E0283) under a recent nightly, so `canonical_strict` is the only target proven to build and run on both sides. The proptest suites (`canonical_fuzz.rs`, `tsa_fuzz.rs`) cover the same parsers in CI.
+
+`crates/nexus-acp-ffi/swift/` and `swift-mcp/` are SwiftPM packages: SwiftPM does not build with the Windows Swift toolchain (its SDK path is hardcoded), so build them in WSL/Linux or on macOS. `swift-mcp` targets the official MCP Swift SDK, which supports Apple platforms and Linux only.
