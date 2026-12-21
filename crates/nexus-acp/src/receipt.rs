@@ -17,6 +17,7 @@ use sha2::{Digest, Sha256};
 use crate::merkle::{leaf_hash, merkle_root};
 use crate::policy::{Decision, Verdict};
 use crate::spi::{Checkpoint, ReceiptSigner, TurnCounters};
+use bon::Builder;
 
 /// Pinned receipt schema version (`v1.1`).
 pub const RECEIPT_VERSION: &str = "1.1";
@@ -414,9 +415,11 @@ fn sort_value_lenient(v: &Value, depth: usize) -> Value {
             }
             Value::Object(ordered)
         }
-        Value::Array(arr) => {
-            Value::Array(arr.iter().map(|val| sort_value_lenient(val, depth + 1)).collect())
-        }
+        Value::Array(arr) => Value::Array(
+            arr.iter()
+                .map(|val| sort_value_lenient(val, depth + 1))
+                .collect(),
+        ),
         other => other.clone(),
     }
 }
@@ -455,6 +458,7 @@ pub fn domain_separated_bytes(receipt: &Value) -> Result<Vec<u8>, ReceiptError> 
 }
 
 /// Input parameters for constructing a v1.1 audit receipt.
+#[derive(Builder)]
 pub struct ReceiptBuildInput<'a> {
     /// Raw ACP request `params`.
     pub params: &'a Value,
@@ -483,6 +487,7 @@ pub struct ReceiptBuildInput<'a> {
 }
 
 /// Input parameters for constructing a v1.2 audit receipt (`decision`, `observation`, or `audit_gap`).
+#[derive(Builder)]
 pub struct ReceiptV12BuildInput<'a> {
     /// Base receipt parameters.
     pub base: ReceiptBuildInput<'a>,
@@ -917,7 +922,14 @@ pub fn verify_receipt_strict(
         let kind = signed.receipt["kind"].as_str();
         if !matches!(
             kind,
-            Some("decision" | "observation" | "audit_gap" | "posture" | "session_end" | "verified_cook")
+            Some(
+                "decision"
+                    | "observation"
+                    | "audit_gap"
+                    | "posture"
+                    | "session_end"
+                    | "verified_cook"
+            )
         ) {
             return Err(ReceiptError::VerificationFailed(
                 "invalid or missing v1.2 receipt kind".to_owned(),

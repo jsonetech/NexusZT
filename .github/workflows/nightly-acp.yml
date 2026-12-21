@@ -78,3 +78,26 @@ jobs:
           cargo build --release -p nexus-acp-wire --example fixture_agent
           if ($LASTEXITCODE -ne 0) { throw "fixture build failed ($LASTEXITCODE)" }
           .\scripts\run-acp-tck.ps1 -TckTag main -AgentCommand (Resolve-Path target/release/examples/fixture_agent.exe).Path
+
+  mutants:
+    name: Mutation score (nexus-acp)
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain
+        shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install cargo-mutants
+        run: cargo install cargo-mutants --locked
+
+      # Nightly, not per pull request: the run takes tens of minutes.
+      # A surviving mutant is a test gap, so it fails the job.
+      - name: cargo mutants
+        run: cargo mutants -p nexus-acp -j 4 --timeout 180

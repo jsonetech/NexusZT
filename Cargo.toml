@@ -94,6 +94,7 @@ tower-resilience = "0.13.0"
 ed25519-dalek = "3.0.0"
 sha2 = "0.11.0"
 base64 = "0.23"
+bon = "3"
 
 # v5.0 TSA token verification (RFC 3161): CMS SignedData over X.509, parsed in
 # nexus-gateway. The RustCrypto stack, matching ed25519-dalek/sha2 already used.

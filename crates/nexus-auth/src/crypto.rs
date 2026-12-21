@@ -136,10 +136,7 @@ impl SessionCipher {
         let cipher = ChaCha20Poly1305::new(key);
         let aad = associated_data(context);
         cipher
-            .decrypt(
-                &Nonce::from(nonce),
-                Payload { msg: ct, aad: &aad },
-            )
+            .decrypt(&Nonce::from(nonce), Payload { msg: ct, aad: &aad })
             .map(Zeroizing::new)
             .map_err(|_| {
                 AuthError::Decryption(

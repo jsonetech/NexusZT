@@ -253,6 +253,18 @@ jobs:
       - name: Compile the FFI header
         run: cc -c -std=c11 -Wall -Wextra -Werror -I crates/nexus-acp-ffi/include crates/nexus-acp-ffi/tests/header.c -o /tmp/nexus_acp_header.o
 
+      - name: Install the pinned Rust toolchain
+        shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
+
+      # cbindgen regenerates the declarations from the exports; the error-code
+      # table cannot be generated, so the script compares function names only.
+      - name: Check the FFI header matches the exports
+        shell: bash
+        run: |
+          cargo install cbindgen --locked --version 0.29.4
+          bash scripts/ci/check-ffi-header.sh
+
   # Cross compilation check: best-effort. Reports which candidate targets were
   # attempted and which failed or are unsupported. Never fails the workflow when
   # cross is unavailable or a target cannot be checked.
