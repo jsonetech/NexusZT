@@ -115,7 +115,7 @@ toon-format = { version = "0.7.0", default-features = false }
 
 # v5.0 browser and network stack (crates.io releases, no git dependencies).
 stygian-browser = "0.17"
-gotatun = "0.10.3"
+gotatun = "0.11.0"
 shadowsocks-rust = "1.23.5"
 
 # v5.0 token accounting (F11). Both backends are heavy and OPTIONAL: they are
