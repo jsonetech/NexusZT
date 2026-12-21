@@ -47,8 +47,9 @@ int32_t nexus_acp_verify_receipt(const uint8_t *json, size_t len,
 
 /* Verify a CheckpointV2 (JSON) against a VerifyPolicy (JSON).
  * `mode`: 0 = Enforce, 1 = Observe (returns OK).
- * `shadow_code` may be NULL; when non-NULL it always receives the code Enforce
- * would have returned, so a native canary can measure Observe. */
+ * `shadow_code` may be NULL; when non-NULL it receives the code Enforce would
+ * have returned on EVERY path (early errors included), so a native canary can
+ * measure Observe. */
 int32_t nexus_acp_verify_checkpoint(const uint8_t *checkpoint_json,
                                     size_t checkpoint_len,
                                     const uint8_t *policy_json,
