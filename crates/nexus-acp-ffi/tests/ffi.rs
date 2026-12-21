@@ -267,11 +267,12 @@ fn checkpoint_policy_outcomes_map_onto_the_code_table() {
         (codes::ERR_UNKNOWN_ALG, codes::ERR_UNKNOWN_ALG)
     );
     assert_eq!(
-        call_checkpoint(&checkpoint, &json!("garbage"), 0).0,
-        codes::ERR_MALFORMED
+        call_checkpoint(&checkpoint, &json!("garbage"), 0),
+        (codes::ERR_MALFORMED, codes::ERR_MALFORMED),
+        "early errors write the shadow too"
     );
     assert_eq!(
-        call_checkpoint(&checkpoint, &classical, 7).0,
-        codes::ERR_MALFORMED
+        call_checkpoint(&checkpoint, &classical, 7),
+        (codes::ERR_MALFORMED, codes::ERR_MALFORMED)
     );
 }

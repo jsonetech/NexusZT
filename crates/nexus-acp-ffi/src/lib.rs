@@ -202,12 +202,24 @@ fn checkpoint_code(decision: VerifyDecision, rule_id: &str) -> i32 {
     }
 }
 
+/// Records the Enforce code (identical on mode-independent failures) and returns it.
+///
+/// # Safety
+/// `shadow_code` must be null or point to a writable `i32`.
+unsafe fn write_shadow(shadow_code: *mut i32, code: i32) -> i32 {
+    if !shadow_code.is_null() {
+        unsafe { shadow_code.write(code) };
+    }
+    code
+}
+
 /// Verify a `CheckpointV2` (JSON) against a `VerifyPolicy` (JSON).
 ///
 /// `mode` is `0` for Enforce and `1` for Observe. The return value is the
 /// decision that applies: in Observe it is always [`OK`]. When `shadow_code`
-/// is non-null it always receives the code Enforce would have returned, so a
-/// native canary can measure what Enforce would reject before enabling it.
+/// is non-null it receives the code Enforce would have returned on every
+/// path, so a native canary can measure what Enforce would reject before
+/// enabling it.
 ///
 /// Returns [`OK`] or one of the error codes.
 ///
@@ -224,29 +236,28 @@ pub unsafe extern "C" fn nexus_acp_verify_checkpoint(
     shadow_code: *mut i32,
 ) -> i32 {
     let Some(checkpoint_json) = (unsafe { input(checkpoint_json, checkpoint_len) }) else {
-        return ERR_NULL_PTR;
+        return unsafe { write_shadow(shadow_code, ERR_NULL_PTR) };
     };
     let Some(policy_json) = (unsafe { input(policy_json, policy_len) }) else {
-        return ERR_NULL_PTR;
+        return unsafe { write_shadow(shadow_code, ERR_NULL_PTR) };
     };
     let Ok(checkpoint) = serde_json::from_slice::<CheckpointV2>(checkpoint_json) else {
-        return ERR_MALFORMED;
+        return unsafe { write_shadow(shadow_code, ERR_MALFORMED) };
     };
     let Ok(policy) = serde_json::from_slice::<VerifyPolicy>(policy_json) else {
-        return ERR_MALFORMED;
+        return unsafe { write_shadow(shadow_code, ERR_MALFORMED) };
     };
     let mode = match mode {
         0 => VerifyMode::Enforce,
         1 => VerifyMode::Observe,
-        _ => return ERR_MALFORMED,
+        _ => return unsafe { write_shadow(shadow_code, ERR_MALFORMED) },
     };
     let verdict = verify_with_mode(&checkpoint, &policy, mode);
+    let applied = checkpoint_code(verdict.decision, verdict.rule_id);
     let enforced = match verdict.shadow {
         Some(shadow) => checkpoint_code(shadow.decision, shadow.rule_id),
-        None => checkpoint_code(verdict.decision, verdict.rule_id),
+        None => applied,
     };
-    if !shadow_code.is_null() {
-        unsafe { shadow_code.write(enforced) };
-    }
-    checkpoint_code(verdict.decision, verdict.rule_id)
+    unsafe { write_shadow(shadow_code, enforced) };
+    applied
 }
