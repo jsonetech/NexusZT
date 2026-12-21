@@ -224,6 +224,9 @@ fn run_service() -> Result<(), ServiceError> {
     // A gateway that was stopped has already finished; one that was not (a
     // missed deadline) is given a moment, then abandoned.
     runtime.shutdown_timeout(RUNTIME_SHUTDOWN_GRACE);
+    // Flush spans buffered by the OTLP exporter before reporting the stop;
+    // with no endpoint configured this is a no-op.
+    crate::otel::shutdown();
     report(&Status::Stopped { failure });
     Ok(())
 }

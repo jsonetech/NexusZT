@@ -7,6 +7,7 @@ pub mod landmark;
 pub mod lifecycle;
 pub mod logging;
 pub mod middleware_auth;
+pub mod otel;
 pub mod resilience;
 pub mod response_cache;
 pub mod routes;

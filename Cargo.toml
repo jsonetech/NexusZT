@@ -63,6 +63,17 @@ chromiumoxide = { version = "0.9", default-features = false }
 # Logging and tracing
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+# Opt-in OTLP trace export for the gateway (enabled at runtime by
+# NEXUS_ZT_OTLP_ENDPOINT). The OpenTelemetry crates move in lockstep on the
+# 0.33 line, and tracing-opentelemetry 0.34 is the release built on it. The
+# OTLP HTTP/protobuf transport with the blocking reqwest client is used on
+# purpose: the SDK's batch processor exports from its own OS thread, where an
+# async client would have no Tokio reactor. reqwest-rustls keeps HTTPS
+# endpoints working with the same rustls stack as the rest of the workspace.
+opentelemetry = { version = "0.33", default-features = false, features = ["trace"] }
+opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace"] }
+opentelemetry-otlp = { version = "0.33", default-features = false, features = ["http-proto", "reqwest-blocking-client", "reqwest-rustls"] }
+tracing-opentelemetry = { version = "0.34", default-features = false }
 
 # Utilities
 uuid = { version = "1", features = ["v4", "serde"] }

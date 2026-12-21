@@ -2,14 +2,20 @@
 
 use anyhow::Result;
 use axum::ServiceExt;
-use nexus_gateway::{bootstrap, build_app, logging};
+use nexus_gateway::{bootstrap, build_app, logging, otel};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
 /// Initialise gateway logging: JSON lines on stdout, or appended to the file
 /// named by `NEXUS_ZT_LOG_FILE` (a Windows service has no console).
+///
+/// When `NEXUS_ZT_OTLP_ENDPOINT` names an endpoint, spans are also exported
+/// over OTLP/HTTP; otherwise the subscriber is the plain JSON one.
 fn init_gateway_tracing() {
+    let otel_layer = otel::tracer_from_env().map(tracing_opentelemetry::OpenTelemetryLayer::new);
+
     let registry = tracing_subscriber::registry()
-        .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")));
+        .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
+        .with(otel_layer);
 
     let log_file = logging::log_file_from_env().and_then(|path| {
         match logging::open_log_file(&path) {
@@ -68,7 +74,12 @@ async fn main() -> Result<()> {
                     "not launched by the Service Control Manager; starting in console mode"
                 );
             }
-            Err(err) => return Err(err.into()),
+            Err(err) => {
+                // Flush buffered spans before exiting on the error path;
+                // with no endpoint configured this is a no-op.
+                otel::shutdown();
+                return Err(err.into());
+            }
         }
     }
 
@@ -80,8 +91,26 @@ async fn main() -> Result<()> {
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!(%addr, "gateway listening");
 
-    axum::serve(listener, app.into_make_service()).await?;
+    // With span export active, stop gracefully on Ctrl+C so the exporter can
+    // be flushed; without it, serve exactly as before.
+    let served = if otel::is_enabled() {
+        axum::serve(listener, app.into_make_service())
+            .with_graceful_shutdown(shutdown_signal())
+            .await
+    } else {
+        axum::serve(listener, app.into_make_service()).await
+    };
+    // Flush spans buffered by the OTLP exporter on both the clean and the
+    // error exit path; with no endpoint configured this is a no-op.
+    otel::shutdown();
+    served?;
     Ok(())
+}
+
+/// Resolves when the operator asks the gateway to stop (Ctrl+C), so the
+/// console run winds down gracefully and buffered spans can be flushed.
+async fn shutdown_signal() {
+    let _ = tokio::signal::ctrl_c().await;
 }
 
 /// Windows-only: returns `true` when [`nexus_gateway::service::run`] failed
