@@ -23,7 +23,7 @@ bidirectional gaps), B0 (ReceiptStore semantics), A (real TSA parsing) and F1
 
 - Never skip the three gates: `cargo run -p xtask -- arch`, `cargo deny check bans
   sources licenses`, `cargo clippy --workspace --all-targets -- -D warnings`.
-- `nexus-acp` keeps exactly its five dependencies.
+- `nexus-acp` keeps exactly its five dependencies (bon was accepted later as an explicit sixth, see the integrables below).
 - Report any new dependency BEFORE adding it.
 - If a decision depends on unread code, stop and ask for that reading.
 
@@ -49,24 +49,37 @@ bidirectional gaps), B0 (ReceiptStore semantics), A (real TSA parsing) and F1
       with object lock and the chaos cases stay under B3/B4.
 - [x] A1 TSA stack decision: RustCrypto `der` + `spki` + `x509-cert` + `cms`
       (`cargo deny` gate green before code).
-- [ ] A2 TSA provider: parsing, CMS signature, X.509 chain, critical
-      timeStamping EKU, validity at genTime and fresh-CRL checks are done and
-      tested (10 tsa tests against a real OpenSSL token); OCSP verification and
-      the live HTTP transport to a TSA are still pending.
+- [x] A2 TSA provider: parsing, CMS signature, X.509 chain, critical
+      timeStamping EKU, validity at genTime, fresh-CRL checks, OCSP
+      verification and the HTTP transport (19 tsa tests; the live public-TSA
+      smoke is an ignored test).
 - [x] A3 `[acp.anchor]` config, `anchor_pending_total` counter registered and
       incremented on fail-closed publications, alert documented.
-- [ ] A4 external-auditor package (openssl ts -verify without the repo).
-- [ ] A5 documentation for front A.
-- [ ] B3 real witness with object lock; B4 chaos (TSA down, replica down,
-      network split -> fail closed).
+- [x] A4 external-auditor package: scripts/anchor/make-bundle.sh and
+      verify-bundle.sh (receipt + inclusion proof + checkpoint + RFC 3161
+      token, openssl/sha256sum only, no repo or key; tampering is detected).
+- [x] A5 documentation for front A (book receipt-integrity, anchor-witness).
+- [x] B3 witness deployment guide (docs/security/anchor-witness.md: object
+      lock, separate account, SigV4 decision) with the append-only invariant;
+      B4 chaos tests (5: witness failure, TSA outage, replica regression,
+      rate limit, witness growth).
 - [x] F0/F1 VerifyPolicy module in nexus-acp: closed AlgorithmId,
       CheckpointV2 + SignatureSlot, policy-as-data with canonical hash and
       vk: cache keys, pure `verify_with_mode`, the shadow-equals-enforce
       invariant and the post-quantum policy test (8 tests).
 - [x] F2 ML-DSA-65: aws-lc-rs 1.20, MlDsaSigner + verify_ml_dsa_65,
       DoubleSigner putting Ed25519 + ML-DSA-65 slots on each checkpoint.
-- [ ] F4 MTC leaf + landmark store; F5 landmark distribution; F6 CBOM + CI
-      gates; F7 long-term invariants.
+- [x] F4 MTC leaf + landmark store (4 tests); F5 landmark distribution
+      (/v1/landmarks/* routes, 6 tests); F6 CBOM + CI gates
+      (gen-cbom/diff-cbom, baseline, CI step); F7 long-term invariants
+      (agility_invariants.rs, 4 tests).
+- Integrables after the SPEC (awesome-rust evaluation): cargo-mutants reaches
+  97/97 caught on merkle.rs and now runs nightly in CI; nextest runs the
+  workspace in 39.7 s (761 tests); cbindgen drift check in docs-sync;
+  criterion bench for merkle_root/verify_inclusion/verify_with_mode; bon
+  builders on ReceiptBuildInput/ReceiptV12BuildInput (the accepted sixth
+  dependency). cargo-crap was evaluated and not adopted: llvm-cov LCOV
+  coverage does not associate with its function table on Windows.
 
 ## Verification evidence
 
@@ -89,4 +102,8 @@ bidirectional gaps), B0 (ReceiptStore semantics), A (real TSA parsing) and F1
 - A3: config tests 35 passed; the counter is registered in AppState.
 - F1: 8 verify_policy tests pass, clippy 0.
 - F2: 4 ml_dsa tests pass, double_signer tests pass, clippy 0.
-- Delivery: PR #33 (merge a8244f1) and PR #34 (merge dce9350).
+- Delivery: PR #33 (merge a8244f1) and PR #34 (merge dce9350), then #35-#70 up
+  to the integrables PR #70 (merge 9394a66).
+- Mutation testing: merkle.rs 97 mutants, 97 caught (score 100%) after the
+  bounded-loop rewrite; the job is scheduled in nightly-acp.yml.
+- nextest: 761 tests run, 761 passed, 2 skipped, 39.7 s.
