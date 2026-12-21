@@ -188,15 +188,32 @@ pub unsafe extern "C" fn nexus_acp_verify_receipt(
     }
 }
 
+/// Maps a verdict onto the stable code table.
+fn checkpoint_code(decision: VerifyDecision, rule_id: &str) -> i32 {
+    match decision {
+        VerifyDecision::Accept => OK,
+        VerifyDecision::Reject => {
+            if rule_id == "V1.unknown_algorithm" {
+                ERR_UNKNOWN_ALG
+            } else {
+                ERR_POLICY
+            }
+        }
+    }
+}
+
 /// Verify a `CheckpointV2` (JSON) against a `VerifyPolicy` (JSON).
 ///
-/// `mode` is `0` for Enforce and `1` for Observe (which always returns [`OK`]
-/// and only records what Enforce would decide; the shadow is not exposed here).
+/// `mode` is `0` for Enforce and `1` for Observe. The return value is the
+/// decision that applies: in Observe it is always [`OK`]. When `shadow_code`
+/// is non-null it always receives the code Enforce would have returned, so a
+/// native canary can measure what Enforce would reject before enabling it.
 ///
 /// Returns [`OK`] or one of the error codes.
 ///
 /// # Safety
-/// Each pointer must be valid for its length.
+/// Each pointer must be valid for its length; `shadow_code` may be null but
+/// otherwise must point to a writable `i32`.
 #[no_mangle]
 pub unsafe extern "C" fn nexus_acp_verify_checkpoint(
     checkpoint_json: *const u8,
@@ -204,6 +221,7 @@ pub unsafe extern "C" fn nexus_acp_verify_checkpoint(
     policy_json: *const u8,
     policy_len: usize,
     mode: u32,
+    shadow_code: *mut i32,
 ) -> i32 {
     let Some(checkpoint_json) = (unsafe { input(checkpoint_json, checkpoint_len) }) else {
         return ERR_NULL_PTR;
@@ -223,14 +241,12 @@ pub unsafe extern "C" fn nexus_acp_verify_checkpoint(
         _ => return ERR_MALFORMED,
     };
     let verdict = verify_with_mode(&checkpoint, &policy, mode);
-    match verdict.decision {
-        VerifyDecision::Accept => OK,
-        VerifyDecision::Reject => {
-            if verdict.rule_id == "V1.unknown_algorithm" {
-                ERR_UNKNOWN_ALG
-            } else {
-                ERR_POLICY
-            }
-        }
+    let enforced = match verdict.shadow {
+        Some(shadow) => checkpoint_code(shadow.decision, shadow.rule_id),
+        None => checkpoint_code(verdict.decision, verdict.rule_id),
+    };
+    if !shadow_code.is_null() {
+        unsafe { shadow_code.write(enforced) };
     }
+    checkpoint_code(verdict.decision, verdict.rule_id)
 }

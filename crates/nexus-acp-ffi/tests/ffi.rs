@@ -210,18 +210,21 @@ fn slot(alg: AlgorithmId) -> SignatureSlot {
     }
 }
 
-fn call_checkpoint(checkpoint: &CheckpointV2, policy: &serde_json::Value, mode: u32) -> i32 {
+fn call_checkpoint(checkpoint: &CheckpointV2, policy: &serde_json::Value, mode: u32) -> (i32, i32) {
     let checkpoint = serde_json::to_vec(checkpoint).expect("serialize");
     let policy = serde_json::to_vec(policy).expect("serialize");
-    unsafe {
+    let mut shadow = i32::MIN;
+    let code = unsafe {
         nexus_acp_verify_checkpoint(
             checkpoint.as_ptr(),
             checkpoint.len(),
             policy.as_ptr(),
             policy.len(),
             mode,
+            &mut shadow,
         )
-    }
+    };
+    (code, shadow)
 }
 
 #[test]
@@ -232,11 +235,21 @@ fn checkpoint_policy_outcomes_map_onto_the_code_table() {
         signatures: vec![slot(AlgorithmId::Ed25519)],
     };
     let pq_only = json!({"version": 1, "trusted_algs": ["ml_dsa65"], "min_signatures": 1});
-    assert_eq!(call_checkpoint(&checkpoint, &pq_only, 0), codes::ERR_POLICY);
-    assert_eq!(call_checkpoint(&checkpoint, &pq_only, 1), codes::OK);
+    assert_eq!(
+        call_checkpoint(&checkpoint, &pq_only, 0),
+        (codes::ERR_POLICY, codes::ERR_POLICY)
+    );
+    assert_eq!(
+        call_checkpoint(&checkpoint, &pq_only, 1),
+        (codes::OK, codes::ERR_POLICY),
+        "Observe accepts, but the shadow reports what Enforce would reject"
+    );
 
     let classical = json!({"version": 1, "trusted_algs": ["ed25519"], "min_signatures": 1});
-    assert_eq!(call_checkpoint(&checkpoint, &classical, 0), codes::OK);
+    assert_eq!(
+        call_checkpoint(&checkpoint, &classical, 0),
+        (codes::OK, codes::OK)
+    );
 
     let unknown = CheckpointV2 {
         tree_size: 3,
@@ -251,14 +264,14 @@ fn checkpoint_policy_outcomes_map_onto_the_code_table() {
     };
     assert_eq!(
         call_checkpoint(&unknown, &classical, 0),
-        codes::ERR_UNKNOWN_ALG
+        (codes::ERR_UNKNOWN_ALG, codes::ERR_UNKNOWN_ALG)
     );
     assert_eq!(
-        call_checkpoint(&checkpoint, &json!("garbage"), 0),
+        call_checkpoint(&checkpoint, &json!("garbage"), 0).0,
         codes::ERR_MALFORMED
     );
     assert_eq!(
-        call_checkpoint(&checkpoint, &classical, 7),
+        call_checkpoint(&checkpoint, &classical, 7).0,
         codes::ERR_MALFORMED
     );
 }
