@@ -7,10 +7,10 @@
 
 use std::time::Duration;
 
+use der::Decode;
 use nexus_gateway::tsa::ocsp::check_ocsp_response;
 use nexus_gateway::tsa::tst::parse_timestamp_response;
 use proptest::prelude::*;
-use der::Decode;
 use x509_cert::Certificate;
 
 fn fixture(name: &str) -> Vec<u8> {

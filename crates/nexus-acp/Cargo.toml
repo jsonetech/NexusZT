@@ -7,6 +7,7 @@ license = "Apache-2.0"
 description = "Pure ACP policy gate core, SPI ports, v1.1 Ed25519 receipts, and ACP Hub catalog"
 
 [dependencies]
+bon = { workspace = true }
 ed25519-dalek = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order"] }
@@ -14,8 +15,13 @@ sha2 = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+criterion = "0.8"
 hex = "0.4"
 proptest = "1"
+
+[[bench]]
+name = "merkle"
+harness = false
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

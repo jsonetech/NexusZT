@@ -70,6 +70,8 @@ fn a_ten_thousand_level_payload_is_refused_not_overflowed() {
     let result = handle.join().expect("no stack overflow");
     assert!(matches!(
         result,
-        Err(nexus_acp::receipt::ReceiptError::NestingTooDeep { limit: MAX_CANONICAL_DEPTH })
+        Err(nexus_acp::receipt::ReceiptError::NestingTooDeep {
+            limit: MAX_CANONICAL_DEPTH
+        })
     ));
 }
