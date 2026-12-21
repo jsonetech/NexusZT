@@ -9,4 +9,5 @@ pub mod mcp;
 pub mod metrics;
 pub mod models;
 pub mod ready;
+pub mod receipts;
 pub mod ui;
