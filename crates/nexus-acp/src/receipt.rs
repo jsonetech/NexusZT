@@ -46,6 +46,10 @@ pub enum ReceiptKind {
     /// optional externally anchored root hash). Additive; does not alter the
     /// canonical bytes of existing kinds.
     SessionEnd,
+    /// A domain attestation sealed through the gateway (for example a
+    /// verified cook). Additive; does not alter the canonical bytes of
+    /// existing kinds.
+    VerifiedCook,
 }
 
 impl ReceiptKind {
@@ -58,6 +62,7 @@ impl ReceiptKind {
             Self::AuditGap => 3,
             Self::Posture => 4,
             Self::SessionEnd => 5,
+            Self::VerifiedCook => 6,
         }
     }
 
@@ -73,6 +78,7 @@ impl ReceiptKind {
             3 => Ok(Self::AuditGap),
             4 => Ok(Self::Posture),
             5 => Ok(Self::SessionEnd),
+            6 => Ok(Self::VerifiedCook),
             other => Err(UnknownKind(other)),
         }
     }
@@ -582,12 +588,14 @@ pub fn build_v1_2(input: &ReceiptV12BuildInput<'_>) -> Value {
         // rejects it, so misuse fails closed.
         ReceiptKind::Posture => "posture",
         ReceiptKind::SessionEnd => "session_end",
+        ReceiptKind::VerifiedCook => "verified_cook",
     };
     let verdict_str = match input.kind {
         ReceiptKind::Observation => "observed",
         ReceiptKind::AuditGap => "gap",
         ReceiptKind::Posture => "posture",
         ReceiptKind::SessionEnd => "session_end",
+        ReceiptKind::VerifiedCook => "verified_cook",
         ReceiptKind::Decision => match input.base.verdict.decision {
             Decision::Allow => "allow",
             Decision::Deny => "deny",
@@ -876,7 +884,7 @@ pub fn verify_receipt_strict(
         let kind = signed.receipt["kind"].as_str();
         if !matches!(
             kind,
-            Some("decision" | "observation" | "audit_gap" | "posture" | "session_end")
+            Some("decision" | "observation" | "audit_gap" | "posture" | "session_end" | "verified_cook")
         ) {
             return Err(ReceiptError::VerificationFailed(
                 "invalid or missing v1.2 receipt kind".to_owned(),
