@@ -24,3 +24,6 @@ __pycache__/
 
 # Windows Explorer folder metadata; it describes a local checkout, not the repository.
 desktop.ini
+
+# Swift Package Manager build output.
+.build/
