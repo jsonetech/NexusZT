@@ -1,0 +1,4 @@
+module CNexusAcp [system] {
+  header "../../../include/nexus_acp.h"
+  export *
+}
