@@ -248,6 +248,11 @@ jobs:
         shell: bash
         run: bash scripts/docs/render-diagrams.sh --check
 
+      # The FFI header is written by hand and must stay usable: compiling the C
+      # test that includes it is the drift check (no cbindgen needed).
+      - name: Compile the FFI header
+        run: cc -c -std=c11 -Wall -Wextra -Werror -I crates/nexus-acp-ffi/include crates/nexus-acp-ffi/tests/header.c -o /tmp/nexus_acp_header.o
+
   # Cross compilation check: best-effort. Reports which candidate targets were
   # attempted and which failed or are unsupported. Never fails the workflow when
   # cross is unavailable or a target cannot be checked.

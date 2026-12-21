@@ -4325,6 +4325,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexus-acp-ffi"
+version = "0.1.0"
+dependencies = [
+ "nexus-acp",
+ "nexus-acp-nexus",
+ "nexus-crypto",
+ "serde_json",
+]
+
+[[package]]
 name = "nexus-acp-nexus"
 version = "0.1.0"
 dependencies = [
