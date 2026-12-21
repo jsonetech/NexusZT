@@ -39,6 +39,19 @@ proptest! {
     }
 }
 
+#[test]
+fn serde_json_refuses_input_deeper_than_the_canonical_depth_limit() {
+    // `canonical()` falls back to a non-canonical form past MAX_CANONICAL_DEPTH.
+    // That fallback is only safe while serde_json's parser refuses deeper input
+    // first (remaining_depth starts at 128): if this ever stops failing, the
+    // two limits have drifted apart and the requestHash call sites must be
+    // revisited.
+    let deep = format!("{}{}", "[".repeat(200), "]".repeat(200));
+    assert!(serde_json::from_str::<Value>(&deep).is_err());
+    let at_limit = format!("{}{}", "[".repeat(100), "]".repeat(100));
+    assert!(serde_json::from_str::<Value>(&at_limit).is_ok());
+}
+
 /// The generator above is bounded to 4 levels, so it can never reach the depth
 /// limit; this test builds the nesting the limit exists for. It runs on a
 /// large-stack thread because dropping such a value is itself recursive.
