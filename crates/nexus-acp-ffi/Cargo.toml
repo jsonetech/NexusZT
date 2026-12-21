@@ -1,0 +1,14 @@
+[package]
+name = "nexus-acp-ffi"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "C ABI adaptor for verifying ACP receipts, checkpoints and Merkle proofs"
+
+[dependencies]
+nexus-acp = { path = "../nexus-acp" }
+serde_json.workspace = true
+
+[dev-dependencies]
+nexus-acp-nexus = { path = "../nexus-acp-nexus" }
+nexus-crypto = { path = "../nexus-crypto" }

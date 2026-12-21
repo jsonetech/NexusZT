@@ -17,6 +17,7 @@ members = [
     "crates/nexus-acp",
     "crates/nexus-acp-wire",
     "crates/nexus-acp-nexus",
+    "crates/nexus-acp-ffi",
     "crates/nx-assurance",
     "crates/nx-crypto-ct",
     "crates/nx-platform",
