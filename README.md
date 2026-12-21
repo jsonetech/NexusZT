@@ -44,7 +44,7 @@ All diagrams under `docs/diagrams/` are regenerated from their `.dot` sources wi
 
 ## Workspace Crates
 
-The root workspace has 23 members (`Cargo.toml`). Each responsibility below comes from the crate's own manifest, docs or public API.
+The root workspace has 24 members (`Cargo.toml`). Each responsibility below comes from the crate's own manifest, docs or public API.
 
 ### Gateway, agent and ACP crates
 
@@ -65,6 +65,7 @@ The root workspace has 23 members (`Cargo.toml`). Each responsibility below come
 | [`nexus-acp`](crates/nexus-acp) | The ACP permission gate without any SDK or NEXUS dependency: the policy engine (profiles, workspace roots, sensitive paths, per-turn limits), the ports the host implements, Ed25519 hash-chained receipts, the RFC 9162 Merkle log with inclusion and consistency proofs, the `Anchor` port with TSA anchoring, and the ACP Hub catalog and files. |
 | [`nexus-acp-wire`](crates/nexus-acp-wire) | ACP v5 wire adapter: `PolicyGate`, the proxy between an editor and an agent, and a stdio-to-HTTP shim for MCP. |
 | [`nexus-acp-nexus`](crates/nexus-acp-nexus) | The NEXUS side of the ACP ports (budget view, receipt signer and file sink, the persisted signing key, the SQLite correlation store) and the `nexus-acp-proxy` binary. |
+| [`nexus-acp-ffi`](crates/nexus-acp-ffi) | C ABI so a native app can verify attestations locally: inclusion/consistency proofs, receipt verification and checkpoint policy checks, with a stable error-code table and a hand-written header compiled in CI. `nexus-acp` keeps `forbid(unsafe_code)`; the bounded `unsafe` lives only here. |
 
 ### SENTINEL, invariant, mechanism and custody crates
 
