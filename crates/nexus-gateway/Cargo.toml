@@ -54,6 +54,7 @@ default = []
 fips = ["nexus-crypto/fips"]
 
 [dev-dependencies]
+proptest = "1"
 async-trait.workspace = true
 strands.workspace = true
 tempfile = "3"
