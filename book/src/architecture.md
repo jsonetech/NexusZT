@@ -17,7 +17,7 @@ The architecture separates the **invariant layer** (portable, deterministic, ver
 
 ## Workspace layout
 
-The root Cargo workspace has **23 members** (`crates/*` (21), `libs/nx-receipt-format`, `xtask`); `apps/nexus-desktop` (Tauri) is a **separate** workspace with its own `Cargo.lock`.
+The root Cargo workspace has **24 members** (`crates/*` (22), `libs/nx-receipt-format`, `xtask`); `apps/nexus-desktop` (Tauri) is a **separate** workspace with its own `Cargo.lock`.
 
 ```
 NexusZT/

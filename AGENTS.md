@@ -2,14 +2,15 @@
 
 ## Workspace layout
 
-The root workspace (`Cargo.toml`) has 23 members: `crates/*`, `libs/nx-receipt-format`, and `xtask`.
+The root workspace (`Cargo.toml`) has 24 members: `crates/*`, `libs/nx-receipt-format`, and `xtask`.
 
 - **Invariant layer** (portable): `nexus-acp` (gate-enforced dependency-free; owns the RFC 9162 Merkle log, the MTC landmark types, the `VerifyPolicy` crypto-agility module and the `Anchor` SPI port), `nx-assurance` and `nx-crypto-ct` (gate-enforced `no_std`), `libs/nx-receipt-format`.
 - **Mechanism layer**: `nx-platform` — the single platform crate; `nx-runtime`.
 - **Custody**: `nx-signer-service`.
 - **Binaries**: `nexus-gateway` (network/dashboard) and `nexus-sentinel` (ACP/enforcement) are separate programs; gateway checks never cover Sentinel.
 - **Anchor implementations** never live in `nexus-acp-nexus` (Sentinel links it); `nexus-gateway` hosts `TsaAnchor`, `FileCheckpointAnchor`, the `AnchorAggregator` and the Ed25519 + ML-DSA-65 `DoubleSigner` (`ML-DSA-65` signing itself is in `nexus-crypto::ml_dsa`).
-- **Licenses**: the workspace is MIT; `nexus-acp`, `nexus-acp-wire` and `nexus-acp-nexus` are Apache-2.0 via `license-file`, and every source file there starts with `// SPDX-License-Identifier: Apache-2.0` — keep the header on new files.
+- **Licenses**: the workspace is MIT; `nexus-acp`, `nexus-acp-wire` and `nexus-acp-nexus` declare `license = "Apache-2.0"` (the `LICENSE-APACHE` text stays packaged because it is tracked), and every source file there starts with `// SPDX-License-Identifier: Apache-2.0` — keep the header on new files.
+- **C ABI**: `nexus-acp-ffi` is the only crate with `unsafe` on the ACP path (`nexus-acp` keeps `forbid(unsafe_code)`); its header is hand-written and compiled in CI, and its error-code table is a never-renumber contract.
 - **Gates**: `xtask` runs the architecture and TCK gates.
 
 `apps/nexus-desktop/` (Tauri) is a **separate** Cargo workspace with its own `Cargo.lock`; root `--workspace` commands do not touch it.
@@ -128,3 +129,5 @@ Do not edit generated `book/book/` HTML by hand. Update the Markdown sources, im
 `.graf/` is a local code-graph cache owned by the `ctx` CLI (`index.db*` is gitignored; the scan manifest is tracked). Re-index from the repo root with `ctx graph index .` and commit the manifest change; if the database points at an old checkout path, delete `.graf/index.db*` first. Never hand-edit the manifest.
 
 `crates/nexus-gateway/tests/fixtures/` is `-text` in `.gitattributes`: the timestamp fixtures are the byte-exact inputs of a signed token, so never convert their line endings. Adding or re-versioning a cryptographic dependency fails the CBOM check in CI; update the baseline deliberately with `node scripts/ci/gen-cbom.mjs > docs/security/cbom-baseline.json`.
+
+`fuzz/` is a detached cargo-fuzz workspace (nightly, its own `[workspace]`): run it with `cargo +nightly fuzz run <target>` from the repo root. On Windows the DER targets are commented out in `fuzz/Cargo.toml` because `gotatun` fails to link under the fuzz profile; on Linux they currently fail to compile `strands` (E0283) under a recent nightly, so `canonical_strict` is the only target proven to build and run on both sides. The proptest suites (`canonical_fuzz.rs`, `tsa_fuzz.rs`) cover the same parsers in CI.
