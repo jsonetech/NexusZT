@@ -130,7 +130,7 @@ pub fn append_attestation(
 ) -> Result<Value, AppendError> {
     let kind = ReceiptKind::from_code(kind_code).map_err(AppendError::UnknownKind)?;
     match kind {
-        ReceiptKind::Decision | ReceiptKind::AuditGap => {}
+        ReceiptKind::Decision | ReceiptKind::AuditGap | ReceiptKind::VerifiedCook => {}
         other => return Err(AppendError::NotAttestable(other)),
     }
     // Rejects floats and duplicate keys before anything is signed.
