@@ -216,6 +216,51 @@ export const SYSTEM_TEXT = Object.freeze({
   "history.yes": "Yes",
   "history.no": "No",
 
+  // S2 Hoy (§13): the profile home screen - title row, the four key figures
+  // (§11.12), the compact history and the quick actions. The five states of
+  // §11.11 reuse net.offline, error.generic, error.forbidden and empty.history.
+  "today.title": "Today",
+  "today.register": "Register",
+  "today.figures": "Key figures",
+  "today.figure.pending": "Pending",
+  "today.figure.deviations": "Deviations",
+  "today.figure.last_sealed": "Last sealed",
+  "today.figure.anchor": "Anchoring",
+  "today.figure.loading": "loading",
+  "today.figure.pending_reason": "not verified",
+  "today.figure.deviations_reason": "do not match",
+  "today.figure.no_records": "no records yet",
+  "today.figure.no_date": "no date",
+  "today.figure.no_data": "could not load",
+  "today.figure.no_permission": "no permission",
+  "today.figure.offline": "offline",
+  "today.figure.anchor_reason": "tree size",
+  "today.figure.anchor_empty": "no landmark published yet",
+  "today.figure.anchor_unavailable": "anchoring is not available in this view",
+  "today.recent": "Recent records",
+  "today.recent_action": "History",
+  "today.actions": "Quick actions",
+  "today.actions_empty": "This profile declares no quick actions.",
+  "today.no_seal_widget": "This profile has no sealing widget.",
+
+  // history.timeline (§12): the Chain grouped by day.
+  "timeline.loading": "Loading records...",
+  "timeline.error": "The records could not be loaded",
+  "timeline.forbidden": "No permission to read the records. Ask an Owner for access.",
+  "timeline.offline_body": "The last loaded copy stays visible; new records load when the connection returns.",
+  "timeline.empty_action": "Refresh",
+  "timeline.retry": "Retry",
+  "timeline.continues": "Continues the previous day",
+  "timeline.no_date": "No date",
+
+  // profile.summary (§12): the profile, its version and its capabilities.
+  "profile.summary.loading": "Loading the profile...",
+  "profile.summary.empty": "No profile is active.",
+  "profile.summary.error": "The profile could not be loaded",
+  "profile.summary.forbidden": "No permission to read the profile. Ask an Owner for access.",
+  "profile.summary.offline": "Offline: showing the loaded profile",
+  "profile.summary.version": "Version",
+
   // S9 Administración (§13): the tenant admin view, its panels and badges.
   "admin.title": "Tenant administration",
   "admin.owner_only": "Owner only",

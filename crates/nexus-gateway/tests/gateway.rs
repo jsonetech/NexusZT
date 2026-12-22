@@ -916,6 +916,11 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
             "text/css; charset=utf-8",
         ),
         (
+            "/ui/design/components/today.css",
+            "design/components/today.css",
+            "text/css; charset=utf-8",
+        ),
+        (
             "/ui/design/icons.js",
             "design/icons.js",
             "application/javascript; charset=utf-8",
@@ -928,6 +933,146 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
         (
             "/ui/design/chain.js",
             "design/chain.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/grid/breakpoints.js",
+            "grid/breakpoints.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/grid/drag-resize.js",
+            "grid/drag-resize.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/grid/geometry.js",
+            "grid/geometry.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/grid/grid-engine.js",
+            "grid/grid-engine.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/layout/home.js",
+            "layout/home.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/layout/persistence.js",
+            "layout/persistence.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/layout/registry.js",
+            "layout/registry.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/layout/resolver.js",
+            "layout/resolver.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/layout/today.js",
+            "layout/today.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/layout/validator.js",
+            "layout/validator.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/shell/app-shell.js",
+            "shell/app-shell.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/shell/command-palette.js",
+            "shell/command-palette.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/shell/error-boundary.js",
+            "shell/error-boundary.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/shell/notifications.js",
+            "shell/notifications.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/shell/vocabulary.js",
+            "shell/vocabulary.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/admin.users/render.js",
+            "widgets/admin.users/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/anchor.status/render.js",
+            "widgets/anchor.status/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/history.table/render.js",
+            "widgets/history.table/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/history.timeline/render.js",
+            "widgets/history.timeline/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/kpi.counter/render.js",
+            "widgets/kpi.counter/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/nav.quick/render.js",
+            "widgets/nav.quick/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/profile.summary/render.js",
+            "widgets/profile.summary/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/renderers.js",
+            "widgets/renderers.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/seal.form/render.js",
+            "widgets/seal.form/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/tenant.keys/render.js",
+            "widgets/tenant.keys/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/wizard/home-preview.js",
+            "wizard/home-preview.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/wizard/profile-mapping.js",
+            "wizard/profile-mapping.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/wizard/profile-wizard.js",
+            "wizard/profile-wizard.js",
             "application/javascript; charset=utf-8",
         ),
         (
@@ -1023,6 +1168,212 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
             &served[..],
             on_disk.as_slice(),
             "{uri} differs from ui/{file}"
+        );
+    }
+}
+
+/// Relative module specifiers of a JavaScript source: the quoted target of `from`, `import`
+/// and `import(...)`, which is every way a browser module graph is linked.
+fn js_module_specifiers(source: &str) -> Vec<String> {
+    let bytes = source.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let quote = bytes[i];
+        if quote == b'"' || quote == b'\'' {
+            let start = i + 1;
+            let mut end = start;
+            while end < bytes.len() && bytes[end] != quote && bytes[end] != b'\n' {
+                end += 1;
+            }
+            if end < bytes.len() && bytes[end] == quote {
+                let specifier = &source[start..end];
+                let prefix = source[..i].trim_end();
+                if specifier.starts_with('.')
+                    && (prefix.ends_with("from")
+                        || prefix.ends_with("import")
+                        || prefix.ends_with("import("))
+                {
+                    out.push(specifier.to_string());
+                }
+                i = end + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// `src`/`href` targets of the HTML shell that live under the UI route.
+fn html_asset_specifiers(source: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for attribute in ["src=", "href="] {
+        let mut rest = source;
+        while let Some(position) = rest.find(attribute) {
+            let after = rest[position + attribute.len()..].trim_start();
+            if let Some(quote) = after.chars().next().filter(|c| *c == '"' || *c == '\'') {
+                if let Some(end) = after[1..].find(quote) {
+                    let target = &after[1..1 + end];
+                    if target.starts_with('.') || target.starts_with("/ui/") {
+                        out.push(target.to_string());
+                    }
+                }
+            }
+            rest = &rest[position + attribute.len()..];
+        }
+    }
+    out
+}
+
+fn strip_css_comments(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut rest = css;
+    while let Some(start) = rest.find("/*") {
+        out.push_str(&rest[..start]);
+        match rest[start + 2..].find("*/") {
+            Some(end) => rest = &rest[start + 2 + end + 2..],
+            None => return out,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn css_reference(statement: &str) -> Option<String> {
+    if let Some(position) = statement.find("url(") {
+        let after = &statement[position + "url(".len()..];
+        let end = after.find(')')?;
+        return Some(after[..end].trim().trim_matches(['"', '\'']).to_string());
+    }
+    let start = statement.find(['"', '\''])?;
+    let quote = statement[start..].chars().next()?;
+    let rest = &statement[start + quote.len_utf8()..];
+    let end = rest.find(quote)?;
+    Some(rest[..end].to_string())
+}
+
+/// `@import` targets of a stylesheet (comments stripped: they may mention an import).
+fn css_import_specifiers(source: &str) -> Vec<String> {
+    let source = strip_css_comments(source);
+    let mut out = Vec::new();
+    let mut rest = source.as_str();
+    while let Some(position) = rest.find("@import") {
+        let statement = &rest[position..];
+        match statement.split_once(';') {
+            Some((statement, tail)) => {
+                if let Some(specifier) = css_reference(statement) {
+                    out.push(specifier);
+                }
+                rest = tail;
+            }
+            None => {
+                if let Some(specifier) = css_reference(statement) {
+                    out.push(specifier);
+                }
+                rest = "";
+            }
+        }
+    }
+    out
+}
+
+/// Resolve a specifier against the file that references it, as the browser would, and return
+/// the path relative to ui/ with forward slashes.
+fn resolve_ui_path(from: &str, specifier: &str) -> String {
+    if let Some(rooted) = specifier.strip_prefix("/ui/") {
+        return rooted.to_string();
+    }
+    let mut parts: Vec<&str> = from.split('/').collect();
+    parts.pop();
+    for segment in specifier.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    parts.join("/")
+}
+
+/// Every file the dashboard loads: ui/index.html and ui/app.js followed through the JS, CSS
+/// and HTML references between them.
+fn dashboard_asset_graph(ui_dir: &std::path::Path) -> Vec<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut queue = std::collections::VecDeque::new();
+    for root in ["index.html", "app.js"] {
+        if seen.insert(root.to_string()) {
+            queue.push_back(root.to_string());
+        }
+    }
+    while let Some(rel) = queue.pop_front() {
+        let source = std::fs::read_to_string(ui_dir.join(&rel))
+            .unwrap_or_else(|error| panic!("ui/{rel} should be readable: {error}"));
+        let specifiers = match rel.rsplit('.').next() {
+            Some("js") => js_module_specifiers(&source),
+            Some("css") => css_import_specifiers(&source),
+            Some("html") => html_asset_specifiers(&source),
+            _ => Vec::new(),
+        };
+        for specifier in specifiers {
+            let target = resolve_ui_path(&rel, &specifier);
+            if seen.insert(target.clone()) {
+                queue.push_back(target);
+            }
+        }
+    }
+    seen.into_iter().collect()
+}
+
+/// The import graph of ui/app.js and ui/index.html is served whole: a module the dashboard
+/// imports but the gateway does not serve is a 404 in the browser. The graph is parsed from
+/// disk, so a new import fails here until it is embedded in routes/ui.rs.
+#[tokio::test]
+async fn every_dashboard_module_is_served() {
+    let ui_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui");
+    let graph = dashboard_asset_graph(&ui_dir);
+    assert!(
+        graph.len() > 20,
+        "the dashboard graph should be substantial, got {} files",
+        graph.len()
+    );
+    let router = build_router(test_state("secret"));
+
+    for rel in graph {
+        let content_type = match rel.rsplit('.').next() {
+            Some("js") => "application/javascript; charset=utf-8",
+            Some("css") => "text/css; charset=utf-8",
+            Some("html") => "text/html; charset=utf-8",
+            Some("webmanifest") => "application/manifest+json; charset=utf-8",
+            extension => panic!("ui/{rel}: unexpected asset type {extension:?}"),
+        };
+        let uri = format!("/ui/{rel}");
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(&uri)
+                    .body(Body::empty())
+                    .expect("request should build"),
+            )
+            .await
+            .expect("router should respond");
+        assert_eq!(
+            response.status(),
+            StatusCode::OK,
+            "{uri} is loaded by the dashboard but not served"
+        );
+        assert_eq!(response.headers()["content-type"], content_type, "{uri}");
+        let served = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body should be readable");
+        let on_disk = std::fs::read(ui_dir.join(&rel)).expect("the graph file exists");
+        assert_eq!(
+            &served[..],
+            on_disk.as_slice(),
+            "{uri} differs from ui/{rel}"
         );
     }
 }

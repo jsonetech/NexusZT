@@ -27,6 +27,7 @@ import {
   normalizeLayoutAnswer,
   sourceLabel,
 } from "./resolver.js";
+import { createToday } from "./today.js";
 import { describeValidation, validateLayoutDocument } from "./validator.js";
 
 /**
@@ -128,6 +129,7 @@ export function mountWidgetHome(options) {
   let resolved = null;
   let filteredCapability = null;
   let toolbar = null;
+  let today = null;
   let resizeTimer = null;
   const widgetBoundaries = new Map();
 
@@ -166,9 +168,25 @@ export function mountWidgetHome(options) {
   gridHost.className = "nx-home__grid-host";
   gridHost.appendChild(grid.element);
 
-  // The shell owns the region (DESIGN.md §13): the toolbar and the grid are
-  // its main content, not siblings of the shell.
-  shell.main.append(toolbar.bar, hiddenNotice, gridHost);
+  // S2 Hoy (DESIGN.md §13): the profile home opens with the screen's title
+  // row, its key figures, the recent records and the quick actions; the
+  // resolved widget layout follows. The legacy home (profile = null) is
+  // unchanged: it has no profile to summarize and no today screen.
+  if (!legacy) {
+    today = createToday({
+      document: host.ownerDocument,
+      vocab,
+      profile,
+      identity,
+      api,
+      onRegister: () => focusRegister(),
+      onNavigate: (capability) => selectCapability(capability),
+    });
+  }
+
+  // The shell owns the region (DESIGN.md §13): the today screen, the toolbar
+  // and the grid are its main content, not siblings of the shell.
+  shell.main.append(...[today?.element, toolbar.bar, hiddenNotice, gridHost].filter(Boolean));
   host.append(shell.element);
   window.addEventListener("resize", onResize);
 
@@ -246,6 +264,24 @@ export function mountWidgetHome(options) {
     renderLayout();
   }
 
+  /**
+   * S2's primary action (DESIGN.md §13): "Registrar" narrows the layout to the
+   * sealing widgets and focuses the first one. A profile without one says so
+   * instead of filtering the grid to nothing.
+   */
+  function focusRegister() {
+    if (legacy || !resolved) return;
+    const sealWidget = resolved.widgets.find((widget) => widget.capability === "attestation.seal");
+    if (!sealWidget) {
+      setStatus(vocab("today.no_seal_widget", "This profile has no sealing widget."));
+      return;
+    }
+    filteredCapability = "attestation.seal";
+    shell.setActiveNav(filteredCapability);
+    renderLayout();
+    grid.focusWidget(sealWidget.id);
+  }
+
   async function refresh() {
     if (!registry) {
       try {
@@ -273,7 +309,9 @@ export function mountWidgetHome(options) {
       setStatus(`${vocab("grid.load_failed", "The layout could not be loaded:")} ${answer.error}`);
       return false;
     }
-    return applyAnswer(answer.answer);
+    const applied = applyAnswer(answer.answer);
+    if (applied) void today?.refresh();
+    return applied;
   }
 
   function clientCheck(document) {
@@ -541,6 +579,8 @@ export function mountWidgetHome(options) {
     refresh,
     getBreakpoint: () => breakpoint,
     getLayout: () => resolved,
+    /** The S2 Hoy screen handle, or null in the legacy home. */
+    getToday: () => today,
     /** The widgets the grid actually mounted (after the admission gate). */
     getWidgets: () => grid.getWidgets(),
     /** The mounted widget's handle (from its renderer), or null. */
@@ -557,6 +597,8 @@ export function mountWidgetHome(options) {
     },
     destroy() {
       widgetBoundaries.clear();
+      today?.destroy();
+      today = null;
       window.removeEventListener("resize", onResize);
       if (resizeTimer) clearTimeout(resizeTimer);
       grid.destroy();

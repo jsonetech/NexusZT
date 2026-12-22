@@ -58,9 +58,50 @@ const DESIGN_STAT_CSS: &str = include_str!("../../../../ui/design/components/sta
 const DESIGN_HASH_CSS: &str = include_str!("../../../../ui/design/components/hash.css");
 const DESIGN_STEPS_CSS: &str = include_str!("../../../../ui/design/components/steps.css");
 const DESIGN_GRIDCARD_CSS: &str = include_str!("../../../../ui/design/components/gridcard.css");
+const DESIGN_TODAY_CSS: &str = include_str!("../../../../ui/design/components/today.css");
 const DESIGN_ICONS_JS: &str = include_str!("../../../../ui/design/icons.js");
 const DESIGN_SEAL_JS: &str = include_str!("../../../../ui/design/seal.js");
 const DESIGN_CHAIN_JS: &str = include_str!("../../../../ui/design/chain.js");
+
+// Dashboard application modules: the whole ui/app.js import graph (plus what index.html
+// references), so no module the Control Center imports can answer 404 in the browser.
+const GRID_BREAKPOINTS_JS: &str = include_str!("../../../../ui/grid/breakpoints.js");
+const GRID_DRAG_RESIZE_JS: &str = include_str!("../../../../ui/grid/drag-resize.js");
+const GRID_GEOMETRY_JS: &str = include_str!("../../../../ui/grid/geometry.js");
+const GRID_GRID_ENGINE_JS: &str = include_str!("../../../../ui/grid/grid-engine.js");
+const LAYOUT_HOME_JS: &str = include_str!("../../../../ui/layout/home.js");
+const LAYOUT_PERSISTENCE_JS: &str = include_str!("../../../../ui/layout/persistence.js");
+const LAYOUT_REGISTRY_JS: &str = include_str!("../../../../ui/layout/registry.js");
+const LAYOUT_RESOLVER_JS: &str = include_str!("../../../../ui/layout/resolver.js");
+const LAYOUT_TODAY_JS: &str = include_str!("../../../../ui/layout/today.js");
+const LAYOUT_VALIDATOR_JS: &str = include_str!("../../../../ui/layout/validator.js");
+const SHELL_APP_SHELL_JS: &str = include_str!("../../../../ui/shell/app-shell.js");
+const SHELL_COMMAND_PALETTE_JS: &str = include_str!("../../../../ui/shell/command-palette.js");
+const SHELL_ERROR_BOUNDARY_JS: &str = include_str!("../../../../ui/shell/error-boundary.js");
+const SHELL_NOTIFICATIONS_JS: &str = include_str!("../../../../ui/shell/notifications.js");
+const SHELL_VOCABULARY_JS: &str = include_str!("../../../../ui/shell/vocabulary.js");
+const WIDGETS_ADMIN_USERS_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/admin.users/render.js");
+const WIDGETS_ANCHOR_STATUS_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/anchor.status/render.js");
+const WIDGETS_HISTORY_TABLE_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/history.table/render.js");
+const WIDGETS_HISTORY_TIMELINE_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/history.timeline/render.js");
+const WIDGETS_KPI_COUNTER_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/kpi.counter/render.js");
+const WIDGETS_NAV_QUICK_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/nav.quick/render.js");
+const WIDGETS_PROFILE_SUMMARY_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/profile.summary/render.js");
+const WIDGETS_RENDERERS_JS: &str = include_str!("../../../../ui/widgets/renderers.js");
+const WIDGETS_SEAL_FORM_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/seal.form/render.js");
+const WIDGETS_TENANT_KEYS_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/tenant.keys/render.js");
+const WIZARD_HOME_PREVIEW_JS: &str = include_str!("../../../../ui/wizard/home-preview.js");
+const WIZARD_PROFILE_MAPPING_JS: &str = include_str!("../../../../ui/wizard/profile-mapping.js");
+const WIZARD_PROFILE_WIZARD_JS: &str = include_str!("../../../../ui/wizard/profile-wizard.js");
 
 // Self-hosted fonts
 const FONT_GEIST: &[u8] = include_bytes!("../../../../ui/fonts/geist-latin.woff2");
@@ -226,6 +267,9 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
         "design/components/gridcard.css" => {
             asset_response("text/css; charset=utf-8", DESIGN_GRIDCARD_CSS.as_bytes())
         }
+        "design/components/today.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_TODAY_CSS.as_bytes())
+        }
         "design/icons.js" => asset_response(
             "application/javascript; charset=utf-8",
             DESIGN_ICONS_JS.as_bytes(),
@@ -237,6 +281,118 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
         "design/chain.js" => asset_response(
             "application/javascript; charset=utf-8",
             DESIGN_CHAIN_JS.as_bytes(),
+        ),
+        "grid/breakpoints.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            GRID_BREAKPOINTS_JS.as_bytes(),
+        ),
+        "grid/drag-resize.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            GRID_DRAG_RESIZE_JS.as_bytes(),
+        ),
+        "grid/geometry.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            GRID_GEOMETRY_JS.as_bytes(),
+        ),
+        "grid/grid-engine.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            GRID_GRID_ENGINE_JS.as_bytes(),
+        ),
+        "layout/home.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            LAYOUT_HOME_JS.as_bytes(),
+        ),
+        "layout/persistence.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            LAYOUT_PERSISTENCE_JS.as_bytes(),
+        ),
+        "layout/registry.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            LAYOUT_REGISTRY_JS.as_bytes(),
+        ),
+        "layout/resolver.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            LAYOUT_RESOLVER_JS.as_bytes(),
+        ),
+        "layout/today.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            LAYOUT_TODAY_JS.as_bytes(),
+        ),
+        "layout/validator.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            LAYOUT_VALIDATOR_JS.as_bytes(),
+        ),
+        "shell/app-shell.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            SHELL_APP_SHELL_JS.as_bytes(),
+        ),
+        "shell/command-palette.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            SHELL_COMMAND_PALETTE_JS.as_bytes(),
+        ),
+        "shell/error-boundary.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            SHELL_ERROR_BOUNDARY_JS.as_bytes(),
+        ),
+        "shell/notifications.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            SHELL_NOTIFICATIONS_JS.as_bytes(),
+        ),
+        "shell/vocabulary.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            SHELL_VOCABULARY_JS.as_bytes(),
+        ),
+        "widgets/admin.users/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_ADMIN_USERS_RENDER_JS.as_bytes(),
+        ),
+        "widgets/anchor.status/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_ANCHOR_STATUS_RENDER_JS.as_bytes(),
+        ),
+        "widgets/history.table/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_HISTORY_TABLE_RENDER_JS.as_bytes(),
+        ),
+        "widgets/history.timeline/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_HISTORY_TIMELINE_RENDER_JS.as_bytes(),
+        ),
+        "widgets/kpi.counter/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_KPI_COUNTER_RENDER_JS.as_bytes(),
+        ),
+        "widgets/nav.quick/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_NAV_QUICK_RENDER_JS.as_bytes(),
+        ),
+        "widgets/profile.summary/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_PROFILE_SUMMARY_RENDER_JS.as_bytes(),
+        ),
+        "widgets/renderers.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_RENDERERS_JS.as_bytes(),
+        ),
+        "widgets/seal.form/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_SEAL_FORM_RENDER_JS.as_bytes(),
+        ),
+        "widgets/tenant.keys/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_TENANT_KEYS_RENDER_JS.as_bytes(),
+        ),
+        "wizard/home-preview.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIZARD_HOME_PREVIEW_JS.as_bytes(),
+        ),
+        "wizard/profile-mapping.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIZARD_PROFILE_MAPPING_JS.as_bytes(),
+        ),
+        "wizard/profile-wizard.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIZARD_PROFILE_WIZARD_JS.as_bytes(),
         ),
         _ => (StatusCode::NOT_FOUND, "not found").into_response(),
     }
