@@ -24,7 +24,13 @@
 // Seal and its live region therefore appear with the first seal, never at
 // mount (DESIGN.md §19.4: snapshots are not edited to fit new UI).
 
+import { abbreviateHash, formatSealTime } from "../../design/format.js";
 import { SEAL_TEXT, createSeal } from "../../design/seal.js";
+import { createRegistrar, registrarContext } from "../../layout/registrar.js";
+
+// Kept exported from here: the seal tests import the fingerprint helpers from
+// this module, and the shared implementation lives in design/format.js.
+export { abbreviateHash, formatSealTime };
 
 /**
  * The ReceiptKind wire codes the dashboard offers (crates/nexus-acp receipt.rs:
@@ -119,18 +125,8 @@ export async function sealAttestation(elements, api = {}) {
   return response;
 }
 
-/** 4 first … 4 last (§22): the abbreviated fingerprint the Seal shows. */
-export function abbreviateHash(hash) {
-  const value = String(hash ?? "");
-  return value.length > 8 ? `${value.slice(0, 4)}…${value.slice(-4)}` : value;
-}
-
-/** The local date and time of a seal (§14): no relative time without the absolute. */
-export function formatSealTime(ts, locales) {
-  const date = ts ? new Date(ts) : new Date();
-  if (Number.isNaN(date.getTime())) return String(ts ?? "");
-  return new Intl.DateTimeFormat(locales, { dateStyle: "medium", timeStyle: "short" }).format(date);
-}
+// abbreviateHash (§22) and formatSealTime (§14) moved to design/format.js:
+// they are re-exported above for the seal tests that import them from here.
 
 /**
  * S4 Resultado (§13, §24): the hash with copy, the local time and the next
@@ -217,8 +213,30 @@ function failSeal({ sealHost, live }, vocab, reason) {
   if (live) live.textContent = `${verdict}: ${reason}`;
 }
 
+/**
+ * S3 Registrar (DESIGN.md §13, §24) in place of the legacy JSON form: a
+ * profile tenant binds a payload schema (config.schemaId) or hands the active
+ * profile in, so the capture form is generated from it (ui/layout/registrar.js).
+ * The legacy tenants keep the form below unchanged.
+ */
+function mountRegistrar(container, ctx) {
+  const registrar = createRegistrar({
+    host: container,
+    document: container.ownerDocument,
+    ...registrarContext(ctx),
+  });
+  void registrar.refresh();
+  return {
+    registrar,
+    destroy() {
+      registrar.destroy();
+    },
+  };
+}
+
 export function mount(container, ctx = {}) {
   const document = container.ownerDocument;
+  if (ctx.config?.schemaId || ctx.profile) return mountRegistrar(container, ctx);
   const vocab = ctx.vocab ?? DEFAULT_VOCAB;
   const api = ctx.api ?? {};
   const kinds = ctx.receiptKinds ?? RECEIPT_KINDS;

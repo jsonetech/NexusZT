@@ -1,0 +1,68 @@
+/*
+ * nx-registrar: S3 Registrar (DESIGN.md §13, §24) - the schema-driven capture
+ * form of the active profile, its seal action and the S4 Resultado region.
+ * Component layer.
+ *
+ * Tokens only: --sys-* (and --cmp-* inside a component). No colour, radius,
+ * shadow, duration or font-size literal (§3.4).
+ */
+
+.nx-registrar { display: grid; gap: var(--sys-space-5); min-width: 0; }
+
+.nx-registrar__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sys-space-3); }
+.nx-registrar__heading { display: grid; gap: var(--sys-space-1); min-width: 0; }
+.nx-registrar__title { font: var(--sys-type-title); overflow-wrap: anywhere; }
+.nx-registrar__context { font: var(--sys-type-meta); color: var(--sys-text-2); }
+
+/* §13: the capture form is at most 560 px wide (35rem at the 16 px root). */
+.nx-registrar__form { display: grid; gap: var(--sys-space-4); inline-size: 100%; max-inline-size: 35rem; }
+.nx-registrar__fields { display: grid; gap: var(--sys-space-4); }
+
+/* The big numeric input (§11.2): tabular figures so digits do not dance. */
+.nx-registrar__number { font: var(--sys-type-heading); font-variant-numeric: tabular-nums; }
+.nx-registrar__counter { font-variant-numeric: tabular-nums; }
+
+/* enum <= 4: segmented options, a real radiogroup (§11.2). */
+.nx-registrar__segmented { display: flex; flex-wrap: wrap; gap: var(--sys-space-2); }
+.nx-registrar__option { justify-content: start; }
+.nx-registrar__option[aria-checked="true"] { background: var(--sys-selection); border-color: var(--sys-link); }
+
+/* bool: an affirmative checkbox (§11.2), the box before its label. */
+.nx-registrar__check { display: flex; align-items: center; gap: var(--sys-space-2); font: var(--sys-type-ui); }
+
+/* The seal action stays reachable at the end of the form. */
+.nx-registrar__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sys-space-2); }
+
+/* The validation summary (§20): the first error gets the focus, the rest link to it. */
+.nx-registrar__summary { display: grid; gap: var(--sys-space-2); padding: var(--sys-space-4);
+  background: var(--sys-surface); border: 1px solid var(--sys-danger); border-radius: var(--sys-radius-panel); }
+.nx-registrar__summary-title { font: var(--sys-type-heading); color: var(--sys-danger); }
+.nx-registrar__summary ul { display: grid; gap: var(--sys-space-1); margin: 0; padding: 0; list-style: none; }
+.nx-registrar__summary-link { padding: 0; border: 0; background: transparent; color: var(--sys-link);
+  font: var(--sys-type-ui); text-align: start; cursor: pointer; }
+.nx-registrar__summary-link:hover { text-decoration: underline; }
+
+/* The Seal sits above the result it describes. */
+.nx-registrar__seal { display: grid; gap: var(--sys-space-3); }
+
+/* S4 Resultado (§13, §24): the hash with copy, the time, the next step. */
+.nx-registrar__result { display: grid; gap: var(--sys-space-3); }
+.nx-registrar__result[data-state="empty"] { display: none; }
+.nx-registrar__sealed { display: grid; gap: var(--sys-space-3); }
+.nx-registrar__hash { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sys-space-2); }
+.nx-registrar__actions-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sys-space-2); }
+.nx-registrar__details { display: grid; gap: var(--sys-space-2); }
+
+/* archivo: a drop zone with a button, showing name, size and hash (§11.2). */
+.nx-registrar__drop { display: grid; justify-items: start; gap: var(--sys-space-2); padding: var(--sys-space-4);
+  background: var(--sys-well); border: 1px dashed var(--sys-border-control); border-radius: var(--sys-radius-control); }
+.nx-registrar__drop[data-dragging="true"] { border-color: var(--sys-link); background: var(--sys-selection); }
+.nx-registrar__file { font-family: var(--sys-font-data); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* The live region of the seal sequence (§10.3): present before the change. */
+.nx-registrar__live:empty { display: none; }
+
+/* Compact: below 420 px the short metadata leaves, the control stays. */
+@container (max-width: 419px) {
+  .nx-registrar__context { display: none; }
+}
