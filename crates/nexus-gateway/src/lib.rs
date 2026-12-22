@@ -78,6 +78,12 @@ pub fn build_router(state: AppState) -> Router {
             post(routes::admin_authn::revoke_user_sessions)
                 .layer(middleware::from_fn(require_role(OWNER_ONLY))),
         )
+        // The installation's ACP signing public key (kid + fingerprint).
+        .route(
+            "/v1/tenant/keys",
+            get(routes::admin_authn::tenant_keys)
+                .layer(middleware::from_fn(require_role(OWNER_ONLY))),
+        )
         .route_layer(middleware::from_fn_with_state(state.clone(), session_auth));
 
     let protected = Router::new()

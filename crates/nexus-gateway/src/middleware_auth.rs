@@ -1,4 +1,11 @@
 //! Bearer-token authentication middleware.
+//!
+//! A request is admitted with either credential: the configured static gateway
+//! token (the legacy shared token, unchanged) or a live `nxs_` session token
+//! from the multi-tenant authentication store. The session-aware layers
+//! ([`crate::authn::context::session_auth`] and
+//! [`crate::authn::context::require_role`]) still resolve the session and
+//! enforce the role matrix for the routes that need an identity.
 
 use axum::{
     extract::{Request, State},
@@ -7,7 +14,7 @@ use axum::{
     response::Response,
 };
 
-use crate::state::AppState;
+use crate::{authn::sessions, state::AppState};
 
 /// Compare two byte strings in time proportional only to their length.
 ///
@@ -26,6 +33,15 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     diff == 0
 }
 
+/// The non-empty bearer value of an `Authorization` header.
+fn bearer_token(header: Option<&HeaderValue>) -> Option<&str> {
+    header?
+        .to_str()
+        .ok()?
+        .strip_prefix("Bearer ")
+        .filter(|provided| !provided.is_empty())
+}
+
 /// Validate an `Authorization: Bearer <token>` header against the expected token.
 fn bearer_token_valid(header: Option<&HeaderValue>, expected: &str) -> bool {
     // An empty configured token is a misconfiguration: never authenticate.
@@ -33,36 +49,49 @@ fn bearer_token_valid(header: Option<&HeaderValue>, expected: &str) -> bool {
         return false;
     }
 
-    let Some(header) = header else {
+    let Some(provided) = bearer_token(header) else {
         return false;
     };
-    let Ok(value) = header.to_str() else {
-        return false;
-    };
-    let Some(provided) = value.strip_prefix("Bearer ") else {
-        return false;
-    };
-    if provided.is_empty() {
-        return false;
-    }
 
     constant_time_eq(provided.as_bytes(), expected.as_bytes())
 }
 
-/// Reject requests that do not carry a valid bearer token.
+/// Whether `token` is a live session token in the authentication store.
+///
+/// Fails closed: without a usable store, or when the store answers an error,
+/// the only credential left is the configured static token.
+async fn session_token_valid(state: &AppState, token: &str) -> bool {
+    let Some(store) = state.authn.as_ref() else {
+        return false;
+    };
+    let store = store.lock().await;
+    match store.valid_session(&sessions::hash_token(token), &sessions::now_rfc3339()) {
+        Ok(session) => session.is_some(),
+        Err(error) => {
+            tracing::error!(error = %error, "authentication database error");
+            false
+        }
+    }
+}
+
+/// Reject requests that do not carry a valid bearer token: the configured
+/// static token, or a live `nxs_` session token.
 pub async fn auth_middleware(
     State(state): State<AppState>,
     req: Request,
     next: Next,
 ) -> Result<Response, StatusCode> {
-    if bearer_token_valid(
-        req.headers().get(AUTHORIZATION),
-        &state.config.gateway.token,
-    ) {
-        Ok(next.run(req).await)
-    } else {
-        Err(StatusCode::UNAUTHORIZED)
+    let authorization = req.headers().get(AUTHORIZATION);
+    if bearer_token_valid(authorization, &state.config.gateway.token) {
+        return Ok(next.run(req).await);
     }
+    let Some(token) = bearer_token(authorization) else {
+        return Err(StatusCode::UNAUTHORIZED);
+    };
+    if !token.starts_with(sessions::TOKEN_PREFIX) || !session_token_valid(&state, token).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    Ok(next.run(req).await)
 }
 
 #[cfg(test)]

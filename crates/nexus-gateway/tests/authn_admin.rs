@@ -20,6 +20,7 @@ use nexus_gateway::{
 };
 use rusqlite::params;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use tower::ServiceExt;
 
 /// The password used when creating users through the admin route.
@@ -511,4 +512,86 @@ async fn the_last_enabled_owner_cannot_be_demoted_or_disabled() {
         assert_eq!(response.status(), StatusCode::CONFLICT, "{body}");
         assert_eq!(json_body(response).await["error"], "conflict");
     }
+}
+
+/// Points the keys route (which reads `NEXUS_ACP_STATE_DIR`) at a scratch
+/// directory, and puts the environment back afterwards.
+///
+/// One test in this binary owns the variable, so nothing else races it.
+struct StateDir(PathBuf);
+
+impl StateDir {
+    fn new() -> Self {
+        let dir = std::env::temp_dir().join(format!("nexus-gw-tenant-keys-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("the scratch directory can be created");
+        std::env::set_var("NEXUS_ACP_STATE_DIR", &dir);
+        Self(dir)
+    }
+}
+
+impl Drop for StateDir {
+    fn drop(&mut self) {
+        std::env::remove_var("NEXUS_ACP_STATE_DIR");
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[tokio::test]
+async fn tenant_keys_serves_the_installation_key_to_owners_only() {
+    let app = test_app();
+    let store = app.store();
+    let owner = seed_session(&store, "t1", "u-own", "owner@example.com", "owner");
+    let operator = seed_session(&store, "t1", "u-op", "operator@example.com", "operator");
+    let router = app.router(&owner);
+    let scratch = StateDir::new();
+
+    // Before any key exists the route says so instead of inventing one.
+    let response = send(&router, request("GET", "/v1/tenant/keys", None, &owner)).await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+    // The key the ACP proxy signs receipts with.
+    let signer = nexus_acp_nexus::signing_key::load_or_create_signer(&scratch.0)
+        .expect("the installation key can be created");
+    let public_key = signer.public_key_bytes();
+
+    let response = send(&router, request("GET", "/v1/tenant/keys", None, &owner)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = json_body(response).await;
+    assert_eq!(
+        body["kid"],
+        nexus_acp::compute_kid(&public_key),
+        "the signer's kid, not a second format"
+    );
+    assert_eq!(
+        body["fingerprint"],
+        nexus_acp::encode_hex(&Sha256::digest(public_key))
+    );
+    assert_eq!(body["publicKey"], nexus_acp::encode_hex(&public_key));
+    assert_eq!(body["scope"], "installation");
+
+    // Only the Owner: another role is forbidden, the shared token has no session.
+    let response = send(
+        &app.router(&operator),
+        request("GET", "/v1/tenant/keys", None, &operator),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let response = send(
+        &app.router("gateway-secret"),
+        request("GET", "/v1/tenant/keys", None, "gateway-secret"),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+    // An unreadable key is this side's fault, not a missing key.
+    std::fs::write(
+        scratch
+            .0
+            .join(nexus_acp_nexus::signing_key::SIGNING_KEY_FILE),
+        "not a key\n",
+    )
+    .expect("damage the key file");
+    let response = send(&router, request("GET", "/v1/tenant/keys", None, &owner)).await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 }

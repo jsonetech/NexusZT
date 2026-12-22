@@ -83,6 +83,18 @@
                   <span class="font-headline">Desktop</span>
                 </button>
               </span>
+              <span class="kk-nav-collar">
+                <button type="button" class="kk-liquid-metal-btn kk-liquid-metal-btn--nav nav-btn" data-view="login" id="nav-login">
+                  <span class="kk-nav-glyph-socket" aria-hidden="true"><span class="kk-glyph-icon">⏻</span></span>
+                  <span class="font-headline">Sign in</span>
+                </button>
+              </span>
+              <span class="kk-nav-collar" id="nav-admin-collar" hidden>
+                <button type="button" class="kk-liquid-metal-btn kk-liquid-metal-btn--nav nav-btn" data-view="admin" id="nav-admin">
+                  <span class="kk-nav-glyph-socket" aria-hidden="true"><span class="kk-glyph-icon">⚙</span></span>
+                  <span class="font-headline">Tenant admin</span>
+                </button>
+              </span>
             </nav>
           </div>
 
@@ -592,6 +604,139 @@
                       <button type="button" id="proc-probe-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Run Health &amp; Ready Probe</button>
                     </div>
                     <pre id="proc-logs" class="code-box tall neo-well-input kk-lcd-glass kk-scanline-screen">Gateway process logs &amp; runtime probes will stream here...</pre>
+                    </div>
+                  </article>
+                </section>
+
+                <!-- View: Sign in (S1) -->
+                <section id="view-login" class="view">
+                  <article class="kk-bezel-titanium kk-card-hardware">
+                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
+                    <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
+                      <div class="card-header">
+                        <h2>Sign in</h2>
+                        <span id="login-session-pill" class="pill pill-muted">Signed out</span>
+                      </div>
+                      <form id="login-form" class="form-row" novalidate>
+                        <label>Tenant (id or name)
+                          <input type="text" id="login-tenant" class="neo-well-input" autocomplete="organization" placeholder="Acme" />
+                        </label>
+                        <label>Email
+                          <input type="email" id="login-email" class="neo-well-input" autocomplete="username" placeholder="owner@example.com" />
+                        </label>
+                        <label>Password
+                          <input type="password" id="login-password" class="neo-well-input" autocomplete="current-password" />
+                        </label>
+                        <div class="actions-row">
+                          <button type="submit" id="login-submit-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Sign in</button>
+                          <button type="button" id="login-legacy-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Use legacy token</button>
+                          <button type="button" id="login-register-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Create a tenant</button>
+                        </div>
+                      </form>
+                      <p id="login-status" class="muted" aria-live="polite">Enter your tenant, email and password, or use a legacy token.</p>
+                      <p id="login-error" class="muted" role="alert" hidden></p>
+                      <div id="login-session" hidden>
+                        <dl class="kv-list">
+                          <div><dt>Tenant</dt><dd id="session-tenant">--</dd></div>
+                          <div><dt>Email</dt><dd id="session-email">--</dd></div>
+                          <div><dt>Role</dt><dd id="session-role">--</dd></div>
+                        </dl>
+                        <div class="actions-row">
+                          <button type="button" id="logout-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Sign out</button>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                </section>
+
+                <!-- View: Registration wizard (S2); steps 3-4 arrive in F1 -->
+                <section id="view-register" class="view">
+                  <article class="kk-bezel-titanium kk-card-hardware">
+                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
+                    <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
+                      <div class="card-header">
+                        <h2>Create a tenant</h2>
+                        <span id="register-step-pill" class="pill pill-muted">Step 1 of 4</span>
+                      </div>
+                      <ol class="nx-wizard-steps" id="register-stepper">
+                        <li id="register-tab-1" class="active">1 · Identity</li>
+                        <li id="register-tab-2">2 · Organization</li>
+                        <li id="register-tab-3" class="disabled">3 · Profile questions <span class="muted">(available in F1)</span></li>
+                        <li id="register-tab-4" class="disabled">4 · Confirmation <span class="muted">(available in F1)</span></li>
+                      </ol>
+                      <form id="register-form" novalidate>
+                        <fieldset id="register-step-1" class="nx-wizard-step">
+                          <label>Email
+                            <input type="email" id="register-email" class="neo-well-input" autocomplete="username" placeholder="owner@example.com" />
+                          </label>
+                          <label>Password
+                            <input type="password" id="register-password" class="neo-well-input" autocomplete="new-password" />
+                          </label>
+                          <div class="nx-password-meter" aria-live="polite">
+                            <div class="nx-password-meter__track"><span id="password-meter-fill" class="nx-password-meter__fill"></span></div>
+                            <span id="password-meter-label" class="ds-metadata">Length 0 · ~0 bits · Weak</span>
+                          </div>
+                          <p class="muted">At least 10 characters, checked against a short common-password list. The gateway enforces its own minimum.</p>
+                          <p id="register-step-1-error" class="muted" role="alert" hidden></p>
+                          <div class="actions-row">
+                            <button type="button" id="register-next-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Next: organization</button>
+                          </div>
+                        </fieldset>
+                        <fieldset id="register-step-2" class="nx-wizard-step" hidden>
+                          <label>Tenant name
+                            <input type="text" id="register-tenant" class="neo-well-input" placeholder="Acme" />
+                          </label>
+                          <p id="register-step-2-error" class="muted" role="alert" hidden></p>
+                          <div class="actions-row">
+                            <button type="button" id="register-back-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Back</button>
+                            <button type="button" id="register-submit-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Create tenant</button>
+                            <button type="button" id="register-to-login-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Back to sign in</button>
+                          </div>
+                        </fieldset>
+                        <fieldset id="register-step-3" class="nx-wizard-step" disabled>
+                          <legend>Profile questions</legend>
+                          <p class="muted">Available in F1: the profile catalog activates this step.</p>
+                          <input type="text" class="neo-well-input" disabled placeholder="Which profile does this tenant use?" />
+                        </fieldset>
+                        <fieldset id="register-step-4" class="nx-wizard-step" disabled>
+                          <legend>Confirmation</legend>
+                          <p class="muted">Available in F1: a summary of the profile and role chosen.</p>
+                          <input type="text" class="neo-well-input" disabled placeholder="Review and confirm" />
+                        </fieldset>
+                      </form>
+                      <p id="register-status" class="muted" aria-live="polite"></p>
+                      <p id="register-error" class="muted" role="alert" hidden></p>
+                      <pre id="register-result" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen" hidden></pre>
+                    </div>
+                  </article>
+                </section>
+
+                <!-- View: Tenant administration (S7); Owner only -->
+                <section id="view-admin" class="view">
+                  <article class="kk-bezel-titanium kk-card-hardware">
+                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
+                    <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
+                      <div class="card-header">
+                        <h2>Tenant administration</h2>
+                        <span id="admin-role-pill" class="pill pill-muted">Owner only</span>
+                      </div>
+                      <p class="ds-metadata" id="admin-tenant-label">No tenant identity loaded.</p>
+                      <h3>Tenant signing key</h3>
+                      <dl class="kv-list">
+                        <div><dt>Key id (kid)</dt><dd id="admin-key-kid">--</dd></div>
+                        <div><dt>Fingerprint (SHA-256)</dt><dd id="admin-key-fingerprint">--</dd></div>
+                        <div><dt>Scope</dt><dd id="admin-key-scope">--</dd></div>
+                      </dl>
+                      <pre id="admin-key-public" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen" hidden></pre>
+                      <div class="card-header" style="margin-top:0.75rem;">
+                        <h3>Users</h3>
+                        <div class="actions-row" style="margin:0;">
+                          <button type="button" id="admin-refresh-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Reload</button>
+                        </div>
+                      </div>
+                      <div id="admin-users-list" class="nx-admin-users"></div>
+                      <p id="admin-status" class="muted" aria-live="polite"></p>
+                      <p id="admin-error" class="muted" role="alert" hidden></p>
                     </div>
                   </article>
                 </section>
