@@ -1,0 +1,19 @@
+{
+  "seal.action": "Segellar registre",
+  "seal.busy": "Segellant",
+  "seal.done": "Registre segellat",
+  "state.draft": "Sense segellar",
+  "state.queued": "En cua en aquest dispositiu",
+  "state.sealed": "Segellat, sense verificar",
+  "state.not_anchored": "Signatura correcta, data sense suport extern",
+  "state.verified": "Verificat",
+  "state.invalid": "No coincideix",
+  "state.unknown_issuer": "Emissor no confirmat",
+  "state.erased": "Dades suprimides; el registre existeix",
+  "net.offline": "Sense connexió. Es desa aquí i s'enviarà en tornar",
+  "error.generic": "No s'ha completat. Torna-ho a provar o copia el codi",
+  "error.session": "La sessió ha caducat. Torna a entrar",
+  "error.forbidden": "No tens permís. Demana'l a la persona propietària",
+  "empty.history": "Aquí veuràs els teus registres segellats",
+  "claim.integrity": "Prova que no s'ha modificat, no que la dada sigui certa"
+}

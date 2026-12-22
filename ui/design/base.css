@@ -1,14 +1,19 @@
 /*
  * Base layer: reset, typography and focus (§3.1).
  *
- * Normative block: DESIGN.md §27.2 (base). Copied verbatim; this layer sits
- * above the inherited sheet, so the reset takes effect over legacy rules.
+ * Normative block: DESIGN.md §27.2 (base), copied verbatim. One product
+ * extension is kept: .nx-sr-only, used by the history table's caption and live
+ * announcement (a visually hidden element that is still read, §15).
  */
+@font-face { font-family: "Geist"; font-weight: 100 900; font-display: swap; src: url("/fonts/geist-latin.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 100 800; font-display: swap; src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2"); }
+@font-face { font-family: "Orbitron"; font-weight: 400 900; font-display: swap; src: url("/fonts/orbitron-latin.woff2") format("woff2"); }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--sys-canvas); color: var(--sys-text); font: var(--sys-type-body); }
 h1, h2, h3, p, dl, dd, figure { margin: 0; }
 h1 { font: var(--sys-type-title); } h2 { font: var(--sys-type-heading); }
 button, input, select, textarea { font: inherit; color: inherit; }
+:where(input) { accent-color: var(--sys-action); }
 a { color: var(--sys-link); }
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--sys-focus); outline-offset: 2px; }
 [hidden] { display: none !important; }
@@ -16,6 +21,6 @@ a { color: var(--sys-link); }
 .nx-skip:focus { inset-block-start: var(--sys-space-2); z-index: var(--sys-z-toast); background: var(--sys-raised); padding: var(--sys-space-2); }
 .nx-icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .nx-data { font-family: var(--sys-font-data); font-variant-numeric: tabular-nums; }
-/* Visually hidden, still read: captions and labels of a data view (§15). */
+/* Visually hidden, still read: captions and live announcements of a data view (§15). */
 .nx-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

@@ -1,0 +1,19 @@
+{
+  "seal.action": "Seal record",
+  "seal.busy": "Sealing",
+  "seal.done": "Record sealed",
+  "state.draft": "Not sealed",
+  "state.queued": "Queued on this device",
+  "state.sealed": "Sealed, not verified",
+  "state.not_anchored": "Signature valid, date not externally backed",
+  "state.verified": "Verified",
+  "state.invalid": "Does not match",
+  "state.unknown_issuer": "Issuer not confirmed",
+  "state.erased": "Data erased; the record exists",
+  "net.offline": "Offline. Saved here and sent when you reconnect",
+  "error.generic": "Not completed. Retry or copy the code",
+  "error.session": "Session expired. Sign in again",
+  "error.forbidden": "No permission. Ask the owner",
+  "empty.history": "Your sealed records appear here",
+  "claim.integrity": "Proves it has not changed, not that it is true"
+}

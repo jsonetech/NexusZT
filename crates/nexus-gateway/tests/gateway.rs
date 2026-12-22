@@ -1115,6 +1115,7 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
             "brand/textures/tex-scanlines.webp",
             "image/webp",
         ),
+        ("/brand/mark.svg", "brand/mark.svg", "image/svg+xml"),
         (
             "/assets/aistudio/edited-photo__63__097f7076.png",
             "assets/aistudio/edited-photo__63__097f7076.png",

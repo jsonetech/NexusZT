@@ -1,6 +1,6 @@
 # DESIGN.md — Contrato de diseño visual de NexusZT
 
-**Versión 2.0 · 22-12-2026 · Vinculante para `ui/` de `jsonetech/NexusZT`**
+**Versión 3.1 · 22-12-2026 · Vinculante para `ui/` de `jsonetech/NexusZT`**
 
 Stack obligatorio: HTML, CSS y módulos ES nativos, servidos embebidos por el gateway Rust (axum). Sin bundler, sin `npm install`, sin framework, sin CDN. Tests con `node --test` (Node 22).
 
@@ -13,6 +13,12 @@ Stack obligatorio: HTML, CSS y módulos ES nativos, servidos embebidos por el ga
 **Estado de cada norma.** Una norma sin marca rige todo código nuevo o modificado desde hoy. **[Objetivo]** señala lo que todavía no existe. **[Defecto]** señala código actual que incumple y tiene entrada en §18.
 
 **Precedencia.** WCAG 2.2 AA → este documento → el manifest del widget → preferencia del autor.
+
+**Implementación.** El código de §27 es la forma normativa de §4–§11; si un texto y el código discrepan, se abre un PR que corrija uno de los dos.
+
+**Cambios de 3.0.** Añade los temas "sistema" y alto contraste, densidades como tokens, CSS de todos los componentes base, los nueve símbolos del Sello, la Cadena, el sprite de iconos, la prueba de contraste completa y §20–§27.
+
+**Cambios de 3.1.** Corrige incumplimientos de la 3.0 (literales y primitivos en componentes, tamaños fuera de escala, pares de contraste sin probar, tonos del Sello distintos de §10.2). Añade tamaños del Sello, seis componentes, textos en tres idiomas y las puertas ejecutables de §28.
 
 **Base de verificación.** Medidas y lecturas tomadas sobre el commit remoto `6aad99d`. Cambios locales sin publicar no se han revisado.
 
@@ -27,7 +33,10 @@ Stack obligatorio: HTML, CSS y módulos ES nativos, servidos embebidos por el ga
 | 7 | Materiales | 17 | Impresión y evidencia |
 | 8 | Iconografía | 18 | Deuda y migración |
 | 9 | Movimiento | 19 | Verificación y definición de hecho |
-| 10 | El Sello y la Cadena | A | Anexos |
+| 10 | El Sello y la Cadena | 20–21 | Estados y teclado |
+| 22–23 | Datos y microcopy | 24–25 | Pantallas, tema, arranque |
+| 26 | Antipatrones | 27 | Implementación de referencia |
+| 28 | Puertas ejecutables | A | Anexos |
 
 ---
 
@@ -66,6 +75,7 @@ En texto: **NexusZT**. En el logotipo: `NEXUS·ZT` con el punto dibujado, no tec
 Disco (platino) con cavidad hexalobular recortada y núcleo cobalto. Se lee como un tornillo de seguridad y como un nodo cerrado. **Propuesta nueva: requiere tu aprobación y una búsqueda de marcas antes de registrarla.**
 
 ```svg
+<!-- file: ui/brand/mark.svg -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
   <path fill="currentColor" fill-rule="evenodd" d="M12 1a11 11 0 1 0 0 22a11 11 0 1 0 0-22ZM12.00 4.55L12.63 4.76L13.18 5.33L13.58 6.11L13.86 6.90L14.08 7.53L14.38 7.89L14.83 7.96L15.49 7.84L16.31 7.69L17.19 7.65L17.95 7.83L18.45 8.28L18.59 8.93L18.37 9.68L17.89 10.42L17.34 11.06L16.91 11.57L16.75 12.00L16.91 12.43L17.34 12.94L17.89 13.58L18.37 14.32L18.59 15.07L18.45 15.72L17.95 16.17L17.19 16.35L16.31 16.31L15.49 16.16L14.83 16.04L14.38 16.11L14.08 16.47L13.86 17.10L13.58 17.89L13.18 18.67L12.63 19.24L12.00 19.45L11.37 19.24L10.82 18.67L10.42 17.89L10.14 17.10L9.92 16.47L9.62 16.11L9.17 16.04L8.51 16.16L7.69 16.31L6.81 16.35L6.05 16.17L5.55 15.73L5.41 15.07L5.63 14.32L6.11 13.58L6.66 12.94L7.09 12.43L7.25 12.00L7.09 11.57L6.66 11.06L6.11 10.42L5.63 9.68L5.41 8.93L5.55 8.28L6.05 7.83L6.81 7.65L7.69 7.69L8.51 7.84L9.17 7.96L9.63 7.89L9.92 7.53L10.14 6.90L10.42 6.11L10.82 5.33L11.37 4.76Z"/>
   <circle cx="12" cy="12" r="2.2" fill="var(--nx-mark-core, #38bdf8)"/>
@@ -93,14 +103,13 @@ La tecla **K**, la tecla **⌘**, el nombre "KitKraft" y el medallón `NX` son d
 ### 3.1 Archivos
 
 ```
-ui/design/                     [Objetivo]
+ui/design/
   layers.css        orden de capas e @import
-  tokens.ref.css    valores primitivos (único lugar con literales)
+  tokens.ref.css    primitivos y escalas
   tokens.sys.css    semántica por tema
-  base.css          reset, tipografía, foco
-  layout.css        shell y grid
-  components/*.css  un archivo por componente
-  print.css         solo @media print
+  base.css  layout.css  components.css  seal.css  print.css
+  seal.js  icon.js  icons.svg
+  locales/{es,ca,en}.json
 ```
 
 ### 3.2 Capas
@@ -120,6 +129,8 @@ Lo que no está en capa gana a todo lo que sí. Por eso cada hoja heredada DEBE 
 | Semántico | `--sys-*` | componentes y layout |
 | Componente | `--cmp-*` | su componente |
 
+Las escalas que no cambian con el tema (espacio, radio, tipografía, movimiento, apilado) son `--sys-*` aunque se declaren con literales en `tokens.ref.css`.
+
 `--ds-*` es el sistema heredado. Código nuevo NO DEBE usarlo; la migración es por componente (§18). Los alias `--color-*` de `console-shell.css` NO DEBEN usarse: se declaran con `@theme inline`, sintaxis de Tailwind que el CSS nativo ignora. [Defecto D6]
 
 ### 3.4 Reglas de escritura
@@ -136,7 +147,7 @@ Lo que no está en capa gana a todo lo que sí. Por eso cada hoja heredada DEBE 
 ### 4.1 Primitivos y semántica
 
 ```css
-/* tokens.ref.css */
+/* file: ui/design/tokens.ref.css */
 :root {
   --ref-carbon-950: #06090e; --ref-carbon-900: #0e1218; --ref-carbon-850: #141922; --ref-carbon-800: #1c2330;
   --ref-paper-200: #e8edf3; --ref-paper-100: #f2f5f9; --ref-paper-0: #ffffff;
@@ -154,7 +165,7 @@ Lo que no está en capa gana a todo lo que sí. Por eso cada hoja heredada DEBE 
 ```
 
 ```css
-/* tokens.sys.css */
+/* file: ui/design/tokens.sys.css */
 :root {
   color-scheme: dark;
   --sys-canvas: var(--ref-carbon-900);
@@ -197,7 +208,7 @@ Lo que no está en capa gana a todo lo que sí. Por eso cada hoja heredada DEBE 
 }
 ```
 
-Sin atributo `data-theme`, la aplicación es oscura. El tema claro DEBE ser completo, no una inversión parcial.
+Sin atributo `data-theme`, la aplicación sigue al sistema (§25, §27.1). El tema claro DEBE ser completo, no una inversión parcial.
 
 ### 4.2 Contraste medido
 
@@ -253,6 +264,7 @@ Fallbacks: `system-ui, sans-serif` y `ui-monospace, monospace`. Fuentes autoaloj
 | Metadato | `meta` | 0.75rem / 1.35 | 500 |
 
 ```css
+/* file: ui/design/tokens.ref.css */
 :root {
   --sys-font-ui: "Geist", system-ui, sans-serif;
   --sys-font-data: "JetBrains Mono", ui-monospace, monospace;
@@ -263,6 +275,9 @@ Fallbacks: `system-ui, sans-serif` y `ui-monospace, monospace`. Fuentes autoaloj
   --sys-type-body: 400 0.9375rem/1.5 var(--sys-font-ui);
   --sys-type-ui: 500 0.875rem/1.4 var(--sys-font-ui);
   --sys-type-meta: 500 0.75rem/1.35 var(--sys-font-ui);
+  --sys-type-brand: 600 0.875rem/1.4 var(--sys-font-brand);
+  --sys-size-input: 1rem;
+  --sys-size-data: 0.75rem;
 }
 ```
 
@@ -279,6 +294,7 @@ Fallbacks: `system-ui, sans-serif` y `ui-monospace, monospace`. Fuentes autoaloj
 ### 6.1 Espacio (base 4 px)
 
 ```css
+/* file: ui/design/tokens.ref.css */
 :root {
   --sys-space-1: 4px;  --sys-space-2: 8px;  --sys-space-3: 12px; --sys-space-4: 16px;
   --sys-space-5: 24px; --sys-space-6: 32px; --sys-space-7: 48px; --sys-space-8: 64px;
@@ -290,8 +306,6 @@ Fallbacks: `system-ui, sans-serif` y `ui-monospace, monospace`. Fuentes autoaloj
   --sys-ease: cubic-bezier(.25,.8,.25,1); --sys-ease-settle: cubic-bezier(.22,1,.36,1);
 }
 ```
-
-(Estos literales viven en `tokens.ref.css` y se exponen como `--sys-*`; se muestran juntos por lectura.)
 
 ### 6.2 Densidad
 
@@ -340,6 +354,7 @@ Juego propio en SVG: rejilla 24, trazo 1.75, remates redondos, `currentColor`, s
 Conjunto mínimo: `today, record, history, verify, export, integrations, admin, search, notify, user, offline, sync, anchor, key, correct, share, print, filter, add, close, chevron, lock, device, file, custody, alert`.
 
 ```js
+// file: ui/design/icon.js
 export function icon(name, label) {
   const NS = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(NS, "svg");
@@ -406,28 +421,8 @@ Tamaños: `lg` (resultado de sellado y verificador, ≥ 320 px), `md` (detalle),
 
 ### 10.3 Implementación
 
-```css
-.nx-seal { --cmp-seal-tone: var(--sys-text-2);
-  position: relative; display: grid; grid-template-columns: auto 1fr; gap: var(--sys-space-4);
-  padding: var(--sys-space-5); background: var(--sys-raised);
-  border: 1px solid var(--cmp-seal-tone); border-radius: var(--sys-radius-panel); }
-.nx-seal__screw { position: absolute; width: 10px; height: 10px; border-radius: 50%;
-  background: var(--sys-well); border: 1px solid var(--sys-border-control); }
-.nx-seal__screw[data-pos="tl"] { inset: 6px auto auto 6px; }
-.nx-seal__screw[data-pos="tr"] { inset: 6px 6px auto auto; }
-.nx-seal__screw[data-pos="bl"] { inset: auto auto 6px 6px; }
-.nx-seal__screw[data-pos="br"] { inset: auto 6px 6px auto; }
-.nx-seal[data-state="verified"] { --cmp-seal-tone: var(--sys-ok); }
-.nx-seal[data-state="invalid"] { --cmp-seal-tone: var(--sys-danger); border-width: 2px; }
-.nx-seal:is([data-state="not_anchored"], [data-state="unknown_issuer"]) { --cmp-seal-tone: var(--sys-warn); }
-.nx-seal:is([data-state="queued"], [data-state="sealing"]) { --cmp-seal-tone: var(--sys-info); }
-.nx-seal__mark { width: 48px; height: 48px; color: var(--cmp-seal-tone); }
-.nx-seal__hash { font: var(--sys-type-meta); font-family: var(--sys-font-data); color: var(--sys-text-2); }
-@media (prefers-reduced-motion: no-preference) {
-  .nx-seal[data-state="sealing"] .nx-seal__mark { animation: nx-turn var(--sys-dur-seal) var(--sys-ease-settle) infinite; }
-}
-@keyframes nx-turn { to { rotate: 60deg; } }
-```
+CSS y JavaScript completos en §27.4.
+
 
 **Secuencia al sellar:** el botón pasa a "Sellando" → el símbolo gira en pasos de 60° (una cara del hexalóbulo) → se detiene encajado → aparece la huella → `aria-live` anuncia "Registro sellado". Si falla, no hay giro de cierre: se muestra el error y los datos siguen en el formulario.
 
@@ -450,14 +445,8 @@ Estados comunes obligatorios: reposo, hover, foco visible, activo, deshabilitado
 
 Alto según densidad; relleno horizontal `space-4`; icono 16–20 px a la izquierda; hover `action-hover`; activo `action-press` sin desplazar el layout. Ocupado: conserva el ancho, muestra verbo en curso y `aria-busy`.
 
-```css
-.nx-button { min-height: var(--cmp-control-height, 36px); padding-inline: var(--sys-space-4);
-  border: 1px solid transparent; border-radius: var(--sys-radius-control); font: var(--sys-type-ui); }
-.nx-button[data-variant="primary"] { background: var(--sys-action); color: var(--sys-on-action); }
-.nx-button[data-variant="primary"]:hover { background: var(--sys-action-hover); }
-.nx-button[data-variant="secondary"] { background: var(--sys-surface); color: var(--sys-text); border-color: var(--sys-border-control); }
-.nx-button:focus-visible { outline: 2px solid var(--sys-focus); outline-offset: 2px; }
-```
+CSS de este y los demás componentes en §27.3.
+
 
 ### 11.2 Campos
 Orden: etiqueta → ayuda → control → error. Fondo `well`, borde `border-control`, radio control. Error: borde `danger`, icono y frase enlazada con `aria-describedby`; `aria-invalid="true"`. Obligatorio por defecto; se marca "(opcional)" lo que no lo es. El `placeholder` nunca sustituye a la etiqueta.
@@ -627,13 +616,13 @@ Clara, sobria, concreta. Habla de "registro", "sello" y "verificación"; "Merkle
 La identidad es una sola. Una industria es contenido, no un tema.
 
 ### 16.2 Temas
-Soportados: **oscuro**, **claro**, **alto contraste**. Los acabados `data-lm-finish` y los selectores de material quedan fuera del producto: varios bajan a 1.48:1 (según la versión 1.x de este contrato; no remedido). Los acentos personalizados por cliente están prohibidos; como mucho, su logotipo en el certificado, separado del de NexusZT. [Defecto D12]
+Soportados: **oscuro**, **claro**, **alto contraste** y la opción **sistema**. Los acabados `data-lm-finish` y los selectores de material quedan fuera del producto: varios bajan a 1.48:1 (según la versión 1.x de este contrato; no remedido). Los acentos personalizados por cliente están prohibidos; como mucho, su logotipo en el certificado, separado del de NexusZT. [Defecto D12]
 
 ---
 
 ## 17. Impresión y certificado de evidencia
 
-A4, márgenes 18 mm, tema claro forzado, sin texturas.
+A4, márgenes 18 mm, monocromo sobre blanco, sin texturas.
 
 ```
 [símbolo] NEXUS·ZT                          Registro nº …
@@ -689,27 +678,17 @@ Pie: página n de m · "La fuente de verdad es el paquete verificable, no este p
 |---|---|---|
 | sin HTML sinks | existente | vigente |
 | registry, snapshots, contrato de rutas | existentes | vigente |
-| `design-contrast` | todos los pares de §4.2 ≥ mínimo, en cada tema | [Objetivo] |
-| `design-literals` | 0 literales fuera de `tokens.ref.css` en `ui/design/` y `ui/widgets/` | [Objetivo] |
-| `design-namespace` | 0 `--ds-*`, `--ref-*`, `--color-*` en componentes nuevos | [Objetivo] |
-| `design-scale` | tamaños de fuente solo por token | [Objetivo] |
-| `design-served` | cada archivo de `ui/design/` responde 200 | [Objetivo] |
+| `design-contrast` | todos los pares de §4.2 ≥ mínimo, en cada tema | §28 |
+| `design-literals` | 0 literales fuera de `tokens.ref.css` en `ui/design/` | §28 |
+| `design-namespace` | 0 `--ds-*`, `--ref-*`, `--color-*` en componentes nuevos | §28 |
+| `design-scale` | tamaños de fuente solo por token | §28 |
+| `design-served` | cada archivo de `ui/design/` responde 200 | §28 |
 | `design-budget` | CSS ≤ 40 KB gzip; fuentes ≤ 90 KB; imagen ≤ 120 KB | [Objetivo] |
 
 Hoy el CSS completo pesa ≈343 KB (≈65 KB gzip).
 
-```js
-// tests/ui/design-contrast.test.mjs — sin dependencias
-const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
-  .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
-  .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
-export const ratio = (a, b) => {
-  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-};
-```
+La prueba completa y ejecutable está en §27.7. Lee `tokens.ref.css` y `tokens.sys.css` y comprueba oscuro, claro y alto contraste.
 
-El test lee `tokens.ref.css` y `tokens.sys.css`, resuelve `var()` por tema y aplica `ratio` a la matriz de §4.2.
 
 ### 19.2 Revisión visual
 Capturas en 360, 768 y 1440 px, en oscuro y claro, para cada estado. Sin librerías nuevas en el producto; la herramienta de captura en CI requiere aprobación.
@@ -727,113 +706,6 @@ Capturas en 360, 768 y 1440 px, en oscuro y claro, para cada estado. Sin librer�
 Cambiar este contrato exige PR propio con gate completo, motivo y capturas. Una excepción se anota aquí con dueño y fecha de caducidad. Los snapshots no se actualizan para "hacer pasar" un test.
 
 ---
-
-## A. Anexos
-
-Texto de la versión 1.x, conservado como inventario y memoria de decisiones. Sus números de sección internos son los antiguos. Si contradice a §0–§19, manda §0–§19. Sus cifras no se han reverificado salvo las de §18 (D1–D5).
-
-**Nota sobre A.3:** declara 7 widgets con renderer; en el commit remoto revisado hay 2 (`seal.form`, `history.table`). Confirmar contra tu copia local.
-
-### A.1 Inventario de tokens heredados (`--ds-*`)
-
-
-Convención: los valores se citan verbatim de los archivos; `v5/v6/v7` son superconjuntos estrictamente aditivos de `material-tokens.css :root` (no cambian valores base, solo agregan). Los cambios en runtime provienen únicamente de los bloques de tema (`[data-theme='light']`, high-contrast), de `materials-pack` (`[data-material]`) y de `styles.css` (`[data-lm-finish]`, `[data-skin='enterprise']`).
-
-##### 7.1 Superficies
-`--ds-surface-carbon #0e1218`, `graphite #141922`, `elevated #1c2330`, `dim #10141a`, `inset #06090e`, `bright #353940`; claros `#e8edf3 / #f2f5f9 / #ffffff`. Instrumentos: `abyss #020914`, `visor #113047`, `visor-deep #0d2438`, `visor-top #15354e`, `visor-bg #121d2c`, `visor-carbon-bg #0b0e14`; decks del shell `#070a0f / #080b10 / #080d14`; pozos de hardware `obsidian-bg #0c0f15`, `lcd-surface #070b10`, `bay-screen-bg #030912`, `slider-track #04070c`. El tema claro re-apunta carbon/graphite/elevated a los fondos claros (`dim #dde3ea`, `inset #e2e8f0`, `abyss #dfe6ef`, `visor #eef3f9`).
-
-##### 7.2 Tinta
-`--ds-text-primary #f1f7ff`, `secondary #9ab4d0`, `muted #768da8`, `inverse #0b1220`, `on-accent #ffffff`, `link #38bdf8`; `hw-text-on-obsidian #e9f2ff`, `hw-text-muted-on-obsidian #ffffff`, `titanium-plate-ink #0f1e32`, `doc-sheet-ink #0f172a`. Tema claro: `primary #0b1220`, `secondary #152033`, `muted #1e293b`, `link #0b4fcb`. Pares medidos en el contrato v4: primaria 14.6:1 sobre grafito; secundaria y tenue en escalones AA+.
-
-##### 7.3 Acento
-`accent-primary #2563eb`, `hover #2f81f7`, `dim #1652b5`, `glow rgba(31,111,235,0.45)`, `accent-primary-text #38bdf8` (7.42:1 documentado sobre carbon); `hw-accent-on-obsidian #8eb7ff`; `led-cobalt #1f6feb`, `led-core #3fb950`. Cadena en runtime de `accent-primary-text`: base `#38bdf8` → claro `#0b4fcb` → por material (18 valores) → `[data-lm-finish]` (`#fef9c3`, `#ffedd5`, `#e2e8f0`, `#f8fafc`, `#ffe4d6`).
-
-##### 7.4 Estados
-`success #3fb950`, `warning #d97706`, `danger #ef4444`, `info #afc6ff` (claro `#146c2e/#8a5300/#b42318/#0b4fcb`); sobre obsidiana `success #5ad46b`, `warning #ffb638`, `danger #ff8e86`; LEDs `emerald #3fb950`, `amber #f59e0b`, `coral #ff7b72`; rellenos suaves al 12%.
-
-##### 7.5 Bordes, foco, radios
-Bordes: `subtle rgba(196,214,236,0.22)`, `default rgba(255,255,255,0.18)`, `strong rgba(214,230,248,0.42)`, `inset rgba(255,255,255,0.20)`, `glass-border rgba(255,255,255,0.16)`, `hw-rim rgba(206,218,234,0.56)`; claro `rgba(11,18,32,0.10/0.20/0.55/0.30)`. Foco: `#38bdf8` (claro `#0b4fcb`), ancho 2px, offset 2px. Radios: 8/12/16/22px (1-4), `pill 999px`, shell 20, glass 20, control 10, card 16.
-
-##### 7.6 Tipografía, espaciado
-Familias: `font-ui` Geist/system, `headline` Orbitron, `text` Geist, `mono` JetBrains Mono; `font-size-meta 0.75rem`, `letter-spacing-meta 0.06em`. No hay token para ningún otro tamaño/peso/interlineado (literales en componentes). Espaciado: base 4px; `space-sm/md/lg 8/16/24px`; shell max-width 1600px con gutter 1rem → 1.5rem (≥640px) → 2rem (≥1024px); container queries de widget 320px (compact) / 420px (roomy).
-
-##### 7.7 Sombras, movimiento, z-index
-Sombras: 5 capas (`0 1px 2px rgba(0,0,0,0.45)` … `0 48px 96px rgba(0,0,0,0.15)`); composites skeuo/bevel/neu/chassis/keycap/glass documentados en los archivos. Movimiento: `fast 120ms`, `base 240`, `slow 420`, `entrance 170`, `dialog 160`, `backdrop 140`, `breathe 2.6s`, `ambient 4s`; easings `standard cubic-bezier(0.25,0.8,0.25,1)`, `spring cubic-bezier(0.22,1,0.36,1)`, `press`, `exit`, y un `spring-linear` con fallback. z-index: dos escalas paralelas (0/100/200 y 0/100/900/950/1000) más valores literales 60/40/5/10 en `styles.css` - a unificar (ver §6).
-
-##### 7.8 Materiales y propiedades tipadas
-Familias de material (valores exactos en los archivos): carbono 3K y metales (SVG data URIs + texturas webp en `/brand/textures`), set Torx, 5 paletas conic de metal líquido (cobalt/chrome/gold/mercury/oil), vidrio líquido (tints regular/clear/tinted, blur 18/12px, saturate 1.6, fallback sólido `#081c36`), hardware bicolor, instrumentos LED/LCD, visor, chassis, nav, titanium, premium y derivaciones `color-mix` de v5/v6. Total: ~377 nombres `--ds-*` (~326 base + 30 v5 + 21 v6).
-
-`@property` registrados: `--ds-odometer-value`, `--ds-lcd-sweep-opacity`, `--neo-spec-x/y`, `--neo-spec-opacity`, `--tilt-x/y`, `--ds-metal-angle`, `--ds-pin-glow`, `--ds-reel-y`, `--ds-lift`, `--ds-chamfer-sheen`, `--ds-drawer-progress`, `--kk-light-x/y`, `--kk-light-angle`.
-
-##### 7.9 Uso real y remapeo semántico
-`ui/styles.css` consume 76 nombres `--ds-*` distintos (fondos, tinta, acento/estado, LEDs, bordes/foco, radios, tipo, materiales, elevación, movimiento); ~300 restantes están definidos pero hoy sin consumidor. `console-shell.css` declara 18 alias semánticos en `@theme inline` (`--color-canvas/card/hover/inset/ink/ink-2/ink-3/accent/link/ok/warn/danger`, `--font-headline/sans/mono`, `--radius-card/control`, `--ease-spring`) más los `@custom-variant light/motion-ok/hc/fine` - atención: `@theme inline` es sintaxis de Tailwind v4 y en CSS plano los alias nunca llegan a `:root` (§6.11 del inventario).
-
-##### 7.10 Temas
-`:root[data-theme='light']` re-tematiza ~150 tokens; existe una matriz paralela de alto contraste (`[data-theme='high-contrast']`, `[data-contrast='more']`, `[data-ds-contrast='more']`) y un `@media (prefers-contrast: more)` que aplana todo material a `#000000/#ffffff/none`. Defectos estáticos detectados (16 en total, listados en el inventario): tokens de sombra usados como color (declaraciones descartadas), `hw-chip-well-active` color vs gradiente, contraste de `[data-lm-finish]` (1.48:1–2.75:1), `border-subtle` ~1.7:1 como único límite, `accent-primary` 3.67:1 como texto, ancho de foco 2px vs comentario de 3px, duplicados de reglas, fallbacks muertos, `@property` que anula un fallback, dos escalas de z-index, alias Tailwind-only, inversión semántica de `hw-text-muted`, `.kk-ctrl-stop-cap` re-definido (3.54:1), literales fuera de tokens, registro doble de `--kk-light-*` y `.widget__led` sin regla base.
-
-### A.2 Decisiones adoptadas y descartadas
-
-#### 2. El corpus editorial (retirado)
-
-El árbol `ui/app/core/design-system/styles/styles/` (234 archivos `.css` + `theme.contract.json`) era un sistema editorial/impresión por capas (`@layer reset, tokens, base, layout, components, patterns, themes, utilities, print`), con 3 niveles de token (`--ref-*` → `--sys-*` → `--cmp-*`), tipografía editorial (serifs, oldstyle numerals, drop caps, medidas 45/66/75ch), vocabulario de documento (factura, firma, sello, TOC, tablas, KPIs), capa de impresión completa y 184 paletas numeradas 001-184. **No lo importaba ninguna hoja de la UI** - era un corpus paralelo sin consumidor. Por decisión de producto se eliminó del repo el 2026-12-22 (copia archivada fuera de él); de él sobreviven solo como principios los contratos adoptados en §3.
-
-#### 3. Contratos nuevos adoptados
-
-1. **Arquitectura por capas**: organizar `ui/styles.css` con `@layer reset, tokens, base, layout, components, patterns, themes, utilities, print` y `:where()` para mantener especificidad 0. Sin cambio visual.
-2. **Disciplina de tres niveles de token**: `--ref-*` (primitivos) → `--sys-*` (semántica) → `--cmp-*` (componente); los componentes nunca leen el nivel ref. El `--ds-*` actual cumple el rol sys/cmp; la proliferación `v4/v5/v6/v7` es el síntoma de no tener esta separación.
-3. **Capa de impresión y documentos de evidencia**: componentes de documento (toc con puntos guía, invoice-lines, signature-line, stamp/seal, watermark) más `@page`/paginación, activos SOLO bajo `@media print`. Valor alto para bundles y recibos de evidencia imprimibles/archivables (F2/F3, auditores) y riesgo cero para la pantalla.
-4. **Contrato de accesibilidad**: focus-visible con fallback, targets mínimos de 24 px, `prefers-reduced-motion`, `prefers-contrast`, `forced-colors`.
-5. **Contrato de contraste verificable**: los 13 pares medidos del antiguo contrato editorial se adoptan como test automatizado de contraste (hoy tenemos pares medidos pero ninguna verificación automática).
-6. **Tipado de tokens con `@property`**: valores tipados y fallo ruidoso ante valores inválidos.
-7. **Regla tipográfica**: `oldstyle-nums` solo en prosa de documentos; `tabular-nums` obligatorio para datos; medidas de 45/66/75ch solo en documentos.
-
-#### 4. Lo que NO se adopta
-
-- Las 184 paletas completas (son identidades completas, no piezas), la estética serif para el shell de la aplicación, los drop caps en la consola, los stacks de escritura no latina y los temas 001 y 162 tal cual: hoy fallan contraste (~1.5:1 blanco sobre cian, y ~1.6:1 en 162) contra el contrato del propio corpus.
-
-#### 5. Principio rector
-
-**Consola técnica editorial**: la aplicación es un instrumento (contraste alto, mono y cifras tabulares para datos, color solo para estados, foco visible) y los artefactos de evidencia son documentos editoriales; ambos se unen con un único contrato semántico de tokens y dos renderers.
-
-#### 6. Defectos conocidos a corregir en el corpus de referencia
-
-- `01-tokens/ref.css` tiene llaves de cierre sobrantes en las líneas 286-299.
-- Nombres de tema duplicados entre familias (Talmudic 131/169/179, Tokamak 137/170) - variantes intencionales, pero ambiguas.
-- Temas 134-136 reservados y ausentes; referencias a `docs/estilos-visuales.index.json` y `themes.manifest.json` que no existen en el repo.
-- Contraste de los temas 001 y 162 (ver §4).
-
-### A.3 Componentes existentes
-
-
-Inventario verificado de lo que existe hoy (clases de `ui/styles.css` agrupadas por rol + módulos ES):
-
-- **Shell/chassis**: `.kk-outer-canvas`, `.kk-stage--css`, `.kk-css-chassis(-core)`, corner plates, screw sockets, zonas `top-rail/nav/logo/visor/sidebar`, visor, título de marca. Shell JS: `ui/shell/app-shell.js` (topbar con tenant, perfil, email+rol, logout, settings; nav por capacidades), `command-palette.js` (Ctrl/Cmd+K), `notifications.js` (aria-live polite), `error-boundary.js` (wrapper por widget con estado de error y retry).
-- **Cards y paneles**: `.kk-card-hardware`, `.kk-carbon-bay`, `.acp-card`, `.kv-list`, `.nx-rack-section`, `.nx-settings-group`, `.nx-shell__topbar`, `.nx-palette__panel`, `.nx-grid-card`, `.nx-toast`, `.nx-widget-error`, `.nx-home__toolbar`, `.nx-chat-thread/msg`, `.nx-kill-rack`.
-- **Botones**: `.btn-primary/secondary/ghost`, `.acp-install-btn`, `.nx-mat-btn`, `.nx-shell__nav-btn`, handles de grid/resize, dismiss de toast, `.kk-ctrl-stop-cap`, `.nx-lm-pill`.
-- **Pills/badges/LEDs**: `.pill` + variantes, `.factor-chip`, `.acp-badge`, `.nx-led-dot`, `.neo-led--offline`.
-- **Inputs/formularios**: label, inputs text/url/password/search, select, textarea, checkbox-label, form-row, actions-row, `.acp-switch/slider/modes/mode-opt`, `.nx-palette__input`.
-- **Diálogos y palette**: `.modal(-form/-actions)`, `.nx-palette` + backdrop/panel/option/hint/empty.
-- **Telemetría/datos**: `.metric-val`, `.nx-rune-hud/bento/tile` + label/val/note, `.kv-list dt/dd`, `.code-box`, `.nx-sub-desc`, `.muted`, `.metadata-unboxed`.
-- **Grid/workbench**: `.grid-cards`, `.split-grid`, `.nx-grid` (`--nx-grid-row-height 22px`, gap 8px), `.nx-grid__live`, `.nx-grid-card--dragging/--locked` + head/title/flags/body, `.nx-home-preview__grid/tile`. Módulos: `ui/grid/{geometry,breakpoints,drag-resize,grid-engine}.js`.
-- **Notificaciones**: `.nx-toasts`, `.nx-toast--error/warn/success`.
-- **Wizard/identidad/admin**: `.nx-wizard-steps`, `.nx-wizard-step`, `.nx-password-meter`, `.nx-admin-user`, `.nx-question`, `.nx-confirm__section`, `.nx-capability-list`, `.nx-home-preview`, `.nx-auth-banner` (mayormente valores literales, no tokens). Módulos: `ui/wizard/{profile-mapping,home-preview,profile-wizard}.js`.
-- **ACP Hub**: `.acp-toolbar/search-input/toolbar-actions/section/section-title/grid/card/card-head/card-title/badge/install-btn/switch/slider/modes/mode-opt/desc/meta-row/link/footer`.
-- **Acabados de metal líquido**: `.nx-lm-medallion/pill/chrome/gold/rose/gunmetal/border-chrome/rose`.
-- **Kill switch/estado**: `#kill-switch-rack-btn.is-armed`, `.nx-kill-status`, `.nx-kill-hash`, `.nx-link-status`.
-- **Scrollbars y foco global**: `:focus-visible` global.
-- **Widgets con renderer real** (7): `seal.form`, `history.table`, `kpi.counter`, `anchor.status`, `nav.quick`, `admin.users`, `tenant.keys` - cada uno `mount(container, ctx) -> { destroy() }` en `ui/widgets/<id>/render.js`, registrados en `ui/widgets/renderers.js`. Los 13 widgets restantes del catálogo son manifiestos sin renderer (por diseño del blueprint v3.0: "ningún widget anunciado sin renderer").
-- **Pantallas de auth (S1/S2/S7)**: login con token heredado, wizard de registro 1-4 (pasos 3-4 con preguntas de perfil, preview kiosk y confirmación), admin de usuarios/roles/clave del tenant.
-
-### A.4 Contratos verificables heredados
-
-
-Todo lo siguiente corre en CI y es la definición operativa de "no se rompió":
-
-- **Rust (workspace)**: gate de arquitectura de `xtask` (pureza, `no_std`, crate única de plataforma, elegibilidad BINSEC), `cargo deny check bans sources licenses`, `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace`, y diff del CBOM contra su baseline (cualquier cambio de dependencia criptográfica exige actualizar el baseline deliberadamente).
-- **Contrato de recibos**: los kind codes son permanentes y hay un test que lo fija (`receipt_kind_codes_are_a_permanent_contract`; nunca se renumera), los golden vectors 18/18 (13 v1.1 + 5 v1.2), `verify_acp_vectors.py`, los KAT RFC 8032, los vectores CT del árbol Merkle y el score de mutación 97/97 de `merkle.rs`.
-- **FFI**: tabla de códigos de error estable fijada por test, header compilado en CI y drift check de las declaraciones exportadas contra el header.
-- **UI**: contrato de rutas (cada ruta del router gateway referenciada por el dashboard, en ambas direcciones, con boundary), contrato de métricas (cada clave de `METRICS` registrada en `cache.rs` y mencionada en el README), prohibición de HTML sinks (`innerHTML`), `scripts/ui/build-registry.mjs --check` (20 manifests ↔ `ui/registry.json`), snapshots de DOM (`legacy-home`, `migrated-sections`) con baselines capturados mecánicamente que no se pueden editar a mano, y determinismo del mapeo del wizard.
-- **Docs**: `check-docs-sync.sh` y `render-diagrams.sh --check`.
 
 ## 20. Matriz de estados de interacción
 
@@ -889,7 +761,7 @@ Cortar texto con elipsis solo si el valor completo está accesible. Huellas, imp
 
 ## 23. Catálogo de microcopy
 
-Claves estables en `ui/design/locales/{es,ca,en}.json` [Objetivo]. El catalán requiere revisión por un hablante nativo.
+Claves estables en `ui/design/locales/{es,ca,en}.json`, generados a partir de esta tabla. El catalán requiere revisión por un hablante nativo.
 
 | Clave | es | ca | en |
 |---|---|---|---|
@@ -1017,6 +889,7 @@ Estos bloques son **normativos**: cada uno se copia al archivo que nombra su pri
 /* file: ui/design/tokens.sys.css */
 :root {
   --sys-scrim: var(--ref-scrim);
+  --sys-chassis: var(--ref-carbon-900);
   --sys-selection: color-mix(in srgb, var(--sys-link) 14%, var(--sys-surface));
   --sys-disabled-bg: color-mix(in srgb, var(--sys-text) 8%, var(--sys-surface));
   --sys-disabled-text: var(--sys-text-3);
@@ -1061,11 +934,15 @@ Estos bloques son **normativos**: cada uno se copia al archivo que nombra su pri
 
 ```css
 /* file: ui/design/base.css */
+@font-face { font-family: "Geist"; font-weight: 100 900; font-display: swap; src: url("/fonts/geist-latin.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 100 800; font-display: swap; src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2"); }
+@font-face { font-family: "Orbitron"; font-weight: 400 900; font-display: swap; src: url("/fonts/orbitron-latin.woff2") format("woff2"); }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--sys-canvas); color: var(--sys-text); font: var(--sys-type-body); }
 h1, h2, h3, p, dl, dd, figure { margin: 0; }
 h1 { font: var(--sys-type-title); } h2 { font: var(--sys-type-heading); }
 button, input, select, textarea { font: inherit; color: inherit; }
+:where(input) { accent-color: var(--sys-action); }
 a { color: var(--sys-link); }
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--sys-focus); outline-offset: 2px; }
 [hidden] { display: none !important; }
@@ -1080,20 +957,29 @@ a { color: var(--sys-link); }
 /* file: ui/design/layout.css */
 .nx-shell { min-height: 100dvh; display: grid; grid-template: "top" 56px "main" 1fr "nav" auto / minmax(0, 1fr); }
 .nx-topbar { grid-area: top; display: flex; align-items: center; gap: var(--sys-space-3); padding-inline: var(--sys-space-4);
-  background: var(--sys-canvas) url("/brand/textures/tex-carbon-3k.webp"); border-block-end: 1px solid var(--sys-line); }
+  background: linear-gradient(color-mix(in srgb, var(--sys-chassis) 62%, transparent), color-mix(in srgb, var(--sys-chassis) 62%, transparent)), var(--sys-chassis) url("/brand/textures/tex-carbon-3k.webp"); border-block-end: 1px solid var(--sys-line); }
 .nx-topbar__plate { display: flex; align-items: center; gap: var(--sys-space-2); padding: var(--sys-space-1) var(--sys-space-3);
-  background: var(--sys-surface); border-radius: var(--sys-radius-control); font: 600 0.875rem/1.4 var(--sys-font-brand); letter-spacing: 0.08em; }
-.nx-main { grid-area: main; padding: var(--sys-space-4); display: grid; gap: var(--sys-space-5); align-content: start; width: 100%; max-width: 1600px; margin-inline: auto; }
-.nx-nav { grid-area: nav; position: sticky; inset-block-end: 0; display: flex; background: var(--sys-surface); border-block-start: 1px solid var(--sys-line); }
+  background: var(--sys-surface); border-radius: var(--sys-radius-control); font: var(--sys-type-brand); letter-spacing: 0.08em; }
+:root[data-theme="high-contrast"] .nx-topbar { background: var(--sys-canvas); }
+@media (prefers-contrast: more), (forced-colors: active) { .nx-topbar { background: var(--sys-canvas); } }
+.nx-main { grid-area: main; min-width: 0; padding: var(--sys-space-4); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sys-space-5); align-content: start; width: 100%; max-width: 1600px; margin-inline: auto; }
+.nx-nav { grid-area: nav; position: sticky; inset-block-end: 0; z-index: var(--sys-z-sticky); display: flex; background: var(--sys-surface); border-block-start: 1px solid var(--sys-line); }
 .nx-nav a { flex: 1; min-height: 56px; display: grid; place-items: center; align-content: center; gap: var(--sys-space-1); color: var(--sys-text-2); font: var(--sys-type-meta); text-decoration: none; }
 .nx-nav a[aria-current="page"] { color: var(--sys-text); background: var(--sys-raised); box-shadow: inset 0 3px 0 var(--sys-link); }
-.nx-cols { display: grid; gap: var(--sys-space-4); }
+.nx-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sys-space-4); }
 @media (min-width: 768px) {
   .nx-shell { grid-template: "top top" 56px "nav main" 1fr / 240px minmax(0, 1fr); }
   .nx-nav { flex-direction: column; justify-content: flex-start; position: static; border-block-start: 0; border-inline-end: 1px solid var(--sys-line); }
   .nx-nav a { flex: 0; grid-auto-flow: column; justify-content: start; place-items: center; gap: var(--sys-space-3); padding-inline: var(--sys-space-4); font: var(--sys-type-ui); }
   .nx-nav a[aria-current="page"] { box-shadow: inset 3px 0 0 var(--sys-link); }
   .nx-main { padding: var(--sys-space-5); }
+}
+@media (max-width: 767px) { .nx-nav [data-priority="secondary"] { display: none; } }
+@media (min-width: 768px) {
+  .nx-nav__more { display: none !important; }
+  .nx-shell[data-rail="collapsed"] { grid-template-columns: 72px minmax(0, 1fr); }
+  .nx-shell[data-rail="collapsed"] .nx-nav a { justify-content: center; padding-inline: 0; }
+  .nx-shell[data-rail="collapsed"] .nx-nav__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (min-width: 1200px) { .nx-cols { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } .nx-main { padding: var(--sys-space-6); } }
 ```
@@ -1111,21 +997,21 @@ a { color: var(--sys-link); }
 .nx-button[data-variant="secondary"]:hover { background: var(--sys-raised); }
 .nx-button[data-variant="ghost"] { color: var(--sys-link); }
 .nx-button[data-variant="danger"] { color: var(--sys-danger); border-color: var(--sys-danger); }
-.nx-button:is(:disabled, [aria-disabled="true"]) { background: var(--sys-disabled-bg); color: var(--sys-disabled-text); border-color: var(--sys-line); cursor: not-allowed; }
+.nx-button:is(:disabled, [aria-disabled="true"]) { background: var(--sys-disabled-bg); color: var(--sys-disabled-text); border-color: var(--sys-line); border-style: dashed; cursor: not-allowed; }
 .nx-button[aria-busy="true"] { cursor: progress; }
 
-.nx-field { display: grid; gap: var(--sys-space-1); }
+.nx-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sys-space-1); }
 .nx-field__label { font: var(--sys-type-ui); }
 .nx-field__help { font: var(--sys-type-meta); color: var(--sys-text-2); }
 .nx-field__box { display: flex; align-items: center; min-height: var(--cmp-control-height); background: var(--sys-well); border: 1px solid var(--sys-border-control); border-radius: var(--sys-radius-control); }
 .nx-field__box:focus-within { outline: 2px solid var(--sys-focus); outline-offset: 2px; }
-.nx-field__box > :where(input, select) { flex: 1; min-width: 0; border: 0; background: transparent; padding-inline: var(--sys-space-3); font-size: 1rem; }
+.nx-field__box > :where(input, select) { flex: 1; min-width: 0; border: 0; background: transparent; padding-inline: var(--sys-space-3); font-size: var(--sys-size-input); }
 .nx-field__box > :where(input, select):focus-visible { outline: 0; }
 .nx-field__unit { padding-inline: var(--sys-space-3); color: var(--sys-text-2); }
 .nx-field:has([aria-invalid="true"]) .nx-field__box { border: 2px solid var(--sys-danger); }
 .nx-field__error { display: flex; gap: var(--sys-space-1); align-items: center; font: var(--sys-type-meta); color: var(--sys-danger); }
 
-.nx-segmented { display: flex; flex-wrap: wrap; gap: var(--sys-space-1); border: 0; padding: 0; margin: 0; }
+.nx-segmented { min-width: 0; display: flex; flex-wrap: wrap; gap: var(--sys-space-1); border: 0; padding: 0; margin: 0; }
 .nx-segmented label { display: flex; align-items: center; gap: var(--sys-space-2); min-height: var(--cmp-control-height); padding-inline: var(--sys-space-3); border: 1px solid var(--sys-border-control); border-radius: var(--sys-radius-control); cursor: pointer; }
 .nx-segmented label:has(:checked) { background: var(--sys-selection); border-color: var(--sys-link); }
 
@@ -1133,7 +1019,7 @@ a { color: var(--sys-link); }
 .nx-badge[data-tone="ok"] { color: var(--sys-ok); } .nx-badge[data-tone="warn"] { color: var(--sys-warn); }
 .nx-badge[data-tone="danger"] { color: var(--sys-danger); } .nx-badge[data-tone="info"] { color: var(--sys-info); }
 
-.nx-panel { container-type: inline-size; min-width: 0; display: grid; gap: var(--sys-space-4); align-content: start; padding: var(--sys-space-5); background: var(--sys-surface); border: 1px solid var(--sys-line); border-radius: var(--sys-radius-panel); }
+.nx-panel { container-type: inline-size; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sys-space-4); align-content: start; padding: var(--sys-space-5); background: var(--sys-surface); border: 1px solid var(--sys-line); border-radius: var(--sys-radius-panel); }
 .nx-panel__head { display: flex; justify-content: space-between; align-items: center; gap: var(--sys-space-3); }
 
 .nx-table { width: 100%; border-collapse: collapse; font: var(--sys-type-ui); }
@@ -1158,12 +1044,27 @@ a { color: var(--sys-link); }
 .nx-skeleton { height: 1em; border-radius: var(--sys-radius-control); background: var(--sys-disabled-bg); }
 .nx-stat__value { font: var(--sys-type-display); font-variant-numeric: tabular-nums; }
 .nx-stat__label { font: var(--sys-type-ui); color: var(--sys-text-2); }
-.nx-hash { display: inline-flex; align-items: center; gap: var(--sys-space-2); padding: var(--sys-space-1) var(--sys-space-2); background: var(--sys-well); border-radius: var(--sys-radius-control); font-family: var(--sys-font-data); font-size: 0.75rem; }
+.nx-hash { display: inline-flex; align-items: center; gap: var(--sys-space-2); padding: var(--sys-space-1) var(--sys-space-2); background: var(--sys-well); border-radius: var(--sys-radius-control); font-family: var(--sys-font-data); font-size: var(--sys-size-data); }
 .nx-drop { display: grid; justify-items: center; gap: var(--sys-space-3); padding: var(--sys-space-7) var(--sys-space-4); border: 2px dashed var(--sys-border-control); border-radius: var(--sys-radius-panel); text-align: center; }
 .nx-drop[data-over] { border-color: var(--sys-link); background: var(--sys-selection); }
 .nx-steps { display: flex; flex-wrap: wrap; gap: var(--sys-space-4); padding-inline-start: var(--sys-space-5); margin: 0; color: var(--sys-text-2); }
 .nx-steps [aria-current="step"] { color: var(--sys-text); font-weight: 600; }
 .nx-gridcard[data-editing] { border: 1px dashed var(--sys-link); }
+
+.nx-check { display: inline-flex; align-items: center; gap: var(--sys-space-2); min-height: var(--cmp-control-height); cursor: pointer; }
+.nx-check input:not(.nx-switch) { width: 18px; height: 18px; margin: 0; }
+.nx-switch { appearance: none; position: relative; flex: none; width: 44px; height: 24px; margin: 0; border: 1px solid var(--sys-border-control); border-radius: var(--sys-radius-pill); background: var(--sys-well); cursor: pointer; }
+.nx-switch::after { content: ""; position: absolute; inset-block-start: 3px; inset-inline-start: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--sys-text-2); transition: translate var(--sys-dur-fast) var(--sys-ease); }
+.nx-switch:checked { background: var(--sys-action); border-color: var(--sys-action); }
+.nx-switch:checked::after { translate: 20px 0; background: var(--sys-on-action); }
+.nx-tooltip { position: absolute; z-index: var(--sys-z-dropdown); max-width: 240px; padding: var(--sys-space-1) var(--sys-space-2); background: var(--sys-raised); border: 1px solid var(--sys-border-control); border-radius: var(--sys-radius-control); font: var(--sys-type-meta); }
+.nx-palette { width: min(640px, calc(100vw - 32px)); margin-block-start: 12vh; padding: var(--sys-space-2); background: var(--sys-raised); color: var(--sys-text); border: 1px solid var(--sys-border-control); border-radius: var(--sys-radius-panel); box-shadow: var(--sys-elevation-2); }
+.nx-palette::backdrop { background: var(--sys-scrim); }
+.nx-palette__list { list-style: none; margin: var(--sys-space-2) 0 0; padding: 0; max-height: 50vh; overflow: auto; }
+.nx-palette__list [role="option"] { display: flex; align-items: center; gap: var(--sys-space-3); min-height: var(--cmp-row-height); padding-inline: var(--sys-space-3); border-radius: var(--sys-radius-control); }
+.nx-palette__list [aria-selected="true"] { background: var(--sys-selection); box-shadow: inset 3px 0 0 var(--sys-link); }
+.nx-pager { display: flex; justify-content: space-between; align-items: center; gap: var(--sys-space-3); font: var(--sys-type-meta); color: var(--sys-text-2); }
+@media (forced-colors: active) { .nx-switch::after { background: CanvasText; } .nx-switch:checked { background: Highlight; } }
 ```
 
 ### 27.4 El Sello y la Cadena
@@ -1177,6 +1078,8 @@ a { color: var(--sys-link); }
 .nx-seal__screw[data-pos="tr"] { inset: 6px 6px auto auto; }
 .nx-seal__screw[data-pos="bl"] { inset: auto auto 6px 6px; }
 .nx-seal__screw[data-pos="br"] { inset: auto 6px 6px auto; }
+.nx-seal[data-state="draft"] { --cmp-seal-tone: var(--sys-text-3); }
+.nx-seal[data-state="sealed"] { --cmp-seal-tone: var(--sys-text); }
 .nx-seal[data-state="verified"] { --cmp-seal-tone: var(--sys-ok); }
 .nx-seal[data-state="invalid"] { --cmp-seal-tone: var(--sys-danger); border-width: 2px; }
 .nx-seal:is([data-state="not_anchored"], [data-state="unknown_issuer"]) { --cmp-seal-tone: var(--sys-warn); }
@@ -1188,6 +1091,13 @@ a { color: var(--sys-link); }
   .nx-seal[data-state="sealing"] .nx-seal__mark { animation: nx-turn var(--sys-dur-seal) var(--sys-ease-settle) infinite; }
 }
 @keyframes nx-turn { to { rotate: 60deg; } }
+
+.nx-seal[data-size="lg"] { min-width: min(320px, 100%); padding: var(--sys-space-6); }
+.nx-seal[data-size="lg"] .nx-seal__mark { width: 72px; height: 72px; }
+.nx-seal[data-size="sm"] { display: inline-flex; gap: var(--sys-space-2); padding: 0; background: transparent; border: 0; }
+.nx-seal[data-size="sm"] .nx-seal__mark { width: 16px; height: 16px; }
+.nx-seal[data-size="sm"] :is(.nx-seal__screw, .nx-seal__meta) { display: none; }
+.nx-seal[data-size="sm"] .nx-seal__verdict { font: var(--sys-type-meta); }
 
 .nx-chain { list-style: none; margin: 0; padding: 0; }
 .nx-chain li { position: relative; padding: var(--sys-space-2) 0 var(--sys-space-2) var(--sys-space-6); min-height: var(--cmp-row-height); }
@@ -1258,10 +1168,11 @@ export function sealSymbol(state) {
 }
 
 /** Un estado desconocido se muestra como "draft": nunca puede parecer verificado. */
-export function createSeal({ state, verdict, meta = "" }) {
+export function createSeal({ state, verdict, meta = "", size = "md" }) {
   const safe = SEAL_STATES.includes(state) ? state : "draft";
   const root = node("div", "nx-seal");
   root.dataset.state = safe;
+  root.dataset.size = ["sm", "md", "lg"].includes(size) ? size : "md";
   for (const pos of ["tl", "tr", "bl", "br"]) {
     const screw = node("span", "nx-seal__screw");
     screw.dataset.pos = pos;
@@ -1390,5 +1301,183 @@ for (const [theme, tokens] of Object.entries(THEMES)) {
       assert.ok(ratio(a, b) >= min, `${fg} sobre ${bg}: ${ratio(a, b).toFixed(2)} < ${min}`);
     }
   });
+  test(`relleno de estado al 12 % en ${theme}`, () => {
+    for (const name of ["ok", "warn", "danger", "info"]) {
+      const fg = tokens[`--sys-${name}`];
+      const under = tokens["--sys-surface"];
+      const mix = `#${[1, 3, 5].map((i) => Math.round(parseInt(fg.slice(i, i + 2), 16) * 0.12 + parseInt(under.slice(i, i + 2), 16) * 0.88).toString(16).padStart(2, "0")).join("")}`;
+      assert.ok(ratio(fg, mix) >= 4.5, `${name} sobre su relleno: ${ratio(fg, mix).toFixed(2)}`);
+    }
+  });
 }
+
+test("el tema claro del sistema coincide con el tema claro explícito", () => {
+  const media = SYS.match(/:root:not\(\[data-theme\]\) \{([^}]*)\}/)[1];
+  const system = Object.fromEntries([...media.matchAll(/(--sys-[\w-]+):\s*var\((--ref-[\w-]+)\)/g)].filter((m) => REF[m[2]]).map((m) => [m[1], REF[m[2]]]));
+  assert.deepEqual(system, block(':root[data-theme="light"]'));
+});
 ```
+
+---
+
+## 28. Puertas ejecutables
+
+Una regla sin prueba es una recomendación. Estas pruebas cubren `ui/design/`; el CSS heredado queda fuera hasta migrarse (§18).
+
+| Puerta (§19.1) | Cómo se hace cumplir | Estado en 3.1 |
+|---|---|---|
+| `design-contrast` | §27.7: tres temas, rellenos y paridad sistema/claro | ejecutable |
+| `design-literals` | sin colores literales fuera de `tokens.ref.css` | ejecutable |
+| `design-namespace` | sin `--ref-*`, `--ds-*`, `--color-*` en componentes | ejecutable |
+| `design-scale` | tamaños de letra solo por token | ejecutable |
+| textos | es, ca y en con las mismas claves | ejecutable |
+| `design-served` | `design-assets.patch` registra los archivos y los prueba en Rust | parche aparte |
+| `design-budget` | peso de CSS, fuentes e imagen | [Objetivo] |
+
+Excepciones deliberadas: `print.css` puede leer `--ref-*` porque redefine el tema, y los colores de sistema (`CanvasText`, `Highlight`) no son literales.
+
+```js
+// file: tests/ui/design-rules.test.mjs
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const DIR = new URL("../../ui/design/", import.meta.url);
+const sheets = readdirSync(DIR)
+  .filter((name) => name.endsWith(".css") && !name.startsWith("tokens.") && name !== "layers.css")
+  .map((name) => [name, readFileSync(new URL(name, DIR), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")]);
+
+function offenders(pattern, skip = []) {
+  return sheets
+    .filter(([name]) => !skip.includes(name))
+    .flatMap(([name, css]) => css.split("\n").filter((line) => pattern.test(line)).map((line) => `${name}: ${line.trim().slice(0, 90)}`));
+}
+
+test("design-literals: sin colores literales en componentes", () => {
+  assert.deepEqual(offenders(/#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|oklch)\(/), []);
+});
+
+test("design-namespace: los componentes no leen primitivos ni sistemas heredados", () => {
+  assert.deepEqual(offenders(/var\(--(ref|ds|color)-/, ["print.css"]), []);
+});
+
+test("design-scale: la tipografía sale de un token", () => {
+  assert.deepEqual(offenders(/(^|[;{\s])font(-size)?:\s*(?!var\(|inherit)[^;]*\d(px|rem|em)\b/, ["base.css"]), []);
+});
+
+test("locales: es, ca y en tienen las mismas claves y ningún texto vacío", () => {
+  const load = (lang) => JSON.parse(readFileSync(new URL(`locales/${lang}.json`, DIR), "utf8"));
+  const [es, ca, en] = ["es", "ca", "en"].map(load);
+  for (const other of [ca, en]) assert.deepEqual(Object.keys(other).sort(), Object.keys(es).sort());
+  for (const messages of [es, ca, en]) for (const [key, value] of Object.entries(messages)) assert.ok(value.trim(), key);
+});
+```
+
+---
+
+## A. Anexos
+
+Texto de la versión 1.x, conservado como inventario y memoria de decisiones. Sus números de sección internos son los antiguos. Si contradice a §0–§28, manda §0–§28. Sus cifras no se han reverificado salvo las de §18 (D1–D5).
+
+**Nota sobre A.3:** declara 7 widgets con renderer; en el commit remoto revisado hay 2 (`seal.form`, `history.table`). Confirmar contra tu copia local.
+
+### A.1 Inventario de tokens heredados (`--ds-*`)
+
+
+Convención: los valores se citan verbatim de los archivos; `v5/v6/v7` son superconjuntos estrictamente aditivos de `material-tokens.css :root` (no cambian valores base, solo agregan). Los cambios en runtime provienen únicamente de los bloques de tema (`[data-theme='light']`, high-contrast), de `materials-pack` (`[data-material]`) y de `styles.css` (`[data-lm-finish]`, `[data-skin='enterprise']`).
+
+##### 7.1 Superficies
+`--ds-surface-carbon #0e1218`, `graphite #141922`, `elevated #1c2330`, `dim #10141a`, `inset #06090e`, `bright #353940`; claros `#e8edf3 / #f2f5f9 / #ffffff`. Instrumentos: `abyss #020914`, `visor #113047`, `visor-deep #0d2438`, `visor-top #15354e`, `visor-bg #121d2c`, `visor-carbon-bg #0b0e14`; decks del shell `#070a0f / #080b10 / #080d14`; pozos de hardware `obsidian-bg #0c0f15`, `lcd-surface #070b10`, `bay-screen-bg #030912`, `slider-track #04070c`. El tema claro re-apunta carbon/graphite/elevated a los fondos claros (`dim #dde3ea`, `inset #e2e8f0`, `abyss #dfe6ef`, `visor #eef3f9`).
+
+##### 7.2 Tinta
+`--ds-text-primary #f1f7ff`, `secondary #9ab4d0`, `muted #768da8`, `inverse #0b1220`, `on-accent #ffffff`, `link #38bdf8`; `hw-text-on-obsidian #e9f2ff`, `hw-text-muted-on-obsidian #ffffff`, `titanium-plate-ink #0f1e32`, `doc-sheet-ink #0f172a`. Tema claro: `primary #0b1220`, `secondary #152033`, `muted #1e293b`, `link #0b4fcb`. Pares medidos en el contrato v4: primaria 14.6:1 sobre grafito; secundaria y tenue en escalones AA+.
+
+##### 7.3 Acento
+`accent-primary #2563eb`, `hover #2f81f7`, `dim #1652b5`, `glow rgba(31,111,235,0.45)`, `accent-primary-text #38bdf8` (7.42:1 documentado sobre carbon); `hw-accent-on-obsidian #8eb7ff`; `led-cobalt #1f6feb`, `led-core #3fb950`. Cadena en runtime de `accent-primary-text`: base `#38bdf8` → claro `#0b4fcb` → por material (18 valores) → `[data-lm-finish]` (`#fef9c3`, `#ffedd5`, `#e2e8f0`, `#f8fafc`, `#ffe4d6`).
+
+##### 7.4 Estados
+`success #3fb950`, `warning #d97706`, `danger #ef4444`, `info #afc6ff` (claro `#146c2e/#8a5300/#b42318/#0b4fcb`); sobre obsidiana `success #5ad46b`, `warning #ffb638`, `danger #ff8e86`; LEDs `emerald #3fb950`, `amber #f59e0b`, `coral #ff7b72`; rellenos suaves al 12%.
+
+##### 7.5 Bordes, foco, radios
+Bordes: `subtle rgba(196,214,236,0.22)`, `default rgba(255,255,255,0.18)`, `strong rgba(214,230,248,0.42)`, `inset rgba(255,255,255,0.20)`, `glass-border rgba(255,255,255,0.16)`, `hw-rim rgba(206,218,234,0.56)`; claro `rgba(11,18,32,0.10/0.20/0.55/0.30)`. Foco: `#38bdf8` (claro `#0b4fcb`), ancho 2px, offset 2px. Radios: 8/12/16/22px (1-4), `pill 999px`, shell 20, glass 20, control 10, card 16.
+
+##### 7.6 Tipografía, espaciado
+Familias: `font-ui` Geist/system, `headline` Orbitron, `text` Geist, `mono` JetBrains Mono; `font-size-meta 0.75rem`, `letter-spacing-meta 0.06em`. No hay token para ningún otro tamaño/peso/interlineado (literales en componentes). Espaciado: base 4px; `space-sm/md/lg 8/16/24px`; shell max-width 1600px con gutter 1rem → 1.5rem (≥640px) → 2rem (≥1024px); container queries de widget 320px (compact) / 420px (roomy).
+
+##### 7.7 Sombras, movimiento, z-index
+Sombras: 5 capas (`0 1px 2px rgba(0,0,0,0.45)` … `0 48px 96px rgba(0,0,0,0.15)`); composites skeuo/bevel/neu/chassis/keycap/glass documentados en los archivos. Movimiento: `fast 120ms`, `base 240`, `slow 420`, `entrance 170`, `dialog 160`, `backdrop 140`, `breathe 2.6s`, `ambient 4s`; easings `standard cubic-bezier(0.25,0.8,0.25,1)`, `spring cubic-bezier(0.22,1,0.36,1)`, `press`, `exit`, y un `spring-linear` con fallback. z-index: dos escalas paralelas (0/100/200 y 0/100/900/950/1000) más valores literales 60/40/5/10 en `styles.css` - a unificar (ver §6).
+
+##### 7.8 Materiales y propiedades tipadas
+Familias de material (valores exactos en los archivos): carbono 3K y metales (SVG data URIs + texturas webp en `/brand/textures`), set Torx, 5 paletas conic de metal líquido (cobalt/chrome/gold/mercury/oil), vidrio líquido (tints regular/clear/tinted, blur 18/12px, saturate 1.6, fallback sólido `#081c36`), hardware bicolor, instrumentos LED/LCD, visor, chassis, nav, titanium, premium y derivaciones `color-mix` de v5/v6. Total: ~377 nombres `--ds-*` (~326 base + 30 v5 + 21 v6).
+
+`@property` registrados: `--ds-odometer-value`, `--ds-lcd-sweep-opacity`, `--neo-spec-x/y`, `--neo-spec-opacity`, `--tilt-x/y`, `--ds-metal-angle`, `--ds-pin-glow`, `--ds-reel-y`, `--ds-lift`, `--ds-chamfer-sheen`, `--ds-drawer-progress`, `--kk-light-x/y`, `--kk-light-angle`.
+
+##### 7.9 Uso real y remapeo semántico
+`ui/styles.css` consume 76 nombres `--ds-*` distintos (fondos, tinta, acento/estado, LEDs, bordes/foco, radios, tipo, materiales, elevación, movimiento); ~300 restantes están definidos pero hoy sin consumidor. `console-shell.css` declara 18 alias semánticos en `@theme inline` (`--color-canvas/card/hover/inset/ink/ink-2/ink-3/accent/link/ok/warn/danger`, `--font-headline/sans/mono`, `--radius-card/control`, `--ease-spring`) más los `@custom-variant light/motion-ok/hc/fine` - atención: `@theme inline` es sintaxis de Tailwind v4 y en CSS plano los alias nunca llegan a `:root` (§6.11 del inventario).
+
+##### 7.10 Temas
+`:root[data-theme='light']` re-tematiza ~150 tokens; existe una matriz paralela de alto contraste (`[data-theme='high-contrast']`, `[data-contrast='more']`, `[data-ds-contrast='more']`) y un `@media (prefers-contrast: more)` que aplana todo material a `#000000/#ffffff/none`. Defectos estáticos detectados (16 en total, listados en el inventario): tokens de sombra usados como color (declaraciones descartadas), `hw-chip-well-active` color vs gradiente, contraste de `[data-lm-finish]` (1.48:1–2.75:1), `border-subtle` ~1.7:1 como único límite, `accent-primary` 3.67:1 como texto, ancho de foco 2px vs comentario de 3px, duplicados de reglas, fallbacks muertos, `@property` que anula un fallback, dos escalas de z-index, alias Tailwind-only, inversión semántica de `hw-text-muted`, `.kk-ctrl-stop-cap` re-definido (3.54:1), literales fuera de tokens, registro doble de `--kk-light-*` y `.widget__led` sin regla base.
+
+### A.2 Decisiones adoptadas y descartadas
+
+#### 2. El corpus editorial (retirado)
+
+El árbol `ui/app/core/design-system/styles/styles/` (234 archivos `.css` + `theme.contract.json`) era un sistema editorial/impresión por capas (`@layer reset, tokens, base, layout, components, patterns, themes, utilities, print`), con 3 niveles de token (`--ref-*` → `--sys-*` → `--cmp-*`), tipografía editorial (serifs, oldstyle numerals, drop caps, medidas 45/66/75ch), vocabulario de documento (factura, firma, sello, TOC, tablas, KPIs), capa de impresión completa y 184 paletas numeradas 001-184. **No lo importaba ninguna hoja de la UI** - era un corpus paralelo sin consumidor. Por decisión de producto se eliminó del repo el 2026-12-22 (copia archivada fuera de él); de él sobreviven solo como principios los contratos adoptados en §3.
+
+#### 3. Contratos nuevos adoptados
+
+1. **Arquitectura por capas**: organizar `ui/styles.css` con `@layer reset, tokens, base, layout, components, patterns, themes, utilities, print` y `:where()` para mantener especificidad 0. Sin cambio visual.
+2. **Disciplina de tres niveles de token**: `--ref-*` (primitivos) → `--sys-*` (semántica) → `--cmp-*` (componente); los componentes nunca leen el nivel ref. El `--ds-*` actual cumple el rol sys/cmp; la proliferación `v4/v5/v6/v7` es el síntoma de no tener esta separación.
+3. **Capa de impresión y documentos de evidencia**: componentes de documento (toc con puntos guía, invoice-lines, signature-line, stamp/seal, watermark) más `@page`/paginación, activos SOLO bajo `@media print`. Valor alto para bundles y recibos de evidencia imprimibles/archivables (F2/F3, auditores) y riesgo cero para la pantalla.
+4. **Contrato de accesibilidad**: focus-visible con fallback, targets mínimos de 24 px, `prefers-reduced-motion`, `prefers-contrast`, `forced-colors`.
+5. **Contrato de contraste verificable**: los 13 pares medidos del antiguo contrato editorial se adoptan como test automatizado de contraste (hoy tenemos pares medidos pero ninguna verificación automática).
+6. **Tipado de tokens con `@property`**: valores tipados y fallo ruidoso ante valores inválidos.
+7. **Regla tipográfica**: `oldstyle-nums` solo en prosa de documentos; `tabular-nums` obligatorio para datos; medidas de 45/66/75ch solo en documentos.
+
+#### 4. Lo que NO se adopta
+
+- Las 184 paletas completas (son identidades completas, no piezas), la estética serif para el shell de la aplicación, los drop caps en la consola, los stacks de escritura no latina y los temas 001 y 162 tal cual: hoy fallan contraste (~1.5:1 blanco sobre cian, y ~1.6:1 en 162) contra el contrato del propio corpus.
+
+#### 5. Principio rector
+
+**Consola técnica editorial**: la aplicación es un instrumento (contraste alto, mono y cifras tabulares para datos, color solo para estados, foco visible) y los artefactos de evidencia son documentos editoriales; ambos se unen con un único contrato semántico de tokens y dos renderers.
+
+#### 6. Defectos conocidos a corregir en el corpus de referencia
+
+- `01-tokens/ref.css` tiene llaves de cierre sobrantes en las líneas 286-299.
+- Nombres de tema duplicados entre familias (Talmudic 131/169/179, Tokamak 137/170) - variantes intencionales, pero ambiguas.
+- Temas 134-136 reservados y ausentes; referencias a `docs/estilos-visuales.index.json` y `themes.manifest.json` que no existen en el repo.
+- Contraste de los temas 001 y 162 (ver §4).
+
+### A.3 Componentes existentes
+
+
+Inventario verificado de lo que existe hoy (clases de `ui/styles.css` agrupadas por rol + módulos ES):
+
+- **Shell/chassis**: `.kk-outer-canvas`, `.kk-stage--css`, `.kk-css-chassis(-core)`, corner plates, screw sockets, zonas `top-rail/nav/logo/visor/sidebar`, visor, título de marca. Shell JS: `ui/shell/app-shell.js` (topbar con tenant, perfil, email+rol, logout, settings; nav por capacidades), `command-palette.js` (Ctrl/Cmd+K), `notifications.js` (aria-live polite), `error-boundary.js` (wrapper por widget con estado de error y retry).
+- **Cards y paneles**: `.kk-card-hardware`, `.kk-carbon-bay`, `.acp-card`, `.kv-list`, `.nx-rack-section`, `.nx-settings-group`, `.nx-shell__topbar`, `.nx-palette__panel`, `.nx-grid-card`, `.nx-toast`, `.nx-widget-error`, `.nx-home__toolbar`, `.nx-chat-thread/msg`, `.nx-kill-rack`.
+- **Botones**: `.btn-primary/secondary/ghost`, `.acp-install-btn`, `.nx-mat-btn`, `.nx-shell__nav-btn`, handles de grid/resize, dismiss de toast, `.kk-ctrl-stop-cap`, `.nx-lm-pill`.
+- **Pills/badges/LEDs**: `.pill` + variantes, `.factor-chip`, `.acp-badge`, `.nx-led-dot`, `.neo-led--offline`.
+- **Inputs/formularios**: label, inputs text/url/password/search, select, textarea, checkbox-label, form-row, actions-row, `.acp-switch/slider/modes/mode-opt`, `.nx-palette__input`.
+- **Diálogos y palette**: `.modal(-form/-actions)`, `.nx-palette` + backdrop/panel/option/hint/empty.
+- **Telemetría/datos**: `.metric-val`, `.nx-rune-hud/bento/tile` + label/val/note, `.kv-list dt/dd`, `.code-box`, `.nx-sub-desc`, `.muted`, `.metadata-unboxed`.
+- **Grid/workbench**: `.grid-cards`, `.split-grid`, `.nx-grid` (`--nx-grid-row-height 22px`, gap 8px), `.nx-grid__live`, `.nx-grid-card--dragging/--locked` + head/title/flags/body, `.nx-home-preview__grid/tile`. Módulos: `ui/grid/{geometry,breakpoints,drag-resize,grid-engine}.js`.
+- **Notificaciones**: `.nx-toasts`, `.nx-toast--error/warn/success`.
+- **Wizard/identidad/admin**: `.nx-wizard-steps`, `.nx-wizard-step`, `.nx-password-meter`, `.nx-admin-user`, `.nx-question`, `.nx-confirm__section`, `.nx-capability-list`, `.nx-home-preview`, `.nx-auth-banner` (mayormente valores literales, no tokens). Módulos: `ui/wizard/{profile-mapping,home-preview,profile-wizard}.js`.
+- **ACP Hub**: `.acp-toolbar/search-input/toolbar-actions/section/section-title/grid/card/card-head/card-title/badge/install-btn/switch/slider/modes/mode-opt/desc/meta-row/link/footer`.
+- **Acabados de metal líquido**: `.nx-lm-medallion/pill/chrome/gold/rose/gunmetal/border-chrome/rose`.
+- **Kill switch/estado**: `#kill-switch-rack-btn.is-armed`, `.nx-kill-status`, `.nx-kill-hash`, `.nx-link-status`.
+- **Scrollbars y foco global**: `:focus-visible` global.
+- **Widgets con renderer real** (7): `seal.form`, `history.table`, `kpi.counter`, `anchor.status`, `nav.quick`, `admin.users`, `tenant.keys` - cada uno `mount(container, ctx) -> { destroy() }` en `ui/widgets/<id>/render.js`, registrados en `ui/widgets/renderers.js`. Los 13 widgets restantes del catálogo son manifiestos sin renderer (por diseño del blueprint v3.0: "ningún widget anunciado sin renderer").
+- **Pantallas de auth (S1/S2/S7)**: login con token heredado, wizard de registro 1-4 (pasos 3-4 con preguntas de perfil, preview kiosk y confirmación), admin de usuarios/roles/clave del tenant.
+
+### A.4 Contratos verificables heredados
+
+
+Todo lo siguiente corre en CI y es la definición operativa de "no se rompió":
+
+- **Rust (workspace)**: gate de arquitectura de `xtask` (pureza, `no_std`, crate única de plataforma, elegibilidad BINSEC), `cargo deny check bans sources licenses`, `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace`, y diff del CBOM contra su baseline (cualquier cambio de dependencia criptográfica exige actualizar el baseline deliberadamente).
+- **Contrato de recibos**: los kind codes son permanentes y hay un test que lo fija (`receipt_kind_codes_are_a_permanent_contract`; nunca se renumera), los golden vectors 18/18 (13 v1.1 + 5 v1.2), `verify_acp_vectors.py`, los KAT RFC 8032, los vectores CT del árbol Merkle y el score de mutación 97/97 de `merkle.rs`.
+- **FFI**: tabla de códigos de error estable fijada por test, header compilado en CI y drift check de las declaraciones exportadas contra el header.
+- **UI**: contrato de rutas (cada ruta del router gateway referenciada por el dashboard, en ambas direcciones, con boundary), contrato de métricas (cada clave de `METRICS` registrada en `cache.rs` y mencionada en el README), prohibición de HTML sinks (`innerHTML`), `scripts/ui/build-registry.mjs --check` (20 manifests ↔ `ui/registry.json`), snapshots de DOM (`legacy-home`, `migrated-sections`) con baselines capturados mecánicamente que no se pueden editar a mano, y determinismo del mapeo del wizard.
+- **Docs**: `check-docs-sync.sh` y `render-diagrams.sh --check`.

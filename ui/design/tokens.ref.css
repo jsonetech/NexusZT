@@ -1,10 +1,5 @@
-/*
- * NexusZT design primitives (§4.1, §6.1).
- * This is the only file in ui/design/ allowed to hold literals (§3.4).
- * tokens.sys.css is the only reader of --ref-* (§3.3); components never use them.
- */
+/* Generado desde DESIGN.md 3.1. Editar allí. */
 :root {
-  /* Color (§4.1) */
   --ref-carbon-950: #06090e; --ref-carbon-900: #0e1218; --ref-carbon-850: #141922; --ref-carbon-800: #1c2330;
   --ref-paper-200: #e8edf3; --ref-paper-100: #f2f5f9; --ref-paper-0: #ffffff;
   --ref-ink-50: #f1f7ff; --ref-ink-300: #9ab4d0; --ref-ink-500: #768da8;
@@ -17,26 +12,37 @@
   --ref-blue-200: #afc6ff;
   --ref-line-on-dark: rgba(196, 214, 236, 0.16);
   --ref-line-on-light: rgba(11, 18, 32, 0.12);
+}
 
-  /* Color used by the high-contrast theme, print and overlays (§15, §17, §27.1) */
+:root {
+  --sys-font-ui: "Geist", system-ui, sans-serif;
+  --sys-font-data: "JetBrains Mono", ui-monospace, monospace;
+  --sys-font-brand: "Orbitron", "Geist", sans-serif;
+  --sys-type-display: 600 2.25rem/1.1 var(--sys-font-ui);
+  --sys-type-title: 600 1.5rem/1.25 var(--sys-font-ui);
+  --sys-type-heading: 600 1.125rem/1.35 var(--sys-font-ui);
+  --sys-type-body: 400 0.9375rem/1.5 var(--sys-font-ui);
+  --sys-type-ui: 500 0.875rem/1.4 var(--sys-font-ui);
+  --sys-type-meta: 500 0.75rem/1.35 var(--sys-font-ui);
+  --sys-type-brand: 600 0.875rem/1.4 var(--sys-font-brand);
+  --sys-size-input: 1rem;
+  --sys-size-data: 0.75rem;
+}
+
+:root {
+  --sys-space-1: 4px;  --sys-space-2: 8px;  --sys-space-3: 12px; --sys-space-4: 16px;
+  --sys-space-5: 24px; --sys-space-6: 32px; --sys-space-7: 48px; --sys-space-8: 64px;
+  --sys-radius-control: 8px; --sys-radius-panel: 12px; --sys-radius-shell: 20px; --sys-radius-pill: 999px;
+  --sys-z-sticky: 10; --sys-z-dropdown: 20; --sys-z-overlay: 30; --sys-z-dialog: 40; --sys-z-toast: 50;
+  --sys-elevation-1: 0 1px 2px rgba(0,0,0,.45);
+  --sys-elevation-2: 0 12px 32px rgba(0,0,0,.45);
+  --sys-dur-fast: 120ms; --sys-dur-base: 240ms; --sys-dur-seal: 420ms;
+  --sys-ease: cubic-bezier(.25,.8,.25,1); --sys-ease-settle: cubic-bezier(.22,1,.36,1);
+}
+
+:root {
   --ref-black: #000000;
   --ref-hc-cyan: #9fe0ff; --ref-hc-green: #7dff9a; --ref-hc-amber: #ffd24a; --ref-hc-red: #ff9d97;
   --ref-violet-800: #5b21b6;
   --ref-scrim: rgba(0, 0, 0, 0.66);
-
-  /* Space, base 4 px (§6.1) */
-  --ref-space-1: 4px; --ref-space-2: 8px; --ref-space-3: 12px; --ref-space-4: 16px;
-  --ref-space-5: 24px; --ref-space-6: 32px; --ref-space-7: 48px; --ref-space-8: 64px;
-
-  /* Shape (§6.1, §6.4) */
-  --ref-radius-control: 8px; --ref-radius-panel: 12px; --ref-radius-shell: 20px; --ref-radius-pill: 999px;
-
-  /* Depth (§6.1) */
-  --ref-z-sticky: 10; --ref-z-dropdown: 20; --ref-z-overlay: 30; --ref-z-dialog: 40; --ref-z-toast: 50;
-  --ref-elevation-1: 0 1px 2px rgba(0,0,0,.45);
-  --ref-elevation-2: 0 12px 32px rgba(0,0,0,.45);
-
-  /* Motion (§9) */
-  --ref-dur-fast: 120ms; --ref-dur-base: 240ms; --ref-dur-seal: 420ms;
-  --ref-ease: cubic-bezier(.25,.8,.25,1); --ref-ease-settle: cubic-bezier(.22,1,.36,1);
 }
