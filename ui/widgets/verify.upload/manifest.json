@@ -1,0 +1,23 @@
+{
+  "id": "verify.upload",
+  "capability": "bundle.verify",
+  "titleKey": "widget.verify_upload.title",
+  "category": "action",
+  "defaultSize": { "w": 6, "h": 5 },
+  "minSize": { "w": 4, "h": 4 },
+  "roles": ["Owner", "Verifier", "Auditor"],
+  "data": [],
+  "actions": ["bundle.verify"],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "accept": { "type": "array", "items": { "type": "string" } },
+      "maxSizeMb": { "type": "integer", "minimum": 1, "maximum": 50 },
+      "showDetails": { "type": "boolean" }
+    },
+    "additionalProperties": false
+  },
+  "states": ["empty", "loading", "error", "data"],
+  "telemetry": ["render_ms", "data_ms", "action_click"],
+  "composite": true
+}

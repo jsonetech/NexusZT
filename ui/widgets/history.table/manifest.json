@@ -1,0 +1,29 @@
+{
+  "id": "history.table",
+  "capability": "attestation.history",
+  "titleKey": "widget.history.title",
+  "category": "data",
+  "defaultSize": { "w": 8, "h": 6 },
+  "minSize": { "w": 4, "h": 3 },
+  "roles": ["Owner", "Operator", "Verifier", "Auditor"],
+  "data": [
+    {
+      "source": "receipts.list",
+      "params": { "schemaId": "$profile.primarySchema", "limit": 50 },
+      "refresh": "on-action"
+    }
+  ],
+  "actions": ["receipt.open", "bundle.export"],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "columns": { "type": "array", "items": { "type": "string" } },
+      "pageSize": { "type": "integer", "minimum": 10, "maximum": 200 },
+      "schemaFilter": { "type": "string" }
+    },
+    "additionalProperties": false
+  },
+  "states": ["empty", "loading", "error", "data"],
+  "telemetry": ["render_ms", "data_ms", "action_click"],
+  "piiFields": ["payload"]
+}

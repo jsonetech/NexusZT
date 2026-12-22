@@ -383,6 +383,48 @@ impl AuthStore {
         transaction.commit()?;
         Ok(revoked)
     }
+
+    /// Returns the active industry profile id of `tenant_id`.
+    ///
+    /// `None` means no profile: the tenant keeps the legacy home. An unknown
+    /// tenant is also `None`; callers reach this with the id of an
+    /// authenticated tenant.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AuthStoreError`] if the query fails.
+    pub fn get_profile(&self, tenant_id: &str) -> Result<Option<String>, AuthStoreError> {
+        let profile_id = self
+            .conn
+            .query_row(
+                "SELECT profile_id FROM tenants WHERE id = ?1",
+                [tenant_id],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .optional()?
+            .flatten();
+        Ok(profile_id)
+    }
+
+    /// Sets (or with `None` clears) the active industry profile of `tenant_id`.
+    ///
+    /// The id is not checked here: the gateway validates it against the
+    /// profile catalog before calling this. An unknown tenant changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AuthStoreError`] if the update fails.
+    pub fn set_profile(
+        &self,
+        tenant_id: &str,
+        profile_id: Option<&str>,
+    ) -> Result<(), AuthStoreError> {
+        self.conn.execute(
+            "UPDATE tenants SET profile_id = ?2 WHERE id = ?1",
+            rusqlite::params![tenant_id, profile_id],
+        )?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -827,6 +869,63 @@ mod tests {
                 .expect("again"),
             0,
             "revocation is idempotent"
+        );
+    }
+
+    #[test]
+    fn the_profile_round_trips_and_clears() {
+        let (_dir, store) = open_temp();
+        insert_tenant(store.connection(), "t1");
+
+        assert_eq!(
+            store.get_profile("t1").expect("get"),
+            None,
+            "NULL is the legacy home with no profile"
+        );
+        store.set_profile("t1", Some("haccp")).expect("set");
+        assert_eq!(
+            store.get_profile("t1").expect("get"),
+            Some("haccp".to_owned())
+        );
+        store.set_profile("t1", Some("ai-act")).expect("replace");
+        assert_eq!(
+            store.get_profile("t1").expect("get"),
+            Some("ai-act".to_owned())
+        );
+        store.set_profile("t1", None).expect("clear");
+        assert_eq!(store.get_profile("t1").expect("get"), None);
+    }
+
+    #[test]
+    fn the_profile_is_scoped_to_the_tenant() {
+        let (_dir, store) = open_temp();
+        insert_tenant(store.connection(), "t1");
+        insert_tenant(store.connection(), "t2");
+
+        store.set_profile("t1", Some("haccp")).expect("set");
+        assert_eq!(
+            store.get_profile("t2").expect("get"),
+            None,
+            "another tenant never sees the profile"
+        );
+        assert_eq!(
+            store.get_profile("missing").expect("get"),
+            None,
+            "an unknown tenant has no profile"
+        );
+    }
+
+    #[test]
+    fn setting_the_profile_of_an_unknown_tenant_changes_nothing() {
+        let (_dir, store) = open_temp();
+        insert_tenant(store.connection(), "t1");
+        store.set_profile("t1", Some("haccp")).expect("set");
+        store
+            .set_profile("missing", Some("ai-act"))
+            .expect("an unknown tenant is a no-op");
+        assert_eq!(
+            store.get_profile("t1").expect("get"),
+            Some("haccp".to_owned())
         );
     }
 }

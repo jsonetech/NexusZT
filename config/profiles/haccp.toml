@@ -1,0 +1,89 @@
+# Industry profile: HACCP / professional kitchen.
+#
+# This is data, not code (blueprint B2.2): the gateway validates every
+# cross-reference at load (capability, widget, receipt kind, schema id,
+# vocabulary key) and the UI composes itself from it. It must stay free of
+# implementation details and never gain a branch of its own in code.
+
+id = "haccp"
+name = "HACCP / professional kitchen"
+version = 1
+
+# Label substitution for the UI. Keys are generic UI keys (blueprint UI §6.1),
+# never industry names; only the values are industry text.
+[vocabulary]
+receipt = "Sanitary record"
+verifier = "Health inspector"
+"seal.action" = "Record temperature"
+"history.title" = "Sanitary history"
+"nav.seal" = "Record"
+"nav.history" = "History"
+"nav.verify" = "Verify"
+"nav.export" = "Export"
+
+# Registration wizard decision tree: the answers choose profile and role.
+[[questions]]
+id = "what"
+text = "What do you record?"
+choices = ["temperature", "cleaning", "traceability"]
+
+[[questions]]
+id = "who_verifies"
+text = "Who verifies your records?"
+choices = ["inspector", "internal_auditor", "customer"]
+
+# The closed capability enum (blueprint §4.2) this profile enables.
+[capabilities]
+items = [
+  "attestation.seal",
+  "attestation.history",
+  "bundle.export",
+  "bundle.verify",
+  "offline.capture",
+]
+
+[ui]
+# Schema a widget defaults to when it does not name one ($profile.primarySchema).
+primary_schema = "haccp.temperature.v1"
+# Home composition: widget ids of the v1 catalog, optionally bound to a schema.
+home = [
+  { widget = "capture.quick", schema_id = "haccp.temperature.v1" },
+  { widget = "seal.form", schema_id = "haccp.temperature.v1" },
+  "history.table",
+  "verify.upload",
+]
+# Sidebar navigation: one entry per enabled capability.
+nav = [
+  { capability = "attestation.seal", label_key = "nav.seal" },
+  { capability = "attestation.history", label_key = "nav.history" },
+  { capability = "bundle.verify", label_key = "nav.verify" },
+  { capability = "bundle.export", label_key = "nav.export" },
+]
+
+# Payload schemas of this profile. `kind_code` is a nexus-acp ReceiptKind
+# wire code (2 = observation).
+[[payload_schemas]]
+id = "haccp.temperature.v1"
+kind_code = 2
+fields = [
+  { name = "milli_celsius", type = "int", required = true, unit = "mC" },
+  { name = "sensor_id", type = "string", required = true, max_len = 64 },
+  { name = "lot", type = "string", required = false, max_len = 64 },
+  { name = "stage", type = "enum", required = true, values = ["storage", "cooking", "chilling"] },
+]
+
+[[payload_schemas]]
+id = "haccp.cleaning.v1"
+kind_code = 2
+fields = [
+  { name = "area", type = "string", required = true, max_len = 64 },
+  { name = "agent", type = "string", required = true, max_len = 64 },
+  { name = "done", type = "bool", required = true },
+]
+
+# Regulatory traceability: which rule maps to which sealed evidence.
+[[compliance_map]]
+rule = "EU 852/2004 Annex II"
+kind_code = 2
+schema_id = "haccp.temperature.v1"
+fields = ["milli_celsius", "stage"]

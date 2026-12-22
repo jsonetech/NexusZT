@@ -1,0 +1,26 @@
+{
+  "id": "audit.export",
+  "capability": "audit.export",
+  "titleKey": "widget.audit_export.title",
+  "category": "data",
+  "defaultSize": { "w": 6, "h": 5 },
+  "minSize": { "w": 4, "h": 4 },
+  "roles": ["Owner", "Auditor"],
+  "data": [
+    { "source": "receipts.list", "params": { "limit": 100 }, "refresh": "on-mount" }
+  ],
+  "actions": ["bundle.export"],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "from": { "type": "string" },
+      "to": { "type": "string" },
+      "schemaIds": { "type": "array", "items": { "type": "string" } },
+      "format": { "type": "string", "enum": ["json", "csv"] }
+    },
+    "additionalProperties": false
+  },
+  "states": ["empty", "loading", "error", "data"],
+  "telemetry": ["render_ms", "data_ms", "action_click"],
+  "piiFields": ["payload"]
+}

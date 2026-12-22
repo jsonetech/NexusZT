@@ -17,7 +17,11 @@ workspace tests, node --test tests/ui, check-docs-sync).
 - [x] F0-U5 - tenant admin routes
 - [x] F0-U6 - UI S1/S2/S7
 - [x] F0-U7 - phase close (p99 login bench, >= 12 authn tests)
-- [ ] F1-V1 ... F1-V7 - profile layer, widget registry, layout engine, migration, wizard, close
+- [x] F1-V1 - profile layer (loader/validator + `GET /v1/profile`, catalog, admin `PUT`)
+- [x] F1-V2 - widget registry (`ui/widgets/*/manifest.json`, `scripts/ui/build-registry.mjs`, `ui/registry.json`)
+- [x] F1-V3a - layout backend (resolver user > role > profile, `GET/PUT /v1/ui/layout`, reset, export/import, `user_layouts`/`role_layouts`)
+- [x] F1-V3b - shell + grid engine (drag/resize pointer + keyboard)
+- [x] F1-V4 - legacy home migration (`seal.form`, `history.table`, DOM snapshot); F1-V5 ... F1-V7 pending
 
 ## Verification evidence
 
@@ -71,6 +75,16 @@ workspace tests, node --test tests/ui, check-docs-sync).
   - Resultado: 40 passed / 0 failed; 18 passed / 0 failed; UI tests pass; clippy exit 0 (all re-run by the parent).
 - Nota: a PATCH with neither role nor disabled is a no-op returning the current user (200); `update_user` is one transactional store method so the last-owner check and the session revocation commit atomically; the admin email check is non-empty only (register keeps its stricter @ check); `conflict(detail)` gives duplicate-email and last-owner 409s one error shape.
 
+### F1-V1 - profile layer
+
+- Criterio: profiles load from `config/profiles/*.toml` with `deny_unknown_fields` and cross-reference validation (capability enum, widget ids, `kind_code -> ReceiptKind`, `schemaId -> payload_schemas`); `GET /v1/profile`, `GET /v1/profile/catalog`, `PUT /admin/tenants/{id}/profile` (Owner).
+  - Comando: `cargo test -p nexus-gateway --lib profile --locked`; `cargo test -p nexus-gateway --test profile_routes --locked`
+  - Resultado: 19 passed / 0 failed; 7 passed / 0 failed (re-run by the parent).
+- Criterio: V2 migration (`tenants.profile_id`) and store accessors; clippy clean.
+  - Comando: `cargo test -p nexus-gateway --lib authn::migrations --locked`; `cargo clippy -p nexus-gateway --all-targets --locked -- -D warnings`
+  - Resultado: 3 passed / 0 failed; clippy exit 0.
+- Nota: `toml` is a reuse from the workspace graph (no new package; the lock gained only the gateway edge). `routes/profile.rs` is a separate route file. `[ui] primary_schema` added; home entries are an untagged union (widget id or `{widget, schema_id}`); `compliance_map.schema_id` optional; cross-checks stricter than the blueprint (home and nav capabilities must be enabled, vocabulary keys must be in `GENERIC_VOCABULARY_KEYS`); the capability enum mirrors the full §4.2 table (11 ids, the v2 ones shipped disabled); a tenant without a profile answers `{profileId: null, legacy: true, profile: null}`; widget ids validate against the v1 catalog with a `TODO(F1-V2)` to use `ui/registry.json`.
+
 ### F0-U7 - phase close
 
 - Criterio: login p99 < 300 ms over the full HTTP path.
@@ -91,3 +105,43 @@ workspace tests, node --test tests/ui, check-docs-sync).
   - Comando: `cargo clippy -p nexus-gateway --all-targets --locked -- -D warnings`; `cargo fmt --all -- --check --config newline_style=Windows`
   - Resultado: exit 0 both (re-run by the parent).
 - Nota: UI copy is English (the dashboard language). `gwRequest` also returns `headers` now, needed to read `Retry-After`. Per-tenant keys do not exist yet, so `GET /v1/tenant/keys` reports the installation key with `scope: "installation"` (`kid` from `nexus_acp::compute_kid`, fingerprint = full SHA-256 hex). The bearer middleware keeps the static token path unchanged and rejects `nxs_` tokens when the store is unavailable (fail closed). S7 has no create-user form yet (`createTenantUser` stays unused by `app.js`).
+
+### F1-V2 - widget registry
+
+- Criterio: manifests validated (unique id, existing capability, existing data source, configSchema, states, roles) and a deterministic `ui/registry.json` consumed by the gateway (`include_str!`) and the UI.
+  - Comando: `node scripts/ui/build-registry.mjs --check`
+  - Resultado: `ui/registry.json is up to date (20 widgets)`, exit 0.
+- Criterio: the §2.3 contract (every capability covered or closed by version; exactly one capability per widget) plus the gateway cross-checks against `Capability` and the shipped profiles.
+  - Comando: `node --test tests/ui`; `cargo test -p nexus-gateway --lib profile --locked`
+  - Resultado: UI exit 0 (50 tests, +4 registry); profile lib 20 passed, 0 failed (closed map over the enum; shipped profiles reference only registry widgets and enabled capabilities).
+- Criterio: clippy and fmt clean.
+  - Comando: `cargo clippy -p nexus-gateway --all-targets --locked -- -D warnings`
+  - Resultado: exit 0 (re-run by the parent).
+- Nota: `device.enroll` and `verify.portal` are closed by version (`closedByVersion`) instead of v1 widgets; `--check` and the UI test normalize CRLF before comparing (Windows checkout); manifests also use the blueprint's optional `piiFields` (§7) and `composite` (§3) fields; `widget_capability()` now resolves through the embedded registry.
+
+### F1-V3a - layout backend
+
+- Criterio: `user_layouts`/`role_layouts` (migration V3) and server-side validation (`LAYOUT_INVALID` with a field code, `WIDGET_NOT_ALLOWED` against registry + active profile + manifest roles), resolver with strict user > role > profile precedence, routes `GET/PUT /v1/ui/layout`, `POST /reset`, `GET/PUT /export|import`.
+  - Comando: `cargo test -p nexus-gateway --test ui_layout --locked`
+  - Resultado: ok. 17 passed; 0 failed.
+- Criterio: layout unit tests, V3 migration, UI route contract and clippy clean.
+  - Comando: `cargo test -p nexus-gateway --lib layout --locked`; `cargo test -p nexus-gateway --lib authn::migrations --locked`; `node --test tests/ui`; `cargo clippy -p nexus-gateway --all-targets --locked -- -D warnings`
+  - Resultado: 39 passed / 0 failed; 4 passed / 0 failed; 51 tests / 51 pass; clippy exit 0 (all re-run by the parent).
+- Nota: role documents keep exactly the blueprint's three columns (the resolver applies widget order on tablet/mobile); the profile default is composed from `[ui] home` packed at each manifest's `defaultSize`; statuses are `LAYOUT_INVALID` 400, `WIDGET_NOT_ALLOWED` 403 and `profile_required` 409 for writes without an active profile; the 64 KiB cap is a documented choice (the blueprint gives no number); no Owner-facing role-layout route exists yet because the blueprint defines only the five layout routes.
+
+### F1-V3b - shell + grid engine
+
+- Criterio: shell (topbar, nav por capacidades, command palette, notificaciones, error boundary por widget) + grid de 12 columnas con drag/resize por pointer y teclado, consumiendo los endpoints del layout.
+  - Comando: `node --test tests/ui`
+  - Resultado: 95 tests, 95 pass, 0 fail (51 previos + 44 nuevos de geometría, breakpoints, validador, resolver, persistencia, palette y texto).
+- Criterio: módulos nuevos válidos y backend intacto.
+  - Comando: `node --check ui/app.js`; `cargo test -p nexus-gateway --locked`
+  - Resultado: exit 0; gateway sin cambios (lib 252 passed / 1 ignored, suites de integración ok).
+- Nota: aún no hay renderers de widgets (solo manifests): el grid monta por un mapa inyectable de renderers con estado vacío desde el manifest y cada montaje va envuelto por el error boundary; la edición de posición es solo desktop (tablet/móvil son orden-only por contrato del servidor); el drop por pointer deja el cambio en staging y Save/Enter confirma vía `saveUiLayout`; el validador cliente cubre estructura/ids/capacidad/rol/allowed/bounds/minSize y deja `configSchema` al servidor; `#view-home` es aditivo y no toca S1/S2/S7.
+
+### F1-V4 - legacy home migration (M1)
+
+- Criterio: `seal.form` y `history.table` extraídos como widgets reales con contrato `mount(container, ctx) -> {destroy()}`, home legacy montado por el grid cuando `profile = null`, y snapshot de DOM idéntico al baseline de F0.
+  - Comando: `node --test tests/ui`; `cargo test -p nexus-gateway --locked`
+  - Resultado: 108 tests, 108 pass, 0 fail (13 nuevos: mini-DOM, captura del baseline, snapshot y contrato de los renderers); gateway 350 passed / 0 failed / 2 ignored.
+- Nota: el baseline se capturó mecánicamente de `ui/index.html` ANTES de migrar y el test verifica que el fixture siga igual a una captura fresca (no se puede editar a mano); normalizaciones documentadas (whitespace entre tags, quoting/escape de atributos, orden de atributos, entidades; sin valores dinámicos porque los outputs mutables se capturan en su texto inicial). Coexistencia con ids duplicados durante M1 (el código viejo se elimina en M2); el home legacy es read-only y compone el layout localmente en vez de llamar a `GET /v1/ui/layout`; el guard de montaje acepta también el token estático; el mount a nivel browser no tiene test de Node (necesita navegador real) pero sí lo tienen su parte pura y ambos DOM de widgets.

@@ -5,10 +5,12 @@ pub mod authn;
 pub mod bootstrap;
 pub mod error;
 pub mod landmark;
+pub mod layout;
 pub mod lifecycle;
 pub mod logging;
 pub mod middleware_auth;
 pub mod otel;
+pub mod profile;
 pub mod resilience;
 pub mod response_cache;
 pub mod routes;
@@ -28,7 +30,7 @@ use std::time::Duration;
 use axum::{
     http::StatusCode,
     middleware,
-    routing::{get, patch, post},
+    routing::{get, patch, post, put},
     Router,
 };
 
@@ -83,6 +85,46 @@ pub fn build_router(state: AppState) -> Router {
             "/v1/tenant/keys",
             get(routes::admin_authn::tenant_keys)
                 .layer(middleware::from_fn(require_role(OWNER_ONLY))),
+        )
+        // Industry profiles: the tenant's active profile and the catalog any
+        // session may read; switching it is Owner-only and tenant-scoped.
+        .route(
+            "/v1/profile",
+            get(routes::profile::get_profile).layer(middleware::from_fn(require_role(ANY_ROLE))),
+        )
+        .route(
+            "/v1/profile/catalog",
+            get(routes::profile::get_profile_catalog)
+                .layer(middleware::from_fn(require_role(ANY_ROLE))),
+        )
+        .route(
+            "/admin/tenants/{id}/profile",
+            put(routes::profile::set_tenant_profile)
+                .layer(middleware::from_fn(require_role(OWNER_ONLY))),
+        )
+        // Layout engine (blueprint UI §2.2): every session manages its own
+        // layout; the server validates it against the active profile, the
+        // caller's role and the tenant's governance before persisting.
+        .route(
+            "/v1/ui/layout",
+            get(routes::ui_layout::get_layout)
+                .put(routes::ui_layout::put_layout)
+                .layer(middleware::from_fn(require_role(ANY_ROLE))),
+        )
+        .route(
+            "/v1/ui/layout/reset",
+            post(routes::ui_layout::reset_layout)
+                .layer(middleware::from_fn(require_role(ANY_ROLE))),
+        )
+        .route(
+            "/v1/ui/layout/export",
+            get(routes::ui_layout::export_layout)
+                .layer(middleware::from_fn(require_role(ANY_ROLE))),
+        )
+        .route(
+            "/v1/ui/layout/import",
+            put(routes::ui_layout::import_layout)
+                .layer(middleware::from_fn(require_role(ANY_ROLE))),
         )
         .route_layer(middleware::from_fn_with_state(state.clone(), session_auth));
 

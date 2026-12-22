@@ -10,6 +10,8 @@ pub mod landmarks;
 pub mod mcp;
 pub mod metrics;
 pub mod models;
+pub mod profile;
 pub mod ready;
 pub mod receipts;
 pub mod ui;
+pub mod ui_layout;
