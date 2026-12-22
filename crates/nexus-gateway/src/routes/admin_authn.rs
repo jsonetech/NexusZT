@@ -13,6 +13,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 
 use crate::{
     authn::{
@@ -209,4 +210,54 @@ pub async fn revoke_user_sessions(
             internal_server_error()
         }
     }
+}
+
+/// `GET /v1/tenant/keys` - the ACP signing public key of this installation.
+///
+/// The key is the one the ACP proxy signs receipts with
+/// ([`nexus_acp_nexus::signing_key`]), so `kid` is the same 16-char hex id the
+/// receipts carry, computed with [`nexus_acp::compute_kid`]; not the
+/// fingerprint's prefix by a second formula. `fingerprint` is the full
+/// SHA-256 hex digest of the raw public key. Keys are installation-scoped
+/// today: per-tenant keys arrive later, and `scope` says which this is.
+pub async fn tenant_keys(Extension(_context): Extension<AuthContext>) -> Response {
+    let state_dir = match nexus_acp::hub::try_default_state_dir() {
+        Ok(dir) => dir,
+        Err(error) => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({ "error": "state_dir_unavailable", "detail": error.to_string() })),
+            )
+                .into_response();
+        }
+    };
+    match tenant_keys_json(&state_dir) {
+        Ok(Some(body)) => (StatusCode::OK, Json(body)).into_response(),
+        // No key has been created yet: `nexus-gateway --setup` creates it.
+        Ok(None) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": "no_signing_key" })),
+        )
+            .into_response(),
+        Err(detail) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "error": "signing_key_unavailable", "detail": detail })),
+        )
+            .into_response(),
+    }
+}
+
+/// The public key document for `state_dir`, or `None` when no key exists yet.
+fn tenant_keys_json(state_dir: &std::path::Path) -> Result<Option<serde_json::Value>, String> {
+    let key = nexus_acp_nexus::signing_key::trusted_public_key(state_dir)
+        .map_err(|error| error.to_string())?;
+    Ok(key.map(|public_key| {
+        let digest = Sha256::digest(public_key);
+        json!({
+            "kid": nexus_acp::compute_kid(&public_key),
+            "fingerprint": nexus_acp::encode_hex(&digest),
+            "publicKey": nexus_acp::encode_hex(&public_key),
+            "scope": "installation",
+        })
+    }))
 }

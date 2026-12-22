@@ -174,6 +174,55 @@ async fn register_owner(app: &TestApp, tenant: &str, email: &str) -> (String, St
     )
 }
 
+/// Login latency bench: the p99 must stay below 300 ms.
+///
+/// Ignored by default: it is a measurement, not a correctness check. Run it in
+/// release mode, which is how the gateway is deployed (a debug build pays a
+/// ~10x penalty inside Argon2id and is not representative):
+/// `cargo test -p nexus-gateway --release --test authn_routes -- --ignored login_p99 --nocapture`.
+/// The p99 is the nearest rank (with 100 samples it is the second slowest), so
+/// a single scheduling hiccup does not fail the bound.
+#[tokio::test]
+#[ignore = "measurement: run explicitly with --ignored --release"]
+async fn login_p99_stays_below_300_ms() {
+    const SAMPLES: usize = 100;
+    let app = test_app();
+    let _ = register_owner(&app, "bench-tenant", "bench@example.com").await;
+    let warmup = login(
+        &app.router,
+        "bench-tenant",
+        "bench@example.com",
+        PASSWORD,
+        None,
+    )
+    .await;
+    assert_eq!(warmup.status(), StatusCode::OK);
+    let mut latencies = Vec::with_capacity(SAMPLES);
+    for _ in 0..SAMPLES {
+        let started = std::time::Instant::now();
+        let response = login(
+            &app.router,
+            "bench-tenant",
+            "bench@example.com",
+            PASSWORD,
+            None,
+        )
+        .await;
+        latencies.push(started.elapsed());
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+    latencies.sort_unstable();
+    let p99_rank = (SAMPLES as f64 * 0.99).ceil() as usize;
+    let p99 = latencies[p99_rank - 1];
+    let median = latencies[SAMPLES / 2];
+    let max = latencies[SAMPLES - 1];
+    println!("login p99 {p99:?} (median {median:?}, max {max:?}, {SAMPLES} samples)");
+    assert!(
+        p99 < std::time::Duration::from_millis(300),
+        "login p99 {p99:?} >= 300 ms"
+    );
+}
+
 #[tokio::test]
 async fn register_creates_a_tenant_and_its_owner() {
     let app = test_app();
@@ -679,5 +728,76 @@ async fn an_unknown_role_in_the_database_is_rejected_not_defaulted() {
     assert_eq!(
         json_body(response).await,
         json!({ "error": "unauthorized" })
+    );
+}
+
+#[tokio::test]
+async fn a_session_token_passes_the_bearer_middleware_with_a_different_gateway_token() {
+    let app = test_app();
+    let token = login_owner(&app).await;
+    // The configured shared token is "gateway-secret": the session is a
+    // different credential, accepted by the bearer middleware on its own.
+    assert_ne!(token, "gateway-secret");
+
+    let response = app
+        .router
+        .clone()
+        .oneshot(bearer_request("GET", "/metrics", &token))
+        .await
+        .expect("metrics should respond");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    // A token with the session prefix that no live session backs is refused.
+    let response = app
+        .router
+        .clone()
+        .oneshot(bearer_request("GET", "/metrics", "nxs_not-a-real-token"))
+        .await
+        .expect("metrics should respond");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+    // The static token keeps working exactly as before.
+    let response = app
+        .router
+        .clone()
+        .oneshot(bearer_request("GET", "/metrics", "gateway-secret"))
+        .await
+        .expect("metrics should respond");
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn without_an_authn_store_the_static_token_works_and_session_tokens_are_rejected() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut config = Config::default();
+    config.gateway.token = "gateway-secret".to_owned();
+    // A directory can never be opened as the SQLite database, so the store is
+    // unavailable exactly like a failed open at startup.
+    config.authn = Some(AuthnConfig {
+        database: Some(dir.path().to_path_buf()),
+    });
+    let state = AppState::new(config);
+    assert!(state.authn.is_none(), "the store cannot be opened");
+    let router = build_router(state);
+
+    let response = router
+        .clone()
+        .oneshot(bearer_request("GET", "/metrics", "gateway-secret"))
+        .await
+        .expect("metrics should respond");
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "the legacy token path is unchanged"
+    );
+
+    let response = router
+        .oneshot(bearer_request("GET", "/metrics", "nxs_0123456789abcdef"))
+        .await
+        .expect("metrics should respond");
+    assert_eq!(
+        response.status(),
+        StatusCode::UNAUTHORIZED,
+        "without a store a session token fails closed"
     );
 }

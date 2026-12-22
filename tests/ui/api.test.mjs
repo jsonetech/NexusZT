@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { METRICS, encodeBase64Utf8, gwRequest, loadSettings, parsePrometheusMetrics, saveSettings } from "../../ui/api.js";
+import { METRICS, clearSession, encodeBase64Utf8, getTenantKeys, gwRequest, loadSession, loadSettings, parsePrometheusMetrics, saveSession, saveSettings } from "../../ui/api.js";
 import { installBrowser, reply } from "./browser.mjs";
 
 // ---------------------------------------------------------------- settings
@@ -85,6 +85,45 @@ test("gwRequest sends the bearer token when there is one, and no Authorization h
   saveSettings({ bearerToken: "t0k3n" });
   await gwRequest("/health");
   assert.equal(header(calls[1], "Authorization"), "Bearer t0k3n");
+});
+
+test("a stored session token wins over the legacy bearer token, and only one credential is sent", async () => {
+  const { calls } = installBrowser({ respond: () => reply(200, {}) });
+  saveSettings({ bearerToken: "legacy" });
+  saveSession("nxs_session", { email: "owner@example.com" });
+  await gwRequest("/health");
+  assert.equal(header(calls[0], "Authorization"), "Bearer nxs_session");
+
+  clearSession();
+  await gwRequest("/health");
+  assert.equal(header(calls[1], "Authorization"), "Bearer legacy");
+});
+
+test("loadSession reads back the token and identity, treats broken JSON as absent, and clearSession forgets both", () => {
+  installBrowser();
+  assert.deepEqual(loadSession(), { token: "", identity: null });
+  saveSession("nxs_t", { userId: "u1" });
+  assert.deepEqual(loadSession(), { token: "nxs_t", identity: { userId: "u1" } });
+  localStorage.setItem("nexus_zt_identity", "{ not json");
+  assert.deepEqual(loadSession(), { token: "nxs_t", identity: null });
+  clearSession();
+  assert.deepEqual(loadSession(), { token: "", identity: null });
+});
+
+test("gwRequest exposes the response headers so callers can read Retry-After", async () => {
+  installBrowser({
+    respond: () => reply(429, { error: "too many" }, { headers: new Headers({ "Retry-After": "42" }) }),
+  });
+  const res = await gwRequest("/v1/auth/login", { method: "POST", body: "{}" });
+  assert.equal(res.status, 429);
+  assert.equal(res.headers.get("Retry-After"), "42");
+});
+
+test("getTenantKeys calls the tenant keys route", async () => {
+  const { calls } = installBrowser({ respond: () => reply(200, { kid: "abcdef", scope: "installation" }) });
+  const res = await getTenantKeys();
+  assert.equal(calls[0].url, "http://127.0.0.1:3002/v1/tenant/keys");
+  assert.equal(res.json.kid, "abcdef");
 });
 
 test("gwRequest labels a body as JSON unless the caller said otherwise", async () => {

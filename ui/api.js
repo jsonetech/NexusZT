@@ -10,6 +10,29 @@ export const METRICS = Object.freeze({
 const STORAGE_URL = "nexus_zt_gateway_url";
 const STORAGE_TOKEN = "nexus_zt_bearer_token";
 const STORAGE_THEME = "nexus_zt_theme";
+const STORAGE_SESSION = "nexus_zt_session";
+const STORAGE_IDENTITY = "nexus_zt_identity";
+
+/** The stored `nxs_` session token and the identity JSON saved with it. */
+export function loadSession() {
+  let identity = null;
+  try {
+    identity = JSON.parse(localStorage.getItem(STORAGE_IDENTITY) || "null");
+  } catch {
+    identity = null; // A hand-edited or half-written value is treated as absent.
+  }
+  return { token: localStorage.getItem(STORAGE_SESSION) || "", identity };
+}
+
+export function saveSession(token, identity) {
+  localStorage.setItem(STORAGE_SESSION, token);
+  if (identity !== undefined) localStorage.setItem(STORAGE_IDENTITY, JSON.stringify(identity));
+}
+
+export function clearSession() {
+  localStorage.removeItem(STORAGE_SESSION);
+  localStorage.removeItem(STORAGE_IDENTITY);
+}
 
 export function loadSettings() {
   const defaultUrl =
@@ -32,8 +55,12 @@ export function saveSettings({ gatewayUrl, bearerToken, theme }) {
 export async function gwRequest(path, options = {}) {
   const { gatewayUrl, bearerToken } = loadSettings();
   const headers = new Headers(options.headers || {});
-  if (bearerToken) {
-    headers.set("Authorization", `Bearer ${bearerToken}`);
+  // One credential, never both: the `nxs_` session when there is one, else the
+  // legacy shared token.
+  const { token: sessionToken } = loadSession();
+  const token = sessionToken || bearerToken;
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
   }
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -46,7 +73,7 @@ export async function gwRequest(path, options = {}) {
   } catch {
     // Plain text responses such as /metrics.
   }
-  return { ok: resp.ok, status: resp.status, text, json };
+  return { ok: resp.ok, status: resp.status, text, json, headers: resp.headers || null };
 }
 
 export function parsePrometheusMetrics(text) {
@@ -137,4 +164,8 @@ export async function revokeTenantUserSessions(id) {
   return gwRequest(`/admin/authn/users/${encodeURIComponent(id)}/revoke-sessions`, {
     method: "POST",
   });
+}
+
+export async function getTenantKeys() {
+  return gwRequest("/v1/tenant/keys");
 }

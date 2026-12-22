@@ -1,4 +1,4 @@
-import { METRICS, ackReviewItem, encodeBase64Utf8, getAcpPosture, getReviewQueue, gwRequest, loadSettings, parsePrometheusMetrics, saveSettings, submitReviewChoice } from "./api.js";
+import { METRICS, ackReviewItem, clearSession, encodeBase64Utf8, getAcpPosture, getIdentity, getReviewQueue, getTenantKeys, gwRequest, listTenantUsers, loadSession, loadSettings, login, logout, parsePrometheusMetrics, registerAccount, revokeTenantUserSessions, saveSession, saveSettings, submitReviewChoice, updateTenantUser } from "./api.js";
 import { arbitrateOfflineWasm } from "./wasm_bridge.js";
 
 const $ = (id) => document.getElementById(id);
@@ -922,6 +922,474 @@ async function refreshReviewQueue() {
   }
 }
 
+/* ---------------------------------------------------------------------------
+ * F0 identity: sign-in (S1), the registration wizard (S2) and tenant
+ * administration (S7). The gateway session lives in localStorage under
+ * `nexus_zt_session` (see api.js), never in the markup.
+ * ------------------------------------------------------------------------ */
+
+const OWNER_ROLE = "owner";
+const TENANT_ROLES = ["owner", "operator", "verifier", "auditor"];
+// Mirrors the gateway's minimum; the server stays authoritative.
+const MIN_PASSWORD_CHARS = 10;
+// A short embedded list: the point is to catch the obvious ones, not to be a dictionary.
+const COMMON_PASSWORDS = new Set([
+  "123456",
+  "12345678",
+  "123456789",
+  "1234567890",
+  "111111",
+  "abc123",
+  "admin",
+  "charlie",
+  "dragon",
+  "football",
+  "iloveyou",
+  "letmein",
+  "monkey",
+  "passw0rd",
+  "password",
+  "password1",
+  "princess",
+  "qwerty",
+  "qwerty123",
+  "sunshine",
+  "welcome",
+]);
+
+function isOwner(identity) {
+  return String(identity?.role || "").toLowerCase() === OWNER_ROLE;
+}
+
+function setText(id, text) {
+  const el = $(id);
+  if (el) el.textContent = text;
+}
+
+function setError(id, text) {
+  const el = $(id);
+  if (!el) return;
+  el.textContent = text || "";
+  el.hidden = !text;
+}
+
+// ---------------------------------------------------------------- S1 sign-in
+
+let loginState = "empty";
+
+function setLoginState(state, detail = "") {
+  loginState = state;
+  const btn = $("login-submit-btn");
+  if (btn) {
+    btn.disabled = state === "loading";
+    btn.textContent = state === "loading" ? "Signing in..." : "Sign in";
+  }
+  setText(
+    "login-status",
+    state === "loading"
+      ? "Signing in..."
+      : state === "empty"
+        ? "Enter your tenant, email and password, or use a legacy token."
+        : "",
+  );
+  setError("login-error", state === "error" ? detail : "");
+}
+
+function retryAfterSeconds(res) {
+  const value = res.headers?.get?.("Retry-After");
+  const seconds = Number(value);
+  return Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : null;
+}
+
+// Every login failure is shown as a stable code, never as raw prose.
+function loginErrorCode(res) {
+  if (res.status === 401) return "INVALID_CREDENTIALS";
+  if (res.status === 429) {
+    const retry = retryAfterSeconds(res);
+    return retry ? `RATE_LIMITED - retry after ${retry}s` : "RATE_LIMITED";
+  }
+  if (res.status === 503) return "AUTHN_UNAVAILABLE";
+  return `HTTP_${res.status}`;
+}
+
+function renderSession(identity) {
+  const form = $("login-form");
+  const panel = $("login-session");
+  const pill = $("login-session-pill");
+  const adminCollar = $("nav-admin-collar");
+  if (identity) {
+    setText("session-tenant", identity.tenantName || identity.tenantId || "--");
+    setText("session-email", identity.email || "--");
+    setText("session-role", identity.role || "--");
+    if (panel) panel.hidden = false;
+    if (form) form.hidden = true;
+    if (pill) setPill(pill, `Signed in: ${identity.email || "session"}`, "ok");
+    loginState = "signed-in";
+  } else {
+    if (panel) panel.hidden = true;
+    if (form) form.hidden = false;
+    if (pill) setPill(pill, "Signed out", "muted");
+    if (loginState === "signed-in") setLoginState("empty");
+  }
+  if (adminCollar) adminCollar.hidden = !isOwner(identity);
+}
+
+// Validates the stored session against /v1/auth/me. A 401 with a stored nxs_
+// token is SESSION_EXPIRED: the token is cleared and the sign-in view returns.
+async function loadIdentity() {
+  const stored = loadSession();
+  if (!stored.token) {
+    renderSession(null);
+    return null;
+  }
+  try {
+    const res = await getIdentity();
+    if (res.ok && res.json) {
+      saveSession(stored.token, res.json);
+      renderSession(res.json);
+      return res.json;
+    }
+    if (res.status === 401 && stored.token.startsWith("nxs_")) {
+      clearSession();
+      renderSession(null);
+      setLoginState("error", "SESSION_EXPIRED - the session is no longer valid. Sign in again.");
+      switchView("login", "Sign in");
+      return null;
+    }
+    // Any other answer keeps the cached identity: the gateway may be down.
+    renderSession(stored.identity);
+    return null;
+  } catch {
+    renderSession(stored.identity);
+    return null;
+  }
+}
+
+async function submitLogin(event) {
+  event.preventDefault();
+  const tenant = $("login-tenant")?.value.trim() || "";
+  const email = $("login-email")?.value.trim() || "";
+  const password = $("login-password")?.value || "";
+  if (!tenant || !email || !password) {
+    setLoginState("error", "MISSING_FIELDS - tenant, email and password are required.");
+    return;
+  }
+  setLoginState("loading");
+  try {
+    const res = await login(tenant, email, password);
+    if (!res.ok) {
+      setLoginState("error", loginErrorCode(res));
+      return;
+    }
+    if (!res.json?.token) {
+      setLoginState("error", "MALFORMED_RESPONSE");
+      return;
+    }
+    saveSession(res.json.token, res.json);
+    if ($("login-password")) $("login-password").value = "";
+    await loadIdentity();
+    refreshAll();
+  } catch (err) {
+    setLoginState("error", `NETWORK_ERROR - ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+async function submitLogout() {
+  const btn = $("logout-btn");
+  if (btn) btn.disabled = true;
+  try {
+    await logout();
+  } catch {
+    // The local session is cleared even when the gateway cannot be reached.
+  }
+  clearSession();
+  renderSession(null);
+  setLoginState("empty");
+  if (btn) btn.disabled = false;
+  refreshAll();
+}
+
+// ---------------------------------------------------------------- S2 registration
+
+function charsetSize(password) {
+  let size = 0;
+  if (/[a-z]/.test(password)) size += 26;
+  if (/[A-Z]/.test(password)) size += 26;
+  if (/[0-9]/.test(password)) size += 10;
+  if (/[^a-zA-Z0-9]/.test(password)) size += 33;
+  return size;
+}
+
+/** Rough entropy: log2(charset) bits per character. */
+function estimateEntropyBits(password) {
+  const size = charsetSize(password);
+  const length = [...password].length;
+  if (!length || !size) return 0;
+  return Math.round(Math.log2(size) * length);
+}
+
+function assessPassword(password) {
+  const length = [...password].length;
+  const bits = estimateEntropyBits(password);
+  const common = COMMON_PASSWORDS.has(password.toLowerCase());
+  const longEnough = length >= MIN_PASSWORD_CHARS;
+  let problem = "";
+  if (!password) problem = "Enter a password.";
+  else if (common) problem = "This password is in the common-password list: choose another one.";
+  else if (!longEnough) problem = `Use at least ${MIN_PASSWORD_CHARS} characters.`;
+  else if (bits < 40) problem = "This password is too predictable: add length or a wider mix of characters.";
+  const level = common || bits < 40 ? "weak" : bits < 60 ? "moderate" : bits < 80 ? "strong" : "very strong";
+  return { length, bits, common, longEnough, level, problem, acceptable: !problem };
+}
+
+function renderPasswordMeter() {
+  const check = assessPassword($("register-password")?.value || "");
+  const fill = $("password-meter-fill");
+  if (fill) {
+    fill.style.width = `${Math.min(100, check.bits)}%`;
+    const level = check.problem ? "weak" : check.level.replace(" ", "-");
+    fill.className = `nx-password-meter__fill nx-password-meter__fill--${level}`;
+  }
+  setText(
+    "password-meter-label",
+    `Length ${check.length} · ~${check.bits} bits · ${check.level[0].toUpperCase()}${check.level.slice(1)}`,
+  );
+}
+
+function showRegisterStep(step) {
+  for (const n of [1, 2]) {
+    const fieldset = $(`register-step-${n}`);
+    if (fieldset) fieldset.hidden = n !== step;
+    const tab = $(`register-tab-${n}`);
+    if (tab) {
+      tab.classList.toggle("active", n === step);
+      tab.classList.toggle("done", n < step);
+    }
+  }
+  setText("register-step-pill", `Step ${step} of 4`);
+  setText("register-status", "");
+}
+
+function nextRegisterStep() {
+  const email = $("register-email")?.value.trim() || "";
+  const emailProblem = email.includes("@") ? "" : "Enter a valid email (it must contain '@').";
+  const check = assessPassword($("register-password")?.value || "");
+  setError("register-step-1-error", emailProblem || check.problem);
+  if (emailProblem || !check.acceptable) return;
+  showRegisterStep(2);
+}
+
+async function finishRegistration() {
+  const tenant = $("register-tenant")?.value.trim() || "";
+  if (!tenant) {
+    setError("register-step-2-error", "Enter a name for the tenant.");
+    return;
+  }
+  setError("register-step-2-error", "");
+  const email = $("register-email").value.trim();
+  const password = $("register-password").value;
+  const btn = $("register-submit-btn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Creating...";
+  }
+  setText("register-status", "Creating the tenant...");
+  setError("register-error", "");
+  try {
+    const res = await registerAccount(tenant, email, password);
+    if (!res.ok) {
+      const detail = res.json?.detail ? ` - ${res.json.detail}` : "";
+      setError("register-error", `HTTP_${res.status}${detail}`);
+      setText("register-status", "");
+      return;
+    }
+    const created = res.json || {};
+    const result = $("register-result");
+    if (result) {
+      result.hidden = false;
+      result.textContent = JSON.stringify(
+        { tenantId: created.tenantId, userId: created.userId, email: created.email, role: created.role },
+        null,
+        2,
+      );
+    }
+    setText("register-status", "Tenant created. Signing in...");
+    const loginRes = await login(tenant, email, password);
+    let outcome;
+    if (loginRes.ok && loginRes.json?.token) {
+      saveSession(loginRes.json.token, loginRes.json);
+      await loadIdentity();
+      outcome = `Tenant created (${created.tenantId || "id unknown"}). Signed in as ${email}.`;
+    } else {
+      outcome = `Tenant created (${created.tenantId || "id unknown"}). Sign in with your email and password.`;
+    }
+    showRegisterStep(1);
+    setText("register-status", outcome);
+    switchView("login", "Sign in");
+  } catch (err) {
+    setError("register-error", `NETWORK_ERROR - ${err instanceof Error ? err.message : String(err)}`);
+    setText("register-status", "");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Create tenant";
+    }
+  }
+}
+
+// ---------------------------------------------------------------- S7 tenant admin
+
+let adminLoading = false;
+
+function renderAdminKey(body = {}) {
+  setText("admin-key-kid", body.kid || "--");
+  setText("admin-key-fingerprint", body.fingerprint || "--");
+  setText("admin-key-scope", body.scope || "--");
+  const pre = $("admin-key-public");
+  if (pre) {
+    pre.hidden = !body.publicKey;
+    pre.textContent = body.publicKey ? `publicKey (hex)\n${body.publicKey}` : "";
+  }
+}
+
+function renderAdminUsers(users) {
+  const list = $("admin-users-list");
+  if (!list) return;
+  list.replaceChildren();
+  if (!users.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "No users in this tenant.";
+    list.appendChild(empty);
+    return;
+  }
+  for (const user of users) {
+    const row = document.createElement("div");
+    row.className = "nx-admin-user";
+
+    const who = document.createElement("div");
+    who.className = "nx-admin-user__who";
+    const email = document.createElement("strong");
+    email.textContent = user.email;
+    const role = document.createElement("span");
+    role.className = "pill pill-muted";
+    role.textContent = user.role;
+    who.append(email, role);
+    if (user.disabled) {
+      const disabled = document.createElement("span");
+      disabled.className = "pill pill-err";
+      disabled.textContent = "disabled";
+      who.appendChild(disabled);
+    }
+
+    const controls = document.createElement("div");
+    controls.className = "actions-row";
+    controls.style.margin = "0";
+    const select = document.createElement("select");
+    select.className = "neo-well-input";
+    select.setAttribute("aria-label", `Role of ${user.email}`);
+    for (const roleName of TENANT_ROLES) {
+      const option = document.createElement("option");
+      option.value = roleName;
+      option.textContent = roleName;
+      option.selected = roleName === user.role;
+      select.appendChild(option);
+    }
+    const apply = document.createElement("button");
+    apply.type = "button";
+    apply.className = "kk-bevel-btn kk-bevel-btn--cobalt";
+    apply.textContent = "Apply role";
+    apply.addEventListener("click", () => changeAdminRole(user.id, select.value));
+    const revoke = document.createElement("button");
+    revoke.type = "button";
+    revoke.className = "kk-bevel-btn kk-bevel-btn--obsidian";
+    revoke.textContent = "Revoke sessions";
+    revoke.addEventListener("click", () => revokeAdminSessions(user.id));
+    controls.append(select, apply, revoke);
+
+    row.append(who, controls);
+    list.appendChild(row);
+  }
+}
+
+function adminErrorCode(res) {
+  if (res.status === 403) return "FORBIDDEN - only the Owner can manage users.";
+  if (res.status === 404) return "NOT_FOUND";
+  if (res.status === 409) return "CONFLICT - the tenant must keep at least one enabled owner.";
+  if (res.status === 503) return "AUTHN_UNAVAILABLE";
+  return `HTTP_${res.status}`;
+}
+
+async function changeAdminRole(userId, role) {
+  setText("admin-status", `Changing the role to ${role}...`);
+  setError("admin-error", "");
+  const res = await updateTenantUser(userId, { role });
+  if (!res.ok) {
+    setError("admin-error", adminErrorCode(res));
+    setText("admin-status", "");
+    return;
+  }
+  setText("admin-status", `Role changed to ${res.json?.role || role}.`);
+  await refreshTenantAdmin();
+}
+
+async function revokeAdminSessions(userId) {
+  setText("admin-status", "Revoking sessions...");
+  setError("admin-error", "");
+  const res = await revokeTenantUserSessions(userId);
+  if (!res.ok) {
+    setError("admin-error", adminErrorCode(res));
+    setText("admin-status", "");
+    return;
+  }
+  setText("admin-status", `${res.json?.revoked ?? 0} session(s) revoked.`);
+  await refreshTenantAdmin();
+}
+
+async function refreshTenantAdmin() {
+  const identity = loadSession().identity;
+  if (!isOwner(identity)) {
+    setError("admin-error", "FORBIDDEN - only the Owner can manage users.");
+    setText("admin-status", "");
+    return;
+  }
+  if (adminLoading) return;
+  adminLoading = true;
+  const btn = $("admin-refresh-btn");
+  if (btn) btn.disabled = true;
+  setError("admin-error", "");
+  setText("admin-status", "Loading users and the tenant key...");
+  setText("admin-tenant-label", `${identity.tenantName || identity.tenantId || "tenant"} · ${identity.email || ""}`);
+  let failed = false;
+  try {
+    const users = await listTenantUsers();
+    if (users.ok && Array.isArray(users.json)) {
+      renderAdminUsers(users.json);
+    } else {
+      failed = true;
+      renderAdminUsers([]);
+      setError("admin-error", adminErrorCode(users));
+    }
+    const keys = await getTenantKeys();
+    if (keys.ok && keys.json) {
+      renderAdminKey(keys.json);
+    } else if (keys.status === 404) {
+      renderAdminKey();
+      setText("admin-key-kid", "NO_SIGNING_KEY - run `nexus-gateway --setup`");
+    } else {
+      failed = true;
+      setError("admin-error", keys.json?.error ? `${String(keys.json.error).toUpperCase()} (${adminErrorCode(keys)})` : adminErrorCode(keys));
+    }
+    if (!failed) setText("admin-status", "Loaded.");
+  } catch (err) {
+    setError("admin-error", `NETWORK_ERROR - ${err instanceof Error ? err.message : String(err)}`);
+    setText("admin-status", "");
+  } finally {
+    adminLoading = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
 function wireEvents() {
   $("landmark-size-btn")?.addEventListener("click", async () => {
     const pre = $("landmark-pre");
@@ -1211,6 +1679,21 @@ function wireEvents() {
     saveSettings({ gatewayUrl: $("cfg-url").value.trim(), bearerToken: $("cfg-token").value.trim() });
     refreshAll();
   });
+
+  $("login-form")?.addEventListener("submit", submitLogin);
+  $("login-legacy-btn")?.addEventListener("click", () => $("open-settings-btn")?.click());
+  $("login-register-btn")?.addEventListener("click", () => {
+    showRegisterStep(1);
+    switchView("register", "Create a tenant");
+  });
+  $("register-password")?.addEventListener("input", renderPasswordMeter);
+  $("register-next-btn")?.addEventListener("click", nextRegisterStep);
+  $("register-back-btn")?.addEventListener("click", () => showRegisterStep(1));
+  $("register-submit-btn")?.addEventListener("click", finishRegistration);
+  $("register-to-login-btn")?.addEventListener("click", () => switchView("login", "Sign in"));
+  $("logout-btn")?.addEventListener("click", submitLogout);
+  $("admin-refresh-btn")?.addEventListener("click", refreshTenantAdmin);
+  $("nav-admin")?.addEventListener("click", refreshTenantAdmin);
 }
 
 const initial = loadSettings();
@@ -1219,6 +1702,8 @@ applySkin(localStorage.getItem("nexus_zt_skin") || "enterprise");
 applyAccentFinish(localStorage.getItem("nexus_zt_lm_finish") || "chrome");
 applyMaterial(localStorage.getItem("nexus_zt_material") || "carbon-3k");
 wireEvents();
+renderPasswordMeter();
+loadIdentity();
 initOpticalPhysics();
 initDesktopControls();
 initExperimentalBrowserApis();
