@@ -508,6 +508,9 @@ export function mountWidgetHome(options) {
             config: widget.config ?? {},
             vocab,
             api,
+            // The active profile, for the widgets that generate themselves from
+            // it (the S3 Registrar); the legacy home has none.
+            profile: legacy ? null : profile,
             perms: {
               role,
               canSeal: capabilities.has("attestation.seal"),

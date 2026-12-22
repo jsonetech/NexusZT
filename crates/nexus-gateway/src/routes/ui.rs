@@ -59,9 +59,11 @@ const DESIGN_HASH_CSS: &str = include_str!("../../../../ui/design/components/has
 const DESIGN_STEPS_CSS: &str = include_str!("../../../../ui/design/components/steps.css");
 const DESIGN_GRIDCARD_CSS: &str = include_str!("../../../../ui/design/components/gridcard.css");
 const DESIGN_TODAY_CSS: &str = include_str!("../../../../ui/design/components/today.css");
+const DESIGN_REGISTRAR_CSS: &str = include_str!("../../../../ui/design/components/registrar.css");
 const DESIGN_ICONS_JS: &str = include_str!("../../../../ui/design/icons.js");
 const DESIGN_SEAL_JS: &str = include_str!("../../../../ui/design/seal.js");
 const DESIGN_CHAIN_JS: &str = include_str!("../../../../ui/design/chain.js");
+const DESIGN_FORMAT_JS: &str = include_str!("../../../../ui/design/format.js");
 
 // Dashboard application modules: the whole ui/app.js import graph (plus what index.html
 // references), so no module the Control Center imports can answer 404 in the browser.
@@ -74,6 +76,7 @@ const LAYOUT_PERSISTENCE_JS: &str = include_str!("../../../../ui/layout/persiste
 const LAYOUT_REGISTRY_JS: &str = include_str!("../../../../ui/layout/registry.js");
 const LAYOUT_RESOLVER_JS: &str = include_str!("../../../../ui/layout/resolver.js");
 const LAYOUT_TODAY_JS: &str = include_str!("../../../../ui/layout/today.js");
+const LAYOUT_REGISTRAR_JS: &str = include_str!("../../../../ui/layout/registrar.js");
 const LAYOUT_VALIDATOR_JS: &str = include_str!("../../../../ui/layout/validator.js");
 const SHELL_APP_SHELL_JS: &str = include_str!("../../../../ui/shell/app-shell.js");
 const SHELL_COMMAND_PALETTE_JS: &str = include_str!("../../../../ui/shell/command-palette.js");
@@ -291,6 +294,9 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
         "design/components/today.css" => {
             asset_response("text/css; charset=utf-8", DESIGN_TODAY_CSS.as_bytes())
         }
+        "design/components/registrar.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_REGISTRAR_CSS.as_bytes())
+        }
         "design/icons.js" => asset_response(
             "application/javascript; charset=utf-8",
             DESIGN_ICONS_JS.as_bytes(),
@@ -302,6 +308,10 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
         "design/chain.js" => asset_response(
             "application/javascript; charset=utf-8",
             DESIGN_CHAIN_JS.as_bytes(),
+        ),
+        "design/format.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            DESIGN_FORMAT_JS.as_bytes(),
         ),
         "grid/breakpoints.js" => asset_response(
             "application/javascript; charset=utf-8",
@@ -338,6 +348,10 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
         "layout/today.js" => asset_response(
             "application/javascript; charset=utf-8",
             LAYOUT_TODAY_JS.as_bytes(),
+        ),
+        "layout/registrar.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            LAYOUT_REGISTRAR_JS.as_bytes(),
         ),
         "layout/validator.js" => asset_response(
             "application/javascript; charset=utf-8",

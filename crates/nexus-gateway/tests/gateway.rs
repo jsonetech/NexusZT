@@ -921,6 +921,11 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
             "text/css; charset=utf-8",
         ),
         (
+            "/ui/design/components/registrar.css",
+            "design/components/registrar.css",
+            "text/css; charset=utf-8",
+        ),
+        (
             "/ui/design/icons.js",
             "design/icons.js",
             "application/javascript; charset=utf-8",
@@ -933,6 +938,11 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
         (
             "/ui/design/chain.js",
             "design/chain.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/design/format.js",
+            "design/format.js",
             "application/javascript; charset=utf-8",
         ),
         (
@@ -978,6 +988,11 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
         (
             "/ui/layout/today.js",
             "layout/today.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/layout/registrar.js",
+            "layout/registrar.js",
             "application/javascript; charset=utf-8",
         ),
         (
