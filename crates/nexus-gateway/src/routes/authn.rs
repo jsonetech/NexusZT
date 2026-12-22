@@ -1,18 +1,12 @@
 //! Multi-tenant authentication endpoints: register, login, logout and me.
 //!
 //! `register` and `login` are public (mounted beside `/health`); `logout` and
-//! `me` sit in the bearer-protected router and resolve the session token the
-//! caller presents. The session extractor here is deliberately local: U4 turns
-//! it into middleware carrying an `AuthContext`.
-
-use std::time::{SystemTime, UNIX_EPOCH};
+//! `me` sit in the bearer-protected router behind the session middleware,
+//! which resolves the presented token into an [`AuthContext`] extension.
 
 use axum::{
-    extract::State,
-    http::{
-        header::{AUTHORIZATION, RETRY_AFTER},
-        HeaderMap, HeaderValue, StatusCode,
-    },
+    extract::{Extension, State},
+    http::{header::RETRY_AFTER, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
@@ -21,17 +15,19 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::authn::{passwords, sessions, store::AuthStore};
+use crate::authn::{
+    context::{authn_unavailable, internal_server_error, AuthContext},
+    passwords, sessions,
+};
 use crate::state::AppState;
 
-/// Minimum password length accepted at registration, in characters.
-const MIN_PASSWORD_CHARS: usize = 10;
+/// Minimum password length accepted at registration (and by the tenant
+/// administration routes that create users), in characters.
+pub(crate) const MIN_PASSWORD_CHARS: usize = 10;
 /// Failed attempts allowed per `(ip, email)` inside one window.
 const LOGIN_MAX_ATTEMPTS: i64 = 5;
 /// Length of the login rate-limit window, in seconds.
 const LOGIN_WINDOW_SECS: u64 = 15 * 60;
-/// Lifetime of a session created by `login`, in seconds.
-const SESSION_TTL_SECS: u64 = 24 * 60 * 60;
 /// Role of the user registration creates.
 const OWNER_ROLE: &str = "owner";
 
@@ -55,18 +51,6 @@ pub struct LoginRequest {
     pub email: String,
     /// Plaintext password.
     pub password: String,
-}
-
-/// Seconds since the Unix epoch (0 for a clock set before 1970).
-fn unix_now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
-}
-
-/// Canonical UTC RFC 3339 timestamp for the current second.
-fn now_rfc3339() -> String {
-    format_rfc3339_utc(unix_now())
 }
 
 /// Days since 1970-01-01 for a proleptic-Gregorian date (Howard Hinnant's
@@ -267,77 +251,7 @@ fn record_failure(conn: &Connection, ip: &str, email: &str, now_secs: u64) -> ru
     Ok(())
 }
 
-/// The identity behind a presented session token.
-struct Identity {
-    session_id: String,
-    user_id: String,
-    tenant_id: String,
-    tenant_name: String,
-    email: String,
-    role: String,
-}
-
-/// Extracts `Bearer <token>` from the request headers.
-fn bearer_token(headers: &HeaderMap) -> Option<&str> {
-    headers
-        .get(AUTHORIZATION)?
-        .to_str()
-        .ok()?
-        .strip_prefix("Bearer ")
-        .filter(|token| !token.is_empty())
-}
-
-/// Resolves the presented session token to a live session and its user.
-///
-/// This is the minimal extractor `logout` and `me` share; U4 generalizes it
-/// into middleware with an `AuthContext`.
-fn load_identity(store: &AuthStore, headers: &HeaderMap, now: &str) -> Result<Identity, Response> {
-    let token = bearer_token(headers).ok_or_else(unauthorized)?;
-    let session = store
-        .valid_session(&sessions::hash_token(token), now)
-        .map_err(|error| {
-            tracing::error!(error = %error, "authentication database error");
-            internal_server_error()
-        })?
-        .ok_or_else(unauthorized)?;
-    let row = store
-        .connection()
-        .query_row(
-            "SELECT u.tenant_id, t.name, u.email, u.role, u.disabled \
-             FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.id = ?1",
-            [&session.user_id],
-            |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, i64>(4)?,
-                ))
-            },
-        )
-        .optional()
-        .map_err(|error| {
-            tracing::error!(error = %error, "authentication database error");
-            internal_server_error()
-        })?;
-    let Some((tenant_id, tenant_name, email, role, disabled)) = row else {
-        return Err(unauthorized());
-    };
-    if disabled != 0 {
-        return Err(unauthorized());
-    }
-    Ok(Identity {
-        session_id: session.id,
-        user_id: session.user_id,
-        tenant_id,
-        tenant_name,
-        email,
-        role,
-    })
-}
-
-fn bad_request(detail: &str) -> Response {
+pub(crate) fn bad_request(detail: &str) -> Response {
     (
         StatusCode::BAD_REQUEST,
         Json(json!({ "error": "invalid_request", "detail": detail })),
@@ -345,10 +259,10 @@ fn bad_request(detail: &str) -> Response {
         .into_response()
 }
 
-fn conflict() -> Response {
+pub(crate) fn conflict(detail: &str) -> Response {
     (
         StatusCode::CONFLICT,
-        Json(json!({ "error": "conflict", "detail": "the email already exists in the tenant" })),
+        Json(json!({ "error": "conflict", "detail": detail })),
     )
         .into_response()
 }
@@ -358,26 +272,6 @@ fn invalid_credentials() -> Response {
     (
         StatusCode::UNAUTHORIZED,
         Json(json!({ "error": "invalid credentials" })),
-    )
-        .into_response()
-}
-
-fn unauthorized() -> Response {
-    StatusCode::UNAUTHORIZED.into_response()
-}
-
-fn internal_server_error() -> Response {
-    (
-        StatusCode::INTERNAL_SERVER_ERROR,
-        Json(json!({ "error": "internal" })),
-    )
-        .into_response()
-}
-
-fn authn_unavailable() -> Response {
-    (
-        StatusCode::SERVICE_UNAVAILABLE,
-        Json(json!({ "error": "authn_unavailable" })),
     )
         .into_response()
 }
@@ -424,7 +318,7 @@ pub async fn register(
     };
     let store = store.lock().await;
     let conn = store.connection();
-    let now = now_rfc3339();
+    let now = sessions::now_rfc3339();
     let tenant_id = sessions::generate_id();
 
     let transaction = match conn.unchecked_transaction() {
@@ -450,7 +344,7 @@ pub async fn register(
         &now,
     ) {
         Ok(user_id) => user_id,
-        Err(RegisterError::Conflict) => return conflict(),
+        Err(RegisterError::Conflict) => return conflict("the email already exists in the tenant"),
         Err(RegisterError::Store(error)) => {
             tracing::error!(error = %error, "authentication database error");
             return internal_server_error();
@@ -487,7 +381,7 @@ pub async fn login(
         return authn_unavailable();
     };
     let ip = client_ip(&headers);
-    let now_secs = unix_now();
+    let now_secs = sessions::unix_now();
     let now = format_rfc3339_utc(now_secs);
 
     // Rate-limit check and credential lookup, under one short lock.
@@ -539,7 +433,7 @@ pub async fn login(
         tracing::warn!(error = %error, "could not clear the login attempts");
     }
     let token = sessions::generate_token();
-    let expires_at = format_rfc3339_utc(now_secs.saturating_add(SESSION_TTL_SECS));
+    let expires_at = sessions::expires_at(now_secs);
     if let Err(error) = store.create_session(
         &credential.user_id,
         &sessions::hash_token(&token),
@@ -565,17 +459,15 @@ pub async fn login(
 }
 
 /// `POST /v1/auth/logout` - revoke the session the caller presents.
-pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
+pub async fn logout(
+    State(state): State<AppState>,
+    Extension(context): Extension<AuthContext>,
+) -> Response {
     let Some(store) = state.authn.as_ref() else {
         return authn_unavailable();
     };
     let store = store.lock().await;
-    let now = now_rfc3339();
-    let identity = match load_identity(&store, &headers, &now) {
-        Ok(identity) => identity,
-        Err(response) => return response,
-    };
-    match store.revoke_session(&identity.session_id, &now) {
+    match store.revoke_session(&context.session_id, &sessions::now_rfc3339()) {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(error) => {
             tracing::error!(error = %error, "authentication database error");
@@ -585,31 +477,24 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Respon
 }
 
 /// `GET /v1/auth/me` - the identity of the session the caller presents.
-pub async fn me(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let Some(store) = state.authn.as_ref() else {
-        return authn_unavailable();
-    };
-    let store = store.lock().await;
-    let now = now_rfc3339();
-    match load_identity(&store, &headers, &now) {
-        Ok(identity) => (
-            StatusCode::OK,
-            Json(json!({
-                "userId": identity.user_id,
-                "tenantId": identity.tenant_id,
-                "tenantName": identity.tenant_name,
-                "email": identity.email,
-                "role": identity.role,
-            })),
-        )
-            .into_response(),
-        Err(response) => response,
-    }
+pub async fn me(Extension(context): Extension<AuthContext>) -> Response {
+    (
+        StatusCode::OK,
+        Json(json!({
+            "userId": context.user_id,
+            "tenantId": context.tenant_id,
+            "tenantName": context.tenant_name,
+            "email": context.email,
+            "role": context.role.as_str(),
+        })),
+    )
+        .into_response()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::authn::store::AuthStore;
 
     const NOW: &str = "2026-06-01T12:00:00Z";
 

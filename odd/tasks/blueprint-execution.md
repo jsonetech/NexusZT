@@ -13,8 +13,8 @@ workspace tests, node --test tests/ui, check-docs-sync).
 - [x] F0-U1 - authn schema and migrations (`crates/nexus-gateway/src/authn/`)
 - [x] F0-U2 - Argon2id passwords + hashed opaque sessions (argon2 APPROVED by the user)
 - [x] F0-U3 - auth routes (register/login/logout/me) + rate limit
-- [ ] F0-U4 - middleware AuthContext + per-route role matrix
-- [ ] F0-U5 - tenant admin routes
+- [x] F0-U4 - middleware AuthContext + per-route role matrix
+- [x] F0-U5 - tenant admin routes
 - [ ] F0-U6 - UI S1/S2/S7
 - [ ] F0-U7 - phase close (p99 login bench, >= 12 authn tests)
 - [ ] F1-V1 ... F1-V7 - profile layer, widget registry, layout engine, migration, wizard, close
@@ -50,3 +50,23 @@ workspace tests, node --test tests/ui, check-docs-sync).
   - Comando: `cargo clippy -p nexus-gateway -p nexus-core --all-targets --locked -- -D warnings`
   - Resultado: exit 0 (re-run by the parent).
 - Nota: `AppState.authn` is `Option<Arc<tokio::sync::Mutex<AuthStore>>>` because `rusqlite::Connection` is `Send` but not `Sync` (axum requires `Clone + Send + Sync`); a failed open only warns and the auth routes answer 503. The session TTL is a 24 h constant (no `[authn]` TTL knob yet). The duplicate (tenant, email) -> 409 path is tested at module level because the public API always mints a fresh tenant id. `ui/api.js` gained the four auth helpers so the route-coverage contract keeps every gateway route referenced by the dashboard.
+
+### F0-U4 - middleware AuthContext + per-route role matrix
+
+- Criterio: the local U3 extractor becomes `session_auth` middleware producing `AuthContext`; roles are a typed enum; `ROUTE_ROLES` is the single authoritative per-route table; the legacy bearer token mode stays intact.
+  - Comando: `cargo test -p nexus-gateway --test authn_routes --locked`
+  - Resultado: ok. 18 passed; 0 failed (10 U3 + 8 new: no token, non-`nxs_` token, bogus `nxs_` token, expired, revoked, disabled user, `me` identity from the context incl. touch, Owner-only route 403 for Auditor / 200 for Owner, unknown DB role rejected).
+- Criterio: unit tests and clippy clean on the crate.
+  - Comando: `cargo test -p nexus-gateway --lib authn --locked`; `cargo clippy -p nexus-gateway --all-targets --locked -- -D warnings`
+  - Resultado: 33 passed; 0 failed; clippy exit 0 (re-run by the parent).
+- Nota: `AuthContext` carries `tenant_name` and `session_id`; time/TTL helpers live in `authn::sessions`; `authn/` must not depend on `routes/` (shared error helpers are in `authn/context.rs`); an unknown role in the database is a 401 fail closed with a warn log; the bearer middleware stays outermost and the session layer runs inside it; a missing store answers 503. `Role` (Owner/Operator/Verifier/Auditor) serializes lowercase and `as_str` returns the exact `users.role` CHECK values.
+
+### F0-U5 - tenant admin routes
+
+- Criterio: Owner-only tenant administration scoped to the caller's tenant: `GET /admin/authn/users`, `POST /admin/authn/users` (201, Argon2id, invalid role 400, duplicate email 409), `PATCH /admin/authn/users/{id}` (role/disabled; 404 cross-tenant with no existence leak; disabling revokes sessions; 409 for the last enabled owner), `POST /admin/authn/users/{id}/revoke-sessions` (`{revoked}`).
+  - Comando: `cargo test -p nexus-gateway --test authn_admin --locked`
+  - Resultado: ok. 11 passed; 0 failed.
+- Criterio: store unit tests, route table, UI route contract and clippy clean.
+  - Comando: `cargo test -p nexus-gateway --lib authn --locked`; `cargo test -p nexus-gateway --test authn_routes --locked`; `node --test tests/ui`; `cargo clippy -p nexus-gateway --all-targets --locked -- -D warnings`
+  - Resultado: 40 passed / 0 failed; 18 passed / 0 failed; UI tests pass; clippy exit 0 (all re-run by the parent).
+- Nota: a PATCH with neither role nor disabled is a no-op returning the current user (200); `update_user` is one transactional store method so the last-owner check and the session revocation commit atomically; the admin email check is non-empty only (register keeps its stricter @ check); `conflict(detail)` gives duplicate-email and last-owner 409s one error shape.

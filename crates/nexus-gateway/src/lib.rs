@@ -28,9 +28,11 @@ use std::time::Duration;
 use axum::{
     http::StatusCode,
     middleware,
-    routing::{get, post},
+    routing::{get, patch, post},
     Router,
 };
+
+use authn::context::{require_role, session_auth, ANY_ROLE, OWNER_ONLY};
 use tower_http::{
     cors::CorsLayer, limit::RequestBodyLimitLayer, timeout::TimeoutLayer, trace::TraceLayer,
 };
@@ -45,6 +47,39 @@ pub const MAX_REQUEST_BODY_BYTES: usize = 10 * 1024 * 1024;
 /// it by [`build_app`], because tower-resilience's typed errors and the retry
 /// layer's `Clone` bound do not compose with `Router::layer`.
 pub fn build_router(state: AppState) -> Router {
+    // Session-authenticated routes. They stay inside the bearer-protected
+    // router (the legacy middleware is unchanged); within it, `session_auth`
+    // resolves the `nxs_` token into an `AuthContext` and `require_role`
+    // enforces the matrix documented in `authn::context::ROUTE_ROLES`.
+    let session_authed = Router::new()
+        .route(
+            "/v1/auth/logout",
+            post(routes::authn::logout).layer(middleware::from_fn(require_role(ANY_ROLE))),
+        )
+        .route(
+            "/v1/auth/me",
+            get(routes::authn::me).layer(middleware::from_fn(require_role(ANY_ROLE))),
+        )
+        // Tenant administration: Owner-only, and always scoped to the
+        // caller's tenant inside the handlers.
+        .route(
+            "/admin/authn/users",
+            get(routes::admin_authn::list_users)
+                .post(routes::admin_authn::create_user)
+                .layer(middleware::from_fn(require_role(OWNER_ONLY))),
+        )
+        .route(
+            "/admin/authn/users/{id}",
+            patch(routes::admin_authn::update_user)
+                .layer(middleware::from_fn(require_role(OWNER_ONLY))),
+        )
+        .route(
+            "/admin/authn/users/{id}/revoke-sessions",
+            post(routes::admin_authn::revoke_user_sessions)
+                .layer(middleware::from_fn(require_role(OWNER_ONLY))),
+        )
+        .route_layer(middleware::from_fn_with_state(state.clone(), session_auth));
+
     let protected = Router::new()
         .route("/ready", get(routes::ready::handler))
         .route("/metrics", get(routes::metrics::handler))
@@ -134,8 +169,7 @@ pub fn build_router(state: AppState) -> Router {
             "/admin/acp-hub/sync",
             post(routes::acp_hub::sync_registry_handler),
         )
-        .route("/v1/auth/logout", post(routes::authn::logout))
-        .route("/v1/auth/me", get(routes::authn::me))
+        .merge(session_authed)
         .layer(middleware::from_fn_with_state(
             state.clone(),
             middleware_auth::auth_middleware,
