@@ -1,0 +1,19 @@
+/*
+ * Component layer entry (§3.1): one file per component under components/.
+ * Imported by layers.css inside layer(components), so these imports inherit that layer.
+ */
+@import url("./components/button.css");
+@import url("./components/field.css");
+@import url("./components/segmented.css");
+@import url("./components/badge.css");
+@import url("./components/panel.css");
+@import url("./components/table.css");
+@import url("./components/nav.css");
+@import url("./components/palette.css");
+@import url("./components/dialog.css");
+@import url("./components/toast.css");
+@import url("./components/feedback.css");
+@import url("./components/stat.css");
+@import url("./components/hash.css");
+@import url("./components/steps.css");
+@import url("./components/gridcard.css");

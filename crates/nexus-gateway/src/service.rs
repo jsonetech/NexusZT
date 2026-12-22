@@ -254,11 +254,14 @@ async fn serve_gateway(
     // Bound and about to serve: only now is the service running.
     let _ = events.send(Event::Ready);
 
-    axum::serve(listener, app.into_make_service())
-        .with_graceful_shutdown(async {
-            let _ = stop.await;
-        })
-        .await
-        .context("serving gateway")?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(async {
+        let _ = stop.await;
+    })
+    .await
+    .context("serving gateway")?;
     Ok(())
 }

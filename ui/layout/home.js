@@ -29,20 +29,40 @@ import {
 } from "./resolver.js";
 import { describeValidation, validateLayoutDocument } from "./validator.js";
 
-/** The migrated sections of the legacy dashboard, in page order. */
-export const LEGACY_HOME_WIDGETS = Object.freeze(["seal.form", "history.table"]);
+/**
+ * The migrated sections of the legacy dashboard, in the order the legacy home
+ * shows them: the M1 widgets first, then the M2 extraction of the remaining
+ * sections of the page. Every id here has a renderer in ui/widgets/renderers.js.
+ */
+export const LEGACY_HOME_WIDGETS = Object.freeze([
+  "seal.form",
+  "history.table",
+  "kpi.counter",
+  "anchor.status",
+  "tenant.keys",
+  "admin.users",
+  "nav.quick",
+]);
+
+/** Whether a manifest admits `role` (the same rule the layout validator uses). */
+export function admitsRole(manifest, role) {
+  if (!role || !Array.isArray(manifest?.roles) || manifest.roles.length === 0) return true;
+  return manifest.roles.some((admitted) => String(admitted).toLowerCase() === String(role).toLowerCase());
+}
 
 /**
  * The legacy home layout (profile = null): the migrated widgets sized from
  * their manifests and packed at the breakpoint's column count - the same shape
- * `normalizeLayoutAnswer` gives a gateway layout. Pure, so the legacy
- * composition is tested without a DOM.
+ * `normalizeLayoutAnswer` gives a gateway layout. `role` filters the widgets
+ * the way the profile resolver does (an Owner-only section is not composed for
+ * another role). Pure, so the legacy composition is tested without a DOM.
  */
-export function legacyLayoutWidgets(registry, breakpoint = "desktop") {
+export function legacyLayoutWidgets(registry, breakpoint = "desktop", { role = null } = {}) {
   const columns = columnsFor(breakpoint);
   const positioned = storesPositions(breakpoint);
   const entries = LEGACY_HOME_WIDGETS.map((widgetId) => {
     const manifest = manifestFor(registry, widgetId);
+    if (!admitsRole(manifest, role)) return null;
     const min = manifest?.minSize ?? { w: 1, h: 1 };
     const size = manifest?.defaultSize ?? { w: 4, h: 4 };
     return {
@@ -64,7 +84,7 @@ export function legacyLayoutWidgets(registry, breakpoint = "desktop") {
       breakpoint,
     };
   });
-  return packWidgets(entries, { columns });
+  return packWidgets(entries.filter(Boolean), { columns });
 }
 
 function downloadJson(filename, data) {
@@ -87,14 +107,17 @@ function downloadJson(filename, data) {
  * Options: `host`, `profile`, `profileId`, `legacy` (profile = null: the
  * migrated sections as the legacy home), `identity`, `renderers` (Map of
  * widgetId to `mount(container, ctx)`), `api` (gateway helpers handed to the
- * renderers), `onSwitchView(viewId, label)`, `onLogout`, `onSettings`. Returns
- * `{ refresh, destroy, getBreakpoint, getLayout }`; `refresh` resolves to false
- * when the gateway answers the legacy shape in profile mode.
+ * renderers), `fetchLayout` (the resolver call, injectable for tests),
+ * `onSwitchView(viewId, label)`, `onLogout`, `onSettings`. Returns
+ * `{ refresh, destroy, getBreakpoint, getLayout, getWidgetHandle, notify }`;
+ * `refresh` resolves to false when the gateway answers the legacy shape in
+ * profile mode.
  */
 export function mountWidgetHome(options) {
   const { host, profile, profileId, identity, legacy = false } = options;
   const renderers = options.renderers ?? new Map();
   const api = options.api ?? {};
+  const fetchLayout = options.fetchLayout ?? fetchResolvedLayout;
   const vocab = createVocab(profile?.vocabulary ?? {});
   const capabilities = new Set(profile?.capabilities?.items ?? []);
   const role = String(identity?.role ?? "");
@@ -106,6 +129,7 @@ export function mountWidgetHome(options) {
   let filteredCapability = null;
   let toolbar = null;
   let resizeTimer = null;
+  const widgetBoundaries = new Map();
 
   host.replaceChildren();
   host.classList.add("nx-home-view");
@@ -179,10 +203,27 @@ export function mountWidgetHome(options) {
     toolbar.sourcePill.textContent = `${vocab("grid.source", "Source:")} ${sourceLabel(resolved.source, vocab)}`;
     toolbar.sourcePill.dataset.source = resolved.source;
     renderHidden();
+    const admitted = admittedWidgets(resolved.widgets);
     const widgets = filteredCapability
-      ? resolved.widgets.filter((widget) => widget.capability === filteredCapability)
-      : resolved.widgets;
+      ? admitted.filter((widget) => widget.capability === filteredCapability)
+      : admitted;
     grid.setWidgets(widgets);
+  }
+
+  /**
+   * Defense in depth over the gateway's resolution (blueprint UI §7): a widget
+   * is only mounted when the active profile enables its capability and the
+   * role is admitted by its manifest. The legacy home has no profile; its
+   * composition is already filtered by role.
+   */
+  function admittedWidgets(widgets) {
+    if (legacy || !profile) return widgets;
+    return widgets.filter((widget) => {
+      const manifest = manifestFor(registry, widget.widgetId);
+      if (!manifest) return true;
+      if (!capabilities.has(manifest.capability)) return false;
+      return admitsRole(manifest, role);
+    });
   }
 
   function renderHidden() {
@@ -218,13 +259,13 @@ export function mountWidgetHome(options) {
         profileId: null,
         breakpoint,
         source: "legacy",
-        widgets: legacyLayoutWidgets(registry, breakpoint),
+        widgets: legacyLayoutWidgets(registry, breakpoint, { role }),
         hidden: [],
       };
       renderLayout();
       return true;
     }
-    const answer = await fetchResolvedLayout({ profileId, breakpoint });
+    const answer = await fetchLayout({ profileId, breakpoint });
     if (!answer.ok) {
       setStatus(`${vocab("grid.load_failed", "The layout could not be loaded:")} ${answer.error}`);
       return false;
@@ -413,7 +454,7 @@ export function mountWidgetHome(options) {
   }
 
   function mountCard(widget, container) {
-    mountWidget({
+    const boundary = mountWidget({
       container,
       widgetId: widget.widgetId,
       vocab,
@@ -447,6 +488,8 @@ export function mountWidgetHome(options) {
         });
       },
     });
+    widgetBoundaries.set(widget.widgetId, boundary);
+    return boundary;
   }
 
   function placeholder(widget) {
@@ -495,7 +538,18 @@ export function mountWidgetHome(options) {
     refresh,
     getBreakpoint: () => breakpoint,
     getLayout: () => resolved,
+    /** The widgets the grid actually mounted (after the admission gate). */
+    getWidgets: () => grid.getWidgets(),
+    /** The mounted widget's handle (from its renderer), or null. */
+    getWidgetHandle(widgetId) {
+      return widgetBoundaries.get(widgetId)?.getHandle?.() ?? null;
+    },
+    /** A shell notification, for loaders whose widget is not mounted. */
+    notify(notification) {
+      return shell.notifications.notify(notification);
+    },
     destroy() {
+      widgetBoundaries.clear();
       window.removeEventListener("resize", onResize);
       if (resizeTimer) clearTimeout(resizeTimer);
       grid.destroy();

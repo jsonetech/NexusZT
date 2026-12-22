@@ -21,7 +21,9 @@ workspace tests, node --test tests/ui, check-docs-sync).
 - [x] F1-V2 - widget registry (`ui/widgets/*/manifest.json`, `scripts/ui/build-registry.mjs`, `ui/registry.json`)
 - [x] F1-V3a - layout backend (resolver user > role > profile, `GET/PUT /v1/ui/layout`, reset, export/import, `user_layouts`/`role_layouts`)
 - [x] F1-V3b - shell + grid engine (drag/resize pointer + keyboard)
-- [x] F1-V4 - legacy home migration (`seal.form`, `history.table`, DOM snapshot); F1-V5 ... F1-V7 pending
+- [x] F1-V4 - legacy home migration (`seal.form`, `history.table`, DOM snapshot)
+- [x] F1-V5a - M2 extract (kpi.counter, anchor.status, nav.quick, admin.users, tenant.keys; migrated-sections snapshot)
+- [x] F1-V5b - M3 profiles active + old inline path removed (8-case composition test); F1-V6 ... F1-V7 pending
 
 ## Verification evidence
 
@@ -145,3 +147,37 @@ workspace tests, node --test tests/ui, check-docs-sync).
   - Comando: `node --test tests/ui`; `cargo test -p nexus-gateway --locked`
   - Resultado: 108 tests, 108 pass, 0 fail (13 nuevos: mini-DOM, captura del baseline, snapshot y contrato de los renderers); gateway 350 passed / 0 failed / 2 ignored.
 - Nota: el baseline se capturó mecánicamente de `ui/index.html` ANTES de migrar y el test verifica que el fixture siga igual a una captura fresca (no se puede editar a mano); normalizaciones documentadas (whitespace entre tags, quoting/escape de atributos, orden de atributos, entidades; sin valores dinámicos porque los outputs mutables se capturan en su texto inicial). Coexistencia con ids duplicados durante M1 (el código viejo se elimina en M2); el home legacy es read-only y compone el layout localmente en vez de llamar a `GET /v1/ui/layout`; el guard de montaje acepta también el token estático; el mount a nivel browser no tiene test de Node (necesita navegador real) pero sí lo tienen su parte pura y ambos DOM de widgets.
+
+### F1-V5a - M2 extract to widgets
+
+- Criterio: el resto del catálogo con sección DOM real migrado a widgets, con el snapshot de DOM extendido y el código viejo conservado (M3 lo elimina).
+  - Comando: `node --test tests/ui`; `cargo test -p nexus-gateway --locked`
+  - Resultado: 123 tests, 123 pass, 0 fail (15 nuevos); gateway 350 passed / 0 failed / 2 ignored; clippy 0; fmt 0 diffs.
+- Nota: 5 renderers nuevos (kpi.counter, anchor.status, nav.quick, admin.users, tenant.keys) llevan a 7 los widgets del home legacy y `LEGACY_HOME_WIDGETS` filtra por rol del manifest; el fixture M1 quedó byte-idéntico. Normalización nueva documentada: se descartan los atributos `on*` inline porque el CSP los prohíbe y los widgets usan `addEventListener`. Widgets diferidos sin sección real hoy (history.timeline, chart.series, export.button, verify.upload/result, offline.queue/sync.status, profile.summary/admin.profile, audit.export, info.claim/help.panel, capture.quick) son entregables de F2-F7. `admin.users`/`tenant.keys` montan inertes en el home legacy hasta que exista el data resolver del shell.
+
+### F1-V5b - M3 profiles active
+
+- Criterio: perfiles activos (haccp/ai-act) con el home compuesto desde `GET /v1/ui/layout` y renderers reales; código inline viejo eliminado solo con los snapshots verdes; 100% de los widgets con UI actual migrados.
+  - Comando: `node --test tests/ui`; `cargo test -p nexus-gateway --locked`
+  - Resultado: 131 tests, 131 pass, 0 fail (también en el Node 22 requerido); gateway 350 passed / 0 failed / 2 ignored; clippy 0; fmt 0 diffs.
+- Nota: `ui/index.html` −99 líneas (las 7 secciones inline eliminadas) más su wiring inline en `app.js`; los loaders sobreviven (KPI pinta el handle `kpi.counter`; el admin de tenant pinta `admin.users`/`tenant.keys`; la consola O3 reusa el diálogo de `history.table`; la verificación de recibos tiene su propio `acp-verify-out`); gate de admisión §7 (capacidad + rol del manifest) en `home.js`; el test de composición monta el home real para haccp/ai-act × 4 roles (8 casos). Los fixtures M1/M2 no se tocaron ni regeneraron; la aserción “el baseline coincide con index.html” se invirtió a “las secciones inline ya no están” porque M3 las elimina por diseño.
+
+## R0/R1 (BLUEPRINT v3.0)
+
+- [x] R0a - plano operador separado + roles explícitos en sellado/chat/MCP + test que enumera el router (R0.1-R0.2)
+- [x] R0b - registro cerrado por defecto, CORS allowlist, IP real con XFF solo de proxy confiable, claves duplicadas sobre cuerpo crudo, slug único de tenant (R0.3-R0.7)
+- [x] R1a - escritor serializado entre hilos y procesos + UNIQUE por cadena + head en memoria + idempotencia
+- [x] R1b - log y clave por tenant, redacción veraz, runbook de log corrupto
+- [x] R1c - kind_code 7 = DomainAttestation (contrato permanente, usado por los esquemas HACCP)
+
+Evidencia: `crates/nexus-gateway/tests/audit_regression.rs` reproduce H1/H2/H3/H5/H7 en rojo sobre 6aad99d. Tras R0a: H1 y H2 pasan (spot-check del parent: 2 passed / 3 failed, los 3 restantes son R0b/R1) y `route_policy` 4/4 (el test enumera las 54 rutas del router y falla si alguna no tiene política). `cargo test -p nexus-gateway --locked --no-fail-fast` solo falla en los 3 tests de audit pendientes (esperado); clippy 0; UI 158/158. Una expectativa de test cambió legítimamente: una sesión que leía /metrics ahora espera 403 (antes afirmaba la fuga H1).
+
+R0b: `audit_regression` 4/5 (solo queda el sellado concurrente, R1); `cargo test -p nexus-gateway --locked --no-fail-fast` 384 passed / 1 failed / 2 ignored; UI 159/159; clippy 0; fmt 0; nexus-core 37 passed. Config nuevo bajo `[gateway]`: `allow_registration` (false), `cors_allowed_origins` (vacío), `trusted_proxies` (vacío). Migraciones 4 (invitations, token `nxi_` hasheado, un solo uso, atado a email) y 5 (`tenants.slug` único con backfill determinista); login resuelve id > slug > nombre y rechaza nombres ambiguos; X-Forwarded-For solo desde proxy confiable y el límite de login también es por cuenta; claves duplicadas rechazadas sobre el cuerpo crudo antes de firmar. Desvíos documentados: excepción de bootstrap del primer Owner, bloqueo por cuenta (429 en vez de 401), slug nullable (límite de SQLite), paso completo en el runner de migraciones, entradas XFF no-IP ignoradas.
+
+R1a: `audit_regression` 5/5 (re-verificado por el parent: 5 passed en 15 s), escritor serializado con Mutex por log + ledger SQLite sidecar `BEGIN IMMEDIATE` (PK `(log_id, session_id, seq)`, índice único de idempotencia, fila de head); la secuencia se reserva antes del append durable y se revierte si falla; `idempotency_key` opcional en `POST /v1/acp/receipt` con fingerprint del payload (replay devuelve la respuesta original; payload distinto -> 409). `cargo test -p nexus-gateway --no-fail-fast`: 390 passed / 2 ignored / 0 failed; nexus-acp + nexus-acp-nexus 142 passed; clippy 0; fmt 0. Desvíos: PK por cadena en vez de `UNIQUE(log_id, seq)` literal, recuperación del head lazy en el primer sello, head refrescado desde el ledger, historial de idempotencia solo en el sidecar (documentado), test de dos procesos con dos conexiones SQLite, signer no cacheado.
+
+R1b: `audit_regression` 5/5 y `tenant_isolation` 1/1 (spot-check del parent); gateway 406 passed / 2 ignored / 0 failed; nexus-auth + nexus-acp + nexus-acp-nexus 164 passed; clippy 0; fmt 0. Layout: `<state_dir>` legado en su lugar + `tenants/<id>/` con log, ledger, signing key, data key y payload store por tenant. Redacción veraz: `attestationCommitment = HMAC-SHA-256(salt, canonical)` con el salt sellado dentro del ciphertext del sidecar (borrar la fila destruye salt y payload); el campo `gap` de AuditGap ya no lleva la declaración en claro. Nueva ruta `GET /v1/acp/receipts` (tenant plane). `/v1/tenant/keys` sirve la clave del tenant (scope tenant) y 404 hasta el primer sello. Residuales documentados: `request_hash` sin salt en el ledger de idempotencia y una fila huérfana cifrada si falla el append al ledger.
+
+R1c: kind 7 = DomainAttestation en el registry permanente (code/from_code, validación v1.2, sellado Owner/Operator, opción en el Control Center, fila del README); los 3 esquemas HACCP sellan end-to-end (`the_haccp_profile_schemas_seal_end_to_end`, con `haccp.traceability.v1` agregado) y `compliance_map` apunta a 7. `cargo test -p nexus-acp -p nexus-gateway`: 534 passed / 0 failed / 2 ignored; audit_regression 5/5; clippy 0; fmt 0. La única falla de UI era pre-existente (`GET /v1/acp/receipts` sin referencia en el dashboard) y se cerró con el helper `listTenantReceipts` en api.js - UI en verde otra vez.
+
+Pendiente para cerrar R1 por completo (criterios de salida del blueprint aún sin evidencia): 10.000 sellos desde 32 hilos y 2 procesos, test de corte a mitad de escritura, y bench de p99 < 50 ms con 100.000 recibos.

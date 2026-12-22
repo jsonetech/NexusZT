@@ -1,0 +1,381 @@
+//! Route policy: the single authority for who may call each gateway route.
+//!
+//! Every route `build_router` registers is classified into exactly one
+//! [`Plane`]:
+//!
+//! - [`Plane::Public`]: served without credentials (health, the dashboard and
+//!   its static assets, the auth entry points).
+//! - [`Plane::Operator`]: global administration of the installation. Only the
+//!   configured static operator token; no tenant session reaches it, whatever
+//!   its role.
+//! - [`Plane::Tenant`]: session-scoped. A session needs one of the roles the
+//!   entry lists ([`crate::authn::context::ANY_ROLE`],
+//!   [`crate::authn::context::OWNER_ONLY`], ...).
+//!
+//! The table is deny-by-default: [`guard`] refuses a route it does not classify
+//! instead of letting it through, and the router test enumerates `lib.rs` so a
+//! route cannot be added without an entry here.
+//!
+//! The static bearer token stays the operator credential (legacy operator
+//! mode): operator routes always admit it, and tenant routes that predate
+//! sessions keep admitting it through [`RoutePolicy::operator_token`]. It
+//! carries no tenant identity, so routes that read an [`AuthContext`] require
+//! a session.
+//!
+//! Policies are keyed by the route template (`MatchedPath`), not by method:
+//! no registered path has a method-dependent policy today, and the router test
+//! fails if the policy of a path ever needs to differ per method.
+
+use axum::{
+    extract::{MatchedPath, Request},
+    middleware::Next,
+    response::Response,
+};
+
+use crate::authn::{
+    context::{forbidden, unauthorized, AuthContext, ANY_ROLE, OWNER_ONLY},
+    roles::Role,
+};
+
+/// Which authentication plane a route belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Plane {
+    /// No credential: health, the dashboard, its assets, the auth entry points.
+    Public,
+    /// Global administration: the static operator token only.
+    Operator,
+    /// Session-scoped: a session with one of the listed roles.
+    Tenant,
+}
+
+/// The roles allowed to seal a receipt into the attestation log.
+pub const SEAL_ROLES: &[Role] = &[Role::Owner, Role::Operator];
+
+/// One route's classification.
+#[derive(Debug, Clone, Copy)]
+pub struct RoutePolicy {
+    /// The axum route template, exactly as `build_router` registers it.
+    pub route: &'static str,
+    /// The plane the route belongs to.
+    pub plane: Plane,
+    /// Roles admitted for a tenant session; empty outside [`Plane::Tenant`].
+    pub roles: &'static [Role],
+    /// Whether the static operator token is admitted (legacy operator mode).
+    pub operator_token: bool,
+}
+
+/// A public route: no credential.
+const fn public(route: &'static str) -> RoutePolicy {
+    RoutePolicy {
+        route,
+        plane: Plane::Public,
+        roles: &[],
+        operator_token: false,
+    }
+}
+
+/// An operator route: the static operator token, never a session.
+const fn operator(route: &'static str) -> RoutePolicy {
+    RoutePolicy {
+        route,
+        plane: Plane::Operator,
+        roles: &[],
+        operator_token: true,
+    }
+}
+
+/// A tenant route that requires a session: the static token has no identity.
+const fn tenant(route: &'static str, roles: &'static [Role]) -> RoutePolicy {
+    RoutePolicy {
+        route,
+        plane: Plane::Tenant,
+        roles,
+        operator_token: false,
+    }
+}
+
+/// A tenant route that also keeps the legacy operator token (it does not read
+/// an [`AuthContext`], so the token without a session can still serve it).
+const fn tenant_legacy(route: &'static str, roles: &'static [Role]) -> RoutePolicy {
+    RoutePolicy {
+        route,
+        plane: Plane::Tenant,
+        roles,
+        operator_token: true,
+    }
+}
+
+/// The classification of every route the gateway registers.
+///
+/// This is the only route matrix: roles and planes live here as data, and a
+/// route absent from this table is unreachable through [`guard`].
+pub static ROUTE_POLICIES: &[RoutePolicy] = &[
+    // Public: mounted outside the bearer layer.
+    public("/"),
+    public("/ui"),
+    public("/ui/"),
+    public("/ui/{*path}"),
+    public("/fonts/{*path}"),
+    public("/brand/{*path}"),
+    public("/assets/{*path}"),
+    public("/health"),
+    public("/v1/auth/register"),
+    public("/v1/auth/login"),
+    // Operator: global administration, metrics and readiness.
+    operator("/ready"),
+    operator("/metrics"),
+    operator("/admin/errors"),
+    operator("/admin/arbiter"),
+    operator("/admin/arbiter/preview"),
+    operator("/admin/arbiter/toggle"),
+    operator("/admin/overview"),
+    operator("/admin/network"),
+    operator("/admin/browsers"),
+    operator("/admin/acp/receipts"),
+    operator("/admin/acp/violations"),
+    operator("/admin/acp/receipts/verify"),
+    operator("/admin/acp/correlation"),
+    operator("/admin/acp/posture"),
+    operator("/admin/acp/review/queue"),
+    operator("/admin/acp/review/ack"),
+    operator("/admin/acp/review/decide"),
+    operator("/admin/acp-hub/agents"),
+    operator("/admin/acp-hub/agents/{id}/toggle"),
+    operator("/admin/acp-hub/agents/{id}/mode"),
+    operator("/admin/acp-hub/agents/{id}/install"),
+    operator("/admin/acp-hub/config"),
+    operator("/admin/acp-hub/presets"),
+    operator("/admin/acp-hub/sync"),
+    // Tenant: session-scoped, the static token has no identity here.
+    tenant("/v1/auth/me", ANY_ROLE),
+    tenant("/v1/auth/logout", ANY_ROLE),
+    tenant("/v1/invitations", OWNER_ONLY),
+    tenant("/admin/authn/users", OWNER_ONLY),
+    tenant("/admin/authn/users/{id}", OWNER_ONLY),
+    tenant("/admin/authn/users/{id}/revoke-sessions", OWNER_ONLY),
+    tenant("/v1/tenant/keys", OWNER_ONLY),
+    tenant("/v1/profile", ANY_ROLE),
+    tenant("/v1/profile/catalog", ANY_ROLE),
+    tenant("/admin/tenants/{id}/profile", OWNER_ONLY),
+    tenant("/v1/ui/layout", ANY_ROLE),
+    tenant("/v1/ui/layout/reset", ANY_ROLE),
+    tenant("/v1/ui/layout/export", ANY_ROLE),
+    tenant("/v1/ui/layout/import", ANY_ROLE),
+    // The caller's own receipt log: resolved from the session tenant, so
+    // there is nothing to name another tenant's log with.
+    tenant("/v1/acp/receipts", ANY_ROLE),
+    // Tenant: legacy routes, the operator token is still admitted.
+    tenant_legacy("/v1/models", ANY_ROLE),
+    tenant_legacy("/v1/landmarks/latest", ANY_ROLE),
+    tenant_legacy("/v1/landmarks/standalone", ANY_ROLE),
+    tenant_legacy("/v1/landmarks/{tree_size}", ANY_ROLE),
+    tenant_legacy("/v1/acp/receipt", SEAL_ROLES),
+    tenant_legacy("/v1/chat/completions", ANY_ROLE),
+    tenant_legacy("/v1/mcp", ANY_ROLE),
+];
+
+/// The policy of `route` (the matched route template), if it is classified.
+#[must_use]
+pub fn policy_for(route: &str) -> Option<&'static RoutePolicy> {
+    ROUTE_POLICIES.iter().find(|policy| policy.route == route)
+}
+
+/// What the policy decides for one request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    /// The request may reach the handler.
+    Allow,
+    /// The caller is authenticated but not admitted (403).
+    Forbidden,
+    /// The route needs a session and the request has none (401).
+    Unauthorized,
+}
+
+/// Decides `policy` for a request whose session role is `session` (`None` when
+/// the bearer middleware admitted the static operator token).
+#[must_use]
+pub fn decide(policy: &RoutePolicy, session: Option<Role>) -> Access {
+    match (policy.plane, session) {
+        (Plane::Public, _) => Access::Allow,
+        // The operator token was validated by the bearer middleware; a
+        // session is a tenant identity and never reaches this plane.
+        (Plane::Operator, None) => Access::Allow,
+        (Plane::Operator, Some(_)) => Access::Forbidden,
+        (Plane::Tenant, Some(role)) => {
+            if policy.roles.contains(&role) {
+                Access::Allow
+            } else {
+                Access::Forbidden
+            }
+        }
+        (Plane::Tenant, None) => {
+            if policy.operator_token {
+                Access::Allow
+            } else {
+                Access::Unauthorized
+            }
+        }
+    }
+}
+
+/// Enforces [`ROUTE_POLICIES`] after [`crate::authn::context::session_auth`].
+///
+/// It reads the matched route template from the request extensions and the
+/// resolved session (if any) from the [`AuthContext`]. A route with no policy
+/// entry is refused for everyone: deny by default.
+pub async fn guard(request: Request, next: Next) -> Response {
+    let Some(policy) = request
+        .extensions()
+        .get::<MatchedPath>()
+        .and_then(|matched| policy_for(matched.as_str()))
+    else {
+        // Fail closed: an unclassified route is unreachable.
+        return forbidden();
+    };
+    let session = request
+        .extensions()
+        .get::<AuthContext>()
+        .map(|context| context.role);
+    match decide(policy, session) {
+        Access::Allow => next.run(request).await,
+        Access::Forbidden => forbidden(),
+        Access::Unauthorized => unauthorized(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_route_is_classified_once() {
+        let mut routes: Vec<&str> = ROUTE_POLICIES.iter().map(|policy| policy.route).collect();
+        let count = routes.len();
+        routes.sort_unstable();
+        routes.dedup();
+        assert_eq!(routes.len(), count, "each route appears once");
+    }
+
+    #[test]
+    fn the_planes_are_shaped_as_documented() {
+        for policy in ROUTE_POLICIES {
+            match policy.plane {
+                Plane::Public => {
+                    assert!(
+                        policy.roles.is_empty(),
+                        "{}: public routes have no roles",
+                        policy.route
+                    );
+                    assert!(
+                        !policy.operator_token,
+                        "{}: public routes need no token",
+                        policy.route
+                    );
+                }
+                Plane::Operator => {
+                    assert!(
+                        policy.roles.is_empty(),
+                        "{}: no session reaches the operator plane",
+                        policy.route
+                    );
+                    assert!(
+                        policy.operator_token,
+                        "{}: the operator token is the credential",
+                        policy.route
+                    );
+                }
+                Plane::Tenant => {
+                    assert!(
+                        !policy.roles.is_empty(),
+                        "{}: a tenant route admits some role",
+                        policy.route
+                    );
+                    for role in policy.roles {
+                        assert!(
+                            Role::ALL.contains(role),
+                            "{}: unknown role {role}",
+                            policy.route
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_session_never_reaches_the_operator_plane() {
+        for policy in ROUTE_POLICIES
+            .iter()
+            .filter(|policy| policy.plane == Plane::Operator)
+        {
+            for role in Role::ALL {
+                assert_eq!(
+                    decide(policy, Some(role)),
+                    Access::Forbidden,
+                    "{} as {role}",
+                    policy.route
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_session_reaches_only_its_role_in_the_tenant_plane() {
+        for policy in ROUTE_POLICIES
+            .iter()
+            .filter(|policy| policy.plane == Plane::Tenant)
+        {
+            for role in Role::ALL {
+                let expected = if policy.roles.contains(&role) {
+                    Access::Allow
+                } else {
+                    Access::Forbidden
+                };
+                assert_eq!(
+                    decide(policy, Some(role)),
+                    expected,
+                    "{} as {role}",
+                    policy.route
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn sealing_is_owner_or_operator_only() {
+        let seal = policy_for("/v1/acp/receipt").expect("the seal route is classified");
+        assert_eq!(seal.plane, Plane::Tenant);
+        for (role, expected) in [
+            (Role::Owner, Access::Allow),
+            (Role::Operator, Access::Allow),
+            (Role::Verifier, Access::Forbidden),
+            (Role::Auditor, Access::Forbidden),
+        ] {
+            assert_eq!(decide(seal, Some(role)), expected, "{role}");
+        }
+    }
+
+    #[test]
+    fn the_operator_token_keeps_its_legacy_routes_and_loses_the_sessions() {
+        for policy in ROUTE_POLICIES {
+            if policy.plane == Plane::Operator || policy.operator_token {
+                assert_eq!(decide(policy, None), Access::Allow, "{}", policy.route);
+            }
+        }
+        for route in [
+            "/v1/auth/me",
+            "/v1/auth/logout",
+            "/admin/authn/users",
+            "/v1/tenant/keys",
+        ] {
+            let policy = policy_for(route).expect("classified");
+            assert_eq!(decide(policy, None), Access::Unauthorized, "{route}");
+        }
+    }
+
+    #[test]
+    fn an_unclassified_route_has_no_policy() {
+        assert!(policy_for("/admin/not-a-route").is_none());
+        assert!(policy_for("").is_none());
+    }
+}

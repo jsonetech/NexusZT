@@ -10,6 +10,15 @@ token = "${NEXUS_ZT_TOKEN}"
 # 503 with Retry-After instead of waiting. Other routes are not limited.
 max_concurrent_requests = 100
 request_timeout_secs = 120
+# Registration is closed by default: only the first Owner of an empty
+# installation and invited users can register. Set true to allow anyone.
+allow_registration = false
+# Cross-origin origins admitted by CORS (exact match). Empty = no cross-origin
+# access at all.
+cors_allowed_origins = []
+# Reverse proxies whose X-Forwarded-For header is trusted for the client
+# address. Empty = the header is ignored.
+trusted_proxies = []
 
 [browser]
 ephemeral = true

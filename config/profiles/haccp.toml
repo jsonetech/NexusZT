@@ -61,10 +61,11 @@ nav = [
 ]
 
 # Payload schemas of this profile. `kind_code` is a nexus-acp ReceiptKind
-# wire code (2 = observation).
+# wire code (7 = domain attestation): the sealing endpoint accepts it for an
+# Owner or Operator, so every schema here can be sealed.
 [[payload_schemas]]
 id = "haccp.temperature.v1"
-kind_code = 2
+kind_code = 7
 fields = [
   { name = "milli_celsius", type = "int", required = true, unit = "mC" },
   { name = "sensor_id", type = "string", required = true, max_len = 64 },
@@ -74,16 +75,26 @@ fields = [
 
 [[payload_schemas]]
 id = "haccp.cleaning.v1"
-kind_code = 2
+kind_code = 7
 fields = [
   { name = "area", type = "string", required = true, max_len = 64 },
   { name = "agent", type = "string", required = true, max_len = 64 },
   { name = "done", type = "bool", required = true },
 ]
 
+[[payload_schemas]]
+id = "haccp.traceability.v1"
+kind_code = 7
+fields = [
+  { name = "supplier", type = "string", required = true, max_len = 64 },
+  { name = "lot", type = "string", required = true, max_len = 64 },
+  { name = "received_milli_celsius", type = "int", required = true, unit = "mC" },
+  { name = "status", type = "enum", required = true, values = ["accepted", "rejected", "quarantine"] },
+]
+
 # Regulatory traceability: which rule maps to which sealed evidence.
 [[compliance_map]]
 rule = "EU 852/2004 Annex II"
-kind_code = 2
+kind_code = 7
 schema_id = "haccp.temperature.v1"
 fields = ["milli_celsius", "stage"]

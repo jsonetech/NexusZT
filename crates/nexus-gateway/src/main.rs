@@ -92,13 +92,21 @@ async fn main() -> Result<()> {
     tracing::info!(%addr, "gateway listening");
 
     // With span export active, stop gracefully on Ctrl+C so the exporter can
-    // be flushed; without it, serve exactly as before.
+    // be flushed; without it, serve exactly as before. The connect info is what
+    // lets the login rate limit see the real peer address.
     let served = if otel::is_enabled() {
-        axum::serve(listener, app.into_make_service())
-            .with_graceful_shutdown(shutdown_signal())
-            .await
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .with_graceful_shutdown(shutdown_signal())
+        .await
     } else {
-        axum::serve(listener, app.into_make_service()).await
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
     };
     // Flush spans buffered by the OTLP exporter on both the clean and the
     // error exit path; with no endpoint configured this is a no-op.

@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-fd6eba24.js";
+            window.path_to_searchindex_js = "searchindex-3bedbde1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1673633e.js"></script>
@@ -256,7 +256,7 @@
 <p>See <a href="#diagrams-graphviz">Diagrams</a> for the rendered architecture graphs.</p>
 <h3 id="request-and-observability-lifecycle"><a class="header" href="#request-and-observability-lifecycle">Request and observability lifecycle</a></h3>
 <ol>
-<li><strong>Ingress:</strong> <code>build_app</code> wraps the router in <code>ResilientService</code>, but only <code>POST /v1/chat/completions</code> gets the concurrency limit (<code>503</code> over <code>gateway.max_concurrent_requests</code>), the circuit breaker and the time limiter. Inside the router: <code>RequestBodyLimitLayer</code> (10 MiB) → <code>TimeoutLayer</code> → <code>TraceLayer</code> → <code>CorsLayer</code> → routing. All routes except <code>/</code>, <code>/ui*</code>, <code>/fonts/*</code>, <code>/brand/*</code>, <code>/assets/*</code> and <code>/health</code> require the Bearer token.</li>
+<li><strong>Ingress:</strong> <code>build_app</code> wraps the router in <code>ResilientService</code>, but only <code>POST /v1/chat/completions</code> gets the concurrency limit (<code>503</code> over <code>gateway.max_concurrent_requests</code>), the circuit breaker and the time limiter. Inside the router: <code>RequestBodyLimitLayer</code> (10 MiB) → <code>TimeoutLayer</code> → <code>TraceLayer</code> → <code>CorsLayer</code> (<code>gateway.cors_allowed_origins</code>, empty by default: no cross-origin access) → routing. All routes except <code>/</code>, <code>/ui*</code>, <code>/fonts/*</code>, <code>/brand/*</code>, <code>/assets/*</code> and <code>/health</code> require the Bearer token.</li>
 <li><strong>Context optimization</strong> (opt-in headers <code>x-preprocess-structured: true</code> or <code>x-format-arbiter: true</code>): <code>scan_segments</code> isolates prose from fenced JSON/YAML blocks; <code>FormatArbiter</code> in <code>AppState</code> shares <code>TtlCache</code>, <code>AuditLog</code> and <code>RecentErrorsRing</code>, updating <code>CacheMetrics</code> for <code>GET /metrics</code>.</li>
 <li><strong>Budget and execution:</strong> <code>BudgetGuard</code> reserves estimated tokens per <code>user_id</code> before calling <code>NvidiaKimiClient</code> (<code>nexus-providers</code>) or <code>NexusAgent</code>, wrapped in retry middleware.</li>
 <li><strong>Durable ledger:</strong> completed model replies are persisted via <code>DurableBackend::run_step</code>.</li>

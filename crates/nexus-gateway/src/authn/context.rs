@@ -3,8 +3,10 @@
 //!
 //! These layers sit inside the gateway bearer middleware (`middleware_auth`),
 //! which stays unchanged: [`session_auth`] resolves an `nxs_` session token
-//! into an [`AuthContext`], and [`require_role`] admits only the roles that
-//! [`ROUTE_ROLES`] assigns to the route.
+//! into an [`AuthContext`], and the router's route policy
+//! ([`crate::policy::guard`]) decides which plane and roles may reach each
+//! route. [`require_role`] remains the standalone role primitive for routers
+//! built around a single guarded route.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -54,47 +56,26 @@ pub const ANY_ROLE: &[Role] = &Role::ALL;
 /// Only owners: tenant administration routes.
 pub const OWNER_ONLY: &[Role] = &[Role::Owner];
 
-/// Roles admitted by each session-authenticated route.
-///
-/// This table is the single authority for the session role matrix: the
-/// router wires each route with exactly the roles listed here (see
-/// `build_router`), and a session-authenticated route is not added without a
-/// row.
-pub const ROUTE_ROLES: &[(&str, &[Role])] = &[
-    ("GET /v1/auth/me", ANY_ROLE),
-    ("POST /v1/auth/logout", ANY_ROLE),
-    ("GET /admin/authn/users", OWNER_ONLY),
-    ("POST /admin/authn/users", OWNER_ONLY),
-    ("PATCH /admin/authn/users/{id}", OWNER_ONLY),
-    ("POST /admin/authn/users/{id}/revoke-sessions", OWNER_ONLY),
-    ("GET /v1/tenant/keys", OWNER_ONLY),
-    ("GET /v1/profile", ANY_ROLE),
-    ("GET /v1/profile/catalog", ANY_ROLE),
-    ("PUT /admin/tenants/{id}/profile", OWNER_ONLY),
-    ("GET /v1/ui/layout", ANY_ROLE),
-    ("PUT /v1/ui/layout", ANY_ROLE),
-    ("POST /v1/ui/layout/reset", ANY_ROLE),
-    ("GET /v1/ui/layout/export", ANY_ROLE),
-    ("PUT /v1/ui/layout/import", ANY_ROLE),
-];
-
 /// Authenticates `Authorization: Bearer nxs_...` and inserts the resolved
 /// [`AuthContext`] into the request extensions.
 ///
-/// A missing, malformed, expired or revoked token answers 401 with a JSON
-/// body; a stored role outside [`Role`] is rejected the same way instead of
-/// defaulting. An accepted request touches its session, pushing the expiry one
-/// idle time-to-live forward.
+/// It runs inside the gateway bearer middleware, which has already accepted
+/// the credential: a request without an `nxs_` token (the static operator
+/// token) passes through untouched, and the route policy decides what it may
+/// reach. A malformed, expired or revoked session token answers 401 with a
+/// JSON body; a stored role outside [`Role`] is rejected the same way instead
+/// of defaulting. An accepted request touches its session, pushing the expiry
+/// one idle time-to-live forward.
 pub async fn session_auth(
     State(state): State<AppState>,
     mut request: Request,
     next: Next,
 ) -> Response {
     let Some(token) = bearer_token(request.headers()) else {
-        return unauthorized();
+        return next.run(request).await;
     };
     if !token.starts_with(sessions::TOKEN_PREFIX) {
-        return unauthorized();
+        return next.run(request).await;
     }
     let Some(store) = state.authn.as_ref() else {
         return authn_unavailable();
@@ -222,7 +203,7 @@ fn bearer_token(headers: &HeaderMap) -> Option<&str> {
 }
 
 /// 401 for a request without a usable session.
-fn unauthorized() -> Response {
+pub(crate) fn unauthorized() -> Response {
     (
         StatusCode::UNAUTHORIZED,
         Json(json!({ "error": "unauthorized" })),
@@ -231,7 +212,7 @@ fn unauthorized() -> Response {
 }
 
 /// 403 for an authenticated request whose role is not admitted.
-fn forbidden() -> Response {
+pub(crate) fn forbidden() -> Response {
     (StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden" }))).into_response()
 }
 
@@ -275,21 +256,6 @@ mod tests {
             bearer_token(&headers_with("Bearer nxs_abc")),
             Some("nxs_abc")
         );
-    }
-
-    #[test]
-    fn the_role_matrix_is_well_formed() {
-        let mut routes: Vec<&str> = ROUTE_ROLES.iter().map(|(route, _)| *route).collect();
-        let count = routes.len();
-        routes.sort_unstable();
-        routes.dedup();
-        assert_eq!(routes.len(), count, "each route appears once");
-        for (route, roles) in ROUTE_ROLES {
-            assert!(!roles.is_empty(), "{route} admits nobody");
-            for role in *roles {
-                assert!(Role::ALL.contains(role), "{route}: unknown role {role}");
-            }
-        }
     }
 
     #[test]

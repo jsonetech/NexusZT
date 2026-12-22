@@ -1,7 +1,8 @@
-// A minimal DOM for the widget tests: only the surface the M1 widget renderers
-// use - createElement, append, textContent, attributes, classList and id lookup
-// - plus a deterministic serializer. It is not a browser: there is no HTML
-// parsing, no layout, no event bubbling and no CSS.
+// A minimal DOM for the widget tests: the surface the widget renderers, the
+// shell and the grid touch - createElement, append, textContent, attributes,
+// classList, style, dataset, document fragments, id lookup and document-level
+// listeners - plus a deterministic serializer. It is not a browser: there is
+// no HTML parsing, no layout, no event bubbling and no CSS.
 
 /** Escapes the characters that end a text run in the serialized form. */
 function escapeText(value) {
@@ -88,6 +89,45 @@ const REFLECTED_STRING_PROPERTIES = [
   "target",
 ];
 
+/** The attribute behind a `dataset` key: `widgetId` <-> `data-widget-id`. */
+function datasetAttribute(key) {
+  return `data-${String(key).replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+}
+
+/** A document fragment: appended children are flattened into its parent. */
+class MiniFragment {
+  constructor(ownerDocument) {
+    this.ownerDocument = ownerDocument;
+    this.nodeType = 11;
+    this.parentNode = null;
+    this.childNodes = [];
+  }
+
+  appendChild(node) {
+    if (node && node.nodeType === 11) {
+      for (const child of [...node.childNodes]) this.appendChild(child);
+      return this;
+    }
+    if (node.parentNode) node.parentNode.removeChild(node);
+    this.childNodes.push(node);
+    node.parentNode = this;
+    return node;
+  }
+
+  append(...nodes) {
+    for (const node of nodes) this.appendChild(node);
+  }
+
+  removeChild(node) {
+    const index = this.childNodes.indexOf(node);
+    if (index >= 0) {
+      this.childNodes.splice(index, 1);
+      node.parentNode = null;
+    }
+    return node;
+  }
+}
+
 class MiniElement {
   constructor(ownerDocument, tagName) {
     this.ownerDocument = ownerDocument;
@@ -99,6 +139,29 @@ class MiniElement {
     this._attributes = new Map();
     this._listeners = new Map();
     this._classList = new MiniClassList(this);
+    // `dataset` is a live view over the data-* attributes; `style` only needs
+    // to accept assignments (the mini DOM has no layout).
+    const element = this;
+    this.dataset = new Proxy(
+      {},
+      {
+        get: (_, key) => element.getAttribute(datasetAttribute(key)) ?? undefined,
+        set: (_, key, value) => {
+          element.setAttribute(datasetAttribute(key), String(value));
+          return true;
+        },
+        has: (_, key) => element.hasAttribute(datasetAttribute(key)),
+        deleteProperty: (_, key) => {
+          element.removeAttribute(datasetAttribute(key));
+          return true;
+        },
+      },
+    );
+    this.style = {
+      setProperty(name, value) {
+        this[name] = String(value);
+      },
+    };
   }
 
   get attributes() {
@@ -243,6 +306,10 @@ class MiniElement {
   }
 
   appendChild(node) {
+    if (node && node.nodeType === 11) {
+      for (const child of [...node.childNodes]) this.appendChild(child);
+      return this;
+    }
     if (node.parentNode) node.parentNode.removeChild(node);
     this.childNodes.push(node);
     node.parentNode = this;
@@ -323,6 +390,10 @@ class MiniElement {
   close() {
     this.removeAttribute("open");
   }
+
+  focus() {
+    this.ownerDocument.activeElement = this;
+  }
 }
 
 for (const name of REFLECTED_STRING_PROPERTIES) {
@@ -344,16 +415,40 @@ for (const name of REFLECTED_STRING_PROPERTIES) {
  */
 export function createDocument() {
   const byId = new Map();
+  const documentListeners = new Map();
   const document = {
     _byId: byId,
+    activeElement: null,
     createElement(tagName) {
       return new MiniElement(document, tagName);
     },
     createTextNode(data) {
       return new MiniText(document, data);
     },
+    createDocumentFragment() {
+      return new MiniFragment(document);
+    },
     getElementById(id) {
       return byId.get(String(id)) ?? null;
+    },
+    addEventListener(type, listener) {
+      const key = String(type);
+      const listeners = documentListeners.get(key) ?? [];
+      if (!listeners.includes(listener)) listeners.push(listener);
+      documentListeners.set(key, listeners);
+    },
+    removeEventListener(type, listener) {
+      const key = String(type);
+      documentListeners.set(
+        key,
+        (documentListeners.get(key) ?? []).filter((entry) => entry !== listener),
+      );
+    },
+    dispatchEvent(event) {
+      for (const listener of [...(documentListeners.get(String(event.type)) ?? [])]) {
+        listener.call(document, event);
+      }
+      return true;
     },
   };
   document.body = document.createElement("body");

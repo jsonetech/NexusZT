@@ -1,0 +1,42 @@
+/*
+ * NexusZT design primitives (§4.1, §6.1).
+ * This is the only file in ui/design/ allowed to hold literals (§3.4).
+ * tokens.sys.css is the only reader of --ref-* (§3.3); components never use them.
+ */
+:root {
+  /* Color (§4.1) */
+  --ref-carbon-950: #06090e; --ref-carbon-900: #0e1218; --ref-carbon-850: #141922; --ref-carbon-800: #1c2330;
+  --ref-paper-200: #e8edf3; --ref-paper-100: #f2f5f9; --ref-paper-0: #ffffff;
+  --ref-ink-50: #f1f7ff; --ref-ink-300: #9ab4d0; --ref-ink-500: #768da8;
+  --ref-ink-900: #0b1220; --ref-ink-800: #152033; --ref-ink-700: #1e293b;
+  --ref-steel-500: #6b7c96; --ref-steel-600: #64748b;
+  --ref-cobalt-300: #38bdf8; --ref-cobalt-600: #2563eb; --ref-cobalt-700: #1d4ed8; --ref-cobalt-800: #1e40af; --ref-cobalt-link: #0b4fcb;
+  --ref-green-400: #3fb950; --ref-green-800: #125f29;
+  --ref-amber-400: #f59e0b; --ref-amber-800: #7a4900;
+  --ref-red-300: #ff8e86; --ref-red-800: #a11f15;
+  --ref-blue-200: #afc6ff;
+  --ref-line-on-dark: rgba(196, 214, 236, 0.16);
+  --ref-line-on-light: rgba(11, 18, 32, 0.12);
+
+  /* Color used by the high-contrast theme, print and overlays (§15, §17, §27.1) */
+  --ref-black: #000000;
+  --ref-hc-cyan: #9fe0ff; --ref-hc-green: #7dff9a; --ref-hc-amber: #ffd24a; --ref-hc-red: #ff9d97;
+  --ref-violet-800: #5b21b6;
+  --ref-scrim: rgba(0, 0, 0, 0.66);
+
+  /* Space, base 4 px (§6.1) */
+  --ref-space-1: 4px; --ref-space-2: 8px; --ref-space-3: 12px; --ref-space-4: 16px;
+  --ref-space-5: 24px; --ref-space-6: 32px; --ref-space-7: 48px; --ref-space-8: 64px;
+
+  /* Shape (§6.1, §6.4) */
+  --ref-radius-control: 8px; --ref-radius-panel: 12px; --ref-radius-shell: 20px; --ref-radius-pill: 999px;
+
+  /* Depth (§6.1) */
+  --ref-z-sticky: 10; --ref-z-dropdown: 20; --ref-z-overlay: 30; --ref-z-dialog: 40; --ref-z-toast: 50;
+  --ref-elevation-1: 0 1px 2px rgba(0,0,0,.45);
+  --ref-elevation-2: 0 12px 32px rgba(0,0,0,.45);
+
+  /* Motion (§9) */
+  --ref-dur-fast: 120ms; --ref-dur-base: 240ms; --ref-dur-seal: 420ms;
+  --ref-ease: cubic-bezier(.25,.8,.25,1); --ref-ease-settle: cubic-bezier(.22,1,.36,1);
+}

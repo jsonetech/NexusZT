@@ -337,6 +337,18 @@ pub struct GatewayConfig {
     pub max_concurrent_requests: usize,
     /// Per-request timeout, in seconds.
     pub request_timeout_secs: u64,
+    /// Whether `POST /v1/auth/register` accepts self-registration. `false` (the default)
+    /// admits only the first Owner of an empty installation (bootstrap) and users with
+    /// an invitation; everyone else gets a typed 403.
+    pub allow_registration: bool,
+    /// Origins admitted by CORS (`scheme://host[:port]`, exact match). Empty (the
+    /// default) denies every cross-origin request: the browser gets no
+    /// `Access-Control-Allow-Origin` header.
+    pub cors_allowed_origins: Vec<String>,
+    /// Addresses (IP literals) of reverse proxies whose `X-Forwarded-For` header is
+    /// trusted for the client address. Empty (the default): the header is ignored and
+    /// the connection's peer address is the client.
+    pub trusted_proxies: Vec<String>,
 }
 
 /// Browser pool settings.
@@ -567,6 +579,9 @@ impl fmt::Debug for GatewayConfig {
             token,
             max_concurrent_requests,
             request_timeout_secs,
+            allow_registration,
+            cors_allowed_origins,
+            trusted_proxies,
         } = self;
         f.debug_struct("GatewayConfig")
             .field("host", host)
@@ -574,6 +589,9 @@ impl fmt::Debug for GatewayConfig {
             .field("token", &Redacted::of(token))
             .field("max_concurrent_requests", max_concurrent_requests)
             .field("request_timeout_secs", request_timeout_secs)
+            .field("allow_registration", allow_registration)
+            .field("cors_allowed_origins", cors_allowed_origins)
+            .field("trusted_proxies", trusted_proxies)
             .finish()
     }
 }
@@ -629,6 +647,9 @@ impl Default for GatewayConfig {
             token: String::new(),
             max_concurrent_requests: 100,
             request_timeout_secs: 120,
+            allow_registration: false,
+            cors_allowed_origins: Vec::new(),
+            trusted_proxies: Vec::new(),
         }
     }
 }
@@ -930,6 +951,8 @@ impl ExpandEnv for GatewayConfig {
     fn expand_env(&mut self) -> Result<(), ConfigError> {
         self.host.expand_env()?;
         self.token.expand_env()?;
+        self.cors_allowed_origins.expand_env()?;
+        self.trusted_proxies.expand_env()?;
         Ok(())
     }
 }
@@ -1203,6 +1226,18 @@ mod tests {
         assert_eq!(config.gateway.port, 3002);
         assert_eq!(config.gateway.max_concurrent_requests, 100);
         assert_eq!(config.gateway.request_timeout_secs, 120);
+        assert!(
+            !config.gateway.allow_registration,
+            "registration is closed by default"
+        );
+        assert!(
+            config.gateway.cors_allowed_origins.is_empty(),
+            "no cross-origin access by default"
+        );
+        assert!(
+            config.gateway.trusted_proxies.is_empty(),
+            "no proxy is trusted by default"
+        );
         assert!(config.browser.ephemeral);
         assert_eq!(config.browser.max_contexts_per_user, 5);
         assert!(config.network.wireguard.is_none());
@@ -1211,6 +1246,40 @@ mod tests {
             config.auth.master_key_source,
             MasterKeySource::Keyring
         ));
+    }
+
+    #[test]
+    fn the_exposure_controls_are_read_from_the_gateway_section() {
+        let source = r#"
+[gateway]
+allow_registration = true
+cors_allowed_origins = ["https://console.example"]
+trusted_proxies = ["10.0.0.1"]
+"#;
+        let config: Config = toml::from_str(source).expect("valid TOML");
+        assert!(config.gateway.allow_registration);
+        assert_eq!(
+            config.gateway.cors_allowed_origins,
+            vec!["https://console.example".to_owned()]
+        );
+        assert_eq!(config.gateway.trusted_proxies, vec!["10.0.0.1".to_owned()]);
+        // The rest of the section keeps its defaults.
+        assert_eq!(config.gateway.port, 3002);
+    }
+
+    #[test]
+    fn the_gateway_debug_shows_no_secret_and_the_exposure_controls() {
+        let gateway = GatewayConfig {
+            token: "super-secret".to_owned(),
+            allow_registration: true,
+            cors_allowed_origins: vec!["https://console.example".to_owned()],
+            ..GatewayConfig::default()
+        };
+        let shown = format!("{gateway:?}");
+        assert!(!shown.contains("super-secret"), "{shown}");
+        assert!(shown.contains("<redacted>"), "{shown}");
+        assert!(shown.contains("allow_registration: true"), "{shown}");
+        assert!(shown.contains("https://console.example"), "{shown}");
     }
 
     #[test]
@@ -1700,6 +1769,9 @@ port = 3002
 token = "${FULLVAR}"
 max_concurrent_requests = 100
 request_timeout_secs = 120
+allow_registration = true
+cors_allowed_origins = ["${FULLVAR}"]
+trusted_proxies = ["${FULLVAR}"]
 
 [browser]
 ephemeral = true

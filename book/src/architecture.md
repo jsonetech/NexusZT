@@ -83,7 +83,7 @@ See [Diagrams](./diagrams.md) for the rendered architecture graphs.
 
 ### Request and observability lifecycle
 
-1. **Ingress:** `build_app` wraps the router in `ResilientService`, but only `POST /v1/chat/completions` gets the concurrency limit (`503` over `gateway.max_concurrent_requests`), the circuit breaker and the time limiter. Inside the router: `RequestBodyLimitLayer` (10 MiB) → `TimeoutLayer` → `TraceLayer` → `CorsLayer` → routing. All routes except `/`, `/ui*`, `/fonts/*`, `/brand/*`, `/assets/*` and `/health` require the Bearer token.
+1. **Ingress:** `build_app` wraps the router in `ResilientService`, but only `POST /v1/chat/completions` gets the concurrency limit (`503` over `gateway.max_concurrent_requests`), the circuit breaker and the time limiter. Inside the router: `RequestBodyLimitLayer` (10 MiB) → `TimeoutLayer` → `TraceLayer` → `CorsLayer` (`gateway.cors_allowed_origins`, empty by default: no cross-origin access) → routing. All routes except `/`, `/ui*`, `/fonts/*`, `/brand/*`, `/assets/*` and `/health` require the Bearer token.
 2. **Context optimization** (opt-in headers `x-preprocess-structured: true` or `x-format-arbiter: true`): `scan_segments` isolates prose from fenced JSON/YAML blocks; `FormatArbiter` in `AppState` shares `TtlCache`, `AuditLog` and `RecentErrorsRing`, updating `CacheMetrics` for `GET /metrics`.
 3. **Budget and execution:** `BudgetGuard` reserves estimated tokens per `user_id` before calling `NvidiaKimiClient` (`nexus-providers`) or `NexusAgent`, wrapped in retry middleware.
 4. **Durable ledger:** completed model replies are persisted via `DurableBackend::run_step`.

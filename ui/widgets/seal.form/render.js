@@ -24,13 +24,15 @@
 
 /**
  * The ReceiptKind wire codes the dashboard offers (crates/nexus-acp receipt.rs:
- * 1 Decision, 3 AuditGap, 6 VerifiedCook). A caller may pass its own table as
- * `ctx.receiptKinds`, e.g. when a profile binds other kinds.
+ * 1 Decision, 3 AuditGap, 6 VerifiedCook, 7 DomainAttestation). A caller may
+ * pass its own table as `ctx.receiptKinds`, e.g. when a profile binds other
+ * kinds.
  */
 export const RECEIPT_KINDS = Object.freeze([
   Object.freeze({ code: 1, name: "Decision" }),
   Object.freeze({ code: 3, name: "AuditGap" }),
   Object.freeze({ code: 6, name: "VerifiedCook" }),
+  Object.freeze({ code: 7, name: "DomainAttestation" }),
 ]);
 
 const DEFAULT_VOCAB = (key, fallback) => fallback ?? key;

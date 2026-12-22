@@ -114,7 +114,7 @@ Every route is traced, subject to the configured timeout and limited to a 10 MiB
 | `GET /admin/acp/posture`, `GET /admin/acp/review/queue`, `POST /admin/acp/review/ack`, `POST /admin/acp/review/decide` | The verified `(E, I, A, K)` posture (read-only: it emits no receipt), the pending review evidence without agent recommendations, the reviewer's acknowledgement before the recommendation is revealed, and the forced-choice decision. |
 | `GET /admin/acp-hub/agents`, `POST /admin/acp-hub/agents/{id}/toggle`, `POST /admin/acp-hub/agents/{id}/mode`, `POST /admin/acp-hub/agents/{id}/install` | The ACP Hub catalog of coding agents, and enabling, switching mode of or installing one. |
 | `GET /v1/landmarks/latest`, `GET /v1/landmarks/{tree_size}`, `GET /v1/landmarks/standalone` | MTC landmark distribution: the newest landmark (honoring a client announcement and its freshness class), one landmark by tree size, and a two-signature standalone tree head for clients that cannot use landmarks. |
-| `POST /v1/acp/receipt` | Seal one attestation receipt into the ACP log: body `{kind_code, payload}` (kind 1 `Decision`, 3 `AuditGap` or 6 `VerifiedCook`; the payload must be canonical - integers and strings only). Returns the receipt id, leaf index, tree size, signature and previous hash. `400` for an unknown or non-attestable kind or a non-canonical payload, `503` when the log cannot be written (never an unsealed success). |
+| `POST /v1/acp/receipt` | Seal one attestation receipt into the ACP log: body `{kind_code, payload}` (kind 1 `Decision`, 3 `AuditGap`, 6 `VerifiedCook` or 7 `DomainAttestation`; the payload must be canonical - integers and strings only). Returns the receipt id, leaf index, tree size, signature and previous hash. `400` for an unknown or non-attestable kind or a non-canonical payload, `503` when the log cannot be written (never an unsealed success). |
 | `GET /admin/acp-hub/config`, `PUT /admin/acp-hub/config`, `POST /admin/acp-hub/presets`, `POST /admin/acp-hub/sync` | Read or replace `acp.json`, apply a policy preset, and refresh the registry. |
 
 The ACP endpoints read and write the ACP state directory; see [docs/deployment/self-hosted.md](docs/deployment/self-hosted.md) sections 9 to 11.
@@ -132,6 +132,9 @@ port = 3002
 token = "${NEXUS_ZT_TOKEN}" # the one required variable; the gateway will not start without it
 max_concurrent_requests = 100 # chat requests at once; the next gets 503 + Retry-After
 request_timeout_secs = 120
+allow_registration = false # closed by default: only the first Owner and invited users register
+cors_allowed_origins = [] # exact origins; empty = no cross-origin access
+trusted_proxies = [] # peers whose X-Forwarded-For is trusted; empty = header ignored
 
 [browser]
 ephemeral = true

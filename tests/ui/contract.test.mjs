@@ -2,12 +2,26 @@
 // nothing but a test notices when one side renames what the other reads.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { METRICS } from "../../ui/api.js";
 
 const read = (relative) => readFileSync(new URL(relative, import.meta.url), "utf8");
+
+// The migrated dashboard sections live in widget modules now, so the route
+// contract below has to read them too, not only the legacy page.
+const widgetScripts = (() => {
+  const walk = (dir) =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return walk(path);
+      return /\.m?js$/.test(entry.name) ? [readFileSync(path, "utf8")] : [];
+    });
+  return walk(fileURLToPath(new URL("../../ui/widgets/", import.meta.url)));
+})();
 
 // Every metric the gateway registers goes through `Opts::new("name", ...)` in this file.
 const CACHE_RS = "../../crates/nexus-context/src/format_arbiter/cache.rs";
@@ -60,6 +74,7 @@ test("every gateway route is referenced by the dashboard", () => {
     "../../ui/styles.css",
   ]
     .map(read)
+    .concat(widgetScripts)
     .join("\n");
   const missing = gateway_routes.filter((route) => {
     if (route === "/" || route === "/ui" || route === "/ui/") {
@@ -90,7 +105,7 @@ test("every gateway route is referenced by the dashboard", () => {
 
 test("every path the dashboard calls is served by the gateway", () => {
   // The other direction: a route deleted from the router while the UI still calls it.
-  const ui = ["../../ui/app.js", "../../ui/api.js"].map(read).join("\n");
+  const ui = ["../../ui/app.js", "../../ui/api.js"].map(read).concat(widgetScripts).join("\n");
   const called = new Set(
     [...ui.matchAll(/["'`](\/(?:admin|v1|health|ready|metrics)[^"'`]*)["'`]/g)].map((m) =>
       m[1].split("?")[0],

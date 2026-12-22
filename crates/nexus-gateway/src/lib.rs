@@ -10,7 +10,10 @@ pub mod lifecycle;
 pub mod logging;
 pub mod middleware_auth;
 pub mod otel;
+pub mod payload_store;
+pub mod policy;
 pub mod profile;
+mod receipt_ledger;
 pub mod resilience;
 pub mod response_cache;
 pub mod routes;
@@ -19,6 +22,7 @@ pub mod service;
 pub mod session_queue;
 pub mod smart_router;
 pub mod state;
+pub mod tenant_scope;
 pub mod tsa;
 
 pub use error::GatewayError;
@@ -28,19 +32,56 @@ pub use state::{AppState, Readiness, SubsystemState};
 use std::time::Duration;
 
 use axum::{
-    http::StatusCode,
+    http::{header, HeaderValue, Method, StatusCode},
     middleware,
     routing::{get, patch, post, put},
     Router,
 };
 
-use authn::context::{require_role, session_auth, ANY_ROLE, OWNER_ONLY};
+use authn::context::session_auth;
 use tower_http::{
-    cors::CorsLayer, limit::RequestBodyLimitLayer, timeout::TimeoutLayer, trace::TraceLayer,
+    cors::{AllowOrigin, CorsLayer},
+    limit::RequestBodyLimitLayer,
+    timeout::TimeoutLayer,
+    trace::TraceLayer,
 };
 
 /// Maximum accepted request body size (10 MiB).
 pub const MAX_REQUEST_BODY_BYTES: usize = 10 * 1024 * 1024;
+
+/// The CORS policy of the gateway.
+///
+/// Cross-origin access is off unless an origin is configured: with an empty
+/// `gateway.cors_allowed_origins` the browser gets no
+/// `Access-Control-Allow-Origin` header, so a foreign page cannot read the
+/// gateway or send a preflighted request to it. Each configured origin is
+/// admitted exactly, with the gateway's methods and the headers a client needs
+/// (the bearer credential and a JSON body).
+fn cors_layer(origins: &[String]) -> CorsLayer {
+    let allowed: Vec<HeaderValue> = origins
+        .iter()
+        .filter_map(|origin| match HeaderValue::from_str(origin.trim()) {
+            Ok(value) => Some(value),
+            Err(_) => {
+                tracing::warn!(origin = %origin, "ignoring an invalid CORS origin");
+                None
+            }
+        })
+        .collect();
+    if allowed.is_empty() {
+        return CorsLayer::new();
+    }
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::list(allowed))
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+        ])
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+}
 
 /// Build the gateway router with authentication, tracing, timeout and body-size limits.
 ///
@@ -49,101 +90,20 @@ pub const MAX_REQUEST_BODY_BYTES: usize = 10 * 1024 * 1024;
 /// it by [`build_app`], because tower-resilience's typed errors and the retry
 /// layer's `Clone` bound do not compose with `Router::layer`.
 pub fn build_router(state: AppState) -> Router {
-    // Session-authenticated routes. They stay inside the bearer-protected
-    // router (the legacy middleware is unchanged); within it, `session_auth`
-    // resolves the `nxs_` token into an `AuthContext` and `require_role`
-    // enforces the matrix documented in `authn::context::ROUTE_ROLES`.
-    let session_authed = Router::new()
-        .route(
-            "/v1/auth/logout",
-            post(routes::authn::logout).layer(middleware::from_fn(require_role(ANY_ROLE))),
-        )
-        .route(
-            "/v1/auth/me",
-            get(routes::authn::me).layer(middleware::from_fn(require_role(ANY_ROLE))),
-        )
-        // Tenant administration: Owner-only, and always scoped to the
-        // caller's tenant inside the handlers.
-        .route(
-            "/admin/authn/users",
-            get(routes::admin_authn::list_users)
-                .post(routes::admin_authn::create_user)
-                .layer(middleware::from_fn(require_role(OWNER_ONLY))),
-        )
-        .route(
-            "/admin/authn/users/{id}",
-            patch(routes::admin_authn::update_user)
-                .layer(middleware::from_fn(require_role(OWNER_ONLY))),
-        )
-        .route(
-            "/admin/authn/users/{id}/revoke-sessions",
-            post(routes::admin_authn::revoke_user_sessions)
-                .layer(middleware::from_fn(require_role(OWNER_ONLY))),
-        )
-        // The installation's ACP signing public key (kid + fingerprint).
-        .route(
-            "/v1/tenant/keys",
-            get(routes::admin_authn::tenant_keys)
-                .layer(middleware::from_fn(require_role(OWNER_ONLY))),
-        )
-        // Industry profiles: the tenant's active profile and the catalog any
-        // session may read; switching it is Owner-only and tenant-scoped.
-        .route(
-            "/v1/profile",
-            get(routes::profile::get_profile).layer(middleware::from_fn(require_role(ANY_ROLE))),
-        )
-        .route(
-            "/v1/profile/catalog",
-            get(routes::profile::get_profile_catalog)
-                .layer(middleware::from_fn(require_role(ANY_ROLE))),
-        )
-        .route(
-            "/admin/tenants/{id}/profile",
-            put(routes::profile::set_tenant_profile)
-                .layer(middleware::from_fn(require_role(OWNER_ONLY))),
-        )
-        // Layout engine (blueprint UI §2.2): every session manages its own
-        // layout; the server validates it against the active profile, the
-        // caller's role and the tenant's governance before persisting.
-        .route(
-            "/v1/ui/layout",
-            get(routes::ui_layout::get_layout)
-                .put(routes::ui_layout::put_layout)
-                .layer(middleware::from_fn(require_role(ANY_ROLE))),
-        )
-        .route(
-            "/v1/ui/layout/reset",
-            post(routes::ui_layout::reset_layout)
-                .layer(middleware::from_fn(require_role(ANY_ROLE))),
-        )
-        .route(
-            "/v1/ui/layout/export",
-            get(routes::ui_layout::export_layout)
-                .layer(middleware::from_fn(require_role(ANY_ROLE))),
-        )
-        .route(
-            "/v1/ui/layout/import",
-            put(routes::ui_layout::import_layout)
-                .layer(middleware::from_fn(require_role(ANY_ROLE))),
-        )
-        .route_layer(middleware::from_fn_with_state(state.clone(), session_auth));
-
+    // The cross-origin policy is read once: an empty allowlist denies every
+    // foreign origin.
+    let cors = cors_layer(&state.config.gateway.cors_allowed_origins);
+    // One bearer layer for every protected route: it accepts the configured
+    // static operator token (the legacy shared token, unchanged) or a live
+    // `nxs_` session token. Inside it, `session_auth` resolves a session into
+    // an `AuthContext` (the operator token passes through without one), and
+    // `policy::guard` enforces the plane and role matrix of
+    // `policy::ROUTE_POLICIES`: every route below is classified there, and an
+    // unclassified route is refused.
     let protected = Router::new()
+        // Operator plane: global administration of the installation.
         .route("/ready", get(routes::ready::handler))
         .route("/metrics", get(routes::metrics::handler))
-        .route("/v1/models", get(routes::models::handler))
-        .route("/v1/acp/receipt", post(routes::receipts::post_receipt))
-        .route("/v1/landmarks/latest", get(routes::landmarks::latest))
-        .route(
-            "/v1/landmarks/standalone",
-            get(routes::landmarks::standalone),
-        )
-        .route(
-            "/v1/landmarks/{tree_size}",
-            get(routes::landmarks::by_tree_size),
-        )
-        .route(resilience::MODEL_ROUTE, post(routes::chat::handler))
-        .route("/v1/mcp", post(routes::mcp::handler))
         .route("/admin/errors", get(routes::admin::errors_handler))
         .route("/admin/arbiter", get(routes::admin::arbiter_handler))
         .route(
@@ -217,13 +177,81 @@ pub fn build_router(state: AppState) -> Router {
             "/admin/acp-hub/sync",
             post(routes::acp_hub::sync_registry_handler),
         )
-        .merge(session_authed)
+        // Tenant plane: session-scoped routes that read the caller's identity.
+        .route("/v1/auth/logout", post(routes::authn::logout))
+        .route("/v1/auth/me", get(routes::authn::me))
+        // Invitations: an Owner admits a user while registration is closed.
+        .route(
+            "/v1/invitations",
+            post(routes::invitations::create_invitation),
+        )
+        .route(
+            "/admin/authn/users",
+            get(routes::admin_authn::list_users).post(routes::admin_authn::create_user),
+        )
+        .route(
+            "/admin/authn/users/{id}",
+            patch(routes::admin_authn::update_user),
+        )
+        .route(
+            "/admin/authn/users/{id}/revoke-sessions",
+            post(routes::admin_authn::revoke_user_sessions),
+        )
+        // The installation's ACP signing public key (kid + fingerprint).
+        .route("/v1/tenant/keys", get(routes::admin_authn::tenant_keys))
+        // Industry profiles: the tenant's active profile, the catalog any
+        // session may read, and the Owner-only switch.
+        .route("/v1/profile", get(routes::profile::get_profile))
+        .route(
+            "/v1/profile/catalog",
+            get(routes::profile::get_profile_catalog),
+        )
+        .route(
+            "/admin/tenants/{id}/profile",
+            put(routes::profile::set_tenant_profile),
+        )
+        // Layout engine (blueprint UI §2.2): every session manages its own
+        // layout; the server validates it against the active profile, the
+        // caller's role and the tenant's governance before persisting.
+        .route(
+            "/v1/ui/layout",
+            get(routes::ui_layout::get_layout).put(routes::ui_layout::put_layout),
+        )
+        .route("/v1/ui/layout/reset", post(routes::ui_layout::reset_layout))
+        .route(
+            "/v1/ui/layout/export",
+            get(routes::ui_layout::export_layout),
+        )
+        .route(
+            "/v1/ui/layout/import",
+            put(routes::ui_layout::import_layout),
+        )
+        // Tenant plane, legacy operator token admitted: these routes do not
+        // read an `AuthContext`, so the pre-session credential still serves
+        // them (legacy operator mode unchanged).
+        .route("/v1/models", get(routes::models::handler))
+        .route("/v1/landmarks/latest", get(routes::landmarks::latest))
+        .route(
+            "/v1/landmarks/standalone",
+            get(routes::landmarks::standalone),
+        )
+        .route(
+            "/v1/landmarks/{tree_size}",
+            get(routes::landmarks::by_tree_size),
+        )
+        .route("/v1/acp/receipt", post(routes::receipts::post_receipt))
+        .route("/v1/acp/receipts", get(routes::receipts::list_receipts))
+        .route(resilience::MODEL_ROUTE, post(routes::chat::handler))
+        .route("/v1/mcp", post(routes::mcp::handler))
+        .layer(middleware::from_fn(policy::guard))
+        .layer(middleware::from_fn_with_state(state.clone(), session_auth))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             middleware_auth::auth_middleware,
         ));
 
     Router::new()
+        // Public plane: no credential.
         .route("/", get(routes::ui::root_redirect))
         .route("/ui", get(routes::ui::index_handler))
         .route("/ui/", get(routes::ui::index_handler))
@@ -235,7 +263,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/auth/register", post(routes::authn::register))
         .route("/v1/auth/login", post(routes::authn::login))
         .merge(protected)
-        .layer(CorsLayer::permissive())
+        .layer(cors)
         .layer(TraceLayer::new_for_http())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,

@@ -45,7 +45,16 @@ fn random_hex(len: usize) -> String {
 /// Generates a fresh bearer token: `nxs_` plus 32 random bytes as hex.
 #[must_use]
 pub fn generate_token() -> String {
-    format!("{TOKEN_PREFIX}{}", random_hex(TOKEN_BYTES))
+    generate_prefixed_token(TOKEN_PREFIX)
+}
+
+/// Generates a fresh opaque token with `prefix` plus 32 random bytes as hex.
+///
+/// Used for the session tokens above and for other one-time secrets (the
+/// invitation tokens, `nxi_`), so every opaque credential is shaped the same.
+#[must_use]
+pub fn generate_prefixed_token(prefix: &str) -> String {
+    format!("{prefix}{}", random_hex(TOKEN_BYTES))
 }
 
 /// Returns the SHA-256 hex digest of `token`, the only form ever stored.
@@ -104,6 +113,14 @@ mod tests {
     #[test]
     fn two_tokens_differ() {
         assert_ne!(generate_token(), generate_token());
+    }
+
+    #[test]
+    fn a_prefixed_token_keeps_the_same_shape_under_its_own_prefix() {
+        let token = generate_prefixed_token("nxi_");
+        assert!(token.starts_with("nxi_"));
+        assert_eq!(token.len(), 4 + 64);
+        assert!(is_lowercase_hex(&token[4..]));
     }
 
     #[test]

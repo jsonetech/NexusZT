@@ -5,14 +5,20 @@
 //! failure leaves the database at the last applied version. A released
 //! migration is never edited: fix it with a new migration instead.
 
-use rusqlite::Connection;
+use rusqlite::{params, Connection};
+
+use super::slug;
 
 /// Schema version this build migrates the database to.
-pub const SCHEMA_VERSION: u32 = 3;
+pub const SCHEMA_VERSION: u32 = 5;
 
 struct Migration {
     version: u32,
     sql: &'static str,
+    /// Rust code that completes a migration SQL cannot express (a data
+    /// backfill that depends on the existing rows). Runs in the same
+    /// transaction, after `sql`, before the version bump.
+    complete: Option<fn(&Connection) -> rusqlite::Result<()>>,
 }
 
 /// Every migration, in ascending version order.
@@ -56,6 +62,7 @@ CREATE TABLE login_attempts (
     PRIMARY KEY (ip, email)
 );
 "#,
+        complete: None,
     },
     // F1-V1: the active industry profile of a tenant. NULL means the legacy
     // home with no profile; the id is validated against the profile catalog
@@ -63,6 +70,7 @@ CREATE TABLE login_attempts (
     Migration {
         version: 2,
         sql: "ALTER TABLE tenants ADD COLUMN profile_id TEXT;",
+        complete: None,
     },
     // F1-V3: server-side layout engine (blueprint UI §2.2 and §9). A user
     // layout is keyed by user, profile and breakpoint class; a role layout is
@@ -87,8 +95,56 @@ CREATE TABLE role_layouts (
     PRIMARY KEY (tenant_id, role)
 );
 "#,
+        complete: None,
+    },
+    // R0.3: invitations. Registration is closed by default; an Owner admits a
+    // user by invitation (one email, one role, one expiry). The token is
+    // stored only as a SHA-256 digest, like a session token.
+    Migration {
+        version: 4,
+        sql: r#"
+CREATE TABLE invitations (
+    id          TEXT PRIMARY KEY NOT NULL,
+    tenant_id   TEXT NOT NULL REFERENCES tenants(id),
+    email       TEXT NOT NULL,
+    role        TEXT NOT NULL CHECK (role IN ('owner', 'operator', 'verifier', 'auditor')),
+    token_hash  TEXT NOT NULL UNIQUE,
+    created_at  TEXT NOT NULL,
+    expires_at  TEXT NOT NULL,
+    consumed_at TEXT
+);
+CREATE INDEX invitations_tenant ON invitations(tenant_id);
+"#,
+        complete: None,
+    },
+    // R0.7: a unique tenant slug. The backfill below derives it from the
+    // existing name on purpose: existing tenants keep one deterministic
+    // handle each, collisions get a numeric suffix, and login can address a
+    // tenant that shares its display name with another.
+    Migration {
+        version: 5,
+        sql: "ALTER TABLE tenants ADD COLUMN slug TEXT;",
+        complete: Some(backfill_tenant_slugs),
     },
 ];
+
+/// Gives every pre-slug tenant a unique slug (oldest row keeps the base) and
+/// then adds the unique index that enforces it from now on.
+fn backfill_tenant_slugs(conn: &Connection) -> rusqlite::Result<()> {
+    let rows: Vec<(String, String)> = {
+        let mut statement = conn.prepare("SELECT id, name FROM tenants ORDER BY created_at, id")?;
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    for (id, name) in rows {
+        let slug = slug::unique_slug(conn, &name)?;
+        conn.execute(
+            "UPDATE tenants SET slug = ?2 WHERE id = ?1",
+            params![id, slug],
+        )?;
+    }
+    conn.execute_batch("CREATE UNIQUE INDEX tenants_slug ON tenants(slug);")
+}
 
 /// Applies every migration newer than the database's current `user_version`.
 ///
@@ -101,6 +157,9 @@ pub fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
     for migration in MIGRATIONS.iter().filter(|m| m.version > current) {
         let tx = conn.transaction()?;
         tx.execute_batch(migration.sql)?;
+        if let Some(complete) = migration.complete {
+            complete(&tx)?;
+        }
         tx.pragma_update(None, "user_version", migration.version)?;
         tx.commit()?;
     }
@@ -129,7 +188,7 @@ mod tests {
     #[test]
     fn every_version_is_listed_once_in_ascending_order() {
         let versions: Vec<u32> = MIGRATIONS.iter().map(|m| m.version).collect();
-        assert_eq!(versions, [1, 2, 3]);
+        assert_eq!(versions, [1, 2, 3, 4, 5]);
         assert_eq!(
             MIGRATIONS.last().map(|m| m.version),
             Some(SCHEMA_VERSION),
@@ -242,5 +301,78 @@ mod tests {
             orphan_tenant.is_err(),
             "a role layout needs an existing tenant"
         );
+    }
+
+    /// A database at schema version 3 (before invitations and slugs), with
+    /// tenants whose names collide once slugified.
+    fn version_three_database() -> Connection {
+        let conn = Connection::open_in_memory().expect("in-memory database");
+        for migration in &MIGRATIONS[..3] {
+            conn.execute_batch(migration.sql).expect("migration");
+        }
+        conn.pragma_update(None, "user_version", 3)
+            .expect("version bump");
+        for (id, name, created) in [
+            ("t-old", "Acme", "2026-01-01T00:00:00Z"),
+            ("t-mid", "Acme", "2026-01-02T00:00:00Z"),
+            ("t-new", "Acme!", "2026-01-03T00:00:00Z"),
+        ] {
+            conn.execute(
+                "INSERT INTO tenants (id, name, created_at) VALUES (?1, ?2, ?3)",
+                params![id, name, created],
+            )
+            .expect("seed tenant");
+        }
+        conn
+    }
+
+    #[test]
+    fn migrating_from_version_three_adds_invitations_and_backfills_unique_slugs() {
+        let mut conn = version_three_database();
+        migrate(&mut conn).expect("migrate");
+
+        // The oldest row keeps the base slug; the collisions get suffixes in
+        // (created_at, id) order.
+        let slugs: Vec<(String, String)> = {
+            let mut statement = conn
+                .prepare("SELECT id, slug FROM tenants ORDER BY created_at, id")
+                .expect("prepare");
+            let rows = statement
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .expect("query");
+            rows.collect::<rusqlite::Result<_>>().expect("collect")
+        };
+        assert_eq!(
+            slugs,
+            [
+                ("t-old".to_owned(), "acme".to_owned()),
+                ("t-mid".to_owned(), "acme-2".to_owned()),
+                ("t-new".to_owned(), "acme-3".to_owned()),
+            ]
+        );
+
+        // The unique index refuses a second "acme".
+        assert!(
+            conn.execute("UPDATE tenants SET slug = 'acme' WHERE id = 't-mid'", [])
+                .is_err(),
+            "two tenants cannot share a slug"
+        );
+
+        // The invitations table exists and needs its tenant.
+        let invitations: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'invitations'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("count");
+        assert_eq!(invitations, 1);
+        let orphan = conn.execute(
+            "INSERT INTO invitations (id, tenant_id, email, role, token_hash, created_at, expires_at) \
+             VALUES ('i1', 'missing', 'a@example.com', 'owner', 'hash', \
+                     '2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z')",
+            [],
+        );
+        assert!(orphan.is_err(), "an invitation needs an existing tenant");
     }
 }

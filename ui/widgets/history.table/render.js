@@ -76,12 +76,19 @@ export function mount(container, ctx = {}) {
   dialog.appendChild(form);
   container.append(trigger, dialog);
 
-  const onOpen = () => void openReceipts({ dialog, output }, { ...api, vocab });
+  const onOpen = () => {
+    // The violations console reuses this dialog and retitles it; opening the
+    // receipts always restores the widget's own title.
+    title.textContent = vocab("history.title", "ACP Ed25519 Audit Receipts");
+    void openReceipts({ dialog, output }, { ...api, vocab });
+  };
   const onClose = () => closeReceipts({ dialog });
   trigger.addEventListener("click", onOpen);
   close.addEventListener("click", onClose);
 
   return {
+    /** The dialog elements the legacy violations console shares. */
+    elements: { trigger, dialog, title, output },
     destroy() {
       trigger.removeEventListener("click", onOpen);
       close.removeEventListener("click", onClose);

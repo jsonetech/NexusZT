@@ -1,0 +1,13 @@
+/*
+ * NexusZT design system entry point (§3.2).
+ * The layer order is a contract: never reorder it. Anything outside a layer beats
+ * everything inside one, so legacy sheets enter whole with layer(), never halfway.
+ */
+@layer reset, tokens, base, layout, components, patterns, themes, utilities, print;
+@import url("./tokens.ref.css") layer(tokens);
+@import url("./tokens.sys.css") layer(tokens);
+@import url("./base.css") layer(base);
+@import url("./layout.css") layer(layout);
+@import url("./components.css") layer(components);
+@import url("./seal.css") layer(patterns);
+@import url("./print.css") layer(print);

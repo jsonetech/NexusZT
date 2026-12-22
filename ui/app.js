@@ -1,9 +1,11 @@
-import { METRICS, ackReviewItem, clearSession, encodeBase64Utf8, getAcpPosture, getIdentity, getProfile, getReviewQueue, getTenantKeys, gwRequest, listReceipts, listTenantUsers, loadSession, loadSettings, login, logout, parsePrometheusMetrics, registerAccount, revokeTenantUserSessions, saveSession, saveSettings, sealReceipt, submitReviewChoice, updateTenantUser } from "./api.js";
+import { METRICS, ackReviewItem, clearSession, createInvitation, encodeBase64Utf8, getAcpPosture, getIdentity, getProfile, getReviewQueue, getTenantKeys, gwRequest, listReceipts, listTenantUsers, loadSession, loadSettings, login, logout, parsePrometheusMetrics, registerAccount, revokeTenantUserSessions, saveSession, saveSettings, sealReceipt, submitReviewChoice, updateTenantUser } from "./api.js";
 import { mountWidgetHome } from "./layout/home.js";
+import { loadRegistry } from "./layout/registry.js";
 import { arbitrateOfflineWasm } from "./wasm_bridge.js";
-import { closeReceipts, openReceipts } from "./widgets/history.table/render.js";
+import { createProfileWizard } from "./wizard/profile-wizard.js";
+import { adminErrorCode, isOwnerRole } from "./widgets/admin.users/render.js";
 import { createWidgetRenderers } from "./widgets/renderers.js";
-import { sealAttestation } from "./widgets/seal.form/render.js";
+import { loadTenantKey } from "./widgets/tenant.keys/render.js";
 
 const $ = (id) => document.getElementById(id);
 const tauriInvoke = window.__TAURI__?.core?.invoke || null;
@@ -40,26 +42,19 @@ function setSubsystemState(id, text, level = levelForState(text)) {
   el.classList.add(`nx-state--${level}`);
 }
 
-/* KPI tile: `null` renders an explicit "No data" state that is visually distinct
- * from a measured zero (T11). */
-function renderKpi(valueId, noteId, value, format) {
-  const el = $(valueId);
-  if (!el) return;
-  const hasData = value !== null && value !== undefined && Number.isFinite(Number(value));
-  el.classList.toggle("is-empty", !hasData);
-  if (hasData) {
-    const formatted = format(Number(value));
-    el.textContent = formatted;
-    el.title = `Measured: ${formatted}`;
-  } else {
-    el.textContent = "No data";
-    el.title = "No data reported yet";
-  }
-  const note = $(noteId);
-  if (note) {
-    note.hidden = hasData;
-    if (!hasData) note.textContent = "No data yet";
-  }
+/* KPI values: loaded once per refresh, painted into the kpi.counter widget of
+ * the home (the HUD markup moved there in M3). The widget keeps the explicit
+ * "No data" state distinct from a measured zero (T11); this file only holds
+ * the last loaded figures so a late widget mount can still show them. */
+const latestHud = { tokens: null, hits: null, ratio: null, o3: null };
+
+function paintHudWidget() {
+  const hud = widgetHome?.getWidgetHandle("kpi.counter");
+  if (!hud) return;
+  hud.set("tokens", latestHud.tokens);
+  hud.set("hits", latestHud.hits);
+  hud.set("ratio", latestHud.ratio, (v) => `${v.toFixed(1)}%`);
+  hud.set("o3", latestHud.o3);
 }
 
 /* Key/value list mirror of the KPI data: "no data" instead of a fake zero. */
@@ -80,7 +75,8 @@ function setO3ViolationCount(count) {
     if (hasData) setPill(pill, `O3 Violations: ${count}`, count > 0 ? "err" : "ok");
     else setPill(pill, "O3 Violations: unavailable", "warn");
   }
-  renderKpi("hud-o3", "hud-o3-note", hasData ? count : null, (v) => String(v));
+  latestHud.o3 = hasData ? count : null;
+  paintHudWidget();
 }
 
 /* Gateway link indicator: colour is always paired with visible text (T5). */
@@ -218,7 +214,7 @@ async function initWidgetHome() {
     profileId: legacy ? null : answer.json.profileId,
     identity: loadSession().identity,
     renderers: createWidgetRenderers(),
-    api: { sealReceipt, listReceipts },
+    api: { gwRequest, listReceipts, listTenantUsers, revokeTenantUserSessions, sealReceipt, updateTenantUser },
     onSwitchView: (viewId, label) => switchView(viewId, label),
     onLogout: submitLogout,
     onSettings: () => $("open-settings-btn")?.click(),
@@ -234,6 +230,7 @@ async function initWidgetHome() {
   }
   if (mounted) {
     ensureHomeNav();
+    paintHudWidget();
     // A legacy tenant keeps its current landing view; Home is one click away.
     if (!legacy) switchView("home", "Home");
   } else {
@@ -407,18 +404,16 @@ async function refreshAll() {
     setKvValue("m-anchor-pending", m ? (m["anchor_pending_total"] ?? null) : null);
     setKvValue("m-hit-ratio", hitRatioPct, (v) => v.toFixed(3));
 
-    renderKpi("hud-tokens", "hud-tokens-note", tokensSaved, (v) => String(v));
-    renderKpi("hud-hits", "hud-hits-note", cacheHits, (v) => String(v));
-    renderKpi("hud-ratio", "hud-ratio-note", hitRatioPct, (v) => `${v.toFixed(1)}%`);
+    latestHud.tokens = tokensSaved;
+    latestHud.hits = cacheHits;
+    latestHud.ratio = hitRatioPct;
+    paintHudWidget();
 
     if (violations.ok && violations.json && violations.json.available !== false && Number.isFinite(Number(violations.json.count))) {
       setO3ViolationCount(Number(violations.json.count));
     } else {
       setO3ViolationCount(null);
     }
-
-    const hudUpdated = $("hud-updated");
-    if (hudUpdated) hudUpdated.textContent = `Updated ${new Date().toLocaleTimeString()}`;
 
     $("network-json").textContent = network.ok ? JSON.stringify(network.json, null, 2) : `HTTP ${network.status}: ${network.text}`;
     $("browsers-json").textContent = browsers.ok ? JSON.stringify(browsers.json, null, 2) : `HTTP ${browsers.status}: ${browsers.text}`;
@@ -1026,8 +1021,11 @@ async function refreshReviewQueue() {
  * `nexus_zt_session` (see api.js), never in the markup.
  * ------------------------------------------------------------------------ */
 
-const OWNER_ROLE = "owner";
-const TENANT_ROLES = ["owner", "operator", "verifier", "auditor"];
+// The registration wizard's cross-step state: the tenant created at step 2 and
+// the steps 3-4 controller (ui/wizard/).
+let profileWizard = null;
+let registeredTenantId = "";
+
 // Mirrors the gateway's minimum; the server stays authoritative.
 const MIN_PASSWORD_CHARS = 10;
 // A short embedded list: the point is to catch the obvious ones, not to be a dictionary.
@@ -1056,7 +1054,7 @@ const COMMON_PASSWORDS = new Set([
 ]);
 
 function isOwner(identity) {
-  return String(identity?.role || "").toLowerCase() === OWNER_ROLE;
+  return isOwnerRole(identity?.role);
 }
 
 function setText(id, text) {
@@ -1110,6 +1108,31 @@ function loginErrorCode(res) {
   return `HTTP_${res.status}`;
 }
 
+// The views whose routes sit on the operator plane: every tenant session gets
+// a 403 there, so a session must not see them (never a dead screen).
+const OPERATOR_VIEWS = ["overview", "toon", "acp-hub", "network", "desktop"];
+
+/* A plain tenant session (any role, Owner included) cannot reach the operator
+ * plane: hide its nav entries and the enforcement control, and leave a view
+ * that became unreachable. The legacy operator token has no identity, so it
+ * keeps the full console. */
+function applyOperatorVisibility(identity) {
+  const session = Boolean(identity);
+  for (const view of OPERATOR_VIEWS) {
+    const button = document.querySelector(`.nav-btn[data-view="${view}"]`);
+    const collar = button?.closest(".kk-nav-collar");
+    if (collar) collar.hidden = session;
+  }
+  const killRack = document.querySelector(".nx-kill-rack");
+  if (killRack) killRack.hidden = session;
+  if (!session) return;
+  const active = document.querySelector(".view.active")?.id?.replace(/^view-/, "");
+  if (OPERATOR_VIEWS.includes(active)) {
+    if (widgetHome) switchView("home", "Home");
+    else switchView("chat", "Chat");
+  }
+}
+
 function renderSession(identity) {
   const form = $("login-form");
   const panel = $("login-session");
@@ -1130,6 +1153,7 @@ function renderSession(identity) {
     if (loginState === "signed-in") setLoginState("empty");
   }
   if (adminCollar) adminCollar.hidden = !isOwner(identity);
+  applyOperatorVisibility(identity);
 }
 
 // Validates the stored session against /v1/auth/me. A 401 with a stored nxs_
@@ -1205,6 +1229,10 @@ async function submitLogout() {
   renderSession(null);
   setLoginState("empty");
   destroyWidgetHome();
+  // The registration wizard belongs to the signed-in tenant: a sign-out
+  // starts it from scratch.
+  profileWizard?.reset();
+  registeredTenantId = "";
   if (btn) btn.disabled = false;
   refreshAll();
 }
@@ -1257,7 +1285,7 @@ function renderPasswordMeter() {
 }
 
 function showRegisterStep(step) {
-  for (const n of [1, 2]) {
+  for (const n of [1, 2, 3, 4]) {
     const fieldset = $(`register-step-${n}`);
     if (fieldset) fieldset.hidden = n !== step;
     const tab = $(`register-tab-${n}`);
@@ -1268,6 +1296,35 @@ function showRegisterStep(step) {
   }
   setText("register-step-pill", `Step ${step} of 4`);
   setText("register-status", "");
+  // Steps 3-4 read the catalog: an authenticated route, so the tenant exists.
+  if (step === 3) void getProfileWizard().loadCatalog();
+}
+
+// Steps 3-4 are the profile wizard (ui/wizard/): this page only owns the
+// stepper and the identity/organization steps above it.
+function getProfileWizard() {
+  if (profileWizard) return profileWizard;
+  profileWizard = createProfileWizard({
+    elements: {
+      questions: $("register-questions"),
+      confirmation: $("register-confirm"),
+      step3Error: $("register-step-3-error"),
+      step4Error: $("register-step-4-error"),
+      status: $("register-status"),
+      confirmButton: $("register-confirm-btn"),
+    },
+    getRole: () => loadSession().identity?.role ?? "owner",
+    getTenantId: () => registeredTenantId || loadSession().identity?.tenantId || "",
+    loadRegistry: () => loadRegistry(),
+    onActivated: async () => {
+      // The tenant now has a profile: the widget home replaces the legacy one
+      // (initWidgetHome switches to the home once it is mounted).
+      destroyWidgetHome();
+      await initWidgetHome();
+      refreshAll();
+    },
+  });
+  return profileWizard;
 }
 
 function nextRegisterStep() {
@@ -1279,11 +1336,33 @@ function nextRegisterStep() {
   showRegisterStep(2);
 }
 
-async function finishRegistration() {
-  const tenant = $("register-tenant")?.value.trim() || "";
-  if (!tenant) {
-    setError("register-step-2-error", "Enter a name for the tenant.");
+// Step 2 creates the tenant (and signs the new Owner in), then step 3 can
+// read the profile catalog.
+async function startProfileQuestions() {
+  if (!(await finishRegistration())) return;
+  // Steps 3-4 activate a profile, an Owner action: an invited member joins
+  // the tenant as it is and goes straight to its home.
+  if (!isOwner(loadSession().identity)) {
+    setText("register-status", "");
+    switchView("home", "Home");
     return;
+  }
+  showRegisterStep(3);
+}
+
+async function reviewRegistration() {
+  if (await getProfileWizard().showConfirmation()) showRegisterStep(4);
+}
+
+async function finishRegistration() {
+  // The tenant already exists (the user went back and forward again): keep
+  // the session created the first time and continue with steps 3-4.
+  if (registeredTenantId) return true;
+  const tenant = $("register-tenant")?.value.trim() || "";
+  const invitationToken = $("register-invitation")?.value.trim() || "";
+  if (!tenant && !invitationToken) {
+    setError("register-step-2-error", "Enter a name for the tenant, or paste an invitation token.");
+    return false;
   }
   setError("register-step-2-error", "");
   const email = $("register-email").value.trim();
@@ -1296,14 +1375,21 @@ async function finishRegistration() {
   setText("register-status", "Creating the tenant...");
   setError("register-error", "");
   try {
-    const res = await registerAccount(tenant, email, password);
+    const res = await registerAccount(tenant, email, password, invitationToken);
     if (!res.ok) {
-      const detail = res.json?.detail ? ` - ${res.json.detail}` : "";
-      setError("register-error", `HTTP_${res.status}${detail}`);
+      if (res.status === 403 && res.json?.error === "registration_closed") {
+        setError("register-error", "REGISTRATION_CLOSED - this gateway does not accept self-registration. Ask an Owner for an invitation.");
+      } else if (res.status === 403 && res.json?.error === "invalid_invitation") {
+        setError("register-error", "INVALID_INVITATION - the invitation is unknown, expired, already used or for another email.");
+      } else {
+        const detail = res.json?.detail ? ` - ${res.json.detail}` : "";
+        setError("register-error", `HTTP_${res.status}${detail}`);
+      }
       setText("register-status", "");
-      return;
+      return false;
     }
     const created = res.json || {};
+    registeredTenantId = created.tenantId || "";
     const result = $("register-result");
     if (result) {
       result.hidden = false;
@@ -1314,26 +1400,27 @@ async function finishRegistration() {
       );
     }
     setText("register-status", "Tenant created. Signing in...");
-    const loginRes = await login(tenant, email, password);
-    let outcome;
+    // The id always resolves (login takes id, slug or name), so an invited
+    // user who never typed the tenant name still signs in.
+    const loginRes = await login(registeredTenantId || tenant, email, password);
     if (loginRes.ok && loginRes.json?.token) {
       saveSession(loginRes.json.token, loginRes.json);
       await loadIdentity();
       initWidgetHome();
-      outcome = `Tenant created (${created.tenantId || "id unknown"}). Signed in as ${email}.`;
-    } else {
-      outcome = `Tenant created (${created.tenantId || "id unknown"}). Sign in with your email and password.`;
+      return true;
     }
     showRegisterStep(1);
-    setText("register-status", outcome);
+    setText("register-status", `Tenant created (${created.tenantId || "id unknown"}). Sign in with your email and password.`);
     switchView("login", "Sign in");
+    return false;
   } catch (err) {
     setError("register-error", `NETWORK_ERROR - ${err instanceof Error ? err.message : String(err)}`);
     setText("register-status", "");
+    return false;
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "Create tenant";
+      btn.textContent = registeredTenantId ? "Next: profile questions" : "Create tenant";
     }
   }
 }
@@ -1342,171 +1429,79 @@ async function finishRegistration() {
 
 let adminLoading = false;
 
-function renderAdminKey(body = {}) {
-  setText("admin-key-kid", body.kid || "--");
-  setText("admin-key-fingerprint", body.fingerprint || "--");
-  setText("admin-key-scope", body.scope || "--");
-  const pre = $("admin-key-public");
-  if (pre) {
-    pre.hidden = !body.publicKey;
-    pre.textContent = body.publicKey ? `publicKey (hex)\n${body.publicKey}` : "";
-  }
+/* The tenant-admin sections live in widgets now: the loader paints them
+ * through their mount handles (the shell data resolver does not exist yet). */
+function adminWidgetHandles() {
+  return {
+    users: widgetHome?.getWidgetHandle("admin.users") ?? null,
+    keys: widgetHome?.getWidgetHandle("tenant.keys") ?? null,
+  };
 }
 
-function renderAdminUsers(users) {
-  const list = $("admin-users-list");
-  if (!list) return;
-  list.replaceChildren();
-  if (!users.length) {
-    const empty = document.createElement("p");
-    empty.className = "muted";
-    empty.textContent = "No users in this tenant.";
-    list.appendChild(empty);
-    return;
-  }
-  for (const user of users) {
-    const row = document.createElement("div");
-    row.className = "nx-admin-user";
-
-    const who = document.createElement("div");
-    who.className = "nx-admin-user__who";
-    const email = document.createElement("strong");
-    email.textContent = user.email;
-    const role = document.createElement("span");
-    role.className = "pill pill-muted";
-    role.textContent = user.role;
-    who.append(email, role);
-    if (user.disabled) {
-      const disabled = document.createElement("span");
-      disabled.className = "pill pill-err";
-      disabled.textContent = "disabled";
-      who.appendChild(disabled);
-    }
-
-    const controls = document.createElement("div");
-    controls.className = "actions-row";
-    controls.style.margin = "0";
-    const select = document.createElement("select");
-    select.className = "neo-well-input";
-    select.setAttribute("aria-label", `Role of ${user.email}`);
-    for (const roleName of TENANT_ROLES) {
-      const option = document.createElement("option");
-      option.value = roleName;
-      option.textContent = roleName;
-      option.selected = roleName === user.role;
-      select.appendChild(option);
-    }
-    const apply = document.createElement("button");
-    apply.type = "button";
-    apply.className = "kk-bevel-btn kk-bevel-btn--cobalt";
-    apply.textContent = "Apply role";
-    apply.addEventListener("click", () => changeAdminRole(user.id, select.value));
-    const revoke = document.createElement("button");
-    revoke.type = "button";
-    revoke.className = "kk-bevel-btn kk-bevel-btn--obsidian";
-    revoke.textContent = "Revoke sessions";
-    revoke.addEventListener("click", () => revokeAdminSessions(user.id));
-    controls.append(select, apply, revoke);
-
-    row.append(who, controls);
-    list.appendChild(row);
-  }
+function setHandleText(el, text) {
+  if (el) el.textContent = text ?? "";
 }
 
-function adminErrorCode(res) {
-  if (res.status === 403) return "FORBIDDEN - only the Owner can manage users.";
-  if (res.status === 404) return "NOT_FOUND";
-  if (res.status === 409) return "CONFLICT - the tenant must keep at least one enabled owner.";
-  if (res.status === 503) return "AUTHN_UNAVAILABLE";
-  return `HTTP_${res.status}`;
+function setHandleError(el, text) {
+  if (!el) return;
+  el.textContent = text || "";
+  el.hidden = !text;
 }
 
-async function changeAdminRole(userId, role) {
-  setText("admin-status", `Changing the role to ${role}...`);
-  setError("admin-error", "");
-  const res = await updateTenantUser(userId, { role });
-  if (!res.ok) {
-    setError("admin-error", adminErrorCode(res));
-    setText("admin-status", "");
-    return;
-  }
-  setText("admin-status", `Role changed to ${res.json?.role || role}.`);
-  await refreshTenantAdmin();
-}
-
-async function revokeAdminSessions(userId) {
-  setText("admin-status", "Revoking sessions...");
-  setError("admin-error", "");
-  const res = await revokeTenantUserSessions(userId);
-  if (!res.ok) {
-    setError("admin-error", adminErrorCode(res));
-    setText("admin-status", "");
-    return;
-  }
-  setText("admin-status", `${res.json?.revoked ?? 0} session(s) revoked.`);
-  await refreshTenantAdmin();
+/* An error with no mounted widget to show it: the shell notification region. */
+function reportAdminError(users, text) {
+  if (users?.section?.error) setHandleError(users.section.error, text);
+  else widgetHome?.notify({ level: "error", message: text });
 }
 
 async function refreshTenantAdmin() {
   const identity = loadSession().identity;
+  const { users, keys } = adminWidgetHandles();
   if (!isOwner(identity)) {
-    setError("admin-error", "FORBIDDEN - only the Owner can manage users.");
-    setText("admin-status", "");
+    reportAdminError(users, "FORBIDDEN - only the Owner can manage users.");
+    setHandleText(users?.section?.status, "");
     return;
   }
+  setText("admin-tenant-label", `${identity.tenantName || identity.tenantId || "tenant"} · ${identity.email || ""}`);
+  // No admin widget mounted (a profile that does not enable admin.users):
+  // there is nothing to paint, and the identity line above is the answer.
+  if (!users && !keys) return;
   if (adminLoading) return;
   adminLoading = true;
-  const btn = $("admin-refresh-btn");
-  if (btn) btn.disabled = true;
-  setError("admin-error", "");
-  setText("admin-status", "Loading users and the tenant key...");
-  setText("admin-tenant-label", `${identity.tenantName || identity.tenantId || "tenant"} · ${identity.email || ""}`);
+  setHandleError(users?.section?.error, "");
+  setHandleText(users?.section?.status, "Loading users and the tenant key...");
   let failed = false;
   try {
-    const users = await listTenantUsers();
-    if (users.ok && Array.isArray(users.json)) {
-      renderAdminUsers(users.json);
+    const usersRes = await listTenantUsers();
+    if (usersRes.ok && Array.isArray(usersRes.json)) {
+      users?.render(usersRes.json);
     } else {
       failed = true;
-      renderAdminUsers([]);
-      setError("admin-error", adminErrorCode(users));
+      users?.render([]);
+      reportAdminError(users, adminErrorCode(usersRes));
     }
-    const keys = await getTenantKeys();
-    if (keys.ok && keys.json) {
-      renderAdminKey(keys.json);
-    } else if (keys.status === 404) {
-      renderAdminKey();
-      setText("admin-key-kid", "NO_SIGNING_KEY - run `nexus-gateway --setup`");
-    } else {
-      failed = true;
-      setError("admin-error", keys.json?.error ? `${String(keys.json.error).toUpperCase()} (${adminErrorCode(keys)})` : adminErrorCode(keys));
+    if (keys) {
+      const keysRes = await loadTenantKey(keys.elements, { getTenantKeys });
+      if (!(keysRes.ok && keysRes.json) && keysRes.status !== 404) {
+        failed = true;
+        reportAdminError(
+          users,
+          keysRes.json?.error
+            ? `${String(keysRes.json.error).toUpperCase()} (${adminErrorCode(keysRes)})`
+            : adminErrorCode(keysRes),
+        );
+      }
     }
-    if (!failed) setText("admin-status", "Loaded.");
+    if (!failed) setHandleText(users?.section?.status, "Loaded.");
   } catch (err) {
-    setError("admin-error", `NETWORK_ERROR - ${err instanceof Error ? err.message : String(err)}`);
-    setText("admin-status", "");
+    reportAdminError(users, `NETWORK_ERROR - ${err instanceof Error ? err.message : String(err)}`);
+    setHandleText(users?.section?.status, "");
   } finally {
     adminLoading = false;
-    if (btn) btn.disabled = false;
   }
 }
 
 function wireEvents() {
-  $("landmark-size-btn")?.addEventListener("click", async () => {
-    const pre = $("landmark-pre");
-    const size = $("landmark-tree-size")?.value;
-    if (!size) {
-      if (pre) pre.textContent = "Enter a tree size first.";
-      return;
-    }
-    const res = await gwRequest(`/v1/landmarks/${encodeURIComponent(size)}`);
-    if (pre) pre.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
-  });
-  $("landmark-standalone-btn")?.addEventListener("click", async () => {
-    const pre = $("landmark-pre");
-    const res = await gwRequest("/v1/landmarks/standalone");
-    if (pre) pre.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
-  });
   $("acp-sync-btn")?.addEventListener("click", async () => {
     const res = await gwRequest("/admin/acp-hub/sync", { method: "POST", body: "{}" });
     if (res.ok && res.json) {
@@ -1531,7 +1526,7 @@ function wireEvents() {
   $("acp-review-refresh-btn")?.addEventListener("click", refreshReviewQueue);
 
   $("acp-verify-btn")?.addEventListener("click", async () => {
-    const pre = $("acp-verify-pre");
+    const pre = $("acp-verify-out");
     const raw = prompt("Signed receipt JSON to verify:");
     if (!raw) return;
     let signed;
@@ -1542,20 +1537,6 @@ function wireEvents() {
       return;
     }
     const res = await gwRequest("/admin/acp/receipts/verify", { method: "POST", body: JSON.stringify(signed) });
-    if (pre) pre.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
-  });
-
-  $("acp-receipt-append-btn")?.addEventListener("click", () =>
-    sealAttestation(
-      { kind: $("acp-receipt-kind"), payload: $("acp-receipt-payload"), output: $("acp-verify-pre") },
-      { sealReceipt },
-    ),
-  );
-
-  $("landmark-btn")?.addEventListener("click", async () => {
-    const pre = $("landmark-pre");
-    if (pre) pre.textContent = "Fetching the latest landmark...";
-    const res = await gwRequest("/v1/landmarks/latest");
     if (pre) pre.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
   });
 
@@ -1642,13 +1623,6 @@ function wireEvents() {
       alert(`Invalid acp.json: ${err}`);
     }
   });
-  $("acp-receipts-btn").addEventListener("click", () =>
-    openReceipts({ dialog: $("acp-receipts-dialog"), output: $("acp-receipts-pre") }, { listReceipts }),
-  );
-  $("acp-receipts-close").addEventListener("click", () =>
-    closeReceipts({ dialog: $("acp-receipts-dialog") }),
-  );
-
   $("acp-trace-btn")?.addEventListener("click", async () => {
     const tid = $("acp-trace-id")?.value?.trim() || "";
     const q = tid ? `?trace_id=${encodeURIComponent(tid)}` : "";
@@ -1740,19 +1714,22 @@ function wireEvents() {
     });
   }
   $("acp-violations-btn")?.addEventListener("click", async () => {
-    const dlg = $("acp-receipts-dialog");
-    const pre = $("acp-receipts-pre");
-    const title = $("acp-receipts-title");
+    // The receipts dialog lives in the history.table widget now: the console
+    // paints it through the widget's handle and shows the home to make it visible.
+    const history = widgetHome?.getWidgetHandle("history.table");
+    const { dialog, output: pre, title } = history?.elements ?? {};
+    if (!dialog || !pre) return;
+    switchView("home", "Home");
     if (title) title.textContent = "O3 Binding Violations (NX-AUDIT-007)";
-    if (pre) pre.textContent = "Loading O3.binding_violation events...";
-    dlg?.showModal();
+    pre.textContent = "Loading O3.binding_violation events...";
+    dialog.showModal();
     try {
       const res = await gwRequest("/admin/acp/violations");
-      if (pre) pre.textContent = JSON.stringify(res.json || res.text, null, 2);
+      pre.textContent = JSON.stringify(res.json || res.text, null, 2);
       const count = res.json?.available === false ? null : Number(res.json?.count ?? 0);
       setO3ViolationCount(Number.isFinite(count) ? count : null);
     } catch (e) {
-      if (pre) pre.textContent = String(e);
+      pre.textContent = String(e);
     }
   });
   $("theme-toggle-btn").addEventListener("click", () => {
@@ -1782,11 +1759,24 @@ function wireEvents() {
   $("register-password")?.addEventListener("input", renderPasswordMeter);
   $("register-next-btn")?.addEventListener("click", nextRegisterStep);
   $("register-back-btn")?.addEventListener("click", () => showRegisterStep(1));
-  $("register-submit-btn")?.addEventListener("click", finishRegistration);
+  $("register-submit-btn")?.addEventListener("click", startProfileQuestions);
+  $("register-back-3-btn")?.addEventListener("click", () => showRegisterStep(2));
+  $("register-next-3-btn")?.addEventListener("click", reviewRegistration);
+  $("register-back-4-btn")?.addEventListener("click", () => showRegisterStep(3));
   $("register-to-login-btn")?.addEventListener("click", () => switchView("login", "Sign in"));
   $("logout-btn")?.addEventListener("click", submitLogout);
-  $("admin-refresh-btn")?.addEventListener("click", refreshTenantAdmin);
   $("nav-admin")?.addEventListener("click", refreshTenantAdmin);
+  $("invite-create-btn")?.addEventListener("click", async () => {
+    const out = $("invite-result");
+    const email = $("invite-email")?.value.trim() || "";
+    const role = $("invite-role")?.value || "operator";
+    if (!email) {
+      if (out) out.textContent = "Enter the email to invite.";
+      return;
+    }
+    const res = await createInvitation(email, role);
+    if (out) out.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
+  });
 }
 
 const initial = loadSettings();

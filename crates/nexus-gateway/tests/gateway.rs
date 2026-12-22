@@ -578,7 +578,7 @@ async fn resilient_app_passes_health_through_the_resilience_stack() {
 }
 
 #[tokio::test]
-async fn cors_preflight_allows_extension_and_localhost_headers() {
+async fn cors_preflight_of_a_foreign_origin_is_refused_by_default() {
     let req = Request::builder()
         .method("OPTIONS")
         .uri("/admin/arbiter")
@@ -596,10 +596,71 @@ async fn cors_preflight_allows_extension_and_localhost_headers() {
         .await
         .expect("router should respond");
 
+    assert!(
+        !response
+            .headers()
+            .contains_key("access-control-allow-origin"),
+        "an empty allowlist admits no origin"
+    );
+}
+
+#[tokio::test]
+async fn cors_preflight_allows_a_configured_origin() {
+    const ORIGIN: &str = "chrome-extension://abcdefghijklmnop";
+    let mut config = Config::default();
+    config.gateway.token = "secret".to_owned();
+    config.gateway.cors_allowed_origins = vec![ORIGIN.to_owned()];
+    let req = Request::builder()
+        .method("OPTIONS")
+        .uri("/admin/arbiter")
+        .header("Origin", ORIGIN)
+        .header("Access-Control-Request-Method", "GET")
+        .header(
+            "Access-Control-Request-Headers",
+            "authorization,content-type",
+        )
+        .body(Body::empty())
+        .expect("request should build");
+
+    let response = build_router(AppState::new(config))
+        .oneshot(req)
+        .await
+        .expect("router should respond");
+
     assert_eq!(response.status(), StatusCode::OK);
-    assert!(response
-        .headers()
-        .contains_key("access-control-allow-origin"));
+    assert_eq!(
+        response
+            .headers()
+            .get("access-control-allow-origin")
+            .and_then(|value| value.to_str().ok()),
+        Some(ORIGIN)
+    );
+}
+
+#[tokio::test]
+async fn cors_preflight_of_an_unlisted_origin_is_refused_with_an_allowlist() {
+    let mut config = Config::default();
+    config.gateway.token = "secret".to_owned();
+    config.gateway.cors_allowed_origins = vec!["https://console.example".to_owned()];
+    let req = Request::builder()
+        .method("OPTIONS")
+        .uri("/admin/arbiter")
+        .header("Origin", "https://evil.example")
+        .header("Access-Control-Request-Method", "GET")
+        .body(Body::empty())
+        .expect("request should build");
+
+    let response = build_router(AppState::new(config))
+        .oneshot(req)
+        .await
+        .expect("router should respond");
+
+    assert!(
+        !response
+            .headers()
+            .contains_key("access-control-allow-origin"),
+        "only the listed origin is admitted"
+    );
 }
 
 #[tokio::test]
@@ -737,6 +798,121 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
         (
             "/ui/app/core/design-system/materials/materials-pack.css",
             "app/core/design-system/materials/materials-pack.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/layers.css",
+            "design/layers.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/tokens.ref.css",
+            "design/tokens.ref.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/tokens.sys.css",
+            "design/tokens.sys.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/base.css",
+            "design/base.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/layout.css",
+            "design/layout.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/components.css",
+            "design/components.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/seal.css",
+            "design/seal.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/print.css",
+            "design/print.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/components/button.css",
+            "design/components/button.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/components/field.css",
+            "design/components/field.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/components/segmented.css",
+            "design/components/segmented.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/components/badge.css",
+            "design/components/badge.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/components/panel.css",
+            "design/components/panel.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/components/table.css",
+            "design/components/table.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/components/nav.css",
+            "design/components/nav.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/components/palette.css",
+            "design/components/palette.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/components/dialog.css",
+            "design/components/dialog.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/components/toast.css",
+            "design/components/toast.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/components/feedback.css",
+            "design/components/feedback.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/components/stat.css",
+            "design/components/stat.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/components/hash.css",
+            "design/components/hash.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/components/steps.css",
+            "design/components/steps.css",
+            "text/css; charset=utf-8",
+        ),
+        (
+            "/ui/design/components/gridcard.css",
+            "design/components/gridcard.css",
             "text/css; charset=utf-8",
         ),
         (
