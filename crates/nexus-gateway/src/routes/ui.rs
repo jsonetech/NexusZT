@@ -115,6 +115,7 @@ const TEX_CARBON_3K: &[u8] = include_bytes!("../../../../ui/brand/textures/tex-c
 const TEX_PLATINUM_135: &[u8] =
     include_bytes!("../../../../ui/brand/textures/tex-platinum-135.webp");
 const TEX_SCANLINES: &[u8] = include_bytes!("../../../../ui/brand/textures/tex-scanlines.webp");
+const BRAND_MARK_SVG: &str = include_str!("../../../../ui/brand/mark.svg");
 const SPRITE_EDITED_63: &[u8] =
     include_bytes!("../../../../ui/assets/aistudio/edited-photo__63__097f7076.png");
 const SPRITE_EDITED_71: &[u8] =
@@ -162,6 +163,26 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
     let normalized = path.trim_start_matches('/');
     match normalized {
         "" | "index.html" => index_handler().await,
+        "design/icon.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            include_bytes!("../../../../ui/design/icon.js"),
+        ),
+        "design/icons.svg" => asset_response(
+            "image/svg+xml",
+            include_bytes!("../../../../ui/design/icons.svg"),
+        ),
+        "design/locales/es.json" => asset_response(
+            "application/json; charset=utf-8",
+            include_bytes!("../../../../ui/design/locales/es.json"),
+        ),
+        "design/locales/ca.json" => asset_response(
+            "application/json; charset=utf-8",
+            include_bytes!("../../../../ui/design/locales/ca.json"),
+        ),
+        "design/locales/en.json" => asset_response(
+            "application/json; charset=utf-8",
+            include_bytes!("../../../../ui/design/locales/en.json"),
+        ),
         "styles.css" => asset_response("text/css; charset=utf-8", STYLES_CSS.as_bytes()),
         "app.js" => asset_response("application/javascript; charset=utf-8", APP_JS.as_bytes()),
         "api.js" => asset_response("application/javascript; charset=utf-8", API_JS.as_bytes()),
@@ -416,6 +437,7 @@ pub async fn brand_handler(Path(path): Path<String>) -> Response {
         "textures/tex-carbon-3k.webp" => asset_response("image/webp", TEX_CARBON_3K),
         "textures/tex-platinum-135.webp" => asset_response("image/webp", TEX_PLATINUM_135),
         "textures/tex-scanlines.webp" => asset_response("image/webp", TEX_SCANLINES),
+        "mark.svg" => asset_response("image/svg+xml", BRAND_MARK_SVG.as_bytes()),
         _ => (StatusCode::NOT_FOUND, "not found").into_response(),
     }
 }

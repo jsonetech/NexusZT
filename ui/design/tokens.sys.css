@@ -1,8 +1,4 @@
-/*
- * NexusZT semantic tokens (§4.1, §5, §6.1, §27.1).
- * Components read --sys-* and --cmp-* only; --ref-* is read here and nowhere else (§3.3).
- * Without data-theme the application follows the system scheme; dark is the default.
- */
+/* Generado desde DESIGN.md 3.1. Editar allí. */
 :root {
   color-scheme: dark;
   --sys-canvas: var(--ref-carbon-900);
@@ -24,46 +20,7 @@
   --sys-line: var(--ref-line-on-dark);
   --sys-border-control: var(--ref-steel-500);
   --sys-focus: var(--ref-cobalt-300);
-
-  /* Overlay and derived colors (§27.1) */
-  --sys-scrim: var(--ref-scrim);
-  --sys-selection: color-mix(in srgb, var(--sys-link) 14%, var(--sys-surface));
-  --sys-disabled-bg: color-mix(in srgb, var(--sys-text) 8%, var(--sys-surface));
-  --sys-disabled-text: var(--sys-text-3);
-  --sys-chart-1: var(--ref-cobalt-300); --sys-chart-2: var(--ref-amber-400);
-  --sys-chart-3: var(--ref-green-400);  --sys-chart-4: var(--ref-blue-200);
-  --cmp-control-height: 36px; --cmp-row-height: 40px;
 }
-
-/* Typography (§5). Six sizes and no more. */
-:root {
-  --sys-font-ui: "Geist", system-ui, sans-serif;
-  --sys-font-data: "JetBrains Mono", ui-monospace, monospace;
-  --sys-font-brand: "Orbitron", "Geist", sans-serif;
-  --sys-type-display: 600 2.25rem/1.1 var(--sys-font-ui);
-  --sys-type-title: 600 1.5rem/1.25 var(--sys-font-ui);
-  --sys-type-heading: 600 1.125rem/1.35 var(--sys-font-ui);
-  --sys-type-body: 400 0.9375rem/1.5 var(--sys-font-ui);
-  --sys-type-ui: 500 0.875rem/1.4 var(--sys-font-ui);
-  --sys-type-meta: 500 0.75rem/1.35 var(--sys-font-ui);
-}
-
-/* Space, shape and depth (§6.1). The literals live in tokens.ref.css. */
-:root {
-  --sys-space-1: var(--ref-space-1); --sys-space-2: var(--ref-space-2);
-  --sys-space-3: var(--ref-space-3); --sys-space-4: var(--ref-space-4);
-  --sys-space-5: var(--ref-space-5); --sys-space-6: var(--ref-space-6);
-  --sys-space-7: var(--ref-space-7); --sys-space-8: var(--ref-space-8);
-  --sys-radius-control: var(--ref-radius-control); --sys-radius-panel: var(--ref-radius-panel);
-  --sys-radius-shell: var(--ref-radius-shell); --sys-radius-pill: var(--ref-radius-pill);
-  --sys-z-sticky: var(--ref-z-sticky); --sys-z-dropdown: var(--ref-z-dropdown);
-  --sys-z-overlay: var(--ref-z-overlay); --sys-z-dialog: var(--ref-z-dialog); --sys-z-toast: var(--ref-z-toast);
-  --sys-elevation-1: var(--ref-elevation-1);
-  --sys-elevation-2: var(--ref-elevation-2);
-  --sys-dur-fast: var(--ref-dur-fast); --sys-dur-base: var(--ref-dur-base); --sys-dur-seal: var(--ref-dur-seal);
-  --sys-ease: var(--ref-ease); --sys-ease-settle: var(--ref-ease-settle);
-}
-
 :root[data-theme="light"] {
   color-scheme: light;
   --sys-canvas: var(--ref-paper-200);
@@ -82,6 +39,19 @@
   --sys-border-control: var(--ref-steel-600);
   --sys-focus: var(--ref-cobalt-link);
 }
+
+:root {
+  --sys-scrim: var(--ref-scrim);
+  --sys-chassis: var(--ref-carbon-900);
+  --sys-selection: color-mix(in srgb, var(--sys-link) 14%, var(--sys-surface));
+  --sys-disabled-bg: color-mix(in srgb, var(--sys-text) 8%, var(--sys-surface));
+  --sys-disabled-text: var(--sys-text-3);
+  --sys-chart-1: var(--ref-cobalt-300); --sys-chart-2: var(--ref-amber-400);
+  --sys-chart-3: var(--ref-green-400);  --sys-chart-4: var(--ref-blue-200);
+  --cmp-control-height: 36px; --cmp-row-height: 40px;
+}
+@media (pointer: coarse) { :root { --cmp-control-height: 44px; --cmp-row-height: 48px; } }
+:root[data-density="field"] { --cmp-control-height: 56px; --cmp-row-height: 64px; }
 
 /* Sin data-theme: seguir al sistema. Repite los valores de [data-theme="light"]. */
 @media (prefers-color-scheme: light) {
@@ -109,9 +79,6 @@
   --sys-line: var(--ref-paper-0); --sys-border-control: var(--ref-paper-0);
 }
 
-/* prefers-contrast: more turns separating lines into control borders (§15) */
+/* prefers-contrast: more turns separating lines into control borders (§15). Kept from the
+   previous sheet: DESIGN.md §15 requires it and the reference tokens do not declare it. */
 @media (prefers-contrast: more) { :root { --sys-line: var(--sys-border-control); } }
-
-/* Density (§6.2) */
-@media (pointer: coarse) { :root { --cmp-control-height: 44px; --cmp-row-height: 48px; } }
-:root[data-density="field"] { --cmp-control-height: 56px; --cmp-row-height: 64px; }
