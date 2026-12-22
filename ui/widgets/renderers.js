@@ -1,17 +1,25 @@
-// The widget renderer map wired into the grid (blueprint UI §2.4): widgetId ->
-// `mount(container, ctx)`. The map is injectable so a profile can be composed
+// The widget renderer maps wired into the grid (blueprint UI §2.4): widgetId ->
+// `mount(container, ctx)`. The maps are injectable so a profile can be composed
 // from the widgets this build ships, and a widget without one falls back to the
 // manifest's empty state.
+//
+// Two maps on purpose: `createWidgetRenderers` is the M1/M2 migration set, and
+// the legacy-home and migrated-sections baselines pin it exactly (one renderer
+// per migrated inline section). The S2 Hoy widgets that were never inline
+// sections live in `createS2Renderers`, so adding one never rewrites that
+// invariant. The app wires all of them with `createAllRenderers`.
 
 import { mount as mountAdminUsers } from "./admin.users/render.js";
 import { mount as mountAnchorStatus } from "./anchor.status/render.js";
 import { mount as mountHistoryTable } from "./history.table/render.js";
+import { mount as mountHistoryTimeline } from "./history.timeline/render.js";
 import { mount as mountKpiCounter } from "./kpi.counter/render.js";
 import { mount as mountQuickNav } from "./nav.quick/render.js";
+import { mount as mountProfileSummary } from "./profile.summary/render.js";
 import { mount as mountSealForm } from "./seal.form/render.js";
 import { mount as mountTenantKeys } from "./tenant.keys/render.js";
 
-/** A fresh map of the widget renderers this build ships. */
+/** The M1/M2 migration renderers: exactly the widgets with a legacy baseline. */
 export function createWidgetRenderers() {
   return new Map([
     ["seal.form", mountSealForm],
@@ -22,4 +30,17 @@ export function createWidgetRenderers() {
     ["admin.users", mountAdminUsers],
     ["tenant.keys", mountTenantKeys],
   ]);
+}
+
+/** S2 Hoy's widgets (DESIGN.md §13): the compact history and the context. */
+export function createS2Renderers() {
+  return new Map([
+    ["history.timeline", mountHistoryTimeline],
+    ["profile.summary", mountProfileSummary],
+  ]);
+}
+
+/** Every renderer this build ships; what the application wires. */
+export function createAllRenderers() {
+  return new Map([...createWidgetRenderers(), ...createS2Renderers()]);
 }

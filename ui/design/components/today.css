@@ -1,0 +1,77 @@
+/*
+ * nx-today: S2 Hoy, the profile home screen (DESIGN.md §13), plus the two
+ * widgets it mounts - history.timeline (the Chain grouped by day, §12) and
+ * profile.summary (profile, version, capabilities, §12). Component layer.
+ *
+ * Tokens only: --sys-* (and --cmp-* inside a component). No colour, radius,
+ * shadow or duration literal (§3.4).
+ */
+
+/* ---------------------------------------------------------------- S2 Hoy */
+
+.nx-today { display: grid; gap: var(--sys-space-5); }
+
+.nx-today__head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between;
+  gap: var(--sys-space-3); }
+.nx-today__heading { display: grid; gap: var(--sys-space-1); min-width: 0; }
+.nx-today__title { font: var(--sys-type-title); }
+.nx-today__context { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sys-space-1);
+  min-width: 0; font: var(--sys-type-meta); color: var(--sys-text-2); }
+.nx-today__org { color: var(--sys-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-today__sep { color: var(--sys-text-3); }
+
+/* §11.12: at most four figures per row; the grid never adds a fifth column. */
+.nx-today__figures { display: grid; gap: var(--sys-space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.nx-today__figure { padding: var(--sys-space-4); background: var(--sys-surface);
+  border: 1px solid var(--sys-line); border-radius: var(--sys-radius-panel); }
+.nx-today__figure[data-tone="ok"] .nx-stat__value { color: var(--sys-ok); }
+.nx-today__figure[data-tone="warn"] .nx-stat__value { color: var(--sys-warn); }
+.nx-today__figure[data-tone="danger"] .nx-stat__value { color: var(--sys-danger); }
+.nx-today__skeleton { display: inline-block; inline-size: var(--sys-space-7); block-size: var(--sys-space-5); }
+
+.nx-today__cols { display: grid; gap: var(--sys-space-4); align-items: start; }
+@media (min-width: 1200px) {
+  .nx-today__cols { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+}
+
+.nx-today__actions-list { display: grid; gap: var(--sys-space-2); }
+.nx-today__action { justify-content: start; }
+.nx-today__timeline { min-width: 0; }
+
+/* ------------------------------------------------- history.timeline */
+/* The Chain grouped by day (§12). A day is a heading plus its chain; the
+   first record of a later day says it continues the previous one instead of
+   drawing a false break. */
+
+.nx-timeline { container-type: inline-size; display: grid; gap: var(--sys-space-3); min-width: 0; }
+.nx-timeline__status { font: var(--sys-type-meta); color: var(--sys-text-2); }
+.nx-timeline__status:empty { display: none; }
+.nx-timeline__days { display: grid; gap: var(--sys-space-4); }
+.nx-timeline__day { display: grid; gap: var(--sys-space-2); }
+.nx-timeline__date { font: var(--sys-type-ui); color: var(--sys-text-2); }
+.nx-timeline__continues { font: var(--sys-type-meta); color: var(--sys-text-3); }
+.nx-timeline__meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sys-space-2);
+  margin-inline-start: var(--sys-space-2); font: var(--sys-type-meta); color: var(--sys-text-2); }
+.nx-timeline__time { font-family: var(--sys-font-data); font-variant-numeric: tabular-nums; }
+
+/* Compact (§6.3): below 420 px the metadata leaves and the Chain stays. */
+@container (max-width: 419px) {
+  .nx-timeline__meta { display: none; }
+}
+
+/* ------------------------------------------------- profile.summary */
+/* Profile, version and capabilities (§12); compact keeps name and version. */
+
+.nx-profile-summary { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: baseline;
+  gap: var(--sys-space-2); min-width: 0; }
+.nx-profile-summary__name { font: var(--sys-type-ui); color: var(--sys-text); }
+.nx-profile-summary__version { font: var(--sys-type-meta); color: var(--sys-text-2); }
+.nx-profile-summary__capabilities { display: flex; flex-wrap: wrap; gap: var(--sys-space-1);
+  margin: 0; padding: 0; list-style: none; }
+.nx-profile-summary__state { font: var(--sys-type-meta); color: var(--sys-text-2); }
+.nx-profile-summary__state:empty { display: none; }
+
+@container (max-width: 419px) {
+  .nx-profile-summary__capabilities { display: none; }
+}

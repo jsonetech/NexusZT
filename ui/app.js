@@ -1,4 +1,4 @@
-import { METRICS, ackReviewItem, clearSession, createInvitation, encodeBase64Utf8, getAcpPosture, getIdentity, getProfile, getReviewQueue, getTenantKeys, gwRequest, listReceipts, listTenantUsers, loadSession, loadSettings, login, logout, parsePrometheusMetrics, registerAccount, revokeTenantUserSessions, saveSession, saveSettings, sealReceipt, submitReviewChoice, updateTenantUser } from "./api.js";
+import { METRICS, ackReviewItem, clearSession, createInvitation, encodeBase64Utf8, getAcpPosture, getIdentity, getProfile, getReviewQueue, getTenantKeys, gwRequest, listReceipts, listTenantReceipts, listTenantUsers, loadSession, loadSettings, login, logout, parsePrometheusMetrics, registerAccount, revokeTenantUserSessions, saveSession, saveSettings, sealReceipt, submitReviewChoice, updateTenantUser } from "./api.js";
 import { icon } from "./design/icons.js";
 import { mountWidgetHome } from "./layout/home.js";
 import { loadRegistry } from "./layout/registry.js";
@@ -6,7 +6,7 @@ import { createVocab } from "./shell/vocabulary.js";
 import { arbitrateOfflineWasm } from "./wasm_bridge.js";
 import { createProfileWizard } from "./wizard/profile-wizard.js";
 import { adminErrorCode, isOwnerRole } from "./widgets/admin.users/render.js";
-import { createWidgetRenderers } from "./widgets/renderers.js";
+import { createAllRenderers } from "./widgets/renderers.js";
 import { loadTenantKey } from "./widgets/tenant.keys/render.js";
 
 const $ = (id) => document.getElementById(id);
@@ -240,8 +240,8 @@ async function initWidgetHome() {
     profile: legacy ? null : answer.json.profile,
     profileId: legacy ? null : answer.json.profileId,
     identity: loadSession().identity,
-    renderers: createWidgetRenderers(),
-    api: { gwRequest, listReceipts, listTenantUsers, revokeTenantUserSessions, sealReceipt, updateTenantUser },
+    renderers: createAllRenderers(),
+    api: { gwRequest, getProfile, listReceipts, listTenantReceipts, listTenantUsers, revokeTenantUserSessions, sealReceipt, updateTenantUser },
     onSwitchView: (viewId, label) => switchView(viewId, label),
     onLogout: submitLogout,
     onSettings: () => $("open-settings-btn")?.click(),
