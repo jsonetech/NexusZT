@@ -1,6 +1,6 @@
 //! Tenant administration endpoints: the users of the caller's tenant.
 //!
-//! Every route is Owner-only (see `authn::context::ROUTE_ROLES`) and every
+//! Every route is Owner-only (see `crate::policy::ROUTE_POLICIES`) and every
 //! query is scoped to `AuthContext::tenant_id`: a caller can never read or
 //! change a user of another tenant, and a foreign user id answers 404 exactly
 //! like an unknown one.
@@ -212,15 +212,15 @@ pub async fn revoke_user_sessions(
     }
 }
 
-/// `GET /v1/tenant/keys` - the ACP signing public key of this installation.
+/// `GET /v1/tenant/keys` - the ACP signing public key of the caller's tenant.
 ///
-/// The key is the one the ACP proxy signs receipts with
+/// The key is the one the tenant's receipts are signed with
 /// ([`nexus_acp_nexus::signing_key`]), so `kid` is the same 16-char hex id the
 /// receipts carry, computed with [`nexus_acp::compute_kid`]; not the
 /// fingerprint's prefix by a second formula. `fingerprint` is the full
-/// SHA-256 hex digest of the raw public key. Keys are installation-scoped
-/// today: per-tenant keys arrive later, and `scope` says which this is.
-pub async fn tenant_keys(Extension(_context): Extension<AuthContext>) -> Response {
+/// SHA-256 hex digest of the raw public key. The key is created on the tenant's
+/// first seal, so before that this answers 404 `no_signing_key`.
+pub async fn tenant_keys(Extension(context): Extension<AuthContext>) -> Response {
     let state_dir = match nexus_acp::hub::try_default_state_dir() {
         Ok(dir) => dir,
         Err(error) => {
@@ -231,9 +231,19 @@ pub async fn tenant_keys(Extension(_context): Extension<AuthContext>) -> Respons
                 .into_response();
         }
     };
-    match tenant_keys_json(&state_dir) {
+    let scope = match crate::tenant_scope::TenantScope::for_tenant(&state_dir, &context.tenant_id) {
+        Ok(scope) => scope,
+        Err(error) => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({ "error": "tenant_scope_unavailable", "detail": error.to_string() })),
+            )
+                .into_response();
+        }
+    };
+    match tenant_keys_json(scope.directory(), "tenant") {
         Ok(Some(body)) => (StatusCode::OK, Json(body)).into_response(),
-        // No key has been created yet: `nexus-gateway --setup` creates it.
+        // No key has been created yet: the first seal creates it.
         Ok(None) => (
             StatusCode::NOT_FOUND,
             Json(json!({ "error": "no_signing_key" })),
@@ -247,9 +257,12 @@ pub async fn tenant_keys(Extension(_context): Extension<AuthContext>) -> Respons
     }
 }
 
-/// The public key document for `state_dir`, or `None` when no key exists yet.
-fn tenant_keys_json(state_dir: &std::path::Path) -> Result<Option<serde_json::Value>, String> {
-    let key = nexus_acp_nexus::signing_key::trusted_public_key(state_dir)
+/// The public key document for `key_dir`, or `None` when no key exists yet.
+fn tenant_keys_json(
+    key_dir: &std::path::Path,
+    scope_label: &str,
+) -> Result<Option<serde_json::Value>, String> {
+    let key = nexus_acp_nexus::signing_key::trusted_public_key(key_dir)
         .map_err(|error| error.to_string())?;
     Ok(key.map(|public_key| {
         let digest = Sha256::digest(public_key);
@@ -257,7 +270,7 @@ fn tenant_keys_json(state_dir: &std::path::Path) -> Result<Option<serde_json::Va
             "kid": nexus_acp::compute_kid(&public_key),
             "fingerprint": nexus_acp::encode_hex(&digest),
             "publicKey": nexus_acp::encode_hex(&public_key),
-            "scope": "installation",
+            "scope": scope_label,
         })
     }))
 }

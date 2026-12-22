@@ -188,7 +188,7 @@ mod tests {
 
     #[test]
     fn a_kind_code_outside_receipt_kind_is_rejected() {
-        let document = haccp().replace("kind_code = 2", "kind_code = 99");
+        let document = haccp().replace("kind_code = 7", "kind_code = 99");
         let errors = invalid_errors(&document);
         assert!(
             errors.contains(&ValidationError::UnknownKindCode(99)),

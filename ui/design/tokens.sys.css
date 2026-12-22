@@ -1,0 +1,117 @@
+/*
+ * NexusZT semantic tokens (§4.1, §5, §6.1, §27.1).
+ * Components read --sys-* and --cmp-* only; --ref-* is read here and nowhere else (§3.3).
+ * Without data-theme the application follows the system scheme; dark is the default.
+ */
+:root {
+  color-scheme: dark;
+  --sys-canvas: var(--ref-carbon-900);
+  --sys-surface: var(--ref-carbon-850);
+  --sys-raised: var(--ref-carbon-800);
+  --sys-well: var(--ref-carbon-950);
+  --sys-text: var(--ref-ink-50);
+  --sys-text-2: var(--ref-ink-300);
+  --sys-text-3: var(--ref-ink-500);
+  --sys-link: var(--ref-cobalt-300);
+  --sys-action: var(--ref-cobalt-600);
+  --sys-action-hover: var(--ref-cobalt-700);
+  --sys-action-press: var(--ref-cobalt-800);
+  --sys-on-action: var(--ref-paper-0);
+  --sys-ok: var(--ref-green-400);
+  --sys-warn: var(--ref-amber-400);
+  --sys-danger: var(--ref-red-300);
+  --sys-info: var(--ref-blue-200);
+  --sys-line: var(--ref-line-on-dark);
+  --sys-border-control: var(--ref-steel-500);
+  --sys-focus: var(--ref-cobalt-300);
+
+  /* Overlay and derived colors (§27.1) */
+  --sys-scrim: var(--ref-scrim);
+  --sys-selection: color-mix(in srgb, var(--sys-link) 14%, var(--sys-surface));
+  --sys-disabled-bg: color-mix(in srgb, var(--sys-text) 8%, var(--sys-surface));
+  --sys-disabled-text: var(--sys-text-3);
+  --sys-chart-1: var(--ref-cobalt-300); --sys-chart-2: var(--ref-amber-400);
+  --sys-chart-3: var(--ref-green-400);  --sys-chart-4: var(--ref-blue-200);
+  --cmp-control-height: 36px; --cmp-row-height: 40px;
+}
+
+/* Typography (§5). Six sizes and no more. */
+:root {
+  --sys-font-ui: "Geist", system-ui, sans-serif;
+  --sys-font-data: "JetBrains Mono", ui-monospace, monospace;
+  --sys-font-brand: "Orbitron", "Geist", sans-serif;
+  --sys-type-display: 600 2.25rem/1.1 var(--sys-font-ui);
+  --sys-type-title: 600 1.5rem/1.25 var(--sys-font-ui);
+  --sys-type-heading: 600 1.125rem/1.35 var(--sys-font-ui);
+  --sys-type-body: 400 0.9375rem/1.5 var(--sys-font-ui);
+  --sys-type-ui: 500 0.875rem/1.4 var(--sys-font-ui);
+  --sys-type-meta: 500 0.75rem/1.35 var(--sys-font-ui);
+}
+
+/* Space, shape and depth (§6.1). The literals live in tokens.ref.css. */
+:root {
+  --sys-space-1: var(--ref-space-1); --sys-space-2: var(--ref-space-2);
+  --sys-space-3: var(--ref-space-3); --sys-space-4: var(--ref-space-4);
+  --sys-space-5: var(--ref-space-5); --sys-space-6: var(--ref-space-6);
+  --sys-space-7: var(--ref-space-7); --sys-space-8: var(--ref-space-8);
+  --sys-radius-control: var(--ref-radius-control); --sys-radius-panel: var(--ref-radius-panel);
+  --sys-radius-shell: var(--ref-radius-shell); --sys-radius-pill: var(--ref-radius-pill);
+  --sys-z-sticky: var(--ref-z-sticky); --sys-z-dropdown: var(--ref-z-dropdown);
+  --sys-z-overlay: var(--ref-z-overlay); --sys-z-dialog: var(--ref-z-dialog); --sys-z-toast: var(--ref-z-toast);
+  --sys-elevation-1: var(--ref-elevation-1);
+  --sys-elevation-2: var(--ref-elevation-2);
+  --sys-dur-fast: var(--ref-dur-fast); --sys-dur-base: var(--ref-dur-base); --sys-dur-seal: var(--ref-dur-seal);
+  --sys-ease: var(--ref-ease); --sys-ease-settle: var(--ref-ease-settle);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --sys-canvas: var(--ref-paper-200);
+  --sys-surface: var(--ref-paper-100);
+  --sys-raised: var(--ref-paper-0);
+  --sys-well: var(--ref-paper-200);
+  --sys-text: var(--ref-ink-900);
+  --sys-text-2: var(--ref-ink-800);
+  --sys-text-3: var(--ref-ink-700);
+  --sys-link: var(--ref-cobalt-link);
+  --sys-ok: var(--ref-green-800);
+  --sys-warn: var(--ref-amber-800);
+  --sys-danger: var(--ref-red-800);
+  --sys-info: var(--ref-cobalt-link);
+  --sys-line: var(--ref-line-on-light);
+  --sys-border-control: var(--ref-steel-600);
+  --sys-focus: var(--ref-cobalt-link);
+}
+
+/* Sin data-theme: seguir al sistema. Repite los valores de [data-theme="light"]. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    color-scheme: light;
+    --sys-canvas: var(--ref-paper-200); --sys-surface: var(--ref-paper-100); --sys-raised: var(--ref-paper-0); --sys-well: var(--ref-paper-200);
+    --sys-text: var(--ref-ink-900); --sys-text-2: var(--ref-ink-800); --sys-text-3: var(--ref-ink-700);
+    --sys-link: var(--ref-cobalt-link); --sys-ok: var(--ref-green-800); --sys-warn: var(--ref-amber-800);
+    --sys-danger: var(--ref-red-800); --sys-info: var(--ref-cobalt-link);
+    --sys-line: var(--ref-line-on-light); --sys-border-control: var(--ref-steel-600); --sys-focus: var(--ref-cobalt-link);
+    --sys-chart-1: var(--ref-cobalt-link); --sys-chart-2: var(--ref-amber-800); --sys-chart-3: var(--ref-green-800); --sys-chart-4: var(--ref-violet-800);
+  }
+}
+:root[data-theme="light"] {
+  --sys-chart-1: var(--ref-cobalt-link); --sys-chart-2: var(--ref-amber-800);
+  --sys-chart-3: var(--ref-green-800);   --sys-chart-4: var(--ref-violet-800);
+}
+:root[data-theme="high-contrast"] {
+  color-scheme: dark;
+  --sys-canvas: var(--ref-black); --sys-surface: var(--ref-black); --sys-raised: var(--ref-black); --sys-well: var(--ref-black);
+  --sys-text: var(--ref-paper-0); --sys-text-2: var(--ref-paper-0); --sys-text-3: var(--ref-paper-0);
+  --sys-link: var(--ref-hc-cyan); --sys-focus: var(--ref-hc-cyan); --sys-info: var(--ref-hc-cyan);
+  --sys-action: var(--ref-hc-cyan); --sys-action-hover: var(--ref-paper-0); --sys-action-press: var(--ref-paper-200); --sys-on-action: var(--ref-black);
+  --sys-ok: var(--ref-hc-green); --sys-warn: var(--ref-hc-amber); --sys-danger: var(--ref-hc-red);
+  --sys-line: var(--ref-paper-0); --sys-border-control: var(--ref-paper-0);
+}
+
+/* prefers-contrast: more turns separating lines into control borders (§15) */
+@media (prefers-contrast: more) { :root { --sys-line: var(--sys-border-control); } }
+
+/* Density (§6.2) */
+@media (pointer: coarse) { :root { --cmp-control-height: 44px; --cmp-row-height: 48px; } }
+:root[data-density="field"] { --cmp-control-height: 56px; --cmp-row-height: 64px; }

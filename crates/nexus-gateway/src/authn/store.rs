@@ -463,8 +463,10 @@ mod tests {
             "users",
             "sessions",
             "login_attempts",
+            "invitations",
             "users_tenant_email",
             "sessions_user",
+            "tenants_slug",
         ] {
             assert!(
                 names.iter().any(|name| name == expected),

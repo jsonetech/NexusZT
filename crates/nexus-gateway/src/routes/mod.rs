@@ -6,6 +6,7 @@ pub mod admin_authn;
 pub mod authn;
 pub mod chat;
 pub mod health;
+pub mod invitations;
 pub mod landmarks;
 pub mod mcp;
 pub mod metrics;

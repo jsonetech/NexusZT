@@ -158,7 +158,7 @@ export function createGrid(options = {}) {
     });
 
     card.addEventListener("keydown", (event) => onCardKeydown(event, widget.id));
-    mountWidget(widget, body);
+    const mounted = mountWidget(widget, body);
 
     return {
       card,
@@ -167,6 +167,7 @@ export function createGrid(options = {}) {
       resize,
       destroy() {
         interaction.destroy();
+        mounted?.destroy?.();
         card.remove();
       },
     };

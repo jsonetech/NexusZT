@@ -1526,6 +1526,76 @@ textarea {
   gap: 0.5rem;
 }
 
+/* F1-V6: wizard steps 3-4 - profile questions, confirmation and kiosk preview. */
+.nx-question-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.nx-question {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  border-radius: 8px;
+}
+.nx-question legend {
+  padding: 0 0.35rem;
+  font-weight: 600;
+}
+.nx-question__option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+}
+.nx-confirm__section {
+  margin: 0.6rem 0;
+}
+.nx-confirm__section h4 {
+  margin: 0 0 0.35rem;
+}
+.nx-capability-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nx-capability-list li {
+  padding: 0.2rem 0.55rem;
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  border-radius: 999px;
+  font-size: 0.8rem;
+}
+.nx-home-preview {
+  padding: 0.5rem;
+  border: 1px dashed rgba(127, 127, 127, 0.5);
+  border-radius: 8px;
+}
+.nx-home-preview__grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 4px;
+}
+.nx-home-preview__tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid rgba(127, 127, 127, 0.4);
+  border-radius: 6px;
+  font-size: 0.75rem;
+}
+.nx-home-preview__title {
+  font-weight: 600;
+}
+.nx-home-preview__meta {
+  opacity: 0.75;
+  overflow-wrap: anywhere;
+}
+
 /* F1-V3b: widget home - shell, command palette, notifications and the 12-column grid. */
 #view-home {
   min-width: 0;

@@ -1,7 +1,7 @@
 //! Industry profile endpoints: the tenant's active profile, the catalog, and
 //! the Owner-only switch.
 //!
-//! Every route is session-authenticated (see `authn::context::ROUTE_ROLES`).
+//! Every route is session-authenticated (see `crate::policy::ROUTE_POLICIES`).
 //! The JSON envelope uses camelCase field names; the profile document inside
 //! keeps its TOML field names, so it reads exactly like `config/profiles/<id>.toml`.
 //!

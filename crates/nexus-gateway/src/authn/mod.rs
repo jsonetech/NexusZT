@@ -5,8 +5,10 @@
 //! directory). The schema is migrated forward with `PRAGMA user_version`.
 
 pub mod context;
+pub mod invitations;
 pub mod migrations;
 pub mod passwords;
 pub mod roles;
 pub mod sessions;
+pub mod slug;
 pub mod store;

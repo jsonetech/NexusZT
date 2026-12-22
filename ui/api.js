@@ -130,10 +130,27 @@ export async function listReceipts() {
   return gwRequest("/admin/acp/receipts");
 }
 
-export async function registerAccount(tenantName, email, password) {
+/** This tenant's own receipts (tenant-scoped log). */
+export async function listTenantReceipts() {
+  return gwRequest("/v1/acp/receipts");
+}
+
+export async function registerAccount(tenantName, email, password, invitationToken) {
+  const body = { tenant_name: tenantName, email, password };
+  if (invitationToken) body.invitation_token = invitationToken;
   return gwRequest("/v1/auth/register", {
     method: "POST",
-    body: JSON.stringify({ tenant_name: tenantName, email, password }),
+    body: JSON.stringify(body),
+  });
+}
+
+/** Creates an invitation for `email` with `role`; the token is returned once. */
+export async function createInvitation(email, role, expiresInSecs) {
+  const body = { email, role };
+  if (expiresInSecs) body.expires_in_secs = expiresInSecs;
+  return gwRequest("/v1/invitations", {
+    method: "POST",
+    body: JSON.stringify(body),
   });
 }
 

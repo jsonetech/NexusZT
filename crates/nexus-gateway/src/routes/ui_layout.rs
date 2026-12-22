@@ -1,7 +1,7 @@
 //! Layout endpoints: read, save, reset, export and import of the UI layout
 //! (blueprint UI §2.2, F1-V3).
 //!
-//! Every route is session-authenticated (see `authn::context::ROUTE_ROLES`)
+//! Every route is session-authenticated (see `crate::policy::ROUTE_POLICIES`)
 //! and touches only the caller's own user layout; the role layout is read for
 //! the caller's tenant and role. A tenant without an active profile has no
 //! widgets to compose: `GET` answers the documented legacy shape

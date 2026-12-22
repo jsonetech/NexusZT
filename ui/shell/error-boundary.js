@@ -83,6 +83,8 @@ export function mountWidget({
 
   return {
     refresh: run,
+    /** The mounted widget's own handle (e.g. `{ set }` of kpi.counter), or null. */
+    getHandle: () => handle,
     destroy() {
       destroyed = true;
       disposeHandle();

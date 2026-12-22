@@ -5,8 +5,8 @@
 //! which resolves the presented token into an [`AuthContext`] extension.
 
 use axum::{
-    extract::{Extension, State},
-    http::{header::RETRY_AFTER, HeaderMap, HeaderValue, StatusCode},
+    extract::{ConnectInfo, Extension, FromRequestParts, State},
+    http::{header::RETRY_AFTER, request::Parts, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
@@ -14,10 +14,12 @@ use nexus_acp_wire::format_rfc3339_utc;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Deserialize;
 use serde_json::json;
+use std::convert::Infallible;
+use std::net::{IpAddr, SocketAddr};
 
 use crate::authn::{
     context::{authn_unavailable, internal_server_error, AuthContext},
-    passwords, sessions,
+    invitations, passwords, sessions, slug,
 };
 use crate::state::AppState;
 
@@ -34,12 +36,16 @@ const OWNER_ROLE: &str = "owner";
 /// Request body of `POST /v1/auth/register`.
 #[derive(Debug, Deserialize)]
 pub struct RegisterRequest {
-    /// Display name of the new tenant.
-    pub tenant_name: String,
-    /// Email of the first (owner) user.
+    /// Display name of the new tenant. Required unless an invitation names an
+    /// existing tenant.
+    pub tenant_name: Option<String>,
+    /// Email of the first (owner) user, or of the invited user.
     pub email: String,
     /// Plaintext password; only its Argon2id hash is stored.
     pub password: String,
+    /// Token of an Owner-created invitation (`nxi_...`): the user joins the
+    /// inviting tenant with the invited role instead of creating a tenant.
+    pub invitation_token: Option<String>,
 }
 
 /// Request body of `POST /v1/auth/login`.
@@ -99,21 +105,68 @@ fn unix_from_rfc3339(timestamp: &str) -> Option<u64> {
     Some(days * 86_400 + (hour * 3_600 + minute * 60 + second) as u64)
 }
 
-/// The caller's address for rate limiting: the first `X-Forwarded-For` entry
-/// when a proxy sent one, else `"unknown"`.
+/// The connection's peer address, when the server provides it.
 ///
-/// The gateway is served without socket connect info (`into_make_service`),
-/// so there is no peer address to fall back to, and adding one would change
-/// how the server is served.
-fn client_ip(headers: &HeaderMap) -> String {
-    headers
-        .get("x-forwarded-for")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(',').next())
-        .map(str::trim)
-        .filter(|ip| !ip.is_empty())
-        .unwrap_or("unknown")
-        .to_owned()
+/// [`ConnectInfo`] itself rejects a request without connect info, which is
+/// exactly what an embedded or `oneshot`-driven router is; this extractor
+/// makes it optional so only the real server (which serves with connect info)
+/// supplies it.
+pub struct PeerAddr(Option<SocketAddr>);
+
+impl<S: Send + Sync> FromRequestParts<S> for PeerAddr {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        Ok(Self(
+            parts
+                .extensions
+                .get::<ConnectInfo<SocketAddr>>()
+                .map(|info| info.0),
+        ))
+    }
+}
+
+/// The caller's address for rate limiting.
+///
+/// The connection's peer address is the client. `X-Forwarded-For` is honored
+/// only when that peer is one of the configured `gateway.trusted_proxies`
+/// (a reverse proxy that appends the header): then its first entry, when it
+/// parses as an IP address, names the client. Without connect info (embedding,
+/// tests) the address is `"unknown"`.
+fn client_ip(headers: &HeaderMap, peer: Option<IpAddr>, trusted_proxies: &[String]) -> String {
+    let Some(peer) = peer else {
+        return "unknown".to_owned();
+    };
+    let peer = canonical_ip(peer);
+    if trusted_proxies
+        .iter()
+        .filter_map(|proxy| proxy.trim().parse::<IpAddr>().ok())
+        .any(|proxy| canonical_ip(proxy) == peer)
+    {
+        if let Some(forwarded) = headers
+            .get("x-forwarded-for")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(',').next())
+            .map(str::trim)
+            .and_then(|ip| ip.parse::<IpAddr>().ok())
+        {
+            return canonical_ip(forwarded).to_string();
+        }
+    }
+    peer.to_string()
+}
+
+/// An IPv4-mapped IPv6 address as the IPv4 address it names, so a proxy listed
+/// as `127.0.0.1` matches a peer seen as `::ffff:127.0.0.1` (dual-stack
+/// listeners) and the same client never gets two rate-limit buckets.
+fn canonical_ip(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => IpAddr::V4(v4),
+            None => IpAddr::V6(v6),
+        },
+        v4 => v4,
+    }
 }
 
 /// Why a registration write was refused.
@@ -163,22 +216,41 @@ struct Credential {
     disabled: bool,
 }
 
-/// Resolves the tenant by exact id or exact name, then the user by email.
+/// Resolves the tenant by exact id, then exact slug, then exact name, and the
+/// user by email.
 ///
-/// A duplicate tenant name (possible because registration always creates a
-/// new tenant) resolves to the oldest one.
+/// The precedence is fixed: an id always wins over a slug, a slug over a name.
+/// A name shared by more than one tenant is refused (no credential), never
+/// resolved to the oldest one: the caller must use the id or the slug.
 fn lookup_credential(
     conn: &Connection,
     tenant: &str,
     email: &str,
 ) -> rusqlite::Result<Option<Credential>> {
-    let tenant_id: Option<String> = conn
-        .query_row(
-            "SELECT id FROM tenants WHERE id = ?1 OR name = ?1 ORDER BY created_at, id LIMIT 1",
-            [tenant],
-            |row| row.get(0),
-        )
+    let mut tenant_id: Option<String> = conn
+        .query_row("SELECT id FROM tenants WHERE id = ?1", [tenant], |row| {
+            row.get(0)
+        })
         .optional()?;
+    if tenant_id.is_none() {
+        tenant_id = conn
+            .query_row("SELECT id FROM tenants WHERE slug = ?1", [tenant], |row| {
+                row.get(0)
+            })
+            .optional()?;
+    }
+    if tenant_id.is_none() {
+        let by_name: Vec<String> = {
+            let mut statement = conn.prepare("SELECT id FROM tenants WHERE name = ?1")?;
+            let rows = statement.query_map([tenant], |row| row.get(0))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        // Exactly one tenant may answer to the name; an ambiguous name is
+        // treated like an unknown one.
+        if let [id] = by_name.as_slice() {
+            tenant_id = Some(id.clone());
+        }
+    }
     let Some(tenant_id) = tenant_id else {
         return Ok(None);
     };
@@ -199,30 +271,32 @@ fn lookup_credential(
     .optional()
 }
 
-/// Forgets the failed attempts of one `(ip, email)` pair.
-fn clear_rate_limit(conn: &Connection, ip: &str, email: &str) -> rusqlite::Result<()> {
-    conn.execute(
-        "DELETE FROM login_attempts WHERE ip = ?1 AND email = ?2",
-        [ip, email],
-    )?;
+/// Key of the account-wide rate-limit row: failed attempts are also counted
+/// per email across every address, so rotating `X-Forwarded-For` cannot reset
+/// the window. It is not a valid IP, so it never collides with a real client.
+const ACCOUNT_SCOPE: &str = "*";
+
+/// Forgets every failed attempt of `email`, from every address.
+fn clear_rate_limit(conn: &Connection, email: &str) -> rusqlite::Result<()> {
+    conn.execute("DELETE FROM login_attempts WHERE email = ?1", [email])?;
     Ok(())
 }
 
-/// Checks the `(ip, email)` window.
+/// Checks one `(scope, email)` window.
 ///
 /// Returns `Some(seconds)` when the caller must wait, `None` when the attempt
 /// may proceed. An expired window (or an unreadable `window_start`) is
 /// cleared first.
-fn check_rate_limit(
+fn check_window(
     conn: &Connection,
-    ip: &str,
+    scope: &str,
     email: &str,
     now_secs: u64,
 ) -> rusqlite::Result<Option<u64>> {
     let row: Option<(String, i64)> = conn
         .query_row(
             "SELECT window_start, count FROM login_attempts WHERE ip = ?1 AND email = ?2",
-            [ip, email],
+            [scope, email],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
@@ -232,7 +306,10 @@ fn check_rate_limit(
     let elapsed =
         unix_from_rfc3339(&window_start).map_or(u64::MAX, |start| now_secs.saturating_sub(start));
     if elapsed >= LOGIN_WINDOW_SECS {
-        clear_rate_limit(conn, ip, email)?;
+        conn.execute(
+            "DELETE FROM login_attempts WHERE ip = ?1 AND email = ?2",
+            [scope, email],
+        )?;
         return Ok(None);
     }
     if count >= LOGIN_MAX_ATTEMPTS {
@@ -241,13 +318,32 @@ fn check_rate_limit(
     Ok(None)
 }
 
-/// Counts one failed attempt, keeping the window of an existing row.
+/// Checks the `(ip, email)` window and the account-wide one; the longer wait
+/// wins.
+fn check_rate_limit(
+    conn: &Connection,
+    ip: &str,
+    email: &str,
+    now_secs: u64,
+) -> rusqlite::Result<Option<u64>> {
+    let by_ip = check_window(conn, ip, email, now_secs)?;
+    let by_account = check_window(conn, ACCOUNT_SCOPE, email, now_secs)?;
+    Ok(match (by_ip, by_account) {
+        (Some(ip_wait), Some(account_wait)) => Some(ip_wait.max(account_wait)),
+        (ip_wait, account_wait) => ip_wait.or(account_wait),
+    })
+}
+
+/// Counts one failed attempt in the `(ip, email)` window and in the
+/// account-wide one, keeping the window of an existing row.
 fn record_failure(conn: &Connection, ip: &str, email: &str, now_secs: u64) -> rusqlite::Result<()> {
-    conn.execute(
-        "INSERT INTO login_attempts (ip, email, window_start, count) VALUES (?1, ?2, ?3, 1) \
-         ON CONFLICT(ip, email) DO UPDATE SET count = count + 1",
-        params![ip, email, format_rfc3339_utc(now_secs)],
-    )?;
+    for scope in [ip, ACCOUNT_SCOPE] {
+        conn.execute(
+            "INSERT INTO login_attempts (ip, email, window_start, count) VALUES (?1, ?2, ?3, 1) \
+             ON CONFLICT(ip, email) DO UPDATE SET count = count + 1",
+            params![scope, email, format_rfc3339_utc(now_secs)],
+        )?;
+    }
     Ok(())
 }
 
@@ -288,23 +384,115 @@ fn too_many_requests(retry_after_secs: u64) -> Response {
     response
 }
 
-/// `POST /v1/auth/register` - create a tenant and its first (owner) user.
+/// Counts the tenants of the installation (the bootstrap check).
+fn count_tenants(conn: &Connection) -> rusqlite::Result<i64> {
+    conn.query_row("SELECT COUNT(*) FROM tenants", [], |row| row.get(0))
+}
+
+/// 403 for a registration attempt while self-registration is disabled.
+fn registration_closed() -> Response {
+    (
+        StatusCode::FORBIDDEN,
+        Json(json!({
+            "error": "registration_closed",
+            "detail": "self-registration is disabled; ask an Owner for an invitation",
+        })),
+    )
+        .into_response()
+}
+
+/// 403 for an unknown, expired, used or mismatched invitation.
+fn invalid_invitation() -> Response {
+    (
+        StatusCode::FORBIDDEN,
+        Json(json!({
+            "error": "invalid_invitation",
+            "detail": "the invitation is unknown, expired, already used or for another email",
+        })),
+    )
+        .into_response()
+}
+
+/// How a register request is admitted.
+enum RegistrationMode {
+    /// `gateway.allow_registration` is on: create a tenant and its Owner.
+    Open,
+    /// No tenant exists yet: the first Owner of the installation registers.
+    Bootstrap,
+    /// An Owner-created invitation: join its tenant with its role.
+    Invited(invitations::InvitationRow),
+}
+
+/// `POST /v1/auth/register` - create a tenant and its first (owner) user, or
+/// join an existing tenant with an invitation.
+///
+/// Registration is closed by default (`gateway.allow_registration = false`):
+/// only the first Owner of an empty installation (bootstrap) and invited
+/// users are admitted, and everyone else gets a typed 403
+/// (`registration_closed`). An invitation names one email and one role; it is
+/// consumed in the same transaction that creates the user.
 pub async fn register(
     State(state): State<AppState>,
     Json(request): Json<RegisterRequest>,
 ) -> Response {
-    let tenant_name = request.tenant_name.trim();
-    if tenant_name.is_empty() {
-        return bad_request("tenant_name must not be empty");
-    }
-    if !request.email.contains('@') {
+    let email = request.email.trim().to_owned();
+    if !email.contains('@') {
         return bad_request("email must contain '@'");
     }
     if request.password.chars().count() < MIN_PASSWORD_CHARS {
         return bad_request("password must be at least 10 characters");
     }
 
-    // Argon2 is deliberately slow, so it runs before the store is locked.
+    let Some(store) = state.authn.as_ref() else {
+        return authn_unavailable();
+    };
+
+    // Decide the mode under one short lock; Argon2 runs after it, outside.
+    let invitation_token = request
+        .invitation_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|token| !token.is_empty());
+    let mode = {
+        let store = store.lock().await;
+        let conn = store.connection();
+        if let Some(token) = invitation_token {
+            match invitations::find_valid(
+                conn,
+                &sessions::hash_token(token),
+                &sessions::now_rfc3339(),
+            ) {
+                Ok(Some(invitation)) => RegistrationMode::Invited(invitation),
+                Ok(None) => return invalid_invitation(),
+                Err(error) => {
+                    tracing::error!(error = %error, "authentication database error");
+                    return internal_server_error();
+                }
+            }
+        } else if state.config.gateway.allow_registration {
+            RegistrationMode::Open
+        } else {
+            match count_tenants(conn) {
+                Ok(0) => RegistrationMode::Bootstrap,
+                Ok(_) => return registration_closed(),
+                Err(error) => {
+                    tracing::error!(error = %error, "authentication database error");
+                    return internal_server_error();
+                }
+            }
+        }
+    };
+    let tenant_name = request
+        .tenant_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    if matches!(mode, RegistrationMode::Open | RegistrationMode::Bootstrap) && tenant_name.is_none()
+    {
+        return bad_request("tenant_name must not be empty");
+    }
+
+    // Argon2 is deliberately slow, so it runs before the store is locked again.
     let password_hash = match passwords::hash_password(&request.password) {
         Ok(hash) => hash,
         Err(error) => {
@@ -313,14 +501,9 @@ pub async fn register(
         }
     };
 
-    let Some(store) = state.authn.as_ref() else {
-        return authn_unavailable();
-    };
     let store = store.lock().await;
     let conn = store.connection();
     let now = sessions::now_rfc3339();
-    let tenant_id = sessions::generate_id();
-
     let transaction = match conn.unchecked_transaction() {
         Ok(transaction) => transaction,
         Err(error) => {
@@ -328,26 +511,95 @@ pub async fn register(
             return internal_server_error();
         }
     };
-    if let Err(error) = transaction.execute(
-        "INSERT INTO tenants (id, name, created_at) VALUES (?1, ?2, ?3)",
-        params![tenant_id, tenant_name, now],
-    ) {
-        tracing::error!(error = %error, "authentication database error");
-        return internal_server_error();
-    }
-    let user_id = match insert_user(
-        &transaction,
-        &tenant_id,
-        &request.email,
-        &password_hash,
-        OWNER_ROLE,
-        &now,
-    ) {
-        Ok(user_id) => user_id,
-        Err(RegisterError::Conflict) => return conflict("the email already exists in the tenant"),
-        Err(RegisterError::Store(error)) => {
-            tracing::error!(error = %error, "authentication database error");
-            return internal_server_error();
+    let (tenant_id, user_id, role) = match mode {
+        RegistrationMode::Invited(invitation) => {
+            if !invitation.email.eq_ignore_ascii_case(&email) {
+                return invalid_invitation();
+            }
+            // Re-checked inside the transaction: the invitation may have been
+            // consumed while Argon2 was running.
+            match invitations::is_live(&transaction, &invitation.id, &now) {
+                Ok(true) => {}
+                Ok(false) => return invalid_invitation(),
+                Err(error) => {
+                    tracing::error!(error = %error, "authentication database error");
+                    return internal_server_error();
+                }
+            }
+            let user_id = match insert_user(
+                &transaction,
+                &invitation.tenant_id,
+                &email,
+                &password_hash,
+                &invitation.role,
+                &now,
+            ) {
+                Ok(user_id) => user_id,
+                Err(RegisterError::Conflict) => {
+                    return conflict("the email already exists in the tenant")
+                }
+                Err(RegisterError::Store(error)) => {
+                    tracing::error!(error = %error, "authentication database error");
+                    return internal_server_error();
+                }
+            };
+            match invitations::consume(&transaction, &invitation.id, &now) {
+                Ok(true) => {}
+                Ok(false) => return invalid_invitation(),
+                Err(error) => {
+                    tracing::error!(error = %error, "authentication database error");
+                    return internal_server_error();
+                }
+            }
+            (invitation.tenant_id, user_id, invitation.role)
+        }
+        RegistrationMode::Open | RegistrationMode::Bootstrap => {
+            if matches!(mode, RegistrationMode::Bootstrap) {
+                // Two first registrations can race past the unlocked check:
+                // only one may bootstrap.
+                match count_tenants(&transaction) {
+                    Ok(0) => {}
+                    Ok(_) => return registration_closed(),
+                    Err(error) => {
+                        tracing::error!(error = %error, "authentication database error");
+                        return internal_server_error();
+                    }
+                }
+            }
+            let tenant_name = tenant_name.expect("validated before hashing");
+            let slug = match slug::unique_slug(&transaction, tenant_name) {
+                Ok(slug) => slug,
+                Err(error) => {
+                    tracing::error!(error = %error, "authentication database error");
+                    return internal_server_error();
+                }
+            };
+            let tenant_id = sessions::generate_id();
+            if let Err(error) = transaction.execute(
+                "INSERT INTO tenants (id, name, slug, created_at) VALUES (?1, ?2, ?3, ?4)",
+                params![tenant_id, tenant_name, slug, now],
+            ) {
+                tracing::error!(error = %error, "authentication database error");
+                return internal_server_error();
+            }
+            let user_id = match insert_user(
+                &transaction,
+                &tenant_id,
+                &email,
+                &password_hash,
+                OWNER_ROLE,
+                &now,
+            ) {
+                Ok(user_id) => user_id,
+                Err(RegisterError::Conflict) => {
+                    return conflict("the email already exists in the tenant")
+                }
+                Err(RegisterError::Store(error)) => {
+                    tracing::error!(error = %error, "authentication database error");
+                    return internal_server_error();
+                }
+            };
+            (tenant_id, user_id, OWNER_ROLE.to_owned())
         }
     };
     if let Err(error) = transaction.commit() {
@@ -360,8 +612,8 @@ pub async fn register(
         Json(json!({
             "tenantId": tenant_id,
             "userId": user_id,
-            "email": request.email,
-            "role": OWNER_ROLE,
+            "email": email,
+            "role": role,
         })),
     )
         .into_response()
@@ -371,16 +623,23 @@ pub async fn register(
 ///
 /// Every failure (unknown tenant, unknown user, wrong password, disabled
 /// user) answers the same 401 body, so the response never says which part was
-/// wrong; each failure counts toward the per-`(ip, email)` rate limit.
+/// wrong; each failure counts toward the rate limit, which is kept per
+/// `(address, email)` and per email alone (so rotating `X-Forwarded-For`
+/// cannot reset it).
 pub async fn login(
     State(state): State<AppState>,
+    PeerAddr(peer): PeerAddr,
     headers: HeaderMap,
     Json(request): Json<LoginRequest>,
 ) -> Response {
     let Some(store) = state.authn.as_ref() else {
         return authn_unavailable();
     };
-    let ip = client_ip(&headers);
+    let ip = client_ip(
+        &headers,
+        peer.map(|address| address.ip()),
+        &state.config.gateway.trusted_proxies,
+    );
     let now_secs = sessions::unix_now();
     let now = format_rfc3339_utc(now_secs);
 
@@ -428,7 +687,7 @@ pub async fn login(
         return invalid_credentials();
     };
 
-    if let Err(error) = clear_rate_limit(store.connection(), &ip, &request.email) {
+    if let Err(error) = clear_rate_limit(store.connection(), &request.email) {
         // The login itself is fine: a stale window only throttles the next attempts.
         tracing::warn!(error = %error, "could not clear the login attempts");
     }
@@ -552,15 +811,47 @@ mod tests {
     }
 
     #[test]
-    fn the_first_forwarded_address_wins() {
+    fn the_client_address_comes_from_the_peer_unless_a_trusted_proxy_forwarded_it() {
+        let peer = Some("127.0.0.1".parse().expect("ip"));
+        let proxies = vec!["127.0.0.1".to_owned()];
         let mut headers = HeaderMap::new();
-        assert_eq!(client_ip(&headers), "unknown");
 
+        // No connect info (embedding, tests): unknown, and no header is trusted.
+        assert_eq!(client_ip(&headers, None, &proxies), "unknown");
+
+        // No trusted proxy: the peer is the client and the header is ignored.
         headers.insert(
             "x-forwarded-for",
             HeaderValue::from_static("203.0.113.9, 10.0.0.1"),
         );
-        assert_eq!(client_ip(&headers), "203.0.113.9");
+        assert_eq!(client_ip(&headers, peer, &[]), "127.0.0.1");
+        assert_eq!(
+            client_ip(
+                &headers,
+                Some("198.51.100.7".parse().expect("ip")),
+                &proxies
+            ),
+            "198.51.100.7",
+            "a peer outside the trusted list is the client"
+        );
+
+        // A configured proxy: its first forwarded entry is the client.
+        assert_eq!(client_ip(&headers, peer, &proxies), "203.0.113.9");
+
+        // A forwarded entry that is not an IP address is ignored.
+        headers.insert("x-forwarded-for", HeaderValue::from_static("not-an-ip"));
+        assert_eq!(client_ip(&headers, peer, &proxies), "127.0.0.1");
+    }
+
+    #[test]
+    fn a_forwarded_ipv4_mapped_peer_matches_its_ipv4_proxy_entry() {
+        let mapped: IpAddr = "::ffff:127.0.0.1".parse().expect("ip");
+        let mut headers = HeaderMap::new();
+        headers.insert("x-forwarded-for", HeaderValue::from_static("203.0.113.9"));
+        assert_eq!(
+            client_ip(&headers, Some(mapped), &["127.0.0.1".to_owned()]),
+            "203.0.113.9"
+        );
     }
 
     #[test]
@@ -581,9 +872,15 @@ mod tests {
             Some(LOGIN_WINDOW_SECS - 60)
         );
 
-        // Another address, or the end of the window, starts over.
+        // Another address is a different per-address bucket, but the account
+        // stays limited: rotating the address never resets the window.
         assert_eq!(
             check_rate_limit(conn, "10.0.0.1", "a@example.com", start).expect("check"),
+            Some(LOGIN_WINDOW_SECS)
+        );
+        // Another email, or the end of the window, starts over.
+        assert_eq!(
+            check_rate_limit(conn, "10.0.0.1", "b@example.com", start).expect("check"),
             None
         );
         assert_eq!(
@@ -600,5 +897,19 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM login_attempts", [], |row| row.get(0))
             .expect("count");
         assert_eq!(rows, 0, "an expired window is cleared");
+    }
+
+    #[test]
+    fn a_successful_login_clears_every_address_of_the_account() {
+        let (_dir, store) = temp_store();
+        let conn = store.connection();
+        let start = 1_781_222_400;
+        record_failure(conn, "203.0.113.9", "a@example.com", start).expect("record");
+        record_failure(conn, "10.0.0.1", "a@example.com", start).expect("record");
+        clear_rate_limit(conn, "a@example.com").expect("clear");
+        let rows: i64 = conn
+            .query_row("SELECT COUNT(*) FROM login_attempts", [], |row| row.get(0))
+            .expect("count");
+        assert_eq!(rows, 0);
     }
 }

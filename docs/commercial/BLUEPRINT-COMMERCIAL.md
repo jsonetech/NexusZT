@@ -1,6 +1,612 @@
-# NEXUSZT - BLUEPRINT DE PLATAFORMA DE ATESTACIÓN MULTI-INDUSTRIA
+# NexusZT — BLUEPRINT v3.0
+## Plataforma de evidencia verificable multi-industria: auditoría, evaluación, arquitectura, UI/UX y ejecución
 
-# BLUEPRINT NEXUSZT v2.0 — Plataforma de Atestación Multi‑Industria, Agnóstica al Nicho, con UI Adaptativa por Perfil
+Fecha: 22 de diciembre de 2026 · Base auditada: `jsonetech/NexusZT`, commit `6aad99d` (merge del PR #76)
+
+**Precedencia.** Las secciones 0–12 sustituyen a la v2.0 en todo lo que contradigan. La v2.0 completa se conserva en el Anexo C como especificación de detalle (contrato de widgets, motor de layout, sub-fases de producción).
+
+| § | Contenido |
+|---|---|
+| 0 | Veredicto |
+| 1 | Auditoría del código |
+| 2 | Correcciones a la v2.0 |
+| 3 | Potencial real y estrategia |
+| 4 | Evaluación de 23 ideas de cliente |
+| 5 | Agnosticismo real: 6 arquetipos |
+| 6 | Arquitectura y repositorio |
+| 7 | UI/UX |
+| 8 | Fases, criterios de salida y KPIs |
+| 9 | Medición y evidencia |
+| 10 | Determinantes no tratados antes |
+| 11 | Riesgos y decisiones pendientes |
+| 12 | Fuentes |
+
+---
+
+## 0. Veredicto
+
+1. **El enfoque es viable:** una plataforma, una UI y un kernel para muchas industrias. Pero no basta con "un TOML por industria". Basta con un TOML **dentro de un arquetipo de interacción ya construido** (§5). Hoy solo hay uno a medias: registro manual.
+2. **F0 no está cerrada.** Cualquier persona que se registre accede a las rutas de operador, incluidos los recibos de otros tenants. Reproducido con pruebas.
+3. **El log se rompe con escrituras concurrentes** y después rechaza todo sellado nuevo. En la prueba fallaron 156 de 160 sellados.
+4. **La cadena de valor externa no está conectada:** las atestaciones no se anclan, no se pueden exportar como bundle y el verificador de bundles no comprueba la firma del recibo.
+5. **No debe haber ningún despliegue expuesto ni piloto con datos reales** hasta cerrar R0 y R1.
+6. **Vertical de entrada recomendado:** evidencia de decisiones y acciones de agentes de IA (lo más cercano a lo ya construido). HACCP segundo, preferentemente integrado en software existente. Es una recomendación de producto; la plataforma sigue siendo horizontal.
+
+---
+
+## 1. Auditoría del código
+
+### 1.1 Método y límites
+
+Lectura de `nexus-gateway`, partes de `nexus-acp`, `config/`, `ui/` y `scripts/`; ejecución de pruebas propias con Rust 1.100.1 (el fijado en `rust-toolchain.toml`) sobre una copia; `node --test tests/ui` (109/109 en verde).
+
+**No auditado:** proveedores de modelos, `nexus-sentinel`, escritorio, WASM, FFI. No ejecuté `cargo test --workspace`, clippy, deny ni mutación: lo que diga `odd/tasks/blueprint-execution.md` sobre ellos no está reverificado.
+
+### 1.2 Lo que está bien y se reutiliza
+
+- Argon2id, sesiones opacas guardadas como hash, comparación en tiempo constante del token estático.
+- Roles tipados y con `CHECK` en base de datos; las rutas nuevas (usuarios, perfil, layout) sí aplican rol y tenant.
+- Kernel: recibos firmados, JSON canónico, Merkle RFC 9162, recuperación de cadena (detectó correctamente la corrupción provocada), piezas RFC 3161.
+- Perfiles como datos con validación cruzada, registro de 20 manifests, motor de layout validado en servidor.
+
+### 1.3 Hallazgos
+
+| ID | Sev. | Hallazgo | Evidencia | Dónde |
+|---|---|---|---|---|
+| H1 | **P0** | Un tenant recién registrado lee `/admin/acp/receipts` (con el payload de otro tenant), `/admin/overview`, cola de revisión, configuración del hub, `/admin/errors`, `/metrics`, y puede conmutar el árbitro. | Prueba HTTP: 200 en todas | `lib.rs`: el router `protected` solo aplica `auth_middleware`, que admite cualquier sesión viva |
+| H2 | **P0** | Un `verifier` (solo lectura) sella recibos. | `POST /v1/acp/receipt` → 200 | Igual que H1; `ROUTE_ROLES` cubre solo las rutas de sesión |
+| H3 | **P0** | Sellados concurrentes rompen la cadena (`prevHash chain mismatch`); todo sellado posterior falla. | 156/160 fallidos | `append_attestation`: leer cabeza y añadir no es atómico |
+| H4 | **P0** | Registro público sin control + `CorsLayer::permissive()`. El preflight responde `*`. Combinado con H1, una web abierta en el navegador del operador puede registrar una cuenta contra un gateway local (sujeto a las protecciones de red local de cada navegador; el ataque completo desde navegador no se probó). | Preflight 200, `allow-origin: *` | `lib.rs` |
+| H5 | P1 | El rate limit se evita rotando `X-Forwarded-For`; sin cabecera, todos comparten la clave `unknown`. | 30 intentos fallidos, 0 respuestas 429 | `routes/authn.rs::client_ip` |
+| H6 | P1 | El perfil HACCP usa `kind_code = 2` (Observation), que el endpoint de sellado rechaza. **HACCP no puede sellar con sus propios esquemas.** | 400 "emitted by its own flow" | `config/profiles/haccp.toml`, `routes/receipts.rs` |
+| H7 | P1 | Claves JSON duplicadas se aceptan y firman por HTTP (el parser las colapsa antes de `canonical_strict`). | `{"a":1,"a":2}` → 200 | `post_receipt` usa `Json<…>` |
+| H8 | P1 | El payload se guarda en claro aunque el recibo declara `redaction: "hash-only"`. | El texto del payload aparece en la lectura | `append_attestation` |
+| H9 | P1 | El recibo no lleva tenant; hay una sola cadena y una sola clave de instalación. | Lectura de código | `ATTESTATION_SESSION`, `signing_key` |
+| H10 | P1 | `AnchorAggregator`, `TsaAnchor` y `recover_chains_anchored` no se usan en ninguna ruta de producción encontrada (solo módulos y tests). | Búsqueda en `crates/` | `nexus-gateway/src/anchor*` |
+| H11 | P1 | `make-bundle.sh` genera ocho recibos de demostración; no exporta recibos reales. `verify-bundle.sh` comprueba inclusión y token TSA, **no la firma Ed25519**; `leaf_index` y `tree_size` no van firmados. | Lectura de los scripts | `scripts/anchor/` |
+| H12 | P2 | Solo 2 de 20 widgets tienen renderer (`seal.form`, `history.table`). Fuentes como `receipts.list`, `receipts.stats` y `verify.bundle` no tienen la ruta `/v1` que la v2.0 define. | `renderers.js`, `registry.json`, router | `ui/`, gateway |
+| H13 | P2 | Cada sellado lee el log completo dos veces: coste lineal por recibo, cuadrático acumulado. No medido a escala. | Lectura de código | `append_attestation` |
+| H14 | P2 | Los nombres de tenant no son únicos; el login por nombre resuelve al más antiguo (ocupación de nombres). | Lectura de código | `lookup_credential` |
+
+**Reproducción:** `audit_regression.rs` (entregado junto a este documento) contiene cinco pruebas para H1–H3, H5 y H7. Las cinco fallan hoy. Se copian a `crates/nexus-gateway/tests/` y pasan a ser criterio de salida de R0/R1.
+
+### 1.4 Estado corregido
+
+| Fase v2.0 | Declarado | Real |
+|---|---|---|
+| F0 | Completa | **Reabierta**: incumple "0 fugas" y "100 % de rutas clasificadas por rol" (H1, H2) |
+| F1 | V1–V4 | V1–V4 como andamiaje; perfil HACCP no operativo (H6); V5–V7 pendientes |
+| F2–F7 | Pendientes | Pendientes. Hay piezas de kernel para F4 sin conectar (H10) |
+
+**Causa de proceso:** la matriz de roles se probó sobre la tabla `ROUTE_ROLES`, no sobre todas las rutas del router. Regla nueva: una prueba **enumera el router** y falla si una ruta no tiene política.
+
+---
+
+## 2. Correcciones a la v2.0
+
+| v2.0 dice | Situación | Cambio |
+|---|---|---|
+| AI Act de alto riesgo desde agosto 2026 | El Reglamento (UE) 2026/1744 lo aplazó: Anexo III **2-dic-2027**, Anexo I **2-ago-2028**; el art. 50 aplica desde 2-ago-2026 [F1] | Hay unos 11 meses para vender preparación; no vender urgencia inexistente |
+| "El kernel produce exactamente lo que pide el art. 12" | El art. 12 exige registro automático y trazabilidad; no prescribe firma ni Merkle | Claim: "ayuda a demostrar integridad del registro", nunca "cumple el art. 12" |
+| No menciona SCITT | RFC 9943 (arquitectura) y RFC 9942 (recibos COSE), junio 2026 [F2] | Añadir exportación compatible (F8); decidirlo antes de fijar el formato de bundle |
+| Protocolo de witness propio | Existen `tlog-witness` y `tlog-cosignature` de C2SP [F3] | Adoptarlos en lugar de diseñar uno |
+| No trata la vía legal europea de ledgers | eIDAS 2 (arts. 45k/45l): la presunción de integridad es solo para ledgers cualificados de un QTSP [F4] | NexusZT no la tiene; vía socio QTSP |
+| Crypto-shredding resuelve el RGPD | El EDPB adoptó en julio 2026 las directrices finales sobre blockchain y datos personales [F5] | Revisión jurídica; minimizar; compromisos con sal, nunca hash directo de datos de baja entropía |
+| HASH del plaintext en el recibo | Temperaturas, nombres o matrículas se adivinan por fuerza bruta | `commitment = HMAC-SHA-256(sal_por_registro, canónico)`; la sal se destruye al suprimir |
+| Sin cambio de formato de recibo y a la vez aislamiento por tenant | Compatible si el aislamiento es **por log y clave** | Un log y una clave por workspace; el origen del log identifica al tenant |
+| Offline: el servidor firma al sincronizar y detecta colas manipuladas | Sin clave en el dispositivo el servidor no puede detectarlo | Clave no extraíble (WebCrypto) por dispositivo desde F2; no protege frente al dueño del dispositivo |
+| El wizard asigna "perfil y rol" según respuestas | Un rol no debe salir de una autodeclaración | Quien registra es Owner; los demás reciben rol por invitación |
+| Las preguntas viven en cada perfil | Añadir un perfil obliga a revisar los otros | Árbol único en `config/onboarding.toml` |
+| Un perfil por tenant | Un hotel puede necesitar HACCP y gobernanza de IA | `tenant → workspaces`, un perfil y un log por workspace |
+| `kind_code` 7 = KeyCompromise, 8 = Erasure | Falta un tipo para atestación de dominio | 7 = `DomainAttestation`, 8 = `KeyCompromise`, 9 = `Erasure` (contrato permanente: aprobar antes de implementar) |
+| El verificador necesita cuenta | Frena la adopción | Verificación pública sin cuenta, en cliente |
+| Mercado HACCP loggers 1.270 M$ → 1.400 M$ | No verificado en esta revisión | No usarlo en material comercial sin fuente |
+
+---
+
+## 3. Potencial real y estrategia
+
+### 3.1 Cuál es el activo
+
+El repositorio es ante todo una **pasarela de gobernanza de agentes de IA**: política sobre tool-calls, kill switch, cola de revisión humana y recibos encadenados. Eso pesa más que la etiqueta "multi-industria". La criptografía base es sólida pero no rara: SCITT y los logs de transparencia la están estandarizando. La diferencia defendible está en **producto**: capturar fácil, explicar el veredicto a un no técnico, verificar sin cuenta y sin confiar en el proveedor.
+
+### 3.2 Posicionamiento
+
+"Capa de evidencia verificable": prueba **quién registró qué, cuándo y que no se alteró después**. No prueba que el hecho sea verdad. No certifica cumplimiento.
+
+No conviene ser "otra app HACCP": hay oferta con precios publicados desde unas decenas de euros hasta varios cientos por local y mes [F7]. Ahí NexusZT aporta valor como sello y verificación debajo de esas apps, o ante compradores que sí sufren la disputa (aseguradoras, cadenas, restauración colectiva).
+
+### 3.3 Escenarios, por condiciones y no por fechas
+
+| Escenario | Requiere | Permite decir |
+|---|---|---|
+| Demo segura | R0, R1 | "Registro firmado y encadenado, aislado por cliente" |
+| Piloto | + F1, F2, F3 | "Un tercero lo verifica sin nuestra cuenta" |
+| Producción | + F4, F5 | "Ni nosotros podemos reescribir lo publicado sin que se detecte" |
+| Plataforma multi-arquetipo | + F6 | "Nuevos sectores por configuración" |
+
+No doy estimaciones de calendario: dependen del equipo y no tengo base. La v2.0 estimaba 2–3 trimestres para F0–F2; el trabajo de R0–R1 no estaba contado.
+
+---
+
+## 4. Evaluación de las ideas de cliente
+
+**Criterios (juicio propio, a validar con entrevistas):** M = incentivo a manipular, V = tercero que verifica, P = presión normativa o contractual (1–5). E = encaje con lo construido hoy (1–5). Las 20 originales más 3 omitidas en la tabla v2.0 (21–23).
+
+Arquetipos: **A1** registro manual · **A2** flujo de dispositivo · **A3** traza de decisiones por API · **A4** ancla de archivo · **A5** custodia multiparte · **A6** emisión y registro de credenciales.
+
+| # | Idea | Arq. | M | V | P | E | Veredicto | Cambio frente a v2.0 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | HACCP / cocinas | A1 | 4 | 4 | 5 | 3 | Segundo, integrado | Era primero |
+| 2 | AI Act / gobernanza IA | A3 | 4 | 4 | 4 | 5 | **Primero** | Fecha dic-2027 |
+| 3 | Datasets / model cards | A4 | 3 | 4 | 4 | 4 | Con el 2 | — |
+| 4 | Salud / CDS | A3 | 5 | 4 | 5 | 2 | Solo con socio regulado | — |
+| 5 | Ensayos clínicos | A1/A2 | 5 | 5 | 5 | 2 | Socio | — |
+| 6 | Trading algorítmico | A3 | 5 | 4 | 5 | 3 | Tardío | Latencia y volumen |
+| 7 | Cadena de frío | A2/A5 | 5 | 4 | 4 | 2 | Tras ingesta de dispositivo | — |
+| 8 | Custodia legal / e-discovery | A4/A5 | 5 | 5 | 4 | 3 | Socio legal o QTSP | — |
+| 9 | MRV carbono | A2 | 5 | 5 | 3 | 2 | Tardío | — |
+| 10 | Energía verde | A2 | 4 | 4 | 3 | 2 | Tardío | — |
+| 11 | Procedencia C2PA | A4 | 3 | 3 | 4 | 4 | API barata | Art. 50 ya aplica |
+| 12 | Credenciales verificables | A6 | 4 | 4 | 3 | 2 | Solo como log de un emisor | — |
+| 13 | Gig / nóminas | A1+contrafirma | 4 | 4 | 3 | 3 | Oportunista | Necesita doble firma |
+| 14 | Vehicular / EDR | A2 | 5 | 4 | 4 | 1 | No ahora | — |
+| 15 | IoT industrial | A2 | 4 | 3 | 3 | 2 | Socio hardware | — |
+| 16 | Vino / lujo | A5 | 4 | 4 | 2 | 2 | Oportunista | — |
+| 17 | Arte | A4/A5 | 4 | 4 | 2 | 2 | Oportunista | — |
+| 18 | Periodismo | A4 | 4 | 3 | 2 | 4 | Piloto reputacional | — |
+| 19 | E-sports | A3 | 3 | 2 | 1 | 3 | Descartar por ahora | — |
+| 20 | Registros públicos | A4/A6 | 4 | 4 | 3 | 2 | Venta larga | — |
+| 21 | **Acciones de agentes y pagos agénticos** | A3 | 5 | 4 | 3 | 5 | **Primero, junto al 2** | Solo en Anexo A |
+| 22 | **Pasaporte digital de producto** | A4/A5 | 3 | 4 | 5 | 2 | Explorar: baterías 18-feb-2027 [F6] | Omitido en la tabla |
+| 23 | **Deforestación (EUDR)** | A5 | 4 | 4 | 5 | 2 | Explorar: 30-dic-2026 y 30-jun-2027 [F6] | No estaba |
+
+### 4.1 Ficha de cada idea
+
+Formato: comprador → verificador · qué falta · riesgo principal.
+
+1. **HACCP.** Cadenas, catering, aseguradoras → inspector, cliente B2B. Falta: modo tableta compartida, offline, correcciones firmadas, alertas de desviación. Riesgo: el dato tecleado puede ser falso desde origen.
+2. **AI Act.** Proveedores y responsables de despliegue de alto riesgo → auditor. Falta: SDK de ingesta, exportador de evidencia, retención (art. 19: al menos seis meses). Riesgo: confundir integridad con conformidad.
+3. **Datasets.** Proveedores de datos y equipos ML → comprador, auditor. Falta: CLI de manifiesto y sellado de hash. Riesgo: el hash no prueba licencia ni origen.
+4. **Salud/CDS.** Fabricante de software clínico → auditor, regulador. Falta: validación de sistema, controles de firma. Riesgo: entrar en ámbito MDR.
+5. **Ensayos.** Promotor o CRO → inspector. Falta: firma electrónica por persona, validación informática. Riesgo: ciclo de compra y coste de validación.
+6. **Trading.** Firmas de trading → cumplimiento, supervisor. Falta: ingesta por lotes, reloj trazable, alto rendimiento. Riesgo: H13 lo descarta hoy.
+7. **Frío.** Operadores logísticos → aseguradora, cliente. Falta: identidad de sensor, lotes, excursiones, traspasos. Riesgo: sensor manipulable.
+8. **Custodia legal.** Despachos, peritos → tribunal. Falta: custodia, sello cualificado, LTV. Riesgo: admisibilidad no la da la criptografía.
+9. **Carbono.** Desarrolladores de proyectos → registro, comprador. Falta: ingesta, metodología, atestadores múltiples. Riesgo: el doble conteo entre registros no lo resuelve un log privado.
+10. **Energía.** Productores → comprador de atributos. Falta: integración con contadores. Riesgo: el registro oficial de garantías es otro.
+11. **C2PA.** Plataformas de contenido → usuario. Falta: API de hash y lectura de manifiesto. Riesgo: competir como marcado; NexusZT solo ancla.
+12. **Credenciales.** Emisores → empleador. Falta: emisión W3C VC, revocación. Riesgo: ecosistema ya poblado.
+13. **Gig.** Plataformas, gestorías → trabajador, juzgado. Falta: contrafirma, disputa. Riesgo: datos laborales sensibles.
+14. **EDR.** Fabricantes → aseguradora. Falta: hardware y homologación. Riesgo: fuera de alcance.
+15. **IoT.** Integradores → auditor de planta. Falta: agente embebido, enrolamiento. Riesgo: volumen y latencia.
+16. **Vino/lujo.** Bodegas, marcas → comprador. Falta: vínculo objeto-registro (etiqueta segura), transferencias. Riesgo: el log no autentica el objeto.
+17. **Arte.** Galerías, subastas → comprador. Falta: igual que 16. Riesgo: volumen mínimo.
+18. **Periodismo.** Redacciones → lector. Falta: sellado de archivo con metadatos mínimos. Riesgo: filtrar la fuente por metadatos o tiempos.
+19. **E-sports.** Operadores → jugadores. Falta: aleatoriedad verificable. Riesgo: sin diferencial.
+20. **Registros públicos.** Administraciones → ciudadanos. Falta: contratación pública, accesibilidad certificada. Riesgo: venta muy larga.
+21. **Agentes.** Equipos que operan agentes → cliente, banco, comerciante. Falta: mandatos, SDK, recibos por acción expuestos como producto. Riesgo: estándares en formación; diseñar adaptadores.
+22. **DPP.** Fabricantes → autoridad, reciclador. Falta: modelo de producto, resolución por identificador. Riesgo: el pasaporte exige más que un log.
+23. **EUDR.** Importadores → autoridad, cliente. Falta: geolocalización, declaración de diligencia. Riesgo: NexusZT solo cubre la evidencia, no la diligencia.
+
+### 4.2 Puerta de negocio antes de construir un vertical
+
+10 entrevistas con compradores, 3 socios de diseño con compromiso escrito, 1 verificador real que acepte probar y disposición a pagar declarada. Sin eso, el perfil queda `draft`.
+
+---
+
+## 5. Agnosticismo real: seis arquetipos
+
+La industria cambia vocabulario y esquemas (datos). El **arquetipo** cambia la forma de trabajar (código). Se construye una vez por arquetipo.
+
+| Arquetipo | Capacidades nuevas | Widgets nuevos | Fase |
+|---|---|---|---|
+| A1 Registro manual | `capture.form`, `record.correct`, `schedule.task` | `seal.form`, `task.due`, `record.correct` | F1–F2 |
+| A3 Traza por API | `ingest.api`, `apikey.manage`, `review.queue` | `integration.quickstart`, `ingest.health`, `review.inbox` | F2, F4 |
+| A4 Ancla de archivo | `file.attest` | `file.drop`, `file.match` | F6 |
+| A2 Dispositivo | `device.enroll`, `ingest.stream`, `alert.threshold` | `device.fleet`, `series.live`, `alert.list` | F6 |
+| A5 Custodia | `custody.transfer`, `countersign`, `disclosure.selective` | `custody.timeline`, `transfer.inbox` | F6 |
+| A6 Credenciales | `credential.issue`, `credential.revoke` | `issue.form`, `status.list` | F8, solo con socio |
+
+Comunes a todos: `attestation.history`, `bundle.export`, `bundle.verify`, `admin.*`, `audit.export`.
+
+**Reglas verificables**
+1. Un perfil nuevo en un arquetipo disponible modifica solo `config/profiles/<id>/`. Prueba en CI: añadir un perfil de ejemplo y comprobar que el diff no toca `ui/` ni `crates/`.
+2. Ninguna rama por industria o `profileId` en código.
+3. El catálogo público solo muestra perfiles `active`; `beta` por invitación; `draft` oculto.
+4. Máximo 2 verticales comercializados a la vez, aunque el catálogo tenga 23.
+
+---
+
+## 6. Arquitectura y repositorio
+
+### 6.1 Dos planos separados
+
+| Plano | Rutas | Quién |
+|---|---|---|
+| Operador de la instalación | `/admin/arbiter*`, `/admin/acp-hub*`, `/admin/overview`, `/admin/network`, `/admin/browsers`, `/admin/errors`, `/admin/acp/*`, `/metrics` | Solo credencial de operador; idealmente otro puerto en loopback. **Nunca** una sesión de tenant |
+| Tenant | `/v1/*` | Sesión o API key, con tenant, workspace y rol |
+| Público | `/health`, verificación estática, claves publicadas | Anónimo, con límites |
+
+Las rutas de modelo (`/v1/chat/completions`, `/v1/mcp`) gastan dinero del operador: en multi-tenant exigen entitlement explícito y quedan denegadas por defecto.
+
+**Denegar por defecto:** una tabla única `(método, ruta, plano, roles)`; el router se construye desde ella.
+
+### 6.2 Jerarquía y datos
+
+`Tenant → Workspace (perfil) → Log (clave) → Recibos → Checkpoints`
+
+| Tabla | Campos clave | Restricciones |
+|---|---|---|
+| `tenants` | id, slug, name, region | `slug` único |
+| `workspaces` | id, tenant_id, profile_id, profile_version, log_id | FK; `log_id` único |
+| `memberships` | user_id, tenant_id, workspace_id?, role | PK compuesta; un usuario puede estar en varios tenants |
+| `api_keys` | id, workspace_id, hash, scopes, expires_at, revoked_at | secreto mostrado una vez |
+| `devices` | id, workspace_id, public_key, status | — |
+| `receipts` | log_id, seq, leaf_hash, envelope, idempotency_key | `UNIQUE(log_id,seq)`, `UNIQUE(log_id,idempotency_key)` |
+| `payloads` | receipt_id, ciphertext, salt, dek_id | borrable sin tocar `receipts` |
+| `verifications` | tenant_id?, bundle_hash, verdict, at | sin contenido del bundle |
+
+Todo método de almacén de dominio recibe un `WorkspaceCtx` obligatorio: no existe consulta sin tenant.
+
+**Escritor:** transacción `BEGIN IMMEDIATE` por log más restricción única; el JSONL pasa a ser exportación. Alternativa mínima para R1: un único escritor (actor) por log y bloqueo de fichero entre procesos. El proxy ACP y el gateway no comparten log.
+
+**Log ya corrupto:** no editarlo. Archivar el segmento, abrir log nuevo con un `AuditGap` que cite el último hash válido.
+
+### 6.3 Sobre de atestación de dominio (dentro del payload)
+
+```json
+{"schemaId":"haccp.temperature.v1","schemaHash":"<sha256>","scope":"RECORDED_BY_SUBJECT",
+ "actor":"<id seudónimo>","clientTime":"2026-12-22T08:30:00Z","deviceSeq":41,
+ "corrects":null,"commitment":"<hmac>"}
+```
+
+Los datos van en `payloads`, fuera del árbol. El recibo guarda el compromiso. Una corrección es un recibo nuevo con `corrects`; nunca una edición.
+
+### 6.4 Paquete de perfil
+
+```
+config/
+  onboarding.toml
+  profiles/haccp/
+    profile.toml
+    schemas/temperature.v1.toml
+    locales/{es,ca,en}.toml
+    compliance.toml
+    fixtures/demo.json
+```
+
+```toml
+id = "haccp"
+version = 2
+status = "active"            # draft | beta | active | retired
+archetype = ["manual"]
+primary_schema = "haccp.temperature.v1"
+capabilities = ["capture.form","record.correct","attestation.history","bundle.export","bundle.verify"]
+claim_key = "claim.recorded_by_subject"
+retention_days = 1095        # valor inicial propuesto; confirmar por jurisdicción
+
+[home]
+operator = ["task.due","seal.form","history.table"]
+owner    = ["kpi.counter","anchor.status","history.table","export.button"]
+auditor  = ["history.table","audit.export","verify.upload"]
+
+[[schema.fields]]
+name = "milli_celsius"
+type = "int"
+required = true
+min = -90000
+max = 400000
+ui = { control = "temperature", decimals = 1 }
+alert = { when_stage = "storage", above = 4000 }
+```
+
+La persona teclea `3,5 °C`; el cliente convierte a `3500` con aritmética decimal sobre la cadena, sin floats. Los esquemas `stable` no cambian: se publica `v2`.
+
+### 6.5 API del plano tenant
+
+| Ruta | Función | Errores estables |
+|---|---|---|
+| `POST /v1/records` | validar, sellar (con `Idempotency-Key`) | `SCHEMA_*`, `NON_CANONICAL`, `DUPLICATE_KEY`, `QUOTA_EXCEEDED` |
+| `POST /v1/records/batch` | ingesta A2/A3 | por elemento |
+| `GET /v1/records`, `/{id}` | historial paginado | `NOT_FOUND` (también si es de otro tenant) |
+| `GET /v1/records/{id}/bundle` | exportar | `NOT_ANCHORED_YET` |
+| `POST /v1/verify/bundle` | veredicto (comodidad) | tipos de §7.6 |
+| `GET /v1/workspaces`, `POST` | espacios | — |
+| `POST /v1/invitations` | invitar con rol | `FORBIDDEN` |
+| `POST /v1/apikeys` | claves de integración | — |
+
+El recorrido de claves duplicadas usa `canonical_strict_str` sobre el cuerpo crudo.
+
+### 6.6 Cambios de repositorio
+
+| Elemento | Cambio |
+|---|---|
+| `nexus-gateway/src/policy.rs` | nuevo: tabla de rutas y planos |
+| `nexus-gateway/src/records/` | nuevo: validación, sellado, historial, export |
+| `nexus-gateway/src/onboarding/`, `workspace/` | nuevos |
+| crate `nexus-verify` | verificación pura (firma, inclusión, checkpoint, TSA), sin I/O; base de CLI y WASM |
+| `scripts/anchor/` | `make-bundle` real; `verify-bundle` comprueba firma |
+| `ui/screens/`, `ui/public-verify/`, `ui/locales/` | nuevos |
+| `ui/app.js` | retirar al completar la migración |
+
+Las dependencias nuevas siguen exigiendo tu aprobación previa.
+
+### 6.7 Interoperabilidad
+
+Formato propio versionado (`nxb/1`) con firma, prueba, checkpoint y token. Checkpoints en formato `tlog-checkpoint` para poder usar witnesses C2SP. Exportación SCITT/COSE como adaptador (F8). Antes de congelar `nxb/1`, hacer un spike de compatibilidad.
+
+---
+
+## 7. UI/UX
+
+### 7.1 Principios
+
+Una tarea principal por pantalla; el usuario de cocina no ve jamás "Merkle"; el claim siempre visible; estados vacío, cargando, error, sin permiso y offline; color más texto.
+
+### 7.2 Navegación
+
+Barra: organización ▸ workspace (selector) · estado de evidencia · notificaciones · usuario. Lateral según rol: **Hoy · Registrar · Historial · Verificar · Exportar · Integraciones · Administración**. Las etiquetas salen del vocabulario del perfil; las entradas, de capacidades.
+
+### 7.3 Registro y onboarding
+
+| Paso | Contenido | Validación | Salida |
+|---|---|---|---|
+| 1 Cuenta | email, contraseña (≥10; recomendado 12+) | verificación de email antes de sellar | usuario |
+| 2 Organización | nombre, país, idioma | slug único | tenant |
+| 3 P1 "¿Qué necesitas demostrar?" | 6 tarjetas = arquetipos, con ejemplos | elegir 1 | arquetipo |
+| 4 P2 "¿En qué sector?" | perfiles activos del arquetipo + "otro" | 1 | candidato |
+| 5 P3 "¿Quién lo comprobará?" | inspector, auditor, cliente, aseguradora, tribunal | 1+ | vocabulario y export |
+| 6 P4 "¿Cómo capturas?" | móvil, tableta compartida, API, sensores, archivos | 1+ | home y guías |
+| 7 Vista previa | home real en kiosk, claim, qué NO prueba | confirmar o volver | workspace |
+| 8 Primer éxito | registrar → ver veredicto → compartir enlace de prueba | — | activación |
+
+**Selección determinista:** filtrar por arquetipo y sector; puntuar coincidencias de P3 y P4; empate: el usuario elige entre tarjetas; sin coincidencia: perfil `generic` más recogida de interés. El registrante es siempre Owner. Se puede omitir y cambiar después; cambiar perfil no altera recibos.
+
+```toml
+# config/onboarding.toml
+[[rule]]
+profile = "haccp"
+archetype = "manual"
+sector = "food_service"
+score = { verifier = { inspector = 3, insurer = 1 }, capture = { shared_tablet = 2, phone = 1 } }
+```
+
+Prueba: tabla de al menos 24 combinaciones → perfil esperado, incluidas empate y `generic`.
+
+### 7.4 Pantallas
+
+| ID | Pantalla | Elementos esenciales | Aceptación |
+|---|---|---|---|
+| S0 | Acceso | email, contraseña, SSO después; sin "token heredado" en modo multi-tenant | error genérico, `Retry-After` visible |
+| S1 | Onboarding | §7.3, barra de progreso, reanudable | completado sin ayuda por 4 de 5 usuarios |
+| S2 | Hoy | tareas pendientes, desviaciones, último sellado, anclaje | lo urgente visible sin scroll en 360 px |
+| S3 | Registrar | formulario desde esquema, teclado numérico, unidades, resumen antes de sellar | ≤3 toques para una temperatura habitual |
+| S4 | Resultado | sellado / en cola / rechazado, con motivo | nunca "éxito" sin escritura durable |
+| S5 | Historial | filtros esquema, fecha, autor, estado; corregir; exportar | p95 < 500 ms con 10 000 |
+| S6 | Detalle | datos, autor, tiempos, alcance, cadena de correcciones, veredicto | cada estado con explicación |
+| S7 | Compartir | bundle, enlace, QR, campos a redactar, caducidad | vista previa exacta de lo que sale |
+| S8 | **Verificador público** | arrastrar archivo, verificación en el navegador, sin cuenta | ningún byte del bundle enviado al servidor |
+| S9 | Admin | miembros, invitaciones, claves, perfil, retención | acciones sensibles con confirmación y registro |
+| S10 | Integraciones | API keys, fragmentos copiables, evento de prueba, salud de ingesta | primer evento en < 10 min |
+| S11 | Auditor | solo lectura, rango, paquete de evidencia | cero controles de escritura en el DOM y 403 en API |
+
+### 7.5 Condiciones de campo
+
+- **Tableta compartida:** dispositivo vinculado al workspace y PIN por persona; bloqueo automático; cada recibo atribuye a la persona, no a la tableta.
+- **Manos húmedas o guantes:** objetivos táctiles ≥ 48 px, sin arrastre obligatorio.
+- **Offline:** cola visible con contador; aviso si hay elementos sin enviar; la cola no se borra al cerrar sesión sin confirmación; iOS puede purgar almacenamiento, así que se avisa y se sincroniza pronto.
+- El editor de layout es opcional y de escritorio; el valor por defecto del perfil debe bastar.
+
+### 7.6 Veredictos (vocabulario único en UI, API y CLI)
+
+| Código | Texto para el usuario |
+|---|---|
+| `VERIFIED` | Auténtico e íntegro; fecha respaldada por tercero |
+| `VERIFIED_NOT_ANCHORED` | Firma correcta; la fecha aún no está respaldada externamente |
+| `VERIFIED_WITHOUT_WITNESS` | Anclado, sin testigos independientes |
+| `SIGNATURE_INVALID` | La firma no corresponde al contenido |
+| `PROOF_INVALID` | El registro no pertenece al historial declarado |
+| `CHECKPOINT_MISMATCH` | El historial no coincide con lo publicado |
+| `TSA_TOKEN_INVALID` | El sello de tiempo no es válido |
+| `UNKNOWN_ISSUER` | No podemos confirmar de quién es la clave |
+| `PAYLOAD_ERASED` | Los datos se suprimieron; la existencia del registro sigue probada |
+
+Una firma válida con clave embebida y no contrastada **no** basta para `VERIFIED`: la confianza de la clave viene de un directorio o ancla que el verificador elige.
+
+### 7.7 Matriz de presets por industria
+
+Todos comparten shell; cambia vocabulario, unidad principal y home.
+
+| # | Registro se llama | Verificador | Home principal | Disponible |
+|---|---|---|---|---|
+| 1 | Control sanitario | Inspector | tareas, registrar, historial | F2 |
+| 2 | Registro de decisión | Auditor | ingesta, revisión, historial | F4 |
+| 3 | Versión de dataset | Comprador | soltar archivo, coincidencia | F6 |
+| 4 | Traza clínica | Auditor clínico | ingesta, revisión | socio |
+| 5 | Captura de estudio | Monitor | registrar, custodia | socio |
+| 6 | Orden algorítmica | Cumplimiento | ingesta, series | F6+ |
+| 7 | Lectura de frío | Aseguradora | flota, alertas | F6 |
+| 8 | Evidencia | Perito | archivo, custodia | F6 |
+| 9 | Medición MRV | Verificador de carbono | series, archivo | F6+ |
+| 10 | Lectura de generación | Comprador | series | F6+ |
+| 11 | Manifiesto de contenido | Público | archivo | F6 |
+| 12 | Credencial | Empleador | emitir, estado | F8 |
+| 13 | Parte de trabajo | Trabajador | registrar, contrafirma | F6 |
+| 14 | Evento de vehículo | Aseguradora | flota | no planificado |
+| 15 | Telemetría | Auditor de planta | flota, series | F6+ |
+| 16 | Lote | Comprador | custodia | F6 |
+| 17 | Certificado de obra | Casa de subastas | archivo, custodia | F6 |
+| 18 | Prueba de publicación | Lector | archivo | F6 |
+| 19 | Resultado | Jugador | ingesta | no planificado |
+| 20 | Acta | Ciudadano | archivo | F6+ |
+| 21 | Acción de agente | Cliente | ingesta, mandatos, revisión | F4 |
+| 22 | Evento de producto | Autoridad | custodia | F6+ |
+| 23 | Evidencia de origen | Autoridad | archivo, custodia | F6+ |
+
+### 7.8 Accesibilidad, idiomas, rendimiento, telemetría
+
+WCAG 2.2 AA; axe sin violaciones críticas ni serias; teclado completo. Idiomas es, ca, en desde F1 (vocabulario por idioma). Home interactivo < 2 s en móvil medio y red 4G; TFR escritorio < 1 s. Eventos: `onboarding_step`, `first_record`, `record_rejected{code}`, `queue_flush`, `verify{verdict}`, `export`. Sin contenido de payload ni datos personales.
+
+---
+
+## 8. Fases de ejecución
+
+Orden: **R0 → R1 → F1 → F2 → F3 → F4 → F5 → F6 → F7 → F8**. Una fase se cierra con todos sus criterios, evidencia `comando → resultado`, CI verde y PR fusionado. No hay excepciones por calendario. Tamaño relativo: S, M, L.
+
+### R0 — Cerrar la exposición (S) · *bloquea todo*
+
+**Objetivo:** ninguna identidad alcanza nada no concedido.
+
+| Tarea | Archivos |
+|---|---|
+| R0.1 Separar plano operador; sesiones de tenant → 403 | `lib.rs`, `policy.rs`, `middleware_auth.rs` |
+| R0.2 Denegar por defecto; rol en sellado, chat y MCP | igual |
+| R0.3 Registro cerrado por defecto (`allow_registration=false`), invitaciones | config, `routes/authn.rs` |
+| R0.4 CORS con lista de orígenes; vacía por defecto | `lib.rs` |
+| R0.5 IP de conexión real; `X-Forwarded-For` solo desde proxy de confianza; límite también por cuenta | `routes/authn.rs` |
+| R0.6 Rechazo de claves duplicadas sobre cuerpo crudo | `routes/receipts.rs` |
+| R0.7 `slug` único de tenant | migración |
+
+**UI:** ocultar pantallas de operador a sesiones; mensaje de registro cerrado.
+**Salida:** las pruebas H1, H2, H5, H7 pasan · prueba que enumera el router: 100 % de rutas con política · matriz rutas × 4 roles × 2 tenants con 0 accesos indebidos · preflight desde origen ajeno sin `allow-origin` · nota de seguridad y revisión de cualquier despliegue previo.
+**KPI:** 0 rutas sin clasificar; 0 hallazgos P0 de acceso.
+
+### R1 — Integridad y aislamiento del log (M)
+
+**Tareas:** escritor serializado y entre procesos; `UNIQUE(log_id,seq)`; cabeza en memoria con recuperación al arrancar (elimina H13); log y clave por tenant (F1 los baja a workspace); `redaction` veraz y payload separado y cifrado; idempotencia; runbook de log corrupto; `kind_code 7` aprobado y usado por dominio (resuelve H6).
+**Salida:** 10 000 sellados desde 32 hilos y 2 procesos, 0 fallos y cadena válida · prueba de corte a mitad de escritura recupera sin pérdida confirmada · p99 de sellado < 50 ms con 100 000 recibos (bench registrado) · payload no aparece en claro (búsqueda binaria en el almacén) · HACCP sella sus 3 esquemas.
+**KPI:** 0 bifurcaciones; p99; 0 bytes de PII en claro.
+
+### F1 — Workspaces, perfiles v2 y onboarding (M)
+
+**Tareas:** `workspaces`, `memberships`, invitaciones; paquete de perfil con idiomas y `status`; `onboarding.toml`; S0, S1, S2, S9; renderers de los widgets usados por `haccp` y `ai-act`; el resto se retira del registro hasta implementarse (ningún widget anunciado sin renderer); retirada de `app.js`.
+**Salida:** 24+ casos de onboarding correctos · perfil de ejemplo nuevo con diff vacío en `ui/` y `crates/` · 100 % de widgets registrados con renderer, contrato y a11y · 0 cadenas de industria fuera de `config/` · 5 usuarios, al menos 4 completan sin ayuda en < 5 min.
+**KPI:** finalización de onboarding ≥ 80 %; TFR < 1 s.
+
+### F2 — Registro real, ancla y bundle (L)
+
+**Tareas:** `POST /v1/records` con validación tipada; formulario generado; correcciones; offline con clave de dispositivo; API keys y lote; conectar `AnchorAggregator` con una TSA; `make-bundle` sobre recibos reales; `verify-bundle` comprueba firma, inclusión, checkpoint y TSA; spike SCITT/C2SP; S3–S6, S10.
+**Salida:** property test ≥ 10 000 payloads sin pánico ni redondeo · offline: 200 capturas, cortes repetidos, 0 pérdidas y 0 duplicados · elemento alterado en cola → `QUEUE_TAMPERED` · recibo real exportado y verificado en máquina limpia con los scripts · alterar cada campo del bundle produce su código · con TSA caída, `anchor_pending_total` sube y alerta.
+**KPI:** ≥ 99,9 % de registros anclados en < 15 min (parámetro inicial); tiempo mediano de captura < 20 s.
+
+### F3 — Verificador público (M)
+
+**Tareas:** `nexus-verify` puro; WASM en navegador; S7, S8, S11; directorio de claves; redacción selectiva; vectores de conformidad (antes F3.5).
+**Salida:** ≥ 30 vectores con veredicto idéntico en Rust, CLI y WASM · pestaña de red: 0 envíos del bundle · 5 personas no técnicas, ≥ 4 explican bien qué prueba y qué no · verificación < 5 s.
+**KPI:** divergencias 0; comprensión ≥ 80 %.
+
+### F4 — Pilotos (M) · dos verticales
+
+**Tareas:** `ai-act` y agentes por SDK (A3) primero; HACCP con un socio; exportador de evidencia; tabla de mapeo revisada por un jurista; DPA y términos.
+**Salida:** 3 organizaciones activas 4 semanas · ≥ 100 registros verificados en cada una · al menos 1 verificador externo real · 0 incidencias de aislamiento · disposición a pagar por escrito en 2 de 3.
+**KPI:** activación < 1 día; % de registros verificados por terceros; retención semanal.
+**Parada:** si nadie externo verifica, revisar la propuesta antes de F5.
+
+### F5 — Confianza de producción (L)
+
+**Tareas:** witnesses C2SP en operadores distintos; WORM con object lock en cuenta separada; PKI con revocación y tiempo atestado; claves en KMS/HSM; crypto-shredding y retención legal; LTV; backups y restauración; SLO; SBOM y firma de releases; obligaciones CRA; pentest externo.
+**Salida:** quórum 2 de 3 verificado offline · split-view detectado en prueba · borrado por operador falla · restauración probada con RPO ≤ 15 min y RTO ≤ 4 h (objetivos iniciales) · pentest sin críticos ni altos abiertos.
+**KPI:** disponibilidad 99,9 %; anclaje diario 100 %; 0 pérdida confirmada.
+
+### F6 — Arquetipos A4, A5, A2 (L, uno cada vez)
+
+**Orden:** A4 → A5 → A2, salvo que un socio pagador cambie el orden.
+**Salida por arquetipo:** 1 socio, 1 perfil `active`, segundo perfil añadido solo con configuración, pruebas y a11y completas.
+**KPI:** perfiles nuevos sin cambios de código ≥ 90 %.
+
+### F7 — Comercial (M)
+
+**Tareas:** planes por workspace con registros incluidos; verificadores gratis; libro de uso idempotente y conciliado; cuotas que nunca bloquean leer, verificar ni exportar; sandbox; exportación total al dar de baja.
+**Salida:** 7 días con 0 divergencias uso-recibos · 3 clientes pagando · coste por 1 000 registros medido (TSA, almacenamiento, cómputo) con margen bruto positivo.
+**KPI:** MRR, churn, margen, onboarding < 1 día.
+
+### F8 — Interoperabilidad y largo plazo (L)
+
+Exportación SCITT, socio QTSP, firma híbrida post-cuántica por checkpoint, móvil nativo y A6 solo con demanda. Salida: verificación por una implementación de terceros.
+
+### Correspondencia con la v2.0
+
+F0 → R0+R1 · F1/F2/F3 → igual, con más alcance · F4 → F2 (TSA) y F5 (WORM) · F5 → F4 · F6 → F3 (WASM), F8 (móvil) · F0.5 → R1/F5 · F1.5 → F3/F5 · F2.5 → F2/F6 · F3.5 → F3 · F4.5–4.7 → F5 · F7.5–7.6 → F7.
+
+### Primeras 10 acciones
+
+1. No exponer el gateway actual. 2. Añadir `audit_regression.rs`. 3. R0.1–R0.2. 4. R0.3–R0.5. 5. Escritor serializado. 6. Decidir `kind_code 7`. 7. Prueba que enumera el router en CI. 8. Corregir el estado §0 del blueprint. 9. Iniciar 10 entrevistas (en paralelo). 10. Spike SCITT/C2SP antes de fijar el bundle.
+
+---
+
+## 9. Medición y evidencia
+
+| KPI | Fórmula | Fuente | Umbral |
+|---|---|---|---|
+| Aislamiento | accesos indebidos en matriz | CI | 0 |
+| Integridad | logs que fallan recuperación | job diario | 0 |
+| Sellado p99 | histograma del servidor | métricas | < 50 ms (R1); < 500 ms extremo a extremo |
+| Cobertura de ancla | anclados en 15 min / total | métricas | ≥ 99,9 % |
+| Activación | tenants con registro verificado en 24 h / creados | eventos | ≥ 60 % |
+| Tiempo a primer valor | mediana alta → primer veredicto | eventos | < 15 min |
+| Verificación externa | workspaces con verificación externa / activos | eventos | ≥ 50 % en pilotos |
+| Rechazos | rechazados / intentos, por código | métricas | tendencia a la baja |
+| Retención | workspaces con registros semana N / semana 1 | eventos | ≥ 70 % a 4 semanas |
+| Coste unitario | coste mensual / miles de registros | contabilidad | medido antes de fijar precio |
+
+Umbrales de producto: hipótesis iniciales; se recalibran tras F4.
+
+Cada criterio se registra en `odd/tasks/blueprint-execution.md` como `criterio → comando → resultado → commit`. El ejecutor no es el único revisor de los criterios de seguridad.
+
+---
+
+## 10. Determinantes no tratados antes
+
+1. **Valor probatorio:** la firma del servidor prueba lo que NexusZT recibió; para atribuir a una persona hacen falta identidad verificada y clave propia.
+2. **Omisión:** un log prueba que lo registrado no cambió, no que se registró todo. Tareas programadas y huecos visibles lo mitigan.
+3. **Datos falsos en origen:** alcance declarado en cada recibo.
+4. **Quién custodia la clave:** si NexusZT firma por el cliente, "no necesitas confiar en nosotros" solo es cierto con anclaje externo y witnesses; ofrecer clave del cliente después.
+5. **Salida del cliente:** exportación completa verificable aunque NexusZT desaparezca.
+6. **RGPD:** responsable y encargado, DPA, residencia, subencargados, evaluación de impacto.
+7. **Responsabilidad:** la Directiva de responsabilidad por productos cubre software (transposición 9-dic-2026) y el CRA exige notificar vulnerabilidades explotadas desde 11-sep-2026 [F6]. Confirmar con un abogado si aplican a tu forma de distribución.
+8. **Abuso:** registro abierto permite almacenar contenido ilícito y consumir TSA y modelos; verificación de email, cuotas y canal de retirada.
+9. **Metadatos:** horas y volumen revelan actividad; un log por workspace evita que un cliente infiera la de otro.
+10. **Evolución de perfiles:** `profile_version` fijado en cada workspace; actualizar es una acción explícita con diff.
+11. **Zona horaria:** almacenar UTC, mostrar local; turnos que cruzan medianoche y cambio de hora.
+12. **Soporte sin ver datos:** acceso de soporte temporal, concedido por el cliente y registrado.
+
+---
+
+## 11. Riesgos y decisiones pendientes
+
+| Riesgo | Señal | Respuesta |
+|---|---|---|
+| Fuga entre tenants | cualquier acceso cruzado | detener altas, incidente |
+| Dispersión | > 2 verticales en desarrollo | congelar |
+| Commodity por SCITT | ofertas compatibles | interoperar y competir en producto |
+| Nadie verifica | F4 sin verificación externa | replantear comprador |
+| Claim excesivo | "cumple", "certifica" en material | prueba de texto y revisión |
+| Coste TSA | coste > margen | agregación por lotes |
+
+**Decisiones que necesito de ti:** (1) ¿Vertical de entrada: agentes/AI Act como propongo, o HACCP? (2) ¿SaaS multi-tenant, autoalojado o ambos? Cambia R0, custodia y precios. (3) ¿Apruebas `kind_code 7`? (4) ¿Hay algún despliegue o dato real hoy? (5) ¿Tamaño del equipo?
+
+---
+
+## 12. Fuentes
+
+Consultadas el 22-12-2026. Varias son secundarias; verificar el texto oficial antes de usarlas en material comercial o legal.
+
+- [F1] Reglamento (UE) 2026/1744: https://simpleact.eu/digital-omnibus-ai-act · https://usercentrics.com/knowledge-hub/eu-ai-act-high-risk-delay-article-50-transparency-consent/
+- [F2] IETF SCITT: https://datatracker.ietf.org/wg/scitt/
+- [F3] C2SP: https://github.com/C2SP/C2SP/
+- [F4] eIDAS consolidado: https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02014R0910-20241018
+- [F5] EDPB 02/2025 v2: https://www.edpb.europa.eu/system/files/2026-07/edpb_guidelines_202502_blockchain_v2_en.pdf
+- [F6] Calendario UE: https://www.nicfab.eu/en/posts/digital-deadlines-2026-2027/ · https://wisepim.com/reports/eu-product-compliance-tracker
+- [F7] Precios HACCP: https://www.guideflow.com/blog/haccp-software · https://hackceleration.com/labs/best/haccp-software
+
+---
+
+## Anexo C — Especificación detallada v2.0 (vigente salvo donde §0–§12 la corrigen)
+
+## NEXUSZT - BLUEPRINT DE PLATAFORMA DE ATESTACIÓN MULTI-INDUSTRIA
+
+## BLUEPRINT NEXUSZT v2.0 — Plataforma de Atestación Multi‑Industria, Agnóstica al Nicho, con UI Adaptativa por Perfil
 
 **Evaluación de las 20 ideas de cliente · Potencial real desde el código ya construido · Arquitectura repo/UI para cobertura multi‑industria desde una sola plataforma**
 
@@ -21,7 +627,32 @@
 
 ---
 
-## 1. Resumen ejecutivo de la evaluación
+### 0. Estado de implementación (actualizado 2026-12-22)
+
+Única sección del documento que registra lo ya construido y verificado en el repositorio frente a lo que falta; el diseño del resto del documento no cambia con ella.
+
+| Fase | Estado | Entregado | Evidencia |
+|---|---|---|---|
+| **F0 - Identidad y tenancy** | ✅ Completa (U1-U7; PRs #73, #74, #75) | Esquema authn con migraciones versionadas (`tenants`, `users`, `sessions`, `login_attempts`), contraseñas Argon2id (m=19456 KiB, t=2, p=1), sesiones opacas hasheadas (`nxs_`), rutas `register`/`login`/`logout`/`me` con rate limit (5 intentos / 15 min), `AuthContext` + matriz de roles por ruta, administración de usuarios del tenant, UI S1/S2/S7, middleware bearer que acepta sesión o token estático, `GET /v1/tenant/keys` | 72 tests de authn; bench de login p99 66 ms (KPI < 300 ms); gate completo verde |
+| **F1 - Perfil y UI compuesta** | 🟡 V1-V4 completas (PR #76); V5-V7 pendientes | V1: capa de perfiles con validación de referencias cruzadas, perfiles `haccp` y `ai-act`, `GET /v1/profile`, catálogo y `PUT` de Owner. V2: 20 manifests de widgets, `ui/registry.json` generado y verificado en CI, consumido por el gateway con `include_str!`. V3a: motor de layout en servidor (resolver user > role > profile, códigos `LAYOUT_INVALID`/`WIDGET_NOT_ALLOWED`, cinco rutas `/v1/ui/layout`, tablas `user_layouts`/`role_layouts`). V3b: shell (nav por capacidades, command palette, notificaciones, error boundary por widget) y grid de 12 columnas con drag/resize por pointer y teclado. V4: home legacy montado como layout con `seal.form` y `history.table` reales y snapshot de DOM contra el baseline capturado antes de migrar | UI 108/108 tests; gateway 350 tests passed (2 ignored); clippy 0; `registry --check` OK con 20 widgets |
+| **F2 - Atestación de dominio + offline** | ⬜ Pendiente | - | - |
+| **F3 - Portal del verificador** | ⬜ Pendiente | - | - |
+| **F4 - Anclaje de producción** | ⬜ Pendiente | - | - |
+| **F5 - Vertical AI Act** | ⬜ Pendiente | - | - |
+| **F6 - Movilidad y escala** | ⬜ Pendiente | - | - |
+| **F7 - SaaS y GTM** | ⬜ Pendiente | - | - |
+
+#### 0.1 F1: qué queda exactamente
+
+- **V5 (M2/M3)** - migrar el resto de widgets del catálogo v1 y activar los perfiles; retirar el código de página viejo sólo con el snapshot verde.
+- **V6** - wizard pasos 3-4: preguntas del catálogo, mapeo respuesta → perfil/rol, preview en modo kiosk con el layout real.
+- **V7 (cierre de fase)** - tests `ui/tests/{contract,a11y,layout,grep}`, TFR < 1 s medido, capítulo del book y PR de cierre.
+
+Las fases F2-F7 se ejecutan según §5 y la secuencia canónica de la Profundización §11, con sus criterios de salida y KPIs definidos allí.
+
+---
+
+### 1. Resumen ejecutivo de la evaluación
 
 NexusZT ya tiene el activo técnico más difícil de replicar: un kernel de atestación criptográfica verificable por terceros sin secretos del productor (recibos Ed25519, Merkle RFC 9162, anclaje RFC 3161, verificación offline). Lo que falta no es capacidad criptográfica, sino **producto**: identidad multi‑tenant, perfiles de industria como datos, y una UI que se componga desde esos datos.
 
@@ -33,7 +664,7 @@ El potencial real desde el punto actual es **alto pero condicionado a F0 (identi
 
 ---
 
-## 2. Evaluación detallada de las 20 ideas de cliente
+### 2. Evaluación detallada de las 20 ideas de cliente
 
 La evaluación usa cuatro criterios operativos (los mismos del documento semilla, pero con umbral cuantificado):
 
@@ -44,7 +675,7 @@ La evaluación usa cuatro criterios operativos (los mismos del documento semilla
 | **C3. Presión regulatoria/contractual** | ¿Hay una norma, contrato o litigio que obligue a demostrar integridad? | Debe existir y tener fecha cierta |
 | **C4. Reutilización del kernel** | ¿Se construye con `nexus-acp` + gateway sin tocar el kernel ni añadir dependencias críticas? | ≥ 80% de reutilización |
 
-### 2.1 Matriz de veredicto actualizada
+#### 2.1 Matriz de veredicto actualizada
 
 | # | Idea | C1 | C2 | C3 | C4 | Veredicto | Fase de entrada | Por qué |
 |---|---|---|---|---|---|---|---|---|
@@ -69,7 +700,7 @@ La evaluación usa cuatro criterios operativos (los mismos del documento semilla
 | 19 | **E‑sports** | Baja | Jugador, plataforma | Ninguna crítica | 90% | **DESPUÉS** | “Provably fair” ya existe con otras técnicas. NexusZT no aporta ventaja diferencial. |
 | 20 | **Registros públicos** | Media | Ciudadano, auditor | Open government | 80% | **SOCIO/DESPUÉS** | Guardtime es el referente. El comprador es administración pública, ciclo de venta muy largo. |
 
-### 2.2 Ranking operativo para ejecución
+#### 2.2 Ranking operativo para ejecución
 
 El ranking no es “qué idea es más grande”, sino **qué idea se puede cerrar con el código actual y un comprador identificable en el menor tiempo**.
 
@@ -83,9 +714,9 @@ El ranking no es “qué idea es más grande”, sino **qué idea se puede cerra
 
 ---
 
-## 3. Evaluación del potencial real desde el código ya construido
+### 3. Evaluación del potencial real desde el código ya construido
 
-### 3.1 Lo que el código actual ya resuelve (y es difícil de replicar)
+#### 3.1 Lo que el código actual ya resuelve (y es difícil de replicar)
 
 Según la línea base verificada (B1), NexusZT ya tiene:
 
@@ -97,7 +728,7 @@ Según la línea base verificada (B1), NexusZT ya tiene:
 
 Esto significa que **la parte criptográfica y de verificación ya está en producción**. Lo que falta es producto, no infraestructura.
 
-### 3.2 Brechas que este blueprint cierra
+#### 3.2 Brechas que este blueprint cierra
 
 | Brecha | Impacto | Fase que la cierra |
 |---|---|---|
@@ -109,7 +740,7 @@ Esto significa que **la parte criptográfica y de verificación ya está en prod
 | Claves por tenant | Bloquea aislamiento criptográfico real | F0/F1 |
 | Android/JNI | Bloquea verificación en campo | F6 |
 
-### 3.3 Potencial real: tres escenarios
+#### 3.3 Potencial real: tres escenarios
 
 **Escenario conservador (solo F0–F2).** NexusZT se convierte en una plataforma multi‑tenant que sirve HACCP y AI Act desde la misma instancia, con captura offline y verificación por inspector/auditor. Es vendible a restaurantes y startups de IA. Ingreso por atestación. Tiempo estimado: 2–3 trimestres con equipo pequeño.
 
@@ -121,11 +752,11 @@ Esto significa que **la parte criptográfica y de verificación ya está en prod
 
 ---
 
-## 4. Principio arquitectónico central: kernel agnóstico + IndustryProfile como dato + UI compuesta por capacidades
+### 4. Principio arquitectónico central: kernel agnóstico + IndustryProfile como dato + UI compuesta por capacidades
 
 Este es el corazón del enfoque que pides. La arquitectura debe garantizar que **la misma plataforma, la misma UI base y el mismo kernel** sirvan a cualquier industria, y que lo específico de cada industria sea **configuración**, no código.
 
-### 4.1 Las tres capas
+#### 4.1 Las tres capas
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -148,7 +779,7 @@ Este es el corazón del enfoque que pides. La arquitectura debe garantizar que *
 └─────────────────────────────────────────────────────────────┘
 ```
 
-### 4.2 El enum cerrado de capacidades
+#### 4.2 El enum cerrado de capacidades
 
 Este enum es la pieza que hace posible la UI agnóstica. Cada industria **solo puede habilitar capacidades que ya existen en el enum**. No se añade una capacidad nueva por industria; se compone desde las existentes.
 
@@ -170,7 +801,7 @@ Este enum es la pieza que hace posible la UI agnóstica. Cada industria **solo p
 
 El contrato canónico del registro es el de la Parte “DISEÑO PROFUNDO DE LA UI/UX” §2.3: cada capacidad tiene **al menos un widget**, cada widget pertenece a **exactamente una capacidad** y tiene **exactamente un test de contrato y uno de accesibilidad**. La app falla al arrancar si falta un manifest, un componente o un test, o si un widget referencia una capacidad inexistente. Esto es el contrato del registro de F1.
 
-### 4.3 Cómo un perfil compone la UI
+#### 4.3 Cómo un perfil compone la UI
 
 Un perfil HACCP declara:
 
@@ -232,7 +863,7 @@ home = ["seal.form", "history.table", "verify.upload", "export.button"]
 
 **La UI no sabe qué es HACCP ni qué es AI Act.** Solo sabe qué capacidades están habilitadas y qué vocabulario usar. El mismo `SealForm` renderiza un campo `milli_celsius` para HACCP y un campo `model_decision_id` para AI Act, porque el formulario se genera desde `payload_schemas` del perfil.
 
-### 4.4 El wizard de registro como mecanismo de asignación de perfil
+#### 4.4 El wizard de registro como mecanismo de asignación de perfil
 
 El wizard es la pieza que convierte “un usuario nuevo” en “un usuario con perfil y rol”. No es un formulario de marketing: es un **árbol de decisión** que determina qué perfil se activa.
 
@@ -254,7 +885,7 @@ El sistema mapea la combinación de respuestas a **exactamente un perfil y un ro
 
 **Salida del wizard:** `tenant_id`, `user_id`, `role`, `profile_id`, `capabilities[]`, `vocabulary`, `home[]`. Con eso, la UI se renderiza sin ninguna condición hardcodeada de industria.
 
-### 4.5 Por qué esto es agnóstico de verdad (y no un disfraz)
+#### 4.5 Por qué esto es agnóstico de verdad (y no un disfraz)
 
 Hay tres pruebas que garantizan que la agnosticidad es real, no aspiracional:
 
@@ -264,13 +895,13 @@ Hay tres pruebas que garantizan que la agnosticidad es real, no aspiracional:
 
 ---
 
-## 5. BLUEPRINT DE EJECUCIÓN — Fases, hitos, KPIs y criterios de salida
+### 5. BLUEPRINT DE EJECUCIÓN — Fases, hitos, KPIs y criterios de salida
 
 Cada fase se cierra solo cuando **todos** sus criterios de salida están marcados en `odd/tasks/blueprint-execution.md` con comando + resultado como evidencia. Sin eso, la fase siguiente no arranca.
 
 ---
 
-### F0 — Identidad y tenancy
+#### F0 — Identidad y tenancy
 
 **Hito:** “un usuario de otro tenant no ve nada”.
 
@@ -303,7 +934,7 @@ Cada fase se cierra solo cuando **todos** sus criterios de salida están marcado
 
 ---
 
-### F1 — Perfil de industria y UI compuesta
+#### F1 — Perfil de industria y UI compuesta
 
 **Hito:** “HACCP se renderiza desde datos”.
 
@@ -337,7 +968,7 @@ Cada fase se cierra solo cuando **todos** sus criterios de salida están marcado
 
 ---
 
-### F2 — Atestación por dominio y captura offline
+#### F2 — Atestación por dominio y captura offline
 
 **Hito:** “una cocina sin red registra y sincroniza”.
 
@@ -364,7 +995,7 @@ Cada fase se cierra solo cuando **todos** sus criterios de salida están marcado
 
 ---
 
-### F3 — Portal del verificador
+#### F3 — Portal del verificador
 
 **Hito:** “el inspector verifica sin tocar la cuenta del productor”.
 
@@ -396,7 +1027,7 @@ Cada fase se cierra solo cuando **todos** sus criterios de salida están marcado
 
 ---
 
-### F4 — Anclaje de producción
+#### F4 — Anclaje de producción
 
 **Hito:** “el operador no puede borrar lo publicado”.
 
@@ -419,7 +1050,7 @@ Cada fase se cierra solo cuando **todos** sus criterios de salida están marcado
 
 ---
 
-### F5 — Segundo vertical: AI Act
+#### F5 — Segundo vertical: AI Act
 
 **Hito:** “un paquete de evidencia verificable por un auditor externo”.
 
@@ -442,7 +1073,7 @@ Cada fase se cierra solo cuando **todos** sus criterios de salida están marcado
 
 ---
 
-### F6 — Movilidad y escala
+#### F6 — Movilidad y escala
 
 **Hito:** “el verificador usa el teléfono”.
 
@@ -464,7 +1095,7 @@ Cada fase se cierra solo cuando **todos** sus criterios de salida están marcado
 
 ---
 
-### F7 — SaaS, métricas y GTM
+#### F7 — SaaS, métricas y GTM
 
 **Objetivo:** de plataforma a negocio. Arranca al completarse F5.
 
@@ -480,41 +1111,41 @@ Cada fase se cierra solo cuando **todos** sus criterios de salida están marcado
 
 ---
 
-## 6. Determinantes clave no mencionados en el blueprint original
+### 6. Determinantes clave no mencionados en el blueprint original
 
 Estos son los puntos que el documento actual no trata con suficiente profundidad y que son **determinantes** para que el enfoque multi‑industria funcione en la práctica.
 
-### 6.1 El problema del “perfil genérico” y la tentación del todo‑para‑todos
+#### 6.1 El problema del “perfil genérico” y la tentación del todo‑para‑todos
 
 El mayor riesgo del enfoque agnóstico no es técnico: es de producto. Si el catálogo de perfiles crece sin control, NexusZT termina siendo **un producto para nadie**. La regla debe ser: **máximo 2 verticales activos con comprador identificado** (HACCP y AI Act en F2–F5). Un perfil nuevo solo se añade si tiene un comprador real y una fecha de piloto. El catálogo puede tener 20 perfiles “en borrador”, pero la UI solo expone los que están marcados como `status = "active"` en el perfil.
 
-### 6.2 Neutralidad de verificación y el riesgo de conflicto de interés
+#### 6.2 Neutralidad de verificación y el riesgo de conflicto de interés
 
 NexusZT se vende como “verificación neutral”. Pero si NexusZT también vende el sellado al productor y el portal al verificador, hay un conflicto estructural. La mitigación es **separación de confianza**: el verificador nunca necesita confiar en NexusZT para verificar; el bundle es autocontenido y la verificación puede hacerse offline con el CLI. El portal es una comodidad, no una autoridad. Esto debe quedar explícito en el material comercial (B0.6 extendido): “NexusZT no certifica; provee la evidencia para que tú certifiques”.
 
-### 6.3 GDPR y datos personales dentro de los recibos
+#### 6.3 GDPR y datos personales dentro de los recibos
 
 Un recibo HACCP puede contener `sensor_id` y `lot`; un recibo AI Act puede contener `model_decision_id` y features del usuario. El payload viaja dentro del recibo y es inmutable. **Si un payload contiene datos personales, el derecho de supresión choca con la inmutabilidad.** La solución no es romper la inmutabilidad: es **minimización en el esquema** y **redacción antes de sellar**. El perfil debe declarar `pii_fields` para que el gateway rechace payloads con datos personales no declarados, y el exportador de bundle debe permitir redactar campos PII antes de compartir. Esto es un requisito de F2, no de F7.
 
-### 6.4 El coste del anclaje TSA y el modelo de precios
+#### 6.4 El coste del anclaje TSA y el modelo de precios
 
 Cada checkpoint anclado cuesta una llamada a TSA. El `AnchorAggregator` ya deduplica por `(log_id, tree_size, root)`, pero con muchos tenants el coste escala. El modelo de precios debe reflejar esto: **facturación por atestación + coste de anclaje incluido hasta un umbral, y premium para tenants con checkpoints frecuentes**. El contador auditable de F7 debe separar “atestaciones” de “anclajes” para que el pricing sea transparente.
 
-### 6.5 El problema del bootstrap de la red de verificadores
+#### 6.5 El problema del bootstrap de la red de verificadores
 
 El portal del verificador solo tiene valor si hay verificadores. Un restaurante puede sellar, pero si el inspector sanitario no tiene cuenta, no hay verificación. La estrategia de GTM debe incluir **verificadores gratuitos**: el `Verifier` y el `Auditor` no pagan; paga el productor. Esto reduce la fricción de adopción y acelera el efecto de red. El modelo de negocio es “el que necesita demostrar paga; el que verifica entra gratis”.
 
-### 6.6 La trampa del “schemaId” como contrato permanente
+#### 6.6 La trampa del “schemaId” como contrato permanente
 
 El blueprint dice correctamente que los `schemaId` y los `kind_code` no se renumeran. Pero hay un riesgo adicional: **un esquema mal diseñado en v1 se convierte en deuda permanente**. La regla debe ser: todo esquema pasa por revisión de dominio antes de marcarse como `stable`. Un esquema `draft` puede evolucionar; un esquema `stable` solo puede evolucionar con una versión nueva (`v2`). El gateway debe rechazar `schemaId` no registrados, y el perfil debe declarar el estado de cada esquema.
 
-### 6.7 La UI como contrato, no como artefacto visual
+#### 6.7 La UI como contrato, no como artefacto visual
 
 La UI de NexusZT no es una “app bonita”: es un **contrato de composición**. Cada componente tiene un `data-capability` y un `data-testid`. El test de contrato 1:1:1 no es opcional. Si un componente se rompe, el test lo detecta antes de que un cliente lo vea. Esto es lo que permite que la misma UI sirva a 20 industrias sin un equipo de diseño por vertical.
 
 ---
 
-## 7. Matriz de riesgos actualizada
+### 7. Matriz de riesgos actualizada
 
 | Riesgo | Prob. | Impacto | Mitigación / regla |
 |---|---|---|---|
@@ -531,7 +1162,7 @@ La UI de NexusZT no es una “app bonita”: es un **contrato de composición**.
 
 ---
 
-## 8. Conclusión: el potencial real y la secuencia correcta
+### 8. Conclusión: el potencial real y la secuencia correcta
 
 El potencial de NexusZT no está en “elegir la industria correcta”. Está en **construir la capa de producto que permite que cualquier industria use el mismo kernel sin forks**. El código actual ya tiene el 80% de lo difícil (criptografía, verificación, anclaje). Lo que falta es el 20% que convierte infraestructura en plataforma: **identidad multi‑tenant (F0), perfil como dato (F1), validación de payload (F2), portal del verificador (F3) y anclaje de producción (F4)**.
 
@@ -545,12 +1176,12 @@ El error a evitar es **empezar por F5 o F6** (verticales grandes o móvil) antes
 
 Eso es lo que hace que el enfoque sea verdaderamente agnóstico: **no es que NexusZT “soporte” 20 industrias; es que la arquitectura hace que soportar una industria nueva sea un archivo TOML, no un fork de código.**
 
-# NEXUSZT — DISEÑO PROFUNDO DE LA UI/UX COMO DASHBOARD DE WIDGETS
-## Continente fijo para todas las industrias · Contenido declarado por perfil · Motor de layout tipo Grafana
+## NEXUSZT — DISEÑO PROFUNDO DE LA UI/UX COMO DASHBOARD DE WIDGETS
+### Continente fijo para todas las industrias · Contenido declarado por perfil · Motor de layout tipo Grafana
 
 ---
 
-## 1. Principio rector: el continente es uno, el contenido es dato
+### 1. Principio rector: el continente es uno, el contenido es dato
 
 La UI de NexusZT no es “una app por industria”. Es **un shell fijo** (topbar, navegación, canvas de grid, panel de configuración, command palette, centro de notificaciones) sobre el que se montan **widgets seleccionables y reubicables**. Lo que cambia por perfil/industria no es el shell ni el motor de layout: es **qué widgets están disponibles, con qué configuración arrancan, con qué vocabulario se etiquetan y a qué datos se enlazan**.
 
@@ -569,7 +1200,7 @@ La consecuencia arquitectónica es que **la UI no sabe qué es HACCP ni qué es 
 
 ---
 
-## 2. Arquitectura de la UI en cuatro capas
+### 2. Arquitectura de la UI en cuatro capas
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -592,7 +1223,7 @@ La consecuencia arquitectónica es que **la UI no sabe qué es HACCP ni qué es 
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-### 2.1 Shell (capa 1) — fijo, nunca cambia por industria
+#### 2.1 Shell (capa 1) — fijo, nunca cambia por industria
 
 Contiene exclusivamente infraestructura de aplicación:
 
@@ -606,7 +1237,7 @@ Contiene exclusivamente infraestructura de aplicación:
 
 El shell **no renderiza datos de dominio**. Todo dato de dominio vive en un widget.
 
-### 2.2 Motor de layout (capa 2) — el “Grafana” de NexusZT
+#### 2.2 Motor de layout (capa 2) — el “Grafana” de NexusZT
 
 **Grid:**
 
@@ -643,7 +1274,7 @@ Si un widget del layout de usuario ya no está en `capabilities` del perfil acti
 - `POST /v1/ui/layout/reset` → vuelve al layout de rol/perfil.
 - `GET /v1/ui/layout/export` / `PUT /v1/ui/layout/import` → JSON versionado (`layoutVersion: 1`), para clonar layouts entre usuarios del mismo tenant. El import valida contra capabilities y allowed_widgets.
 
-### 2.3 Registro (capa 3) — contrato 1:1:1 ampliado
+#### 2.3 Registro (capa 3) — contrato 1:1:1 ampliado
 
 El registro es un mapa **cerrado** `widgetId → manifest`. Se carga al arrancar y se valida contra el catálogo de capacidades. Reglas:
 
@@ -684,7 +1315,7 @@ El registro es un mapa **cerrado** `widgetId → manifest`. Se carga al arrancar
 }
 ```
 
-### 2.4 Widgets (capa 4) — contrato de render
+#### 2.4 Widgets (capa 4) — contrato de render
 
 Todo widget exporta una función pura de estado:
 
@@ -720,7 +1351,7 @@ Reglas duras del contrato:
 
 ---
 
-## 3. Catálogo de widgets v1 (cerrado, ampliable solo con decisión de producto)
+### 3. Catálogo de widgets v1 (cerrado, ampliable solo con decisión de producto)
 
 El catálogo se mantiene **pequeño a propósito** (~20–24 widgets atómicos). La variedad por industria sale de **configuración y composición**, no de widgets nuevos. Un widget nuevo solo se acepta si: (a) ninguna combinación de config de los existentes lo cubre, (b) tiene comprador identificado, (c) entra con manifest + test de contrato + test a11y.
 
@@ -753,9 +1384,9 @@ El catálogo se mantiene **pequeño a propósito** (~20–24 widgets atómicos).
 
 ---
 
-## 4. Modelo de datos y bindings declarativos
+### 4. Modelo de datos y bindings declarativos
 
-### 4.1 Endpoints genéricos (no por industria)
+#### 4.1 Endpoints genéricos (no por industria)
 
 El gateway expone endpoints **genéricos** que los widgets consumen vía `data.source`. No existe `/v1/haccp/temperatures`; existe `/v1/receipts` con filtros por `schemaId`, rango y estado. El `schemaId` es un parámetro, no una ruta.
 
@@ -772,7 +1403,7 @@ El gateway expone endpoints **genéricos** que los widgets consumen vía `data.s
 | `users.list` | `GET /admin/tenants/{id}/users` | — | usuarios + roles |
 | `tenant.keys` | `GET /v1/tenant/keys` | — | `kid`, fingerprint |
 
-### 4.2 Resolución de bindings en el shell
+#### 4.2 Resolución de bindings en el shell
 
 1. El shell lee `manifest.data[]` de cada widget montado.
 2. Sustituye variables `$profile.*` (p. ej. `$profile.primarySchema`) con valores del perfil activo.
@@ -781,7 +1412,7 @@ El gateway expone endpoints **genéricos** que los widgets consumen vía `data.s
 5. Entrega `ctx.data[source] = {status, items, error}`; el widget solo pinta.
 6. Si un widget declara una `source` desconocida, el arranque falla (`DATA_SOURCE_UNKNOWN`).
 
-### 4.3 Acciones declarativas
+#### 4.3 Acciones declarativas
 
 Las acciones son comandos genéricos que el shell ejecuta y notifica:
 
@@ -798,7 +1429,7 @@ Tras una acción, el shell invalida las `data.source` marcadas `refresh: "on-act
 
 ---
 
-## 5. Configuración de widgets y panel de edición
+### 5. Configuración de widgets y panel de edición
 
 - **Config schema:** JSON Schema subset (`type`, `properties`, `required`, `enum`, `minimum`, `maximum`, `additionalProperties: false`). Validado en cliente (al editar) y en servidor (al guardar layout).
 - **Panel de configuración:** se abre al seleccionar un widget en modo `edit`. Renderiza un formulario **generado desde `configSchema`** (mismos tipos que el formulario de captura de F2: string, int, bool, enum, array de string). El panel es genérico: no conoce el widget, solo su schema.
@@ -807,21 +1438,21 @@ Tras una acción, el shell invalida las `data.source` marcadas `refresh: "on-act
 
 ---
 
-## 6. Vocabulario, tema y accesibilidad
+### 6. Vocabulario, tema y accesibilidad
 
-### 6.1 Vocabulario
+#### 6.1 Vocabulario
 
 - El perfil declara `[vocabulary]` como mapa `clave → texto`. El shell expone `vocab(key)`; si la clave no existe, se usa el texto por defecto en inglés (`locales/en.json`) y se registra `VOCAB_MISSING` en telemetría (no rompe la UI, pero el test de CI falla si hay claves usadas no declaradas).
 - Las claves de vocabulario son **genéricas**: `receipt`, `verifier`, `seal.action`, `history.title`. Nunca `haccp.temperature.label`. El texto específico de un campo viene de `payload_schemas[].fields[].labelKey` y se resuelve igual.
 - El test de grep prohíbe strings visibles en `ui/**` que no pasen por `vocab()`; se permite un allowlist de textos de sistema ( “Guardar”, “Cancelar”, “Reintentar” ) en `locales/en.json`.
 
-### 6.2 Tema
+#### 6.2 Tema
 
 - Tokens de diseño fijos: color (primario, superficie, texto, borde, éxito, aviso, error), spacing (escala 4 px), tipografía (escala 1.25), radios, sombras. Definidos en `ui/theme/tokens.css` (variables CSS) y consumidos por todos los widgets.
 - El perfil **no cambia tokens de layout ni de spacing**. Puede declarar opcionalmente `[ui.theme] accent = "#..."` para un color de acento; el shell lo aplica como variable `--accent`. El resto es idéntico.
 - Tema claro/oscuro por preferencia de usuario, persistido en `user_prefs` (SQLite), no por perfil.
 
-### 6.3 Accesibilidad (criterios bloqueantes)
+#### 6.3 Accesibilidad (criterios bloqueantes)
 
 - Navegación completa por teclado en el grid (mover, redimensionar, abrir config, añadir widget).
 - `aria-live="polite"` para anuncios de cambio de posición y de resultados de verificación.
@@ -831,7 +1462,7 @@ Tras una acción, el shell invalida las `data.source` marcadas `refresh: "on-act
 
 ---
 
-## 7. Seguridad y permisos en la UI
+### 7. Seguridad y permisos en la UI
 
 - **Gate por capacidad:** un widget solo se monta si su `capability ∈ capabilities` del perfil activo y `role ∈ manifest.roles`. Si no, no aparece en la galería y un `PUT /v1/ui/layout` que lo incluya se rechaza (`WIDGET_NOT_ALLOWED`).
 - **Gate por acción:** el shell comprueba `perms` antes de invocar una acción; el gateway vuelve a comprobar el rol (defensa en profundidad, matriz de F0).
@@ -841,31 +1472,31 @@ Tras una acción, el shell invalida las `data.source` marcadas `refresh: "on-act
 
 ---
 
-## 8. Flujos UX detallados
+### 8. Flujos UX detallados
 
-### 8.1 Wizard de registro — Paso 4 con preview real del dashboard
+#### 8.1 Wizard de registro — Paso 4 con preview real del dashboard
 
 El preview del Paso 4 **no es una maqueta**: es el layout por defecto del perfil renderizado en modo `kiosk` con datos vacíos (estados `empty` explícitos). El usuario ve exactamente lo que verá tras confirmar: widgets, vocabulario, orden. Si cambia de respuesta en el Paso 3, el preview se re‑renderiza con el perfil candidato. Esto elimina la ambigüedad de “¿qué estoy activando?” y es un criterio de salida de F1.
 
-### 8.2 Añadir widget
+#### 8.2 Añadir widget
 
 Botón “+” en modo `edit` → galería filtrada por `capabilities ∩ allowed_widgets[role]`, agrupada por categoría, con buscador por `titleKey`. Cada tarjeta muestra nombre, categoría y tamaño por defecto. Al seleccionar, el widget se inserta en la primera posición libre del grid y se abre su panel de config. Arrastrar desde la galería al grid también funciona (Pointer Events).
 
-### 8.3 Modo edición
+#### 8.3 Modo edición
 
 Barra superior con: “Añadir widget”, “Restaurar layout del perfil”, “Guardar”, “Cancelar”, contador de cambios. Los widgets muestran asa de arrastre y esquina de resize; los `locked` muestran candado y no se mueven; los `required` muestran candado y no se quitan. Salir con cambios sin guardar pide confirmación.
 
-### 8.4 Kiosk del inspector (F3)
+#### 8.4 Kiosk del inspector (F3)
 
 El `Verifier`/`Auditor` entra en modo kiosk: shell mínimo, solo `verify.upload` + `verify.result` + `info.claim`. Sin edición. En móvil, apilado a una columna. Es el flujo “el inspector verifica sin tocar la cuenta del productor”.
 
-### 8.5 Offline (F2)
+#### 8.5 Offline (F2)
 
 `offline.queue` y `sync.status` son widgets de estado, no de acción. La captura offline ocurre en `seal.form`: al no haber red, el submit encola en IndexedDB y el widget muestra “En cola (se enviará al recuperar conexión)” con `data-testid="seal-queued"`. Al volver la red, el shell dispara la sincronización y los widgets de estado se actualizan por invalidación `on-action`.
 
 ---
 
-## 9. Estructura del repo y cambios concretos
+### 9. Estructura del repo y cambios concretos
 
 ```
 ui/
@@ -926,7 +1557,7 @@ ui/
 
 ---
 
-## 10. Estrategia de testing (0 ambigüedad)
+### 10. Estrategia de testing (0 ambigüedad)
 
 | Test | Qué valida | Umbral |
 |---|---|---|
@@ -945,7 +1576,7 @@ ui/
 
 ---
 
-## 11. Rendimiento y presupuestos
+### 11. Rendimiento y presupuestos
 
 - **Lazy load por widget:** cada widget es un módulo ES cargado bajo demanda (`import()`); el shell carga solo los widgets del layout activo.
 - **Virtualización:** `history.table` y `history.timeline` virtualizan filas si `items > 100`.
@@ -954,7 +1585,7 @@ ui/
 
 ---
 
-## 12. Migración desde la UI actual y modo legacy
+### 12. Migración desde la UI actual y modo legacy
 
 1. **F1-M1 (etapa de migración, no sub-fase de producción):** crear shell + grid + registry + `history.table` y `seal.form` como primeros widgets; montar el home actual como **layout legacy** (`profile = null` → layout por defecto equivalente al actual). Snapshot de DOM idéntico es criterio de salida.
 2. **F1-M2:** migrar cada sección actual a widget con su capability; eliminar el código de página antigua solo cuando el snapshot legacy pasa con el nuevo shell.
@@ -963,7 +1594,7 @@ ui/
 
 ---
 
-## 13. Integración con las fases F0–F7 (criterios actualizados)
+### 13. Integración con las fases F0–F7 (criterios actualizados)
 
 - **F0:** sin cambios de UI de widgets; S1/S2/S7 se implementan como widgets de auth/admin dentro del shell mínimo. Criterio añadido: el shell arranca con registry vacío y muestra `empty` explícito (no pantalla en blanco).
 - **F1:** se convierte en **“F1 — Perfil, registry y shell de widgets”**. Criterios añadidos: contrato 1:1:1 ampliado a widgets; grep de industria y de `profileId`; snapshot legacy; preview del wizard renderizado con layout real; resolver de layout con precedencia y locks; a11y 0 críticas.
@@ -976,7 +1607,7 @@ ui/
 
 ---
 
-## 14. Riesgos y anti‑patrones específicos de este enfoque
+### 14. Riesgos y anti‑patrones específicos de este enfoque
 
 | Anti‑patrón | Por qué es fatal | Regla que lo prohíbe |
 |---|---|---|
@@ -991,7 +1622,7 @@ ui/
 
 ---
 
-## 15. Conclusión
+### 15. Conclusión
 
 El enfoque de dashboard de widgets es la forma más limpia de cumplir la promesa “agnóstico al nicho” sin caer en un producto para nadie. El **continente** (shell + grid + layout + registry + tema + accesibilidad) se construye una vez y es idéntico para HACCP, AI Act, cadena de frío, evidencia legal o cualquier vertical futuro. El **contenido** (qué widgets, con qué config, con qué vocabulario, con qué datos) es un TOML de perfil y un layout persistido por usuario/rol.
 
@@ -999,12 +1630,12 @@ Con esto, añadir una industria nueva deja de ser un fork de UI y pasa a ser: un
 
 La secuencia sigue siendo F0 → F1 → F2 → F3 → F4, pero F1 ahora tiene un alcance más preciso y verificable: **shell de widgets + registry 1:1:1 + motor de layout con precedencia y locks + preview real en el wizard + snapshot legacy idéntico + grep de industria y de `profileId` + a11y 0 críticas**. Ese es el criterio de salida que convierte a NexusZT en una plataforma multi‑industria real desde una sola UI.
 
-# NEXUSZT — PROFUNDIZACIÓN EN LAS IMPLEMENTACIONES QUE MARCAN LA DIFERENCIA EN PRODUCCIÓN
-## Fases y sub‑fases no tratadas en esta sesión · Anclaje F4–F7 · Criterios verificables
+## NEXUSZT — PROFUNDIZACIÓN EN LAS IMPLEMENTACIONES QUE MARCAN LA DIFERENCIA EN PRODUCCIÓN
+### Fases y sub‑fases no tratadas en esta sesión · Anclaje F4–F7 · Criterios verificables
 
 ---
 
-## 0. Por qué estas y no otras
+### 0. Por qué estas y no otras
 
 Lo tratado hasta ahora (F0–F4, UI de widgets, perfiles, verificación, anclaje básico) construye **la plataforma que funciona**. Lo que falta es lo que separa “funciona en staging” de **“un regulador, un juez o una aseguradora lo aceptan en producción durante años”**. Las nueve implementaciones siguientes son las que, si se omiten, hacen que el producto parezca completo pero falle exactamente en el momento en que el cliente lo pone a prueba real.
 
@@ -1023,13 +1654,13 @@ Lo tratado hasta ahora (F0–F4, UI de widgets, perfiles, verificación, anclaje
 
 ---
 
-## 1. F4.5 — Red de witnesses, gossip y detección de split‑view
+### 1. F4.5 — Red de witnesses, gossip y detección de split‑view
 
-### 1.1 El problema real
+#### 1.1 El problema real
 
 El blueprint actual dice “witness compartido append‑only con retención WORM”. Eso **no es suficiente**. Un witness único operado por NexusZT (o por una sola cuenta cloud) es exactamente el punto único de confianza que el producto promete eliminar. Si el operador del witness colude con el operador del log, puede servir dos vistas distintas (split‑view) y nadie lo detecta. La promesa “el operador no puede borrar lo publicado” solo se sostiene si **varios operadores independientes cosignan los checkpoints** y los verificadores exigen N‑de‑M.
 
-### 1.2 Diseño
+#### 1.2 Diseño
 
 **Modelo de cosignatura (signed note / checkpoint cosigning):**
 
@@ -1055,14 +1686,14 @@ El blueprint actual dice “witness compartido append‑only con retención WORM
 - `verify_receipt_strict` y `verify-bundle.sh` aceptan un flag `--require-witness n` y validan las firmas de witnesses contra una lista de claves públicas de witnesses (`witness_keys.json`, parte del bundle o del trust store del verificador).
 - El veredicto distingue: `VERIFIED` (incluye quórum), `VERIFIED_WITHOUT_WITNESS` (firma y anclaje OK, sin quórum), `WITNESS_QUORUM_PENDING`, `SPLIT_VIEW_DETECTED`, `WITNESS_SIGNATURE_INVALID`.
 
-### 1.3 Cambios repo/API/UI
+#### 1.3 Cambios repo/API/UI
 
 - Crate `nexus-witness` (o módulo en `nexus-acp`): servidor de witness con `POST /v1/witness/append`, `GET /v1/witness/latest`, gossip loop, almacenamiento append‑only.
 - `nexus-gateway`: `GET/PUT /admin/tenants/{id}/witness-policy`; `GET /v1/checkpoint/latest`; métricas `witness_quorum_met`, `witness_gossip_lag_seconds`, `split_view_detected_total`.
 - UI: widget `anchor.status` ampliado con `witness_quorum: 2/3` y texto explícito; widget `verify.result` muestra `VERIFIED_WITHOUT_WITNESS` con advertencia visible (no solo color).
 - CLI: `verify-bundle.sh --require-witness 2 --witness-keys witness_keys.json`.
 
-### 1.4 Criterios de salida
+#### 1.4 Criterios de salida
 
 - [ ] Dos witnesses en cuentas separadas (MinIO/S3) cosignan un checkpoint y el bundle verifica con `--require-witness 2`.
 - [ ] Test de split‑view: un witness malicioso sirve un root distinto al de otro → `SPLIT_VIEW_DETECTED` en < 2 intervalos de gossip, con evidencia de ambos roots firmados.
@@ -1075,13 +1706,13 @@ El blueprint actual dice “witness compartido append‑only con retención WORM
 
 ---
 
-## 2. F1.5 — PKI de tenants, descubrimiento de claves y recuperación de compromiso
+### 2. F1.5 — PKI de tenants, descubrimiento de claves y recuperación de compromiso
 
-### 2.1 El problema real
+#### 2.1 El problema real
 
 “El verificador nunca necesita secretos del productor” (B0.5) es cierto para **verificar**, pero el verificador **sí necesita la clave pública correcta del productor en el momento de la firma**. Hoy el blueprint dice “`kid` publicado, rotación con solapamiento” sin definir dónde se publica, cómo se descubre sin cuenta, y —lo más crítico— **qué significa `VERIFIED` cuando la clave fue revocada después de firmar**.
 
-### 2.2 Diseño
+#### 2.2 Diseño
 
 **Directorio de claves por tenant (público, sin auth):**
 
@@ -1108,7 +1739,7 @@ El blueprint actual dice “witness compartido append‑only con retención WORM
 - v1: clave por tenant en KMS/HSM (interfaz `Signer` con backend `file` para dev y `kms`/`hsm` para prod). La clave privada nunca sale del KMS; el gateway pide firmas.
 - v2: clave por dispositivo con `device.enroll` (ver F2.5).
 
-### 2.3 Cambios repo/API/UI
+#### 2.3 Cambios repo/API/UI
 
 - `nexus-gateway/src/pki/`: directorio de claves, revocación, `ReceiptKind::KeyCompromise`.
 - `GET /.well-known/nexuszt/tenants/{id}/keys` (público, cacheable, ETag).
@@ -1116,7 +1747,7 @@ El blueprint actual dice “witness compartido append‑only con retención WORM
 - UI: widget `tenant.keys` muestra `kid`, estado, `valid_from/to`, `revoked_at`; widget `verify.result` muestra `VERIFIED_AT_SIGNING_TIME` / `TIME_UNATTESTED` / `SIGNED_WITH_REVOKED_KEY` con texto y enlace al directorio.
 - `verify-bundle.sh --key-directory <url|file>`.
 
-### 2.4 Criterios de salida
+#### 2.4 Criterios de salida
 
 - [ ] Un verificador sin cuenta resuelve la clave desde el bundle y valida contra el directorio; test de clave vigente, rotada y revocada.
 - [ ] Recibo firmado antes de `revoked_at` con tiempo atestado → `VERIFIED_AT_SIGNING_TIME`; sin tiempo atestado → `TIME_UNATTESTED`.
@@ -1129,13 +1760,13 @@ El blueprint actual dice “witness compartido append‑only con retención WORM
 
 ---
 
-## 3. F2.5 — Procedencia de dispositivo, confianza de reloj y frontera del claim
+### 3. F2.5 — Procedencia de dispositivo, confianza de reloj y frontera del claim
 
-### 3.1 El problema real
+#### 3.1 El problema real
 
 NexusZT atestigua **que un registro fue hecho por alguien en un momento**, no **que el hecho sea verdad**. Un restaurante puede teclear `-18 °C` sin que el sensor lo haya medido. Un atacante puede reenviar un payload antiguo (replay) o falsificar el reloj. Si esto no se aborda, el claim comercial se vuelve indefendible ante una aseguradora o un juez, y viola B0.6 (no asumir claims regulados).
 
-### 3.2 Diseño
+#### 3.2 Diseño
 
 **Frontera del claim (explícita en API, UI y export):**
 
@@ -1159,14 +1790,14 @@ NexusZT atestigua **que un registro fue hecho por alguien en un momento**, no **
 - Anti‑replay: `(device_id, monotonic_seq)` único; un seq repetido o menor → `REPLAY_DETECTED`. La cola offline preserva orden causal (`seq` asignado en captura).
 - Orden causal offline: la cola IndexedDB asigna `seq` creciente por dispositivo; al sincronizar, el servidor valida monotonicidad; si hay hueco, `SEQ_GAP_DETECTED` y el recibo se marca para revisión.
 
-### 3.3 Cambios repo/API/UI
+#### 3.3 Cambios repo/API/UI
 
 - `nexus-gateway/src/device/`: enrolamiento, validación de attestation, `device_id`, `sensor_id` binding.
 - Payload canónico ampliado con `attestation_scope`, `device_id?`, `client_time`, `server_time`, `monotonic_seq`.
 - UI: `seal.form` muestra `attestation_scope` previsto antes de sellar; `verify.result` muestra scope + tiempos; `device.enroll` widget; `offline.queue` muestra `seq` y detecta huecos.
 - Export: `info.claim` se genera desde `attestation_scope`; el paquete incluye la cadena de attestation del dispositivo.
 
-### 3.4 Criterios de salida
+#### 3.4 Criterios de salida
 
 - [ ] Payload con `sensor_id` no enrolado en perfil que lo exige → `SENSOR_NOT_ENROLLED`.
 - [ ] Attestation de dispositivo con cadena inválida → `DEVICE_ATTESTATION_INVALID`.
@@ -1179,13 +1810,13 @@ NexusZT atestigua **que un registro fue hecho por alguien en un momento**, no **
 
 ---
 
-## 4. F4.6 — Validación a largo plazo (LTV) y preservación de evidencia
+### 4. F4.6 — Validación a largo plazo (LTV) y preservación de evidencia
 
-### 4.1 El problema real
+#### 4.1 El problema real
 
 Los tokens TSA caducan, los certificados caducan, los algoritmos se debilitan. Un bundle verificado hoy puede **no verificar en 2035** si el verificador no tiene la cadena de certificados archivada, el token TSA original, y un sello de tiempo de archivo posterior que demuestre que el token era válido cuando se emitió. Esto es exactamente lo que resuelve LTV en firma electrónica (PAdES‑LTV / CAdES‑LTV), y no está en el blueprint.
 
-### 4.2 Diseño
+#### 4.2 Diseño
 
 **Paquete de evidencia LTV:**
 
@@ -1198,14 +1829,14 @@ Los tokens TSA caducan, los certificados caducan, los algoritmos se debilitan. U
 - `verify-bundle.sh --as-of 2031-01-01` valida con la política vigente en esa fecha; el veredicto declara `POLICY_VERSION_USED`.
 - Si un certificado estaba vigente en `genTime` pero caducó después, el veredicto es válido porque el archive timestamp demuestra que el token existía antes de la caducidad.
 
-### 4.3 Cambios repo/API/UI
+#### 4.3 Cambios repo/API/UI
 
 - `nexus-acp`: `ArchiveTimestamp`, `LtvPackage`, `verify_with_ltv`.
 - Job `ltv_refresh` en gateway (cron); métrica `ltv_refresh_failures_total`.
 - UI: `verify.result` muestra `LTV: OK | EXPIRED_CHAIN | MISSING_ARCHIVE_TS`; `anchor.status` muestra último archive timestamp.
 - Export AI Act/legal: paquete LTV + instrucciones autónomas (`openssl` + script).
 
-### 4.4 Criterios de salida
+#### 4.4 Criterios de salida
 
 - [ ] Bundle con cadena de certificados caducada pero archive timestamp válido → `VERIFIED_LTV`.
 - [ ] Bundle sin archive timestamp y con cadena caducada → `LTV_CHAIN_EXPIRED`.
@@ -1217,13 +1848,13 @@ Los tokens TSA caducan, los certificados caducan, los algoritmos se debilitan. U
 
 ---
 
-## 5. F0.5 — Aislamiento criptográfico en reposo, crypto‑shredding y legal hold vs GDPR
+### 5. F0.5 — Aislamiento criptográfico en reposo, crypto‑shredding y legal hold vs GDPR
 
-### 5.1 El problema real
+#### 5.1 El problema real
 
 El payload es inmutable, pero puede contener PII. El derecho de supresión (GDPR Art. 17) choca con la inmutabilidad. La solución no es borrar el recibo (rompe el log): es **cifrar el payload con una clave por tenant/sujeto y destruir la clave** (crypto‑shredding), dejando el recibo y su prueba de inclusión intactos pero el payload ilegible. Además, un auditor puede necesitar **legal hold** que impida el shredding. Nada de esto está diseñado.
 
-### 5.2 Diseño
+#### 5.2 Diseño
 
 **Envelope encryption:**
 
@@ -1244,7 +1875,7 @@ El payload es inmutable, pero puede contener PII. El derecho de supresión (GDPR
 
 - Para compartir un bundle sin PII, el exportador genera un **bundle redactado** con las hojas PII sustituidas por su hash y una prueba de que el hash corresponde al campo original (Merkle de payload), de modo que el verificador confirma integridad sin ver el dato.
 
-### 5.3 Criterios de salida
+#### 5.3 Criterios de salida
 
 - [ ] Payload cifrado en reposo; grep de plaintext PII en DB y en S3 = 0.
 - [ ] Crypto‑shredding: tras destruir DEK, el recibo sigue verificando como `PAYLOAD_ERASED`; el contenido es irrecuperable (test con KMS mock).
@@ -1256,13 +1887,13 @@ El payload es inmutable, pero puede contener PII. El derecho de supresión (GDPR
 
 ---
 
-## 6. F6.5 — Migración post‑cuántica híbrida
+### 6. F6.5 — Migración post‑cuántica híbrida
 
-### 6.1 El problema real
+#### 6.1 El problema real
 
 El blueprint menciona “migración a ML‑DSA vía `VerifyPolicy` (los slots ya existen)”, pero no define **cómo** se migra sin romper la verificación histórica ni el log. Un log firmado hoy con Ed25519 será verificable por un cuántico en 2035 si no hay plan. La migración debe ser **híbrida y por versión de recibo**, no un big‑bang.
 
-### 6.2 Diseño
+#### 6.2 Diseño
 
 - **Frontera de la firma PQ: el checkpoint, no cada recibo.** Un recibo individual NO lleva firma ML-DSA (52.7x de tamaño por firma): el recibo se prueba por inclusión en el Merkle y la firma PQ vive en el checkpoint (`CheckpointV2` con `SignatureSlot` por algoritmo, ya implementado en `nexus-acp::verify_policy`) y en los archive timestamps. Un recibo queda protegido post-cuánticamente si su checkpoint lo está.
 - **Ventana de doble firma del checkpoint:** durante la transición cada checkpoint lleva slots Ed25519 y ML-DSA-65 (`DoubleSigner` del gateway); la `VerifyPolicy` del tenant fija `trusted_algs` y `min_signatures` (p. ej. `require_both` para alto valor). Fuera de ventana, solo ML-DSA.
@@ -1270,7 +1901,7 @@ El blueprint menciona “migración a ML‑DSA vía `VerifyPolicy` (los slots ya
 - **Test vectors** Ed25519+ML-DSA compartidos con F3.5.
 - **Hash agility:** `hash_alg` declarado en el bundle/checkpoint; migración SHA-256 → SHA-3 con la misma ventana y política versionada.
 
-### 6.3 Criterios de salida
+#### 6.3 Criterios de salida
 
 - [ ] Checkpoint híbrido verifica con `require_both` y con `require_any` según política.
 - [ ] Checkpoint solo Ed25519 verifica tras la transición con `SIG_ALG_LEGACY`.
@@ -1281,13 +1912,13 @@ El blueprint menciona “migración a ML‑DSA vía `VerifyPolicy` (los slots ya
 
 ---
 
-## 7. F3.5 — Suite de conformidad y determinismo de verificación cross‑impl
+### 7. F3.5 — Suite de conformidad y determinismo de verificación cross‑impl
 
-### 7.1 El problema real
+#### 7.1 El problema real
 
 Hoy hay Rust (`nexus-acp`), CLI (`verify-bundle.sh`), FFI C, Swift, MCP y (F3 v2) WASM. Si dos implementaciones dan veredictos distintos para el mismo bundle, **la neutralidad se cae**. No hay suite de conformidad ni spec versionada de verificación.
 
-### 7.2 Diseño
+#### 7.2 Diseño
 
 - **Spec de verificación versionada** (`docs/spec/verify-v1.md`) con el algoritmo paso a paso, códigos de error estables y orden de comprobaciones.
 - **Test vectors** (`conformance/vectors/`): bundle + veredicto esperado + política, versionados. Cada vector cubre un código de error.
@@ -1295,7 +1926,7 @@ Hoy hay Rust (`nexus-acp`), CLI (`verify-bundle.sh`), FFI C, Swift, MCP y (F3 v2
 - **CI matrix:** Rust, CLI, FFI (vía C harness), Swift (macOS runner), WASM (Node), Android (F6). Un vector que diverge bloquea el merge.
 - **Compatibilidad hacia atrás:** la spec v1 no cambia; cambios → v2 con runner que acepta ambas.
 
-### 7.3 Criterios de salida
+#### 7.3 Criterios de salida
 
 - [ ] ≥ 30 test vectors cubriendo todos los códigos de error de la tabla FFI.
 - [ ] Matrix CI verde para Rust/CLI/FFI/Swift/WASM sobre todos los vectors.
@@ -1306,9 +1937,9 @@ Hoy hay Rust (`nexus-acp`), CLI (`verify-bundle.sh`), FFI C, Swift, MCP y (F3 v2
 
 ---
 
-## 8. F4.7 — Operación de producción: SLOs, DR, self‑attestation y supply chain
+### 8. F4.7 — Operación de producción: SLOs, DR, self‑attestation y supply chain
 
-### 8.1 Diseño (cuatro bloques)
+#### 8.1 Diseño (cuatro bloques)
 
 **SLOs y error budgets:**
 
@@ -1330,7 +1961,7 @@ Hoy hay Rust (`nexus-acp`), CLI (`verify-bundle.sh`), FFI C, Swift, MCP y (F3 v2
 
 - Builds reproducibles, SBOM por release, firmas de artefactos (Sigstore/cosign), SLSA nivel 2–3, `cargo deny` + auditoría de dependencias en CI, releases con provenance verificable.
 
-### 8.2 Criterios de salida
+#### 8.2 Criterios de salida
 
 - [ ] SLOs definidos por servicio con dashboards y alertas de burn rate.
 - [ ] Test de restore completo desde backup en región secundaria con verificación de cadena (trimestral, evidencia registrada).
@@ -1342,13 +1973,13 @@ Hoy hay Rust (`nexus-acp`), CLI (`verify-bundle.sh`), FFI C, Swift, MCP y (F3 v2
 
 ---
 
-## 9. F7.5 — Metering, entitlements, billing y reconciliación auditable
+### 9. F7.5 — Metering, entitlements, billing y reconciliación auditable
 
-### 9.1 El problema real
+#### 9.1 El problema real
 
 “Facturación por atestación medida (contador auditable) y conciliada contra los recibos” se menciona, pero no hay arquitectura. Sin meter idempotente y reconciliación, la factura es “confía en nuestro Excel” — exactamente lo que el producto promete eliminar.
 
-### 9.2 Diseño
+#### 9.2 Diseño
 
 - **Usage ledger append‑only:** cada evento de uso (`seal`, `anchor`, `verify`, `export`) se escribe como entrada inmutable con `event_id`, `tenant_id`, `receipt_id?`, `ts`, `unit`, `qty`. Idempotente por `event_id` (reintentos no duplican).
 - **Reconciliación:** job diario compara `usage_ledger` contra recibos sellados (`COUNT(receipts)` por tenant/día) y contra anclajes; divergencia → `BILLING_RECONCILIATION_MISMATCH` y alerta. El cliente puede exportar su ledger y verificarlo con las mismas herramientas.
@@ -1356,7 +1987,7 @@ Hoy hay Rust (`nexus-acp`), CLI (`verify-bundle.sh`), FFI C, Swift, MCP y (F3 v2
 - **Facturación:** export CSV/JSON por periodo con `event_id` enlazables a recibos; conciliación auditable por el cliente.
 - **Precio:** por atestación + anclaje incluido hasta umbral + premium de quórum; separar contadores (§6.4).
 
-### 9.3 Criterios de salida
+#### 9.3 Criterios de salida
 
 - [ ] Reintento de evento de uso no duplica (idempotencia por `event_id`).
 - [ ] Reconciliación diaria: 0 divergencias en 7 días de staging; divergencia inyectada dispara alerta.
@@ -1368,15 +1999,15 @@ Hoy hay Rust (`nexus-acp`), CLI (`verify-bundle.sh`), FFI C, Swift, MCP y (F3 v2
 
 ---
 
-## 10. F7.6 — Sandbox, demo tenants y migración de registros legacy
+### 10. F7.6 — Sandbox, demo tenants y migración de registros legacy
 
-### 10.1 Diseño
+#### 10.1 Diseño
 
 - **Sandbox aislado:** tenant `sandbox` con datos efímeros (TTL 7 días), sin coste, con perfiles activos y fixtures; útil para ventas e integradores. Nunca comparte witness ni TSA de producción (TSA mock).
 - **Demo guiada:** `seed` por perfil que crea recibos de ejemplo y un bundle verificable; el prospecto verifica con el CLI en su máquina en < 5 min (time‑to‑verify).
 - **Migración legacy:** importador que acepta CSV/ERP/paper escaneado y crea recibos con `attestation_scope = IMPORTED` y `source_time` declarado, **sin backdating engañoso**: el recibo declara `imported_at` y `source_time`, y el veredicto muestra `IMPORTED_TIME_UNATTESTED`. El claim nunca sugiere que el dato existía antes de la importación.
 
-### 10.2 Criterios de salida
+#### 10.2 Criterios de salida
 
 - [ ] Sandbox con TTL y limpieza automática; 0 cruce con producción.
 - [ ] Demo: prospecto verifica bundle en < 5 min sin repo.
@@ -1387,7 +2018,7 @@ Hoy hay Rust (`nexus-acp`), CLI (`verify-bundle.sh`), FFI C, Swift, MCP y (F3 v2
 
 ---
 
-## 11. Secuencia recomendada y “mínimo bar de producción”
+### 11. Secuencia recomendada y “mínimo bar de producción”
 
 **Orden de ejecución revisado:**
 
@@ -1409,7 +2040,7 @@ F0 → F0.5 → F1 → F1.5 → F2 → F2.5 → F3 → F3.5 → F4 → F4.5 → 
 
 ---
 
-## 12. Conclusión
+### 12. Conclusión
 
 Las fases F0–F4 tratadas en esta sesión construyen **la plataforma multi‑industria que funciona**. Las nueve implementaciones de este documento construyen **la plataforma que se puede defender en producción durante años**. La diferencia no es cosmética: sin witness N‑de‑M no hay prueba de no borrado; sin PKI/revocación la verificación externa se rompe en la primera rotación; sin frontera del claim el producto promete lo que no puede probar; sin LTV la evidencia caduca; sin crypto‑shredding no hay GDPR; sin conformidad cross‑impl no hay neutralidad; sin self‑attestation no hay credibilidad; sin metering auditable no hay negocio de confianza.
 
@@ -1420,7 +2051,7 @@ El orden correcto es **endurecer el núcleo (F0.5–F4.7) antes de ampliar el ca
 Versión 2.0 - 2026-12-22. Documento operativo: fases, hitos, KPIs, criterios de salida y detalle UI/UX (UI de widgets, sub-fases de producción y anexos).
 El Anexo A (al final) conserva el análisis de mercado original; el Anexo B integra la evaluación de las 20 ideas.
 
-## B0. Principios rectores (no negociables)
+### B0. Principios rectores (no negociables)
 
 1. **El kernel es agnóstico; la industria es DATO, no fork de código.** El kernel (`nexus-acp`: recibos, Merkle RFC 9162, Anchor, VerifyPolicy, verificación) no cambia por industria. Lo que cambia por industria es el `IndustryProfile`, el esquema del payload, el vocabulario y la composición de la UI.
 2. **El eje del registro es `(industria, rol)`, no industria.** Un restaurante que registra, un inspector que verifica y una aseguradora que audita necesitan tres UIs distintas del mismo vertical.
@@ -1431,7 +2062,7 @@ El Anexo A (al final) conserva el análisis de mercado original; el Anexo B inte
 7. **Toda capacidad nueva entra con el gate completo**: `xtask arch`, `cargo deny check bans sources licenses`, `clippy -D warnings`, `cargo test --workspace`, tests UI, docs-sync. Una dependencia nueva requiere aprobación explícita ANTES de agregarse.
 8. **Contratos permanentes se piensan dos veces.** La tabla de códigos del FFI nunca se renumera; el enum de `ReceiptKind` es permanente. Preferir `schemaId` en el payload antes que un kind nuevo.
 
-## B1. Línea base verificada (lo que ya existe y se reusa)
+### B1. Línea base verificada (lo que ya existe y se reusa)
 
 - **Atestación**: recibos v1.1/v1.2 firmados Ed25519, JSON canónico estricto (floats y claves duplicadas rechazados, profundidad máxima 128), Merkle log RFC 9162 con pruebas de inclusión y consistencia, recuperación de cadena con detección de truncado/reescritura contra checkpoint anclado (`recover_chains_anchored`).
 - **Anclaje**: verificación RFC 3161 completa (firma CMS, cadena X.509, EKU timeStamping, validez a genTime, CRL/OCSP), transporte HTTP real, `TsaAnchor`, `FileCheckpointAnchor`, `AnchorAggregator` (dedupe por `(log_id, tree_size, root)`, rate limit, truncación rechazada, witness append-only), contador `anchor_pending_total`.
@@ -1440,16 +2071,16 @@ El Anexo A (al final) conserva el análisis de mercado original; el Anexo B inte
 - **Custodia y control**: policy gate de tool-calls, kill switch verificado formalmente, postura E/I/A/K, ledger de leases con fencing por generación, clave de firma por instalación.
 - **Brechas conocidas (este blueprint las cierra)**: identidad y multi-tenancy (hoy UN token bearer compartido), perfiles de industria, esquemas de payload, portal del verificador, witness WORM, claves por tenant, Android/JNI.
 
-## B2. Modelo de la plataforma
+### B2. Modelo de la plataforma
 
-### B2.1 Tenancy, identidad y roles
+#### B2.1 Tenancy, identidad y roles
 
 - Jerarquía: `Tenant (organización)` → `Users` (con rol por tenant) → `Devices` (opcional) → `Logs` (`log_id`, una por réplica/dispositivo) → `Checkpoints anclados`.
 - Roles (enum cerrado v1): `Owner` (administra tenant, claves, facturación), `Operator` (captura y sella), `Verifier` (verifica bundles, solo lectura), `Auditor` (solo lectura + exportación, para regulador/inspector externo).
 - Sesiones: tokens opacos aleatorios, almacenados hasheados (SHA-256) en SQLite; logout revoca; expiración por inactividad. Sin JWT (no hace falta dependencia).
 - **Compatibilidad**: el token bearer actual sigue funcionando como tenant `default` con rol Owner (modo legacy), con los mismos tests que hoy.
 
-### B2.2 IndustryProfile (datos, no código)
+#### B2.2 IndustryProfile (datos, no código)
 
 Archivo TOML por industria en `config/profiles/<id>.toml`, validado con `deny_unknown_fields` y referencias cruzadas comprobadas al cargar:
 
@@ -1496,31 +2127,31 @@ fields = ["milli_celsius", "stage"]
 
 Reglas de validación del perfil: `id` único; toda capacidad listada debe existir en el enum cerrado; todo `ui.*` debe ser un componente del registry de la UI; todo `kind_code` debe existir en el registro de `ReceiptKind`; todo `schemaId` referenciado en `compliance_map` debe existir.
 
-### B2.3 Registro de esquemas de payload
+#### B2.3 Registro de esquemas de payload
 
 - Validación en el gateway ANTES de sellar: `schemaId` obligatorio y existente en el perfil del tenant; campos tipados (`int | string | bool | enum`); longitud máxima de string; payload total ≤ 64 KB; sin campos desconocidos.
 - Errores tipados con códigos estables (mismo principio que la tabla del FFI: nunca renumerar): `SCHEMA_UNKNOWN`, `SCHEMA_FIELD_MISSING`, `SCHEMA_FIELD_TYPE`, `SCHEMA_FIELD_UNKNOWN`, `SCHEMA_TOO_LARGE`, `NON_CANONICAL`.
 - El kernel no valida el dominio: recibe el payload ya canónico. La validación de dominio es del gateway (capa de producto).
 
-### B2.4 Claves, confianza y anclaje
+#### B2.4 Claves, confianza y anclaje
 
 - Clave de firma por tenant (mínimo v1; por dispositivo en una versión posterior), `kid` publicado, rotación con solapamiento, migración a ML-DSA vía `VerifyPolicy` (los slots ya existen).
 - Cada tenant tiene su política `VerifyPolicy` y su conjunto de raíces TSA de confianza.
 - Anclaje: por tenant y por log, con el agregador como punto único de llamadas TSA (dedupe global por root), witness compartido append-only con retención WORM (pendiente: bucket con object lock en cuenta separada).
 
-### B2.5 UI compuesta por capacidades
+#### B2.5 UI compuesta por capacidades
 
 - `ui/registry.js`: mapa `widgetId → manifest`. Contrato canónico (Parte UI §2.3): cada capacidad tiene al menos un widget; cada widget pertenece a exactamente una capacidad y tiene exactamente un test de contrato (4 estados) y uno de accesibilidad. La app falla al arrancar si falta un manifest, un componente o un test.
 - El home se compone desde `[ui] home` del perfil; el vocabulario sustituye etiquetas; ningún texto de industria está hardcodeado en JS (test de grep lo prohíbe).
 - Se mantienen los invariantes actuales de la UI: solo `createElement`/`textContent` (el test de HTML sinks sigue), estados vacíos explícitos, color siempre acompañado de texto, contrato de rutas y métricas extendido (nunca roto).
 
-## B3. Fases, hitos y criterios de salida
+### B3. Fases, hitos y criterios de salida
 
 Cada fase se considera **CERRADA solo cuando todos sus criterios de salida están marcados con evidencia registrada** (comando + resultado) en `odd/tasks/blueprint-execution.md`. Una fase no puede saltarse por tiempo ni por conveniencia.
 
 > **Nota de coherencia:** los bloques F0-F7 de esta sección están superados por §5 (misma fuente, más detalle: UI por fase, KPIs y criterios extra) y por las sub-fases de la Parte "Profundización". Se conservan como referencia; ante cualquier diferencia manda §5.
 
-### F0 - Identidad y tenancy (hito: "un usuario de otro tenant no ve nada")
+#### F0 - Identidad y tenancy (hito: "un usuario de otro tenant no ve nada")
 
 **Objetivo**: pasar de una instalación con token compartido a una plataforma multiusuario aislada.
 
@@ -1546,7 +2177,7 @@ Cada fase se considera **CERRADA solo cuando todos sus criterios de salida está
 
 **KPIs**: 0 fugas cross-tenant · 100% de rutas clasificadas por rol · p99 login < 300 ms · ≥ 12 tests nuevos de authn.
 
-### F1 - Perfil de industria y UI compuesta (hito: "HACCP se renderiza desde datos")
+#### F1 - Perfil de industria y UI compuesta (hito: "HACCP se renderiza desde datos")
 
 **Objetivo**: la industria como dato, la UI como composición.
 
@@ -1566,7 +2197,7 @@ Cada fase se considera **CERRADA solo cuando todos sus criterios de salida está
 
 **KPIs**: 2 perfiles completos · 100% de componentes cubiertos por test · 0 strings hardcodeados · time-to-first-render del home < 1 s.
 
-### F2 - Atestación por dominio y captura offline (hito: "una cocina sin red registra y sincroniza")
+#### F2 - Atestación por dominio y captura offline (hito: "una cocina sin red registra y sincroniza")
 
 **Objetivo**: payloads de dominio validados y captura offline-first.
 
@@ -1584,7 +2215,7 @@ Cada fase se considera **CERRADA solo cuando todos sus criterios de salida está
 
 **KPIs**: 100% de atestaciones validadas antes de firmar · 0 pérdidas de captura offline en el test de corte de red · sync idempotente (2 intentos = 1 recibo).
 
-### F3 - Portal del verificador (hito: "el inspector verifica sin tocar la cuenta del productor")
+#### F3 - Portal del verificador (hito: "el inspector verifica sin tocar la cuenta del productor")
 
 **Objetivo**: el rol que da valor comercial a todo: verificar sin confiar.
 
@@ -1602,7 +2233,7 @@ Cada fase se considera **CERRADA solo cuando todos sus criterios de salida está
 
 **KPIs**: 100% de equivalencia UI↔CLI · 0 dependencias de la cuenta del productor en el path de verificación · tiempo medio de verificación < 60 s para el usuario (incluida la subida).
 
-### F4 - Anclaje de producción (hito: "el operador no puede borrar lo publicado")
+#### F4 - Anclaje de producción (hito: "el operador no puede borrar lo publicado")
 
 **Objetivo**: cerrar la última milla de prueba ante terceros.
 
@@ -1619,7 +2250,7 @@ Cada fase se considera **CERRADA solo cuando todos sus criterios de salida está
 
 **KPIs**: 0 anclajes silenciosos · 100% de días con checkpoint anclado · alerta disparada en < 5 min.
 
-### F5 - Segundo vertical: AI Act (hito: "un paquete de evidencia verificable por un auditor externo")
+#### F5 - Segundo vertical: AI Act (hito: "un paquete de evidencia verificable por un auditor externo")
 
 **Objetivo**: validar el mecanismo con el vertical horizontal.
 
@@ -1636,7 +2267,7 @@ Cada fase se considera **CERRADA solo cuando todos sus criterios de salida está
 
 **KPIs**: cobertura del mapeo 100% de los requisitos acordados · 1 piloto activo · 0 claims regulatorios indebidos en el material.
 
-### F6 - Movilidad y escala (hito: "el verificador usa el teléfono")
+#### F6 - Movilidad y escala (hito: "el verificador usa el teléfono")
 
 **Objetivo**: llevar la verificación donde sucede el trabajo.
 
@@ -1654,7 +2285,7 @@ Cada fase se considera **CERRADA solo cuando todos sus criterios de salida está
 
 **KPIs**: Android en CI · p99 < 3 s a 1M · export verificado 100%.
 
-### F7 - SaaS, métricas y GTM (continuo desde F5)
+#### F7 - SaaS, métricas y GTM (continuo desde F5)
 
 **Objetivo**: de plataforma a negocio.
 
@@ -1667,7 +2298,7 @@ Cada fase se considera **CERRADA solo cuando todos sus criterios de salida está
 
 **KPIs de negocio**: 10 pilotos · 1,000 atestaciones/mes · onboarding < 1 día · 3 verticales con comprador identificado.
 
-## B4. Matriz de validación (0 ambigüedad)
+### B4. Matriz de validación (0 ambigüedad)
 
 | Qué | Cómo se mide | Umbral |
 |---|---|---|
@@ -1684,17 +2315,17 @@ Cada fase se considera **CERRADA solo cuando todos sus criterios de salida está
 | Calidad de código | Gate completo por fase | Todo verde |
 | Producto | Atestaciones verificadas / verificadores únicos | Por fase (B3) |
 
-## B5. Tablero de KPIs consolidado
+### B5. Tablero de KPIs consolidado
 
 - **Técnicos**: gate completo verde en cada PR · mutación del kernel ≥ 97% · p99 verificación 1M < 3 s · 0 fugas cross-tenant · 0 anclajes silenciosos · 100% de payloads validados.
 - **Producto**: time-to-first-attestation < 15 min · time-to-verify < 60 s · % bundles verificados con éxito · verificadores únicos semanales.
 - **Negocio**: pilotos firmados · atestaciones/mes · MRR (por atestación) · churn de pilotos · verticales con comprador.
 
-## B6. Riesgos maestros y reglas de decisión
+### B6. Riesgos maestros y reglas de decisión
 
 La matriz canónica es la de §7 («Matriz de riesgos actualizada»): incluye todas las filas de esta sección (fugas cross-tenant, claim regulatorio, coste TSA, witness sin object-lock, explosión de perfiles, neutralidad, dependencia nueva, GDPR) más el conflicto de interés productor/verificador y la UI hardcodeada.
 
-## B7. Decisiones de dependencias pendientes de aprobación
+### B7. Decisiones de dependencias pendientes de aprobación
 
 1. **`argon2`** (F0): hashing de contraseñas. Sin alternativa razonable en el stack actual. Requiere aprobación + `cargo deny`.
 2. **`jni`** (F6): puente Android. Solo si F6 se ejecuta.
@@ -1704,15 +2335,15 @@ Recursos pendientes (no son dependencias de Cargo, pero bloquean fases igual): b
 
 Ninguna se agrega sin aprobación explícita; todas pasan por el gate de dependencias.
 
-## B8. Orden de ejecución y definición de "fase cerrada"
+### B8. Orden de ejecución y definición de "fase cerrada"
 
 Orden: la secuencia canónica es la de la Parte "Profundización" §11: `F0 → F0.5 → F1 → F1.5 → F2 → F2.5 → F3 → F3.5 → F4 → F4.5 → F4.6 → F4.7 → F5 → F6 → F6.5 → F7 → F7.5 → F7.6` (F4 y F6 pueden solaparse con F5 si hay equipo; F7 arranca al completarse F5).
 
 Una fase está cerrada si y solo si: (a) todos sus criterios de salida están marcados en `odd/tasks/blueprint-execution.md` con comando+resultado como evidencia; (b) el gate completo está verde en el PR de cierre; (c) los KPIs de la fase están medidos y registrados; (d) el PR de cierre está mergeado. Sin (a)-(d) la fase siguiente no arranca.
 
-## B9. Plan de ejecución de las fases iniciales (F0 y F1)
+### B9. Plan de ejecución de las fases iniciales (F0 y F1)
 
-### B9.0 Precondiciones (antes de la primera línea de código)
+#### B9.0 Precondiciones (antes de la primera línea de código)
 
 1. **Aprobación de `argon2`** (B7) - bloqueante de F0. Propuesta: `argon2` con Argon2id, `m=19456 KiB, t=2, p=1` (guía OWASP), salt aleatorio de 16 B por usuario, hash codificado PHC en la DB.
 2. Crear `odd/tasks/blueprint-execution.md` (una sección por fase, un checkbox por criterio, evidencia en línea: `comando → resultado`).
@@ -1721,7 +2352,7 @@ Una fase está cerrada si y solo si: (a) todos sus criterios de salida están ma
 5. Decisiones de producto a cerrar el día 1 (una línea cada una): token de sesión via `Authorization: Bearer <sesión>` (mismo header que el token legacy, prefijo `nxs_` para distinguirlos) vs cookie httpOnly; ubicación de `tenants.sqlite3` (default: state dir de `nexus-acp` con override `[authn] database`); harness de DOM para tests de UI (hoy `tests/ui` corre en Node sin DOM: hace falta `jsdom` o equivalente como devDependency - decisión a reportar antes de agregarla).
 6. Criterios adicionales de la Parte UI §13 que se incorporan a F0/F1: el shell arranca con registry vacío y muestra `empty` explícito (F0); grep de `profileId`, a11y 0 críticas y preview del wizard con layout real (F1).
 
-### B9.1 F0 - unidades entregables (en orden, cada una con su PR)
+#### B9.1 F0 - unidades entregables (en orden, cada una con su PR)
 
 | Unidad | Archivos (nuevos o tocados) | Contenido | Criterio que satisface |
 |---|---|---|---|
@@ -1733,7 +2364,7 @@ Una fase está cerrada si y solo si: (a) todos sus criterios de salida están ma
 | **F0-U6** UI S1/S2/S7 | `ui/index.html`, `ui/app.js`, `ui/api.js` | Login con opción "usar token heredado"; wizard pasos 1-2 (medidor de fortaleza, nombre de tenant), pasos 3-4 deshabilitados "disponible en F1"; admin de usuarios/roles/clave pública para Owner | S1/S2/S7 con estados vacío/cargando/error |
 | **F0-U7** Cierre de fase | `odd/tasks/blueprint-execution.md`, book | Bench de login (p99 < 300 ms); ≥ 12 tests de authn; gate completo; PR de cierre | Todos los criterios de F0 |
 
-### B9.2 F1 - unidades entregables
+#### B9.2 F1 - unidades entregables
 
 | Unidad | Archivos | Contenido | Criterio |
 |---|---|---|---|
@@ -1745,13 +2376,13 @@ Una fase está cerrada si y solo si: (a) todos sus criterios de salida están ma
 | **F1-V6** Wizard 3-4 | `ui/app.js` (wizard) | Preguntas del catálogo, mapeo respuesta → perfil/rol (tabla ≥ 8 combinaciones incl. empates), preview en modo kiosk con el layout real, confirmación | "Elegir respuestas produce exactamente el perfil y rol esperados" |
 | **F1-V7** Cierre de fase | tests `ui/tests/{contract,a11y,layout,grep}`, `book/src/` capítulo, gate | Tests de contrato por widget (4 estados), a11y (axe, 0 críticas), grep de industria y de `profileId`, TFR < 1 s medido, capítulo del book, PR de cierre | Todos los criterios de F1 |
 
-### B9.3 Protocolo de evidencia y medición
+#### B9.3 Protocolo de evidencia y medición
 
 - Cada checkbox de F0/F1 se marca SOLO con una línea de evidencia: `criterio → comando → resultado` (p. ej. `matriz cross-tenant → cargo test -p nexus-gateway --test tenant_isolation → 0 fugas / 214 rutas`).
 - Gate de cierre por fase (idéntico a B0.7): `xtask arch`, `cargo deny check bans sources licenses`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`, `node --test tests/ui`, `bash scripts/docs/check-docs-sync.sh --all`.
 - Mediciones puntuales: login p99 (bench local, ≥ 1.000 iteraciones); TFR del home (harness de navegador o jsdom, decisión B9.0.5); tamaño de `tenants.sqlite3` tras 1.000 sesiones (sanity).
 
-### B9.4 Riesgos de ejecución específicos de F0/F1
+#### B9.4 Riesgos de ejecución específicos de F0/F1
 
 | Riesgo | Regla |
 |---|---|
@@ -1762,11 +2393,11 @@ Una fase está cerrada si y solo si: (a) todos sus criterios de salida están ma
 | El perfil HACCP exige un widget inexistente | El validador rechaza el perfil al cargar; ampliar el enum es decisión de producto |
 | Authn mezclada con la lógica de negocio | `authn/` sin dependencias de `routes/`; el contexto entra por extensión de `AppState`/middleware |
 
-### B9.5 Qué NO hace F0/F1 (frontera explícita)
+#### B9.5 Qué NO hace F0/F1 (frontera explícita)
 
 Nada de witness/WORM (F4), esquemas de payload de dominio y offline (F2), portal del verificador (F3), claves por dispositivo (F6), crypto-shredding/PII cifrada (F0.5), sub-fases de producción. F0/F1 construyen la base multi-tenant y la UI compuesta; el resto se apoya sobre ellas.
 
-## Anexo B - Las 20 ideas: veredicto, fase y vertical
+### Anexo B - Las 20 ideas: veredicto, fase y vertical
 
 | # | Idea | Encaje | Veredicto | Fase/vertical |
 |---|---|---|---|---|
@@ -1795,17 +2426,17 @@ La evaluación completa de cada idea (comprador, quién verifica, esfuerzo, ries
 
 ---
 
-# ANEXO A - Documento semilla (análisis de mercado original)
+## ANEXO A - Documento semilla (análisis de mercado original)
 
 Buen ejercicio - NexusZT es infrastructure de ATTESTACIÓN genérica (recibos firmados, log Merkle append-only, prueba de inclusión, verificación de terceros, policy engine), así que cualquier dominio con **alto riesgo + incentivo a la manipulación + presión regulatoria** es un cliente potencial. Lista por franjas:
 
-## Franja A - máxima sinergia con lo ya construido
+### Franja A - máxima sinergia con lo ya construido
 
 1. **Cumplimiento HACCP / cocinas profesionales (B2B)** - el gemelo gastronómico de SAZN: app de restaurante que registra temperaturas de cámara/cocción, limpieza y trazabilidad con recibos firmados que una inspección sanitaria puede verificar en segundos. Reusa toda la pila safety + receipt. Mercado: obligatorio por ley en la UE/US.
 2. **Gobernanza de IA / AI Act (UE)** - un cliente que produzca trazas verificables de decisiones de sistemas de alto riesgo (logging, record-keeping, transparencia del Art. 12/13). NexusZT sería el "notary" de decisiones de modelos. SAZN mismo es el primer caso; un SDK/exportador genérico sería producto horizontal.
 3. **Atestación de datasets y modelos (MLOps)** - el corpus de SAZN es el ejemplo perfecto: un dataset firmado con manifiesto semver + hash + procedencia. Aplica a cualquier data provider que venda o publique datasets.
 
-## Franja B - regulado, alto valor por registro
+### Franja B - regulado, alto valor por registro
 
 4. **Salud / soporte clínico** - trazas firmadas de cálculos de dosis y decisiones de CDS (clase de dispositivo regulada, 21 CFR Part 11). Recetas con vallas altas pero contratos enormes.
 5. **Ensayos clínicos / pharma** - integridad de eSource y eCRF: cada captura firmada e inalterable (el estándar de la industria ya exige audit trails; nexus lo hace verificable por el auditor sin confiar).
@@ -1813,7 +2444,7 @@ Buen ejercicio - NexusZT es infrastructure de ATTESTACIÓN genérica (recibos fi
 7. **Cadena de frío / supply chain farmacéutica y alimentaria** - lecturas de sensores firmadas en origen, prueba de inclusión contra el log: "esta vacuna estuvo entre 2-8 °C y nadie tocó el registro". Se combina con serialización de producto.
 8. **Cadena de custodia legal / e-discovery** - evidencia digital con hash firmado y registro inalterable: admisibilidad en juicio.
 
-## Franja C - nichos emergentes con problemas reales
+### Franja C - nichos emergentes con problemas reales
 
 9. **MRV de créditos de carbono** - la procedencia de un crédito (medición, reporte, verificación) es hoy opaca y fraudulenta por diseño; atestaciones firmadas por sensor/auditor con inclusión Merkle es exactamente el problema.
 10. **Certificados de energía verde / telemetría de contadores** - atestación de producción renovable para atributos de energía.
@@ -1823,7 +2454,7 @@ Buen ejercicio - NexusZT es infrastructure de ATTESTACIÓN genérica (recibos fi
 14. **Vehicular / conducción autónoma** - cajas negras de decisiones con EDR firmado (la regulación ya exige registrar eventos; hacerlo verificable es el paso siguiente).
 15. **Telemetría industrial / IoT** - sensores firmados con claves en TPM/secure element; auditoría de planta sin confiar en el PLC.
 
-## Franja D - laterales al producto actual
+### Franja D - laterales al producto actual
 
 16. **Vino, whisky y lujo** - certificados de procedencia antifalsificación.
 17. **Arte y coleccionismo** - certificado de autenticidad con cadena de custodia.
@@ -1942,4 +2573,53 @@ Lo que NexusZT tiene y casi nadie combina: append-only + firmado + prueba de inc
 
 El nicho donde el cliente NECESITA esto sin saberlo hoy: cualquiera que deba demostrar algo ante un regulador, un juez o un cliente sin que el que lo demostró controle la evidencia. Eso es un patrón que atraviesa comida, salud, finanzas, energía y agentes - y es exactamente la tesis de SAZN: no "confía en nosotros", sino "verificalo vos".
 
-¿Profundizo en alguno como propuesta de producto (MVP, crates a reusar, riesgos, competidor concreto)? 
+Voy a revisar qué soporte MCP tiene ya el repositorio y cómo está el protocolo hoy, para evaluarlo sobre datos.
+
+Tiene potencial alto, pero **no como un servidor por cada industria y rol**. Con 23 sectores y 4 roles serían hasta 92 variantes que mantener. Recomiendo un solo servidor en Rust que genere sus herramientas según el perfil, el rol y los permisos del cliente.
+
+## De dónde partes
+
+Tu `/v1/mcp` está escrito a mano, anuncia el protocolo `2025-03-26` y ofrece tres herramientas internas (compresión, lista de agentes y estado del gateway). Ninguna registra ni verifica evidencia, y cae dentro del problema de acceso que encontré: cualquier sesión de tenant puede llamarlo.
+
+La revisión estable actual de MCP es la 2026-07-28, que elimina las sesiones del protocolo. El SDK oficial de Rust, `rmcp`, ya la implementa. Migraría a él en lugar de ampliar el código actual (es una dependencia nueva que tendrías que aprobar).
+
+## Dónde está el valor
+
+| Opción | Qué es | Potencial | Cuándo |
+|---|---|---|---|
+| **Verificador MCP** | Cualquier asistente comprueba un bundle | Alto, riesgo bajo | Junto con el verificador público |
+| **Registro MCP** | Los agentes sellan decisiones y consultan historial | Alto | Con el registro real (F2) |
+| **Proxy con recibos** | NexusZT se interpone ante servidores MCP de terceros, aplica política y sella cada llamada | **El más alto** | Pilotos de agentes |
+| Conectores sectoriales | Sensores, ERP, trazabilidad | Medio, caro | Solo con cliente que pague |
+| Un servidor por industria | Mismo núcleo repetido | Bajo | No lo haría |
+
+El proxy es lo más diferencial porque sirve a cualquier sector sin programar contenido sectorial y aprovecha tu control de políticas. Tu proxy ACP ya arranca servidores MCP, pero no he comprobado que sus llamadas pasen por la política ni que generen recibos.
+
+## Cómo especializar sin multiplicar código
+
+- **Herramientas por forma de trabajo:** `record_create`, `record_search`, `bundle_export` y `bundle_verify` son comunes. `custody_transfer` o `file_attest` se añaden según el arquetipo.
+- **Industria como datos:** los esquemas, el vocabulario y las reglas salen del paquete de perfil. Las habilidades sectoriales encajan en la extensión Skills, que todavía está en beta.
+- **Rol como permiso:** un auditor no ve herramientas de escritura, y el servidor vuelve a comprobarlo en cada llamada.
+- **Un punto de acceso por espacio de trabajo:** `/mcp/{workspace}`, para que el agente reciba pocas herramientas y nunca mezcle clientes.
+- **Interfaz dentro del asistente:** MCP Apps, ya estable, permite mostrar el veredicto o un formulario en los clientes compatibles.
+
+## Lo que puede salir mal
+
+- **Un sello no convierte en verdad lo que dice un agente.** Esos registros deben marcarse como `RECORDED_BY_AGENT`.
+- **La aprobación humana no debe darse por probada porque el agente la comunique.** Para acciones de riesgo, la persona aprueba en NexusZT con su propia sesión.
+- **Inyección de instrucciones:** el historial devuelve textos escritos por terceros y el agente podría obedecerlos.
+- **No sustituye a la UI.** El personal de una cocina usará una pantalla, no un agente.
+
+## Plan propuesto
+
+| Paso | Entrega | Criterio para avanzar |
+|---|---|---|
+| M0 | Cerrar el acceso a `/v1/mcp` (dentro de R0) | 0 llamadas sin permiso |
+| M1 | `nexus-mcp` con `rmcp` y verificación | Mismo veredicto que la CLI en todos los casos; probado en 2 clientes MCP |
+| M2 | Registro e historial con permisos | 0 cruces entre tenants; reintentos sin duplicados |
+| M3 | Proxy con recibos | 100 % de llamadas permitidas y denegadas con recibo; sobrecarga p95 < 50 ms (objetivo inicial) |
+| M4 | Paquetes sectoriales | Un sector nuevo sin cambiar código |
+
+**Antes de M3** validaría la demanda: 3 equipos que operen agentes dispuestos a poner el proxy en su flujo. Si no aparecen, me quedaría en M1 y M2 como vía de integración.
+
+Si te convence, lo incorporo al BLUEPRINT como una línea de trabajo MCP con sus fases y KPIs.

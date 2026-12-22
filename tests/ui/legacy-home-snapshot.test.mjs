@@ -15,30 +15,13 @@ import { createWidgetRenderers } from "../../ui/widgets/renderers.js";
 import { mount as mountHistoryTable } from "../../ui/widgets/history.table/render.js";
 import { RECEIPT_KINDS, mount as mountSealForm } from "../../ui/widgets/seal.form/render.js";
 
-import { BASELINE, captureLegacyHome } from "./helpers/capture-legacy-home.mjs";
+import { BASELINE, captureLegacyHome, parseBaselineSections } from "./helpers/capture-legacy-home.mjs";
 import { createDocument, serialize, serializeChildren } from "./helpers/mini-dom.mjs";
 
 const asLf = (text) => String(text).replace(/\r\n/g, "\n");
 const baselineText = asLf(readFileSync(BASELINE, "utf8"));
 
-/** The `[widgetId]` sections of the baseline fixture. */
-function baselineSections(text) {
-  const sections = new Map();
-  let current = null;
-  for (const line of text.split("\n")) {
-    const header = /^\[([a-z0-9.]+)\]$/.exec(line);
-    if (header) {
-      current = header[1];
-      sections.set(current, []);
-      continue;
-    }
-    if (!current || line.startsWith("#")) continue;
-    sections.get(current).push(line);
-  }
-  return new Map([...sections].map(([id, lines]) => [id, lines.join("\n").trimEnd()]));
-}
-
-const baseline = baselineSections(baselineText);
+const baseline = parseBaselineSections(baselineText);
 
 /** A widget context with the real no-profile vocabulary and a stub gateway. */
 function widgetContext(overrides = {}) {
@@ -113,8 +96,16 @@ test("mini-dom textContent reads and writes text, and the serializer escapes it"
 
 // ------------------------------------------------------------- baseline
 
-test("the committed baseline still matches ui/index.html", () => {
-  assert.equal(baselineText, asLf(captureLegacyHome()));
+test("the M1 inline sections are gone from ui/index.html (the frozen fixture is the guard)", () => {
+  // M3 removed the inline path: the extractor finds no M1 section anymore.
+  // Re-adding one would bring back the duplicated page code this migration
+  // deleted, so any section found here fails the test.
+  assert.deepEqual([...parseBaselineSections(captureLegacyHome()).keys()], []);
+  assert.deepEqual(
+    [...baseline.keys()],
+    ["seal.form", "history.table"],
+    "the committed baseline still covers both M1 widgets",
+  );
 });
 
 // ------------------------------------------------------------- snapshots
@@ -216,7 +207,7 @@ test("destroy empties the container of both widgets", () => {
 
 test("the renderer map wires exactly the migrated widgets", () => {
   const renderers = createWidgetRenderers();
-  assert.deepEqual([...renderers.keys()].sort(), ["history.table", "seal.form"]);
+  assert.deepEqual([...renderers.keys()].sort(), [...LEGACY_HOME_WIDGETS].sort());
   for (const render of renderers.values()) assert.equal(typeof render, "function");
 });
 

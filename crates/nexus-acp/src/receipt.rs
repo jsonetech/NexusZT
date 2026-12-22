@@ -51,6 +51,10 @@ pub enum ReceiptKind {
     /// verified cook). Additive; does not alter the canonical bytes of
     /// existing kinds.
     VerifiedCook,
+    /// A generic domain attestation sealed through the gateway for a
+    /// product-domain profile (for example a HACCP sanitary record).
+    /// Additive; does not alter the canonical bytes of existing kinds.
+    DomainAttestation,
 }
 
 impl ReceiptKind {
@@ -64,6 +68,7 @@ impl ReceiptKind {
             Self::Posture => 4,
             Self::SessionEnd => 5,
             Self::VerifiedCook => 6,
+            Self::DomainAttestation => 7,
         }
     }
 
@@ -80,6 +85,7 @@ impl ReceiptKind {
             4 => Ok(Self::Posture),
             5 => Ok(Self::SessionEnd),
             6 => Ok(Self::VerifiedCook),
+            7 => Ok(Self::DomainAttestation),
             other => Err(UnknownKind(other)),
         }
     }
@@ -627,6 +633,7 @@ pub fn build_v1_2(input: &ReceiptV12BuildInput<'_>) -> Value {
         ReceiptKind::Posture => "posture",
         ReceiptKind::SessionEnd => "session_end",
         ReceiptKind::VerifiedCook => "verified_cook",
+        ReceiptKind::DomainAttestation => "domain_attestation",
     };
     let verdict_str = match input.kind {
         ReceiptKind::Observation => "observed",
@@ -634,6 +641,7 @@ pub fn build_v1_2(input: &ReceiptV12BuildInput<'_>) -> Value {
         ReceiptKind::Posture => "posture",
         ReceiptKind::SessionEnd => "session_end",
         ReceiptKind::VerifiedCook => "verified_cook",
+        ReceiptKind::DomainAttestation => "domain_attestation",
         ReceiptKind::Decision => match input.base.verdict.decision {
             Decision::Allow => "allow",
             Decision::Deny => "deny",
@@ -929,6 +937,7 @@ pub fn verify_receipt_strict(
                     | "posture"
                     | "session_end"
                     | "verified_cook"
+                    | "domain_attestation"
             )
         ) {
             return Err(ReceiptError::VerificationFailed(
@@ -1507,6 +1516,27 @@ mod tests {
             host_is_nested: None,
             probe_evidence: None,
         }
+    }
+
+    #[test]
+    fn receipt_kind_codes_are_a_permanent_contract() {
+        // A code is never reused or renumbered: a retired kind keeps its code.
+        for (kind, code) in [
+            (ReceiptKind::Decision, 1),
+            (ReceiptKind::Observation, 2),
+            (ReceiptKind::AuditGap, 3),
+            (ReceiptKind::Posture, 4),
+            (ReceiptKind::SessionEnd, 5),
+            (ReceiptKind::VerifiedCook, 6),
+            (ReceiptKind::DomainAttestation, 7),
+        ] {
+            assert_eq!(kind.code(), code, "{kind:?}");
+            assert_eq!(ReceiptKind::from_code(code), Ok(kind));
+        }
+        assert!(
+            ReceiptKind::from_code(99).is_err(),
+            "an unknown code is a typed reject"
+        );
     }
 
     #[test]

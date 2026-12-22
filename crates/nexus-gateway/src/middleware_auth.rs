@@ -3,9 +3,8 @@
 //! A request is admitted with either credential: the configured static gateway
 //! token (the legacy shared token, unchanged) or a live `nxs_` session token
 //! from the multi-tenant authentication store. The session-aware layers
-//! ([`crate::authn::context::session_auth`] and
-//! [`crate::authn::context::require_role`]) still resolve the session and
-//! enforce the role matrix for the routes that need an identity.
+//! ([`crate::authn::context::session_auth`] and [`crate::policy::guard`]) then
+//! resolve the session and enforce the plane and role matrix.
 
 use axum::{
     extract::{Request, State},

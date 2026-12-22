@@ -77,6 +77,12 @@ impl TestApp {
 }
 
 fn test_app() -> TestApp {
+    test_app_with(|_| {})
+}
+
+/// A gateway on its own temporary database, after `configure` adjusted the
+/// default configuration (for example to open registration).
+fn test_app_with(configure: impl FnOnce(&mut Config)) -> TestApp {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("tenants.sqlite3");
     let mut config = Config::default();
@@ -84,6 +90,7 @@ fn test_app() -> TestApp {
     config.authn = Some(AuthnConfig {
         database: Some(path.clone()),
     });
+    configure(&mut config);
     TestApp {
         router: build_router(AppState::new(config)),
         path,
@@ -276,6 +283,183 @@ async fn register_rejects_invalid_input() {
 }
 
 #[tokio::test]
+async fn registration_is_closed_after_the_first_tenant() {
+    let app = test_app();
+    register_owner(&app, "Acme", "owner@example.com").await;
+    let response = register(&app.router, "Other", "other@example.com", PASSWORD).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let body = json_body(response).await;
+    assert_eq!(body["error"], "registration_closed");
+    assert!(body["detail"].is_string(), "the refusal explains itself");
+
+    // The operator can open it explicitly.
+    let open = test_app_with(|config| config.gateway.allow_registration = true);
+    register_owner(&open, "Acme", "owner@example.com").await;
+    register_owner(&open, "Other", "other@example.com").await;
+}
+
+/// A logged-in session token, asserted to exist.
+async fn login_token(app: &TestApp, tenant: &str, email: &str) -> String {
+    let response = login(&app.router, tenant, email, PASSWORD, None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    json_body(response).await["token"]
+        .as_str()
+        .expect("token")
+        .to_owned()
+}
+
+/// `POST /v1/invitations` with `token`.
+fn invite_request(token: &str, body: Value) -> Request<Body> {
+    Request::builder()
+        .method("POST")
+        .uri("/v1/invitations")
+        .header(AUTHORIZATION, format!("Bearer {token}"))
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .expect("request should build")
+}
+
+/// Creates an invitation as `owner_token` and returns its JSON.
+async fn invite(app: &TestApp, owner_token: &str, email: &str, role: &str) -> Value {
+    let response = app
+        .router
+        .clone()
+        .oneshot(invite_request(
+            owner_token,
+            json!({ "email": email, "role": role }),
+        ))
+        .await
+        .expect("invitations should respond");
+    assert_eq!(response.status(), StatusCode::CREATED);
+    json_body(response).await
+}
+
+#[tokio::test]
+async fn an_invitation_admits_a_user_while_registration_is_closed() {
+    let app = test_app();
+    register_owner(&app, "Acme", "owner@example.com").await;
+    let owner_token = login_token(&app, "Acme", "owner@example.com").await;
+
+    let invitation = invite(&app, &owner_token, "invited@example.com", "verifier").await;
+    let token = invitation["token"].as_str().expect("token").to_owned();
+    assert!(token.starts_with("nxi_"), "{token}");
+    let tenant_id = invitation["tenantId"]
+        .as_str()
+        .expect("tenantId")
+        .to_owned();
+
+    // The invited user registers into the existing tenant, with its role and
+    // without naming the tenant again.
+    let body =
+        json!({ "email": "invited@example.com", "password": PASSWORD, "invitation_token": token });
+    let response = app
+        .router
+        .clone()
+        .oneshot(json_request("POST", "/v1/auth/register", body, None, None))
+        .await
+        .expect("register should respond");
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let created = json_body(response).await;
+    assert_eq!(created["tenantId"], tenant_id.as_str());
+    assert_eq!(created["role"], "verifier");
+
+    // The token is single use.
+    let body =
+        json!({ "email": "invited@example.com", "password": PASSWORD, "invitation_token": token });
+    let response = app
+        .router
+        .clone()
+        .oneshot(json_request("POST", "/v1/auth/register", body, None, None))
+        .await
+        .expect("register should respond");
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(json_body(response).await["error"], "invalid_invitation");
+}
+
+#[tokio::test]
+async fn an_invitation_for_another_email_is_refused_and_stays_usable() {
+    let app = test_app();
+    register_owner(&app, "Acme", "owner@example.com").await;
+    let owner_token = login_token(&app, "Acme", "owner@example.com").await;
+    let invitation = invite(&app, &owner_token, "invited@example.com", "auditor").await;
+    let token = invitation["token"].as_str().expect("token").to_owned();
+
+    let body =
+        json!({ "email": "impostor@example.com", "password": PASSWORD, "invitation_token": token });
+    let response = app
+        .router
+        .clone()
+        .oneshot(json_request("POST", "/v1/auth/register", body, None, None))
+        .await
+        .expect("register should respond");
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+    // The refusal did not consume the invitation.
+    let body =
+        json!({ "email": "invited@example.com", "password": PASSWORD, "invitation_token": token });
+    let response = app
+        .router
+        .clone()
+        .oneshot(json_request("POST", "/v1/auth/register", body, None, None))
+        .await
+        .expect("register should respond");
+    assert_eq!(response.status(), StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn only_an_owner_creates_invitations() {
+    let app = test_app();
+    register_owner(&app, "Acme", "owner@example.com").await;
+    let owner_token = login_token(&app, "Acme", "owner@example.com").await;
+    invite(&app, &owner_token, "op@example.com", "operator").await;
+
+    // The invited operator registers, then cannot invite.
+    let invitation = invite(&app, &owner_token, "op2@example.com", "operator").await;
+    let invite_token = invitation["token"].as_str().expect("token").to_owned();
+    let body = json!({ "email": "op2@example.com", "password": PASSWORD, "invitation_token": invite_token });
+    let response = app
+        .router
+        .clone()
+        .oneshot(json_request("POST", "/v1/auth/register", body, None, None))
+        .await
+        .expect("register should respond");
+    assert_eq!(response.status(), StatusCode::CREATED);
+
+    let operator_token = login_token(&app, "Acme", "op2@example.com").await;
+    let response = app
+        .router
+        .clone()
+        .oneshot(invite_request(
+            &operator_token,
+            json!({ "email": "x@example.com", "role": "auditor" }),
+        ))
+        .await
+        .expect("invitations should respond");
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn login_resolves_the_tenant_by_id_slug_or_a_unique_name() {
+    let app = test_app_with(|config| config.gateway.allow_registration = true);
+    let (tenant_id, _) = register_owner(&app, "Acme", "one@example.com").await;
+    register_owner(&app, "Acme", "two@example.com").await;
+
+    let by_id = login(&app.router, &tenant_id, "one@example.com", PASSWORD, None).await;
+    assert_eq!(by_id.status(), StatusCode::OK);
+    // The first tenant keeps "acme"; the second is "acme-2".
+    let by_slug = login(&app.router, "acme-2", "two@example.com", PASSWORD, None).await;
+    assert_eq!(by_slug.status(), StatusCode::OK);
+
+    // A shared name resolves to no tenant, never to the oldest one.
+    let by_ambiguous_name = login(&app.router, "Acme", "one@example.com", PASSWORD, None).await;
+    assert_eq!(by_ambiguous_name.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        json_body(by_ambiguous_name).await,
+        json!({ "error": "invalid credentials" })
+    );
+}
+
+#[tokio::test]
 async fn a_wrong_password_is_unauthorized_and_counts_the_attempt() {
     let app = test_app();
     register_owner(&app, "Acme", "owner@example.com").await;
@@ -361,7 +545,8 @@ async fn the_sixth_failed_login_is_rate_limited_with_retry_after() {
     let correct = login(&app.router, "Acme", "owner@example.com", PASSWORD, ip).await;
     assert_eq!(correct.status(), StatusCode::TOO_MANY_REQUESTS);
 
-    // Another address is a different bucket.
+    // Another address does not reset the account: the window is also kept per
+    // email, so a rotated X-Forwarded-For still meets the 429.
     let other = login(
         &app.router,
         "Acme",
@@ -370,7 +555,18 @@ async fn the_sixth_failed_login_is_rate_limited_with_retry_after() {
         Some("198.51.100.7"),
     )
     .await;
-    assert_eq!(other.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(other.status(), StatusCode::TOO_MANY_REQUESTS);
+
+    // Another account is a different bucket.
+    let other_account = login(
+        &app.router,
+        "Acme",
+        "someone@example.com",
+        "wrong",
+        Some("198.51.100.7"),
+    )
+    .await;
+    assert_eq!(other_account.status(), StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
@@ -739,13 +935,24 @@ async fn a_session_token_passes_the_bearer_middleware_with_a_different_gateway_t
     // different credential, accepted by the bearer middleware on its own.
     assert_ne!(token, "gateway-secret");
 
+    // A tenant session reaches a tenant-plane route...
+    let response = app
+        .router
+        .clone()
+        .oneshot(bearer_request("GET", "/v1/models", &token))
+        .await
+        .expect("models should respond");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    // ...but never the operator plane, whatever its role (R0.1: this used to
+    // read /metrics as 200; a tenant session is now refused there).
     let response = app
         .router
         .clone()
         .oneshot(bearer_request("GET", "/metrics", &token))
         .await
         .expect("metrics should respond");
-    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
 
     // A token with the session prefix that no live session backs is refused.
     let response = app

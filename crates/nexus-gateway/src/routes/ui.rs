@@ -34,6 +34,31 @@ const DS_WORKBENCH_LAYOUT_CSS: &str =
 const DS_MATERIALS_PACK_CSS: &str =
     include_str!("../../../../ui/app/core/design-system/materials/materials-pack.css");
 
+// NexusZT design system (§3 of DESIGN.md). Every file under ui/design/ is registered here.
+const DESIGN_LAYERS_CSS: &str = include_str!("../../../../ui/design/layers.css");
+const DESIGN_TOKENS_REF_CSS: &str = include_str!("../../../../ui/design/tokens.ref.css");
+const DESIGN_TOKENS_SYS_CSS: &str = include_str!("../../../../ui/design/tokens.sys.css");
+const DESIGN_BASE_CSS: &str = include_str!("../../../../ui/design/base.css");
+const DESIGN_LAYOUT_CSS: &str = include_str!("../../../../ui/design/layout.css");
+const DESIGN_COMPONENTS_CSS: &str = include_str!("../../../../ui/design/components.css");
+const DESIGN_SEAL_CSS: &str = include_str!("../../../../ui/design/seal.css");
+const DESIGN_PRINT_CSS: &str = include_str!("../../../../ui/design/print.css");
+const DESIGN_BUTTON_CSS: &str = include_str!("../../../../ui/design/components/button.css");
+const DESIGN_FIELD_CSS: &str = include_str!("../../../../ui/design/components/field.css");
+const DESIGN_SEGMENTED_CSS: &str = include_str!("../../../../ui/design/components/segmented.css");
+const DESIGN_BADGE_CSS: &str = include_str!("../../../../ui/design/components/badge.css");
+const DESIGN_PANEL_CSS: &str = include_str!("../../../../ui/design/components/panel.css");
+const DESIGN_TABLE_CSS: &str = include_str!("../../../../ui/design/components/table.css");
+const DESIGN_NAV_CSS: &str = include_str!("../../../../ui/design/components/nav.css");
+const DESIGN_PALETTE_CSS: &str = include_str!("../../../../ui/design/components/palette.css");
+const DESIGN_DIALOG_CSS: &str = include_str!("../../../../ui/design/components/dialog.css");
+const DESIGN_TOAST_CSS: &str = include_str!("../../../../ui/design/components/toast.css");
+const DESIGN_FEEDBACK_CSS: &str = include_str!("../../../../ui/design/components/feedback.css");
+const DESIGN_STAT_CSS: &str = include_str!("../../../../ui/design/components/stat.css");
+const DESIGN_HASH_CSS: &str = include_str!("../../../../ui/design/components/hash.css");
+const DESIGN_STEPS_CSS: &str = include_str!("../../../../ui/design/components/steps.css");
+const DESIGN_GRIDCARD_CSS: &str = include_str!("../../../../ui/design/components/gridcard.css");
+
 // Self-hosted fonts
 const FONT_GEIST: &[u8] = include_bytes!("../../../../ui/fonts/geist-latin.woff2");
 const FONT_JETBRAINS: &[u8] = include_bytes!("../../../../ui/fonts/jetbrains-mono-latin.woff2");
@@ -134,6 +159,71 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
         ),
         "app/core/design-system/materials/materials-pack.css" => {
             asset_response("text/css; charset=utf-8", DS_MATERIALS_PACK_CSS.as_bytes())
+        }
+        "design/layers.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_LAYERS_CSS.as_bytes())
+        }
+        "design/tokens.ref.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_TOKENS_REF_CSS.as_bytes())
+        }
+        "design/tokens.sys.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_TOKENS_SYS_CSS.as_bytes())
+        }
+        "design/base.css" => asset_response("text/css; charset=utf-8", DESIGN_BASE_CSS.as_bytes()),
+        "design/layout.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_LAYOUT_CSS.as_bytes())
+        }
+        "design/components.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_COMPONENTS_CSS.as_bytes())
+        }
+        "design/seal.css" => asset_response("text/css; charset=utf-8", DESIGN_SEAL_CSS.as_bytes()),
+        "design/print.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_PRINT_CSS.as_bytes())
+        }
+        "design/components/button.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_BUTTON_CSS.as_bytes())
+        }
+        "design/components/field.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_FIELD_CSS.as_bytes())
+        }
+        "design/components/segmented.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_SEGMENTED_CSS.as_bytes())
+        }
+        "design/components/badge.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_BADGE_CSS.as_bytes())
+        }
+        "design/components/panel.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_PANEL_CSS.as_bytes())
+        }
+        "design/components/table.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_TABLE_CSS.as_bytes())
+        }
+        "design/components/nav.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_NAV_CSS.as_bytes())
+        }
+        "design/components/palette.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_PALETTE_CSS.as_bytes())
+        }
+        "design/components/dialog.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_DIALOG_CSS.as_bytes())
+        }
+        "design/components/toast.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_TOAST_CSS.as_bytes())
+        }
+        "design/components/feedback.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_FEEDBACK_CSS.as_bytes())
+        }
+        "design/components/stat.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_STAT_CSS.as_bytes())
+        }
+        "design/components/hash.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_HASH_CSS.as_bytes())
+        }
+        "design/components/steps.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_STEPS_CSS.as_bytes())
+        }
+        "design/components/gridcard.css" => {
+            asset_response("text/css; charset=utf-8", DESIGN_GRIDCARD_CSS.as_bytes())
         }
         _ => (StatusCode::NOT_FOUND, "not found").into_response(),
     }

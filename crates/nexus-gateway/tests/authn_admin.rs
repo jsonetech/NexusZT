@@ -538,21 +538,39 @@ impl Drop for StateDir {
 }
 
 #[tokio::test]
-async fn tenant_keys_serves_the_installation_key_to_owners_only() {
+async fn tenant_keys_serves_the_tenants_key_to_owners_only() {
     let app = test_app();
     let store = app.store();
     let owner = seed_session(&store, "t1", "u-own", "owner@example.com", "owner");
     let operator = seed_session(&store, "t1", "u-op", "operator@example.com", "operator");
     let router = app.router(&owner);
     let scratch = StateDir::new();
+    let tenant_dir = nexus_gateway::tenant_scope::TenantScope::for_tenant(&scratch.0, "t1")
+        .expect("a safe tenant id")
+        .directory()
+        .to_path_buf();
 
     // Before any key exists the route says so instead of inventing one.
     let response = send(&router, request("GET", "/v1/tenant/keys", None, &owner)).await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
-    // The key the ACP proxy signs receipts with.
-    let signer = nexus_acp_nexus::signing_key::load_or_create_signer(&scratch.0)
-        .expect("the installation key can be created");
+    // Another tenant's key is not served: only t1's own key counts.
+    let other_dir = nexus_gateway::tenant_scope::TenantScope::for_tenant(&scratch.0, "t2")
+        .expect("a safe tenant id")
+        .directory()
+        .to_path_buf();
+    let other = nexus_acp_nexus::signing_key::load_or_create_signer(&other_dir)
+        .expect("the other tenant's key can be created");
+    assert_ne!(
+        other.public_key_bytes(),
+        nexus_acp_nexus::signing_key::load_or_create_signer(&tenant_dir)
+            .expect("the tenant key can be created")
+            .public_key_bytes()
+    );
+
+    // The key the tenant's receipts are signed with.
+    let signer = nexus_acp_nexus::signing_key::load_or_create_signer(&tenant_dir)
+        .expect("the tenant key can be loaded");
     let public_key = signer.public_key_bytes();
 
     let response = send(&router, request("GET", "/v1/tenant/keys", None, &owner)).await;
@@ -568,7 +586,7 @@ async fn tenant_keys_serves_the_installation_key_to_owners_only() {
         nexus_acp::encode_hex(&Sha256::digest(public_key))
     );
     assert_eq!(body["publicKey"], nexus_acp::encode_hex(&public_key));
-    assert_eq!(body["scope"], "installation");
+    assert_eq!(body["scope"], "tenant");
 
     // Only the Owner: another role is forbidden, the shared token has no session.
     let response = send(
@@ -586,9 +604,7 @@ async fn tenant_keys_serves_the_installation_key_to_owners_only() {
 
     // An unreadable key is this side's fault, not a missing key.
     std::fs::write(
-        scratch
-            .0
-            .join(nexus_acp_nexus::signing_key::SIGNING_KEY_FILE),
+        tenant_dir.join(nexus_acp_nexus::signing_key::SIGNING_KEY_FILE),
         "not a key\n",
     )
     .expect("damage the key file");
