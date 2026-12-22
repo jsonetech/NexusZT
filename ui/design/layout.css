@@ -1,5 +1,105 @@
 /*
  * Layout layer: shell and grid (§3.1).
- * Populated with the §27.2 reference when the shell migration starts (§18 step 7).
- * Empty is valid: an empty layer changes nothing.
+ *
+ * Normative block: DESIGN.md §27.2 (layout). Two documented adaptations to the
+ * reference, both because the shipped shell is a region inside the visor and
+ * not the page root:
+ *  - min-height: `100dvh` would size the shell to the viewport inside an
+ *    already-scrolling page, so the grid keeps its rows and grows with content.
+ *  - the plate font: §5 tokens instead of `600 0.875rem/1.4`, a literal size
+ *    the design-scale gate counts (§19.1).
  */
+.nx-shell { min-height: 0; display: grid; grid-template: "top" 56px "main" 1fr "nav" auto / minmax(0, 1fr); }
+.nx-topbar { grid-area: top; display: flex; align-items: center; gap: var(--sys-space-3); padding-inline: var(--sys-space-4);
+  background: var(--sys-canvas) url("/brand/textures/tex-carbon-3k.webp"); border-block-end: 1px solid var(--sys-line); }
+.nx-topbar__plate { display: flex; align-items: center; gap: var(--sys-space-2); padding: var(--sys-space-1) var(--sys-space-3);
+  background: var(--sys-surface); border-radius: var(--sys-radius-control); font: var(--sys-type-ui); font-family: var(--sys-font-brand); font-weight: 600; letter-spacing: 0.08em; }
+.nx-main { grid-area: main; padding: var(--sys-space-4); display: grid; gap: var(--sys-space-5); align-content: start; width: 100%; max-width: 1600px; margin-inline: auto; }
+.nx-nav { grid-area: nav; position: sticky; inset-block-end: 0; display: flex; background: var(--sys-surface); border-block-start: 1px solid var(--sys-line); }
+.nx-nav a { flex: 1; min-height: 56px; display: grid; place-items: center; align-content: center; gap: var(--sys-space-1); color: var(--sys-text-2); font: var(--sys-type-meta); text-decoration: none; }
+.nx-nav a[aria-current="page"] { color: var(--sys-text); background: var(--sys-raised); box-shadow: inset 0 3px 0 var(--sys-link); }
+.nx-cols { display: grid; gap: var(--sys-space-4); }
+@media (min-width: 768px) {
+  /* `auto` instead of `240px`: an empty rail (a tenant without a profile) must
+     not reserve a column; nav.css gives the rail itself the §11.7 width. */
+  .nx-shell { grid-template: "top top" 56px "nav main" 1fr / auto minmax(0, 1fr); }
+  .nx-nav { flex-direction: column; justify-content: flex-start; position: static; border-block-start: 0; border-inline-end: 1px solid var(--sys-line); }
+  .nx-nav a { flex: 0; grid-auto-flow: column; justify-content: start; place-items: center; gap: var(--sys-space-3); padding-inline: var(--sys-space-4); font: var(--sys-type-ui); }
+  .nx-nav a[aria-current="page"] { box-shadow: inset 3px 0 0 var(--sys-link); }
+  .nx-main { padding: var(--sys-space-5); }
+}
+@media (min-width: 1200px) { .nx-cols { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } .nx-main { padding: var(--sys-space-6); } }
+
+/*
+ * Auth screens: S0 Acceso and S1 Alta y asistente (§13).
+ *
+ * §13.2: left alignment is the rule, and only the access, the assistant and
+ * the public verifier are centered. These rules center those two screens
+ * horizontally inside the visor; the window stays a scrolling region, so the
+ * block padding replaces a fixed viewport height (the same adaptation as the
+ * shell above).
+ */
+.nx-auth { display: grid; justify-items: center; padding: var(--sys-space-5) var(--sys-space-4); }
+/* S0: "panel 400 px sobre carbono" (§13.1). */
+.nx-auth__panel { width: min(100%, 400px); }
+/* S1: the questions, the confirmation and the preview need more room than a
+ * sign-in form; 560 px is the documented maximum width of a form (S3). */
+.nx-auth__panel--wide { width: min(100%, 560px); }
+.nx-auth__brand { display: flex; align-items: center; gap: var(--sys-space-3); }
+/* S0: "símbolo 48 px" (§13.1) - one of the documented symbol sizes (§2.2). */
+.nx-auth__mark { width: 48px; height: 48px; flex: none; color: var(--sys-link); }
+.nx-auth__brand-text { display: flex; flex-direction: column; min-width: 0; }
+.nx-auth__form { display: grid; gap: var(--sys-space-4); }
+.nx-auth__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sys-space-2); }
+.nx-auth__session { display: grid; gap: var(--sys-space-3); }
+/* A key/value summary (the session identity, the profile vocabulary): the
+ * detail stays readable at 320 px because the term wraps above the value. */
+.nx-session { display: grid; gap: var(--sys-space-1); margin: 0; }
+.nx-session > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sys-space-1) var(--sys-space-3);
+  padding-block-end: var(--sys-space-1); border-block-end: 1px solid var(--sys-line); }
+.nx-session dt { color: var(--sys-text-2); font: var(--sys-type-meta); }
+.nx-session dd { margin: 0; font: var(--sys-type-ui); }
+/* The created-tenant summary: the same JSON the gateway answered, kept as text. */
+.nx-auth__result { margin: 0; padding: var(--sys-space-3); background: var(--sys-well); border: 1px solid var(--sys-line);
+  border-radius: var(--sys-radius-control); color: var(--sys-text-2); font: var(--sys-type-meta); white-space: pre-wrap; }
+
+/*
+ * S4 Resultado (§13, §24): the Seal of the result, its hash with copy, the
+ * next step. The block joins the seal form after the first seal, so it never
+ * changes the initial form.
+ */
+.nx-result { display: grid; gap: var(--sys-space-3); margin-block-start: var(--sys-space-3); }
+.nx-result__hash { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sys-space-2); }
+.nx-result__label { color: var(--sys-text-2); font: var(--sys-type-meta); }
+.nx-result__actions { display: flex; flex-wrap: wrap; gap: var(--sys-space-2); align-items: center; }
+
+/*
+ * S5 Historial and S6 Detalle (§13): the receipts dialog. The table, the Chain
+ * and the detail stack in the dialog; the detail is a labeled list, so it stays
+ * readable at 320 px.
+ */
+.nx-receipts { display: grid; gap: var(--sys-space-4); min-width: 0; }
+.nx-receipts__tools { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sys-space-3); }
+.nx-receipts__tools .nx-field { flex: 1 1 16rem; }
+.nx-receipts__count { color: var(--sys-text-2); font: var(--sys-type-meta); }
+.nx-receipts__chain { display: grid; gap: var(--sys-space-2); }
+.nx-receipts__chain-title { font: var(--sys-type-ui); color: var(--sys-text-2); }
+.nx-receipt-detail { display: grid; gap: var(--sys-space-3); padding: var(--sys-space-4);
+  background: var(--sys-surface); border: 1px solid var(--sys-line); border-radius: var(--sys-radius-panel); }
+
+/*
+ * S9 Administración (§13): the tenant admin panel and the users table. The
+ * legacy row keeps its one row per user at every width; below 420 px the role
+ * controls stack under the identity instead of shrinking.
+ */
+.nx-admin { display: grid; gap: var(--sys-space-4); max-width: 960px; }
+.nx-admin__result { display: grid; gap: var(--sys-space-2); }
+.nx-admin__invite { display: grid; gap: var(--sys-space-3); align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
+.nx-admin__invite .nx-button { justify-self: start; }
+.nx-admin-users__table { container-type: inline-size; }
+.nx-admin-user td { padding: var(--sys-space-2); vertical-align: middle; }
+.nx-admin-user__who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sys-space-2); min-width: 0; }
+.nx-admin-user__who strong { overflow-wrap: anywhere; font: var(--sys-type-ui); }
+.nx-admin-user__controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sys-space-2); }
+.nx-admin-user__empty { padding: var(--sys-space-3); color: var(--sys-text-2); font: var(--sys-type-ui); }

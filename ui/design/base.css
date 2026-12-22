@@ -1,5 +1,21 @@
 /*
  * Base layer: reset, typography and focus (§3.1).
- * Populated with the §27.2 reference when the shell migration starts (§18 step 3+).
- * Empty is valid: an empty layer changes nothing.
+ *
+ * Normative block: DESIGN.md §27.2 (base). Copied verbatim; this layer sits
+ * above the inherited sheet, so the reset takes effect over legacy rules.
  */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--sys-canvas); color: var(--sys-text); font: var(--sys-type-body); }
+h1, h2, h3, p, dl, dd, figure { margin: 0; }
+h1 { font: var(--sys-type-title); } h2 { font: var(--sys-type-heading); }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--sys-link); }
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--sys-focus); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.nx-skip { position: absolute; inset-inline-start: var(--sys-space-2); inset-block-start: -100px; }
+.nx-skip:focus { inset-block-start: var(--sys-space-2); z-index: var(--sys-z-toast); background: var(--sys-raised); padding: var(--sys-space-2); }
+.nx-icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.nx-data { font-family: var(--sys-font-data); font-variant-numeric: tabular-nums; }
+/* Visually hidden, still read: captions and labels of a data view (§15). */
+.nx-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

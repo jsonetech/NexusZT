@@ -1,1 +1,12 @@
-/* nx-stat: key figure (§11.12). Component layer. */
+/* nx-stat: key figure (DESIGN.md §11.12). Component layer. */
+
+/* Normative block: DESIGN.md §27.3. */
+.nx-stat__value { font: var(--sys-type-display); font-variant-numeric: tabular-nums; }
+.nx-stat__label { font: var(--sys-type-ui); color: var(--sys-text-2); }
+
+/* §11.12: the period is `meta`, the no-data form is an em dash plus a reason
+   (never an invented zero), and at most four figures share a row. */
+.nx-stat { display: grid; gap: var(--sys-space-1); }
+.nx-stat__period { font: var(--sys-type-meta); color: var(--sys-text-3); }
+.nx-stat__value[data-empty="true"] { color: var(--sys-text-3); }
+.nx-stats { display: grid; gap: var(--sys-space-4); grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }

@@ -1,5 +1,118 @@
 /*
  * Patterns layer: the Seal and the Chain, the product's visual signature (§10).
- * Populated with the §27.4 reference when the seal migration starts (§18 step 6).
- * Empty is valid: an empty layer changes nothing.
+ * The Seal is the one spectacular piece (§1): a screwed plate whose state is
+ * always shape + written verdict + tone, and the only place a 60-degree turn is
+ * allowed. The Chain is the history's spine: a 2px line that joins records only
+ * when they are genuinely consecutive, and says so when they are not.
  */
+
+/* Normative blocks: DESIGN.md §10.3 and §27.4, concatenated in document order (§27). */
+
+/* ---------------------------------------------------------------- the Seal (§10.3) */
+
+.nx-seal { --cmp-seal-tone: var(--sys-text-2);
+  position: relative; display: grid; grid-template-columns: auto 1fr; gap: var(--sys-space-4);
+  padding: var(--sys-space-5); background: var(--sys-raised);
+  border: 1px solid var(--cmp-seal-tone); border-radius: var(--sys-radius-panel); }
+.nx-seal__screw { position: absolute; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--sys-well); border: 1px solid var(--sys-border-control); }
+.nx-seal__screw[data-pos="tl"] { inset: 6px auto auto 6px; }
+.nx-seal__screw[data-pos="tr"] { inset: 6px 6px auto auto; }
+.nx-seal__screw[data-pos="bl"] { inset: auto auto 6px 6px; }
+.nx-seal__screw[data-pos="br"] { inset: auto 6px 6px auto; }
+.nx-seal[data-state="verified"] { --cmp-seal-tone: var(--sys-ok); }
+.nx-seal[data-state="invalid"] { --cmp-seal-tone: var(--sys-danger); border-width: 2px; }
+.nx-seal:is([data-state="not_anchored"], [data-state="unknown_issuer"]) { --cmp-seal-tone: var(--sys-warn); }
+.nx-seal:is([data-state="queued"], [data-state="sealing"]) { --cmp-seal-tone: var(--sys-info); }
+.nx-seal__mark { width: 48px; height: 48px; color: var(--cmp-seal-tone); }
+.nx-seal__hash { font: var(--sys-type-meta); font-family: var(--sys-font-data); color: var(--sys-text-2); }
+@media (prefers-reduced-motion: no-preference) {
+  .nx-seal[data-state="sealing"] .nx-seal__mark { animation: nx-turn var(--sys-dur-seal) var(--sys-ease-settle) infinite; }
+}
+@keyframes nx-turn { to { rotate: 60deg; } }
+
+/* ------------------------------------------------------- the Seal and Chain (§27.4) */
+
+.nx-seal { --cmp-seal-tone: var(--sys-text-2); position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--sys-space-4);
+  padding: var(--sys-space-5); background: var(--sys-raised); border: 1px solid var(--cmp-seal-tone); border-radius: var(--sys-radius-panel); }
+.nx-seal__screw { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--sys-well); border: 1px solid var(--sys-border-control); }
+.nx-seal__screw[data-pos="tl"] { inset: 6px auto auto 6px; }
+.nx-seal__screw[data-pos="tr"] { inset: 6px 6px auto auto; }
+.nx-seal__screw[data-pos="bl"] { inset: auto auto 6px 6px; }
+.nx-seal__screw[data-pos="br"] { inset: auto 6px 6px auto; }
+.nx-seal[data-state="verified"] { --cmp-seal-tone: var(--sys-ok); }
+.nx-seal[data-state="invalid"] { --cmp-seal-tone: var(--sys-danger); border-width: 2px; }
+.nx-seal:is([data-state="not_anchored"], [data-state="unknown_issuer"]) { --cmp-seal-tone: var(--sys-warn); }
+.nx-seal:is([data-state="queued"], [data-state="sealing"]) { --cmp-seal-tone: var(--sys-info); }
+.nx-seal__mark { width: 48px; height: 48px; color: var(--cmp-seal-tone); }
+.nx-seal__verdict { font: var(--sys-type-heading); }
+.nx-seal__meta { font: var(--sys-type-meta); color: var(--sys-text-2); overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) {
+  .nx-seal[data-state="sealing"] .nx-seal__mark { animation: nx-turn var(--sys-dur-seal) var(--sys-ease-settle) infinite; }
+}
+@keyframes nx-turn { to { rotate: 60deg; } }
+
+.nx-chain { list-style: none; margin: 0; padding: 0; }
+.nx-chain li { position: relative; padding: var(--sys-space-2) 0 var(--sys-space-2) var(--sys-space-6); min-height: var(--cmp-row-height); }
+.nx-chain li::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 7px; border-inline-start: 2px solid var(--sys-border-control); }
+.nx-chain li:first-child::before { inset-block-start: 50%; } .nx-chain li:last-child::before { inset-block-end: 50%; }
+.nx-chain li::after { content: ""; position: absolute; inset-inline-start: 2px; inset-block-start: calc(50% - 6px); width: 12px; height: 12px; border-radius: 50%; background: var(--sys-surface); border: 2px solid var(--sys-text-2); }
+.nx-chain li[aria-current="true"]::after { background: var(--sys-link); border-color: var(--sys-link); }
+.nx-chain li[data-link="gap"]::before { border-inline-start-style: dashed; }
+.nx-chain li[data-link="broken"]::after { border-color: var(--sys-danger); border-radius: 0; rotate: 45deg; }
+
+@media (forced-colors: active) { .nx-seal__screw { background: CanvasText; } .nx-chain li::after { background: Canvas; } .nx-chain li[aria-current="true"]::after { background: Highlight; } }
+
+/* --------------------------------------------------- the states of the table (§10.2) */
+
+/* The normative block already tones verified (ok), invalid (danger, 2px),
+   not_anchored/unknown_issuer (warn) and queued/sealing (info). The remaining
+   rows of the table, so every state reads with its documented tone: */
+.nx-seal[data-state="draft"] { --cmp-seal-tone: var(--sys-text-3); }
+.nx-seal[data-state="sealed"] { --cmp-seal-tone: var(--sys-text); }
+.nx-seal[data-state="erased"] { --cmp-seal-tone: var(--sys-text-2); }
+
+/* The hash is a datum: it is set in the data font and never cut at the end (§22). */
+.nx-seal__hash { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* --------------------------------------------------------------- sizes (§10.1) */
+/* lg: the sealing result and the verifier, at least 320 px wide; md: the detail
+   (the base size above); sm: one row - a 16 px symbol and its label, no screws. */
+.nx-seal[data-size="lg"] { min-inline-size: min(320px, 100%); padding: var(--sys-space-6); gap: var(--sys-space-5); }
+.nx-seal[data-size="lg"] .nx-seal__mark { width: 64px; height: 64px; }
+.nx-seal[data-size="md"] .nx-seal__mark { width: 48px; height: 48px; }
+.nx-seal[data-size="sm"] { display: flex; align-items: center; gap: var(--sys-space-2);
+  padding: var(--sys-space-2) var(--sys-space-3); border-radius: var(--sys-radius-control); }
+.nx-seal[data-size="sm"] .nx-seal__mark { width: 16px; height: 16px; }
+.nx-seal[data-size="sm"] .nx-seal__verdict { font: var(--sys-type-ui); }
+.nx-seal[data-size="sm"] .nx-seal__screw,
+.nx-seal[data-size="sm"] .nx-seal__meta,
+.nx-seal[data-size="sm"] .nx-seal__hash { display: none; }
+
+/* --------------------------------------------------------------- the Chain (§10.4) */
+
+/* One node per record; the line above a node is the link to the record before
+   it. A correction branches off (doubled segment, diamond in the warn tone)
+   and a cut is a broken line (the segment above the node is severed, the node
+   turns into the danger square). Every discontinuity is also written: the
+   renderer adds `.nx-chain__note`. */
+.nx-chain li[data-link="correction"]::before { border-inline-start-style: double; border-inline-start-width: 4px; }
+.nx-chain li[data-link="correction"]::after { border-radius: 0; rotate: 45deg; border-color: var(--sys-warn); }
+.nx-chain li[data-link="cut"]::before { inset-block-start: 50%; }
+.nx-chain li[data-link="cut"]::after { border-color: var(--sys-danger); border-radius: 0; rotate: 45deg; }
+
+/* With a filter active the records are no longer adjacent: loose dots, no line. */
+.nx-chain[data-filtered] li { padding-inline-start: var(--sys-space-4); }
+.nx-chain[data-filtered] li::before { display: none; }
+.nx-chain[data-filtered] li::after { width: 8px; height: 8px; inset-inline-start: 0; inset-block-start: calc(50% - 4px); background: transparent; border-style: dotted; }
+
+.nx-chain__record { font: var(--sys-type-ui); }
+.nx-chain__note { display: block; font: var(--sys-type-meta); color: var(--sys-text-2); }
+
+/* ------------------------------------------------------------- mounting (§27.4) */
+
+/* The Seal appears in a widget with its own host and its own live region: the
+   region stays out of sight because the Seal and the output already carry the
+   visible result, and only assistive technology needs the announcement. */
+.nx-seal-host { display: grid; gap: var(--sys-space-3); margin-block-start: var(--sys-space-4); }
+.nx-seal-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

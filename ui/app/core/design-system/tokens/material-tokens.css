@@ -46,7 +46,9 @@
      3. Acentos y semántica de estado
      --------------------------------------------------------------------- */
   --ds-accent-primary: #2563eb;
-  --ds-accent-primary-hover: #2f81f7;
+  /* Hover = --sys-action-hover (#1d4ed8): the white label measures 6.70:1.
+     The old #2f81f7 left it at 3.75:1 (DESIGN.md §18, D2). */
+  --ds-accent-primary-hover: #1d4ed8;
   --ds-accent-primary-dim: #1652b5;
   --ds-accent-glow: rgba(31, 111, 235, 0.45);
   /* Acento como TEXTO, no como relleno. Medido por axe el 11-11-2026 en el
@@ -57,7 +59,9 @@
   --ds-accent-primary-text: #38bdf8;   /* 7,42:1 sobre carbon (medido) */
   --ds-state-success: #3fb950;
   --ds-state-warning: #d97706;
-  --ds-state-danger: #ef4444;
+  /* = --sys-danger dark (#ff8e86): 7.10:1 over the elevated surface. The old
+     #ef4444 measured 4.19:1 there (DESIGN.md §18, D3). */
+  --ds-state-danger: #ff8e86;
   --ds-state-info: #afc6ff;
 
   /* ---------------------------------------------------------------------
@@ -79,6 +83,10 @@
   --ds-border-default: rgba(255, 255, 255, 0.18);
   --ds-border-strong: rgba(214, 230, 248, 0.42);
   --ds-border-inset: rgba(255, 255, 255, 0.20);
+  /* = --sys-border-control. The only boundary a control may have (>= 3:1, §4.3):
+     4.42:1 over carbon and 3.71:1 over the elevated surface. border-subtle is
+     1.7:1 and must never be a control's sole boundary (DESIGN.md §18, D4). */
+  --ds-border-control: #6b7c96;
 
   /* ---------------------------------------------------------------------
      5. Foco — 3px, offset 2px, >= 3:1 sobre cualquier superficie del sistema
@@ -482,7 +490,7 @@
     inset 0 -1px 0 rgba(214, 232, 252, 0.14),
     0 1px 0 rgba(255, 255, 255, 0.06);
 
-  /* CNC Titanium Chassis, Crossbeams, Corner Plates, Torx & Emitter Housing */
+  /* CNC Titanium Chassis, Crossbeams, Corner Plates, hexalobular & Emitter Housing */
   --ds-chassis-titanium-grad:
     repeating-linear-gradient(
       125deg,
@@ -739,6 +747,7 @@
   --ds-border-default: rgba(11, 18, 32, 0.20);
   --ds-border-strong: rgba(11, 18, 32, 0.55);
   --ds-border-inset: rgba(11, 18, 32, 0.30);
+  --ds-border-control: #64748b;
 
   --ds-focus-ring: var(--ds-focus-ring-on-light);
 
@@ -966,6 +975,7 @@
   --ds-border-subtle: #ffffff;
   --ds-border-default: #ffffff;
   --ds-border-strong: #ffffff;
+  --ds-border-control: #ffffff;
   --ds-neu-surface: #000000;
   --ds-neu-border: #ffffff;
   --ds-glass-tint-regular: #000000;
@@ -1143,6 +1153,7 @@
     --ds-text-muted: #ffffff;
     --ds-border-default: #ffffff;
     --ds-border-strong: #ffffff;
+    --ds-border-control: #ffffff;
     --ds-neu-border: #ffffff;
     --ds-glass-tint-regular: #000000;
     --ds-glass-tint-clear: #000000;

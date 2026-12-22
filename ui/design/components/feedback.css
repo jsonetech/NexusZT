@@ -1,1 +1,27 @@
-/* nx-empty, nx-skeleton, error, no-permission and offline states (§11.11). Component layer. */
+/* nx-empty, nx-skeleton, error, no-permission and offline states (DESIGN.md §11.11). Component layer. */
+
+/* Normative block: DESIGN.md §27.3. */
+.nx-empty { display: grid; justify-items: start; gap: var(--sys-space-3); padding: var(--sys-space-5); border: 1px dashed var(--sys-border-control); border-radius: var(--sys-radius-panel); }
+.nx-skeleton { height: 1em; border-radius: var(--sys-radius-control); background: var(--sys-disabled-bg); }
+
+/*
+ * §11.11: every data view designs the five states. One block, one state, and
+ * always a written title: the border tone only reinforces it (§15).
+ * - empty: what will appear here and one action;
+ * - loading: a skeleton with the shape of the final answer;
+ * - error: what happened, what to do, a retry and a copyable code;
+ * - forbidden: who can grant the permission;
+ * - offline: what still works and how many items wait.
+ */
+.nx-state { display: grid; justify-items: start; gap: var(--sys-space-3); padding: var(--sys-space-4);
+  background: var(--sys-surface); border: 1px solid var(--sys-line); border-radius: var(--sys-radius-panel); }
+.nx-state__title { font: var(--sys-type-heading); }
+.nx-state__body { max-width: 60ch; color: var(--sys-text-2); font: var(--sys-type-ui); }
+.nx-state__actions { display: flex; flex-wrap: wrap; gap: var(--sys-space-2); }
+.nx-state[data-state="error"] { border-color: var(--sys-danger); }
+.nx-state[data-state="forbidden"], .nx-state[data-state="offline"] { border-color: var(--sys-warn); }
+.nx-state[data-state="loading"] .nx-skeleton { inline-size: min(100%, 32rem); }
+
+/* The five-state host sits inside a data view: the table and the detail wait
+   while it speaks, so a state is never shown next to stale rows. */
+.nx-state-host { display: grid; gap: var(--sys-space-3); }

@@ -10,6 +10,11 @@
 #   4. Entities: decoded while parsing. These fragments carry no character references.
 #   5. Inline event handlers: the Quick Rack buttons navigate through onclick attributes in the page. Inline script is forbidden by the page CSP and a widget attaches behavior with addEventListener, so on* attributes are dropped from the fixture. This is the only DOM difference from the source.
 #   6. Dynamic values: none. These sections show static labels and placeholder text; the mutable outputs (#hud-* values and notes, #landmark-pre, #admin-key-*, #admin-status, #admin-error and #admin-users-list) are captured at their initial markup text.
+#   7. Updated 2026-12-22 (DESIGN.md §13 S9 migration, migration step 7b-2): the
+#      [tenant.keys] and [admin.users] sections now render the nx-* structure
+#      (panel header, table, labeled key fields). Every id the tests pin and every
+#      behavior is unchanged; the diff is the deliberate visual migration, recorded
+#      here per §19.4 instead of silently regenerating the fixture.
 [kpi.counter]
 <div class="nx-rune-bento">
   <div class="nx-rune-tile">
@@ -55,31 +60,40 @@
 <pre id="landmark-pre" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen">No landmark fetched yet.</pre>
 [tenant.keys]
 <h3>Tenant signing key</h3>
-<dl class="kv-list">
+<dl class="nx-session">
   <div>
     <dt>Key id (kid)</dt>
-    <dd id="admin-key-kid">--</dd>
+    <dd id="admin-key-kid" class="nx-data">--</dd>
+    <button type="button" class="nx-hash__copy" hidden="">Copy</button>
   </div>
   <div>
     <dt>Fingerprint (SHA-256)</dt>
-    <dd id="admin-key-fingerprint">--</dd>
+    <dd id="admin-key-fingerprint" class="nx-data">--</dd>
+    <button type="button" class="nx-hash__copy" hidden="">Copy</button>
   </div>
   <div>
     <dt>Scope</dt>
-    <dd id="admin-key-scope">--</dd>
+    <dd id="admin-key-scope" class="nx-data">--</dd>
+    <button type="button" class="nx-hash__copy" hidden="">Copy</button>
   </div>
 </dl>
-<pre id="admin-key-public" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen" hidden=""></pre>
+<pre id="admin-key-public" class="nx-code" hidden=""></pre>
 [admin.users]
-<div class="card-header" style="margin-top:0.75rem;">
+<div class="nx-panel__head">
   <h3>Users</h3>
-  <div class="actions-row" style="margin:0;">
-    <button type="button" id="admin-refresh-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Reload</button>
-  </div>
+  <button type="button" id="admin-refresh-btn" class="nx-button" data-variant="secondary">Reload</button>
 </div>
-<div id="admin-users-list" class="nx-admin-users"></div>
-<p id="admin-status" class="muted" aria-live="polite"></p>
-<p id="admin-error" class="muted" role="alert" hidden=""></p>
+<table class="nx-table nx-admin-users__table">
+  <thead>
+    <tr>
+      <th scope="col">User</th>
+      <th scope="col">Actions</th>
+    </tr>
+  </thead>
+  <tbody id="admin-users-list" class="nx-admin-users"></tbody>
+</table>
+<p id="admin-status" class="nx-field__help" aria-live="polite"></p>
+<p id="admin-error" class="nx-field__error" role="alert" hidden=""></p>
 [nav.quick]
 <div class="nx-quick-rack">
   <button type="button" class="kk-liquid-metal-btn kk-liquid-metal-btn--nav">

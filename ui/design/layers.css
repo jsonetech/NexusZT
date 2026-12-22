@@ -2,8 +2,19 @@
  * NexusZT design system entry point (§3.2).
  * The layer order is a contract: never reorder it. Anything outside a layer beats
  * everything inside one, so legacy sheets enter whole with layer(), never halfway.
+ *
+ * `legacy` is declared first on purpose: it is the lowest layer, so every design
+ * layer beats the inherited sheet - the "capa inferior" of §27's coexistence note.
+ * The inherited sheet keeps its own @imports: per the CSS cascade, an imported
+ * stylesheet behaves as if written at the point of the import, so a nested import
+ * without layer() joins the layer of its importer. index.html loads this file and
+ * nothing else, so no unlayered rule survives.
  */
-@layer reset, tokens, base, layout, components, patterns, themes, utilities, print;
+@layer legacy, reset, tokens, base, layout, components, patterns, themes, utilities, print;
+
+/* The whole inherited UI enters in one import (§3.2). Never split it per file. */
+@import url("../styles.css") layer(legacy);
+
 @import url("./tokens.ref.css") layer(tokens);
 @import url("./tokens.sys.css") layer(tokens);
 @import url("./base.css") layer(base);

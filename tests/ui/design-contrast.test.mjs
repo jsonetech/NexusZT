@@ -1,21 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { readDesign, stripComments, report } from "./helpers/design.mjs";
+import { contrastRatio, readDesign, stripComments, report } from "./helpers/design.mjs";
 
-// §19.1 design-contrast gate in REPORT mode: every pair of the §4.2 matrix must reach its
-// minimum in every theme, and the measured worst case must reproduce the documented number.
-// REPORT mode prints each violation with t.diagnostic and never fails. To enforce, replace
-// report(t, ...) with assert.deepEqual(violations, []) (or assert each pair directly).
+// §19.1 design-contrast gate: every pair of the §4.2 matrix must reach its minimum in every
+// theme, and the measured worst case must reproduce the documented number. The pairs fixed by
+// the §18 debt D1-D4 are ENFORCED (assert); every other pair stays in REPORT mode until its
+// migration step lands, printing each violation with t.diagnostic.
 
 // WCAG relative luminance and contrast ratio, exactly as §19.1 defines them.
-const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
-  .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
-  .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
-export const ratio = (a, b) => {
-  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-};
+export const ratio = contrastRatio;
 
 // token -> hex, from the primitive sheet only. tokens.sys.css maps them per theme.
 const REF = Object.fromEntries(
@@ -75,6 +69,12 @@ function background(tokens, name, fg) {
   return tokens[`--sys-${name}`];
 }
 
+// §18 D1-D4 pairs: link (D1), white on the action hover (D2), danger (D3) and the control
+// border (D4). These are enforced; the rest of the matrix keeps reporting.
+const ENFORCED_FOREGROUND = new Set(["link", "danger", "border-control"]);
+const ENFORCED_PAIRS = new Set(["on-action/action-hover"]);
+const pairKey = (fg, bgs) => `${fg}/${bgs.join(",")}`;
+
 test("la fórmula WCAG reproduce valores conocidos", () => {
   assert.equal(ratio("#ffffff", "#000000").toFixed(2), "21.00");
   assert.equal(ratio("#000000", "#ffffff").toFixed(2), "21.00");
@@ -86,28 +86,35 @@ for (const [theme, tokens] of Object.entries(THEMES)) {
   test(`contraste del tema ${theme}`, (t) => {
     const violations = [];
     for (const [fg, bgs, min, documentedDark, documentedLight] of MATRIX) {
+      const pair = pairKey(fg, bgs);
+      const row = [];
       const fgHex = tokens[`--sys-${fg}`];
       if (!fgHex) {
-        violations.push(`--sys-${fg} no resuelve`);
-        continue;
-      }
-      const measured = [];
-      for (const bg of bgs) {
-        const bgHex = background(tokens, bg, fg);
-        if (!bgHex || !/^#[0-9a-f]{6}$/i.test(bgHex)) {
-          violations.push(`--sys-${bg} no resuelve (par ${fg}/${bg})`);
-          continue;
+        row.push(`--sys-${fg} no resuelve`);
+      } else {
+        const measured = [];
+        for (const bg of bgs) {
+          const bgHex = background(tokens, bg, fg);
+          if (!bgHex || !/^#[0-9a-f]{6}$/i.test(bgHex)) {
+            row.push(`--sys-${bg} no resuelve (par ${fg}/${bg})`);
+            continue;
+          }
+          const value = ratio(fgHex, bgHex);
+          measured.push(value);
+          if (value < min) row.push(`${fg} sobre ${bg}: ${value.toFixed(2)} < ${min}`);
         }
-        const value = ratio(fgHex, bgHex);
-        measured.push(value);
-        if (value < min) violations.push(`${fg} sobre ${bg}: ${value.toFixed(2)} < ${min}`);
-      }
-      const documented = theme === "dark" ? documentedDark : theme === "light" ? documentedLight : null;
-      if (documented !== null && measured.length === bgs.length) {
-        const worst = Math.min(...measured);
-        if (Math.abs(worst - documented) > 0.005) {
-          violations.push(`${fg} sobre ${bgs.join("/")}: peor caso ${worst.toFixed(2)} no reproduce §4.2 (${documented})`);
+        const documented = theme === "dark" ? documentedDark : theme === "light" ? documentedLight : null;
+        if (documented !== null && measured.length === bgs.length) {
+          const worst = Math.min(...measured);
+          if (Math.abs(worst - documented) > 0.005) {
+            row.push(`${fg} sobre ${bgs.join("/")}: peor caso ${worst.toFixed(2)} no reproduce §4.2 (${documented})`);
+          }
         }
+      }
+      if (ENFORCED_FOREGROUND.has(fg) || ENFORCED_PAIRS.has(pair)) {
+        assert.deepEqual(row, [], `§18 ${pair} en el tema ${theme}`);
+      } else {
+        violations.push(...row.map((violation) => `${pair}: ${violation}`));
       }
     }
     report(t, `contraste del tema ${theme}`, violations);

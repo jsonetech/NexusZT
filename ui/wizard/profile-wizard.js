@@ -24,7 +24,7 @@ function setError(element, text) {
 
 function section(titleText, content) {
   const element = document.createElement("section");
-  element.className = "nx-confirm__section";
+  element.className = "nx-steps__confirm";
   const title = document.createElement("h4");
   title.textContent = titleText;
   element.append(title, content);
@@ -120,21 +120,21 @@ export function createProfileWizard(options = {}) {
     host.replaceChildren();
     if (!state.tree?.length) {
       const empty = document.createElement("p");
-      empty.className = "muted";
+      empty.className = "nx-field__help";
       empty.textContent = vocab("wizard.no_questions", "No profile questions are available.");
       host.appendChild(empty);
       return;
     }
     for (const question of state.tree) {
       const group = document.createElement("fieldset");
-      group.className = "nx-question";
+      group.className = "nx-steps__question";
       group.dataset.questionId = question.id;
       const legend = document.createElement("legend");
       legend.textContent = question.text;
       group.appendChild(legend);
       for (const option of question.options) {
         const label = document.createElement("label");
-        label.className = "nx-question__option";
+        label.className = "nx-steps__option";
         const input = document.createElement("input");
         input.type = "radio";
         input.name = `register-q-${question.id}`;
@@ -165,14 +165,14 @@ export function createProfileWizard(options = {}) {
     if (!state.profiles && !(await loadCatalog())) return false;
     if (!answersComplete()) {
       const missing = state.tree.filter((question) => !state.answers.has(question.id)).length;
-      setError(elements.step3Error, `Answer every question (${missing} left).`);
+      setError(elements.step3Error, `${vocab("wizard.answer_every", "Answer every question")} (${missing} left).`);
       return false;
     }
     state.mapping = mapAnswers([...state.answers.values()], state.profiles ?? [], {
       role: getRole(),
     });
     if (!state.mapping.profileId) {
-      setError(elements.step3Error, "These answers match no profile.");
+      setError(elements.step3Error, vocab("wizard.answers_no_profile", "These answers match no profile."));
       return false;
     }
     if (!state.mapping.candidates.includes(state.chosenProfileId)) state.chosenProfileId = null;
@@ -193,12 +193,12 @@ export function createProfileWizard(options = {}) {
     const entries = Object.entries(profile?.vocabulary ?? {});
     if (entries.length === 0) {
       const empty = document.createElement("p");
-      empty.className = "muted";
+      empty.className = "nx-field__help";
       empty.textContent = vocab("wizard.no_vocabulary", "This profile declares no vocabulary.");
       return empty;
     }
     const list = document.createElement("dl");
-    list.className = "kv-list";
+    list.className = "nx-session";
     list.dataset.testid = "register-vocabulary";
     for (const [key, value] of entries) {
       const row = document.createElement("div");
@@ -216,12 +216,12 @@ export function createProfileWizard(options = {}) {
     const items = profile?.capabilities?.items ?? [];
     if (items.length === 0) {
       const empty = document.createElement("p");
-      empty.className = "muted";
+      empty.className = "nx-field__help";
       empty.textContent = vocab("wizard.no_capabilities", "This profile enables no capability.");
       return empty;
     }
     const list = document.createElement("ul");
-    list.className = "nx-capability-list";
+    list.className = "nx-steps__list";
     list.dataset.testid = "register-capabilities";
     for (const item of items) {
       const entry = document.createElement("li");
@@ -243,14 +243,14 @@ export function createProfileWizard(options = {}) {
     host.appendChild(heading);
 
     const role = document.createElement("p");
-    role.className = "ds-metadata";
+    role.className = "nx-field__help";
     role.dataset.testid = "register-mapped-role";
     role.textContent = `${vocab("wizard.role", "Role")}: ${state.mapping.role}`;
     host.appendChild(role);
 
     if (state.mapping.ambiguous) {
       const note = document.createElement("p");
-      note.className = "muted";
+      note.className = "nx-field__help";
       note.dataset.testid = "register-ambiguous";
       note.textContent = vocab(
         "wizard.ambiguous",
@@ -292,7 +292,7 @@ export function createProfileWizard(options = {}) {
       });
     } else {
       const unavailable = document.createElement("p");
-      unavailable.className = "muted";
+      unavailable.className = "nx-field__help";
       unavailable.textContent = vocab("wizard.preview_unavailable", "The home preview is unavailable.");
       previewHost.appendChild(unavailable);
     }
@@ -305,12 +305,13 @@ export function createProfileWizard(options = {}) {
     const profile = selectedProfile();
     const tenantId = getTenantId();
     if (!profile || !tenantId) {
-      setError(elements.step4Error, "The tenant or the profile is missing: go back to the previous steps.");
+      setError(elements.step4Error, vocab("wizard.missing_tenant", "The tenant or the profile is missing: go back to the previous steps."));
       return { ok: false };
     }
     const button = elements.confirmButton;
     if (button) {
       button.disabled = true;
+      button.setAttribute("aria-busy", "true");
       button.textContent = vocab("wizard.activating", "Activating...");
     }
     setError(elements.step4Error, "");
@@ -335,6 +336,7 @@ export function createProfileWizard(options = {}) {
     } finally {
       if (button) {
         button.disabled = false;
+        button.removeAttribute("aria-busy");
         button.textContent = vocab("wizard.confirm", "Confirm and activate profile");
       }
     }

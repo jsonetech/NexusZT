@@ -1,6 +1,8 @@
 import { METRICS, ackReviewItem, clearSession, createInvitation, encodeBase64Utf8, getAcpPosture, getIdentity, getProfile, getReviewQueue, getTenantKeys, gwRequest, listReceipts, listTenantUsers, loadSession, loadSettings, login, logout, parsePrometheusMetrics, registerAccount, revokeTenantUserSessions, saveSession, saveSettings, sealReceipt, submitReviewChoice, updateTenantUser } from "./api.js";
+import { icon } from "./design/icons.js";
 import { mountWidgetHome } from "./layout/home.js";
 import { loadRegistry } from "./layout/registry.js";
+import { createVocab } from "./shell/vocabulary.js";
 import { arbitrateOfflineWasm } from "./wasm_bridge.js";
 import { createProfileWizard } from "./wizard/profile-wizard.js";
 import { adminErrorCode, isOwnerRole } from "./widgets/admin.users/render.js";
@@ -11,19 +13,36 @@ const $ = (id) => document.getElementById(id);
 const tauriInvoke = window.__TAURI__?.core?.invoke || null;
 const tauriListen = window.__TAURI__?.event?.listen || null;
 
+/* Text resolution (§14): the profile vocabulary, then the generic system text,
+ * then the key's English fallback. The access and registration screens run
+ * before any profile is loaded, so their static text resolves with the system
+ * text; a tenant profile can override the same keys later. */
+const vocab = createVocab();
+
+/** Resolves the static text of the page from the vocabulary keys (§14). */
+function applyVocabulary(root = document) {
+  for (const el of root.querySelectorAll("[data-vocab]")) el.textContent = vocab(el.dataset.vocab);
+  for (const el of root.querySelectorAll("[data-vocab-placeholder]")) el.placeholder = vocab(el.dataset.vocabPlaceholder);
+  for (const el of root.querySelectorAll("[data-vocab-aria-label]")) el.setAttribute("aria-label", vocab(el.dataset.vocabAriaLabel));
+}
+
 function setPill(el, text, variant) {
   el.textContent = text;
   el.className = `pill pill-${variant}`;
 }
 
+/** The design-layer badge (§11.4): text plus a tone, never colour alone. */
+function setBadge(el, text, tone) {
+  if (!el) return;
+  el.textContent = text;
+  el.className = "nx-badge";
+  if (tone) el.setAttribute("data-tone", tone);
+  else el.removeAttribute("data-tone");
+}
+
 /* Status rendering: one helper per concern so values and their state cannot drift apart. */
 
-const SUBSYSTEM_LEVELS = {
-  ok: "✓",
-  warn: "▲",
-  error: "✕",
-  unknown: "–",
-};
+const SUBSYSTEM_LEVELS = ["ok", "warn", "error", "unknown"];
 
 function levelForState(text) {
   const value = String(text).toLowerCase();
@@ -36,9 +55,9 @@ function levelForState(text) {
 function setSubsystemState(id, text, level = levelForState(text)) {
   const el = $(id);
   if (!el) return;
-  const glyph = SUBSYSTEM_LEVELS[level] ?? SUBSYSTEM_LEVELS.unknown;
-  el.textContent = `${glyph} ${text}`;
-  for (const name of Object.keys(SUBSYSTEM_LEVELS)) el.classList.remove(`nx-state--${name}`);
+  // The state is written as a word: the colour class only reinforces it (§15).
+  el.textContent = text;
+  for (const name of SUBSYSTEM_LEVELS) el.classList.remove(`nx-state--${name}`);
   el.classList.add(`nx-state--${level}`);
 }
 
@@ -91,6 +110,8 @@ function setGatewayLinkState(state) {
   }
   const label = $("rack-led-label");
   if (label) label.textContent = text;
+  // The widget home shell shows the same state in its top bar (DESIGN.md §13).
+  widgetHome?.setLinkState?.(state);
 }
 
 function applyTheme(theme) {
@@ -142,6 +163,15 @@ function applyAccentFinish(finish) {
   });
 }
 
+/* §8: the static markup carries `data-icon` placeholders; the icon set draws
+ * them as real SVG nodes, never as glyph text. */
+function hydrateIcons(root = document) {
+  for (const host of root.querySelectorAll("[data-icon]")) {
+    if (host.querySelector(".nx-icon")) continue;
+    host.appendChild(icon(host.dataset.icon));
+  }
+}
+
 function switchView(viewId, label) {
   document.querySelectorAll(".nav-btn").forEach((b) => {
     const isActive = b.dataset.view === viewId;
@@ -178,10 +208,7 @@ function ensureHomeNav() {
   const socket = document.createElement("span");
   socket.className = "kk-nav-glyph-socket";
   socket.setAttribute("aria-hidden", "true");
-  const glyph = document.createElement("span");
-  glyph.className = "kk-glyph-icon";
-  glyph.textContent = "⌂";
-  socket.appendChild(glyph);
+  socket.appendChild(icon("home"));
   const label = document.createElement("span");
   label.className = "font-headline";
   label.textContent = "Home";
@@ -602,7 +629,7 @@ async function initExperimentalBrowserApis() {
         document.modelContext.registerTool(
           {
             name: "nexus_gateway_overview",
-            description: "Fetches live NEXUS-ZT Gateway subsystem readiness and arbiter telemetry.",
+            description: "Fetches live NexusZT Gateway subsystem readiness and arbiter telemetry.",
             inputSchema: { type: "object", properties: {} },
             async execute(_input, { signal: execSignal }) {
               try {
@@ -797,7 +824,7 @@ function renderAcpHub() {
       link.target = "_blank";
       link.rel = "noreferrer";
       link.className = "acp-link";
-      link.textContent = "Docs \u2197";
+      link.textContent = "Docs";
       meta.append(author, link);
       card.appendChild(meta);
     }
@@ -1076,19 +1103,26 @@ let loginState = "empty";
 function setLoginState(state, detail = "") {
   loginState = state;
   const btn = $("login-submit-btn");
+  const busy = state === "loading";
   if (btn) {
-    btn.disabled = state === "loading";
-    btn.textContent = state === "loading" ? "Signing in..." : "Sign in";
+    btn.disabled = busy;
+    btn.setAttribute("aria-busy", String(busy));
+    btn.textContent = busy ? vocab("auth.signing_in", "Signing in...") : vocab("auth.signin", "Sign in");
   }
   setText(
     "login-status",
-    state === "loading"
-      ? "Signing in..."
+    busy
+      ? vocab("auth.signing_in", "Signing in...")
       : state === "empty"
-        ? "Enter your tenant, email and password, or use a legacy token."
+        ? vocab("auth.empty", "Enter your tenant, email and password, or use a legacy token.")
         : "",
   );
   setError("login-error", state === "error" ? detail : "");
+  // §11.2: a field-level failure marks the fields, and the box turns danger.
+  const fieldsInvalid = state === "error" && /^(INVALID_CREDENTIALS|MISSING_FIELDS)/.test(detail);
+  for (const id of ["login-tenant", "login-email", "login-password"]) {
+    $(id)?.setAttribute("aria-invalid", String(fieldsInvalid));
+  }
 }
 
 function retryAfterSeconds(res) {
@@ -1106,6 +1140,21 @@ function loginErrorCode(res) {
   }
   if (res.status === 503) return "AUTHN_UNAVAILABLE";
   return `HTTP_${res.status}`;
+}
+
+/** The code above plus one sentence that says what to do next (§14). */
+function loginErrorText(res) {
+  const code = loginErrorCode(res);
+  if (code.startsWith("INVALID_CREDENTIALS")) {
+    return `${code} - ${vocab("auth.invalid_credentials", "The tenant, email or password is wrong.")}`;
+  }
+  if (code.startsWith("RATE_LIMITED")) {
+    return `${code} - ${vocab("auth.rate_limited", "Too many attempts: wait and retry.")}`;
+  }
+  if (code.startsWith("AUTHN_UNAVAILABLE")) {
+    return `${code} - ${vocab("auth.authn_unavailable", "The gateway cannot check credentials right now. Retry shortly.")}`;
+  }
+  return code;
 }
 
 // The views whose routes sit on the operator plane: every tenant session gets
@@ -1144,12 +1193,12 @@ function renderSession(identity) {
     setText("session-role", identity.role || "--");
     if (panel) panel.hidden = false;
     if (form) form.hidden = true;
-    if (pill) setPill(pill, `Signed in: ${identity.email || "session"}`, "ok");
+    if (pill) setBadge(pill, `${vocab("auth.signed_in", "Signed in")}: ${identity.email || "session"}`, "ok");
     loginState = "signed-in";
   } else {
     if (panel) panel.hidden = true;
     if (form) form.hidden = false;
-    if (pill) setPill(pill, "Signed out", "muted");
+    if (pill) setBadge(pill, vocab("auth.signed_out", "Signed out"));
     if (loginState === "signed-in") setLoginState("empty");
   }
   if (adminCollar) adminCollar.hidden = !isOwner(identity);
@@ -1174,7 +1223,7 @@ async function loadIdentity() {
     if (res.status === 401 && stored.token.startsWith("nxs_")) {
       clearSession();
       renderSession(null);
-      setLoginState("error", "SESSION_EXPIRED - the session is no longer valid. Sign in again.");
+      setLoginState("error", `SESSION_EXPIRED - ${vocab("auth.session_expired", "The session is no longer valid. Sign in again.")}`);
       switchView("login", "Sign in");
       return null;
     }
@@ -1193,18 +1242,18 @@ async function submitLogin(event) {
   const email = $("login-email")?.value.trim() || "";
   const password = $("login-password")?.value || "";
   if (!tenant || !email || !password) {
-    setLoginState("error", "MISSING_FIELDS - tenant, email and password are required.");
+    setLoginState("error", `MISSING_FIELDS - ${vocab("auth.missing_fields", "Tenant, email and password are required.")}`);
     return;
   }
   setLoginState("loading");
   try {
     const res = await login(tenant, email, password);
     if (!res.ok) {
-      setLoginState("error", loginErrorCode(res));
+      setLoginState("error", loginErrorText(res));
       return;
     }
     if (!res.json?.token) {
-      setLoginState("error", "MALFORMED_RESPONSE");
+      setLoginState("error", `MALFORMED_RESPONSE - ${vocab("auth.malformed_response", "The gateway answered without a session token.")}`);
       return;
     }
     saveSession(res.json.token, res.json);
@@ -1212,8 +1261,8 @@ async function submitLogin(event) {
     await loadIdentity();
     refreshAll();
     initWidgetHome();
-  } catch (err) {
-    setLoginState("error", `NETWORK_ERROR - ${err instanceof Error ? err.message : String(err)}`);
+  } catch {
+    setLoginState("error", `NETWORK_ERROR - ${vocab("auth.offline", "Offline. Sign-in needs the gateway: check the connection and try again.")}`);
   }
 }
 
@@ -1262,10 +1311,10 @@ function assessPassword(password) {
   const common = COMMON_PASSWORDS.has(password.toLowerCase());
   const longEnough = length >= MIN_PASSWORD_CHARS;
   let problem = "";
-  if (!password) problem = "Enter a password.";
-  else if (common) problem = "This password is in the common-password list: choose another one.";
-  else if (!longEnough) problem = `Use at least ${MIN_PASSWORD_CHARS} characters.`;
-  else if (bits < 40) problem = "This password is too predictable: add length or a wider mix of characters.";
+  if (!password) problem = vocab("wizard.enter_password", "Enter a password.");
+  else if (common) problem = vocab("wizard.common_password", "This password is in the common-password list: choose another one.");
+  else if (!longEnough) problem = `${vocab("wizard.min_chars", "Use at least")} ${MIN_PASSWORD_CHARS} ${vocab("wizard.min_chars_suffix", "characters.")}`;
+  else if (bits < 40) problem = vocab("wizard.too_predictable", "This password is too predictable: add length or a wider mix of characters.");
   const level = common || bits < 40 ? "weak" : bits < 60 ? "moderate" : bits < 80 ? "strong" : "very strong";
   return { length, bits, common, longEnough, level, problem, acceptable: !problem };
 }
@@ -1278,9 +1327,10 @@ function renderPasswordMeter() {
     const level = check.problem ? "weak" : check.level.replace(" ", "-");
     fill.className = `nx-password-meter__fill nx-password-meter__fill--${level}`;
   }
+  const levelKey = check.level.replace(" ", "_");
   setText(
     "password-meter-label",
-    `Length ${check.length} · ~${check.bits} bits · ${check.level[0].toUpperCase()}${check.level.slice(1)}`,
+    `${vocab("wizard.length", "Length")} ${check.length} · ~${check.bits} ${vocab("wizard.bits", "bits")} · ${vocab(`wizard.strength.${levelKey}`, check.level)}`,
   );
 }
 
@@ -1290,11 +1340,13 @@ function showRegisterStep(step) {
     if (fieldset) fieldset.hidden = n !== step;
     const tab = $(`register-tab-${n}`);
     if (tab) {
-      tab.classList.toggle("active", n === step);
       tab.classList.toggle("done", n < step);
+      // §11.14: the current step is marked for assistive technology, not only styled.
+      if (n === step) tab.setAttribute("aria-current", "step");
+      else tab.removeAttribute("aria-current");
     }
   }
-  setText("register-step-pill", `Step ${step} of 4`);
+  setText("register-step-pill", `${vocab("wizard.step", "Step")} ${step} ${vocab("wizard.of", "of")} 4`);
   setText("register-status", "");
   // Steps 3-4 read the catalog: an authenticated route, so the tenant exists.
   if (step === 3) void getProfileWizard().loadCatalog();
@@ -1329,7 +1381,7 @@ function getProfileWizard() {
 
 function nextRegisterStep() {
   const email = $("register-email")?.value.trim() || "";
-  const emailProblem = email.includes("@") ? "" : "Enter a valid email (it must contain '@').";
+  const emailProblem = email.includes("@") ? "" : vocab("wizard.email_invalid", "Enter a valid email (it must contain '@').");
   const check = assessPassword($("register-password")?.value || "");
   setError("register-step-1-error", emailProblem || check.problem);
   if (emailProblem || !check.acceptable) return;
@@ -1361,7 +1413,7 @@ async function finishRegistration() {
   const tenant = $("register-tenant")?.value.trim() || "";
   const invitationToken = $("register-invitation")?.value.trim() || "";
   if (!tenant && !invitationToken) {
-    setError("register-step-2-error", "Enter a name for the tenant, or paste an invitation token.");
+    setError("register-step-2-error", vocab("wizard.tenant_or_invitation", "Enter a name for the tenant, or paste an invitation token."));
     return false;
   }
   setError("register-step-2-error", "");
@@ -1370,17 +1422,18 @@ async function finishRegistration() {
   const btn = $("register-submit-btn");
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "Creating...";
+    btn.setAttribute("aria-busy", "true");
+    btn.textContent = vocab("wizard.creating", "Creating...");
   }
-  setText("register-status", "Creating the tenant...");
+  setText("register-status", vocab("wizard.creating_tenant", "Creating the tenant..."));
   setError("register-error", "");
   try {
     const res = await registerAccount(tenant, email, password, invitationToken);
     if (!res.ok) {
       if (res.status === 403 && res.json?.error === "registration_closed") {
-        setError("register-error", "REGISTRATION_CLOSED - this gateway does not accept self-registration. Ask an Owner for an invitation.");
+        setError("register-error", `REGISTRATION_CLOSED - ${vocab("wizard.registration_closed", "This gateway does not accept self-registration. Ask an Owner for an invitation.")}`);
       } else if (res.status === 403 && res.json?.error === "invalid_invitation") {
-        setError("register-error", "INVALID_INVITATION - the invitation is unknown, expired, already used or for another email.");
+        setError("register-error", `INVALID_INVITATION - ${vocab("wizard.invalid_invitation", "The invitation is unknown, expired, already used or for another email.")}`);
       } else {
         const detail = res.json?.detail ? ` - ${res.json.detail}` : "";
         setError("register-error", `HTTP_${res.status}${detail}`);
@@ -1399,7 +1452,7 @@ async function finishRegistration() {
         2,
       );
     }
-    setText("register-status", "Tenant created. Signing in...");
+    setText("register-status", vocab("wizard.tenant_created", "Tenant created. Signing in..."));
     // The id always resolves (login takes id, slug or name), so an invited
     // user who never typed the tenant name still signs in.
     const loginRes = await login(registeredTenantId || tenant, email, password);
@@ -1410,7 +1463,7 @@ async function finishRegistration() {
       return true;
     }
     showRegisterStep(1);
-    setText("register-status", `Tenant created (${created.tenantId || "id unknown"}). Sign in with your email and password.`);
+    setText("register-status", `${vocab("wizard.tenant_created", "Tenant created")} (${created.tenantId || "id unknown"}). ${vocab("wizard.tenant_created_signin", "Sign in with your email and password.")}`);
     switchView("login", "Sign in");
     return false;
   } catch (err) {
@@ -1420,7 +1473,10 @@ async function finishRegistration() {
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = registeredTenantId ? "Next: profile questions" : "Create tenant";
+      btn.removeAttribute("aria-busy");
+      btn.textContent = registeredTenantId
+        ? vocab("wizard.next_questions", "Next: profile questions")
+        : vocab("wizard.create_tenant", "Create tenant");
     }
   }
 }
@@ -1717,9 +1773,10 @@ function wireEvents() {
     // The receipts dialog lives in the history.table widget now: the console
     // paints it through the widget's handle and shows the home to make it visible.
     const history = widgetHome?.getWidgetHandle("history.table");
-    const { dialog, output: pre, title } = history?.elements ?? {};
+    const { dialog, output: pre, title, view } = history?.elements ?? {};
     if (!dialog || !pre) return;
     switchView("home", "Home");
+    view?.clear();
     if (title) title.textContent = "O3 Binding Violations (NX-AUDIT-007)";
     pre.textContent = "Loading O3.binding_violation events...";
     dialog.showModal();
@@ -1768,14 +1825,48 @@ function wireEvents() {
   $("nav-admin")?.addEventListener("click", refreshTenantAdmin);
   $("invite-create-btn")?.addEventListener("click", async () => {
     const out = $("invite-result");
+    const copyBtn = $("invite-copy-btn");
     const email = $("invite-email")?.value.trim() || "";
     const role = $("invite-role")?.value || "operator";
     if (!email) {
-      if (out) out.textContent = "Enter the email to invite.";
+      setError("invite-error", vocab("admin.invite.need_email", "Enter the email to invite."));
       return;
     }
-    const res = await createInvitation(email, role);
-    if (out) out.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
+    setError("invite-error", "");
+    const btn = $("invite-create-btn");
+    if (btn) btn.setAttribute("aria-busy", "true");
+    try {
+      const res = await createInvitation(email, role);
+      if (res.status === 403) {
+        // §11.11 no permission: say who can grant it.
+        setError("invite-error", vocab("error.forbidden", "No permission. Ask the owner"));
+      }
+      if (out) out.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
+      if (copyBtn) copyBtn.hidden = !(res.ok && res.json?.token);
+    } catch {
+      setError("invite-error", vocab("admin.invite.offline", "Offline: the invitation was not created; retry when the connection returns."));
+    } finally {
+      if (btn) btn.removeAttribute("aria-busy");
+    }
+  });
+  $("invite-copy-btn")?.addEventListener("click", async () => {
+    const copyBtn = $("invite-copy-btn");
+    if (!copyBtn) return;
+    // The answer is the JSON the gateway returned: the token is what gets shared.
+    let token = $("invite-result")?.textContent ?? "";
+    try {
+      token = JSON.parse(token).token ?? token;
+    } catch {
+      // Not JSON: copy what is shown.
+    }
+    try {
+      await navigator.clipboard.writeText(token);
+      copyBtn.textContent = vocab("admin.invite.copied", "Token copied");
+      copyBtn.dataset.copied = "true";
+    } catch {
+      copyBtn.textContent = vocab("admin.invite.copy_failed", "Could not copy");
+      copyBtn.dataset.copied = "false";
+    }
   });
 }
 
@@ -1784,6 +1875,8 @@ applyTheme(initial.theme);
 applySkin(localStorage.getItem("nexus_zt_skin") || "enterprise");
 applyAccentFinish(localStorage.getItem("nexus_zt_lm_finish") || "chrome");
 applyMaterial(localStorage.getItem("nexus_zt_material") || "carbon-3k");
+hydrateIcons();
+applyVocabulary();
 wireEvents();
 renderPasswordMeter();
 loadIdentity();

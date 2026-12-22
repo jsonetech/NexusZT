@@ -15,6 +15,7 @@ import {
   resizeWidget,
 } from "./geometry.js";
 import { bindCardDragResize } from "./drag-resize.js";
+import { icon } from "../design/icons.js";
 
 function defaultMount(widget, container) {
   const empty = document.createElement("p");
@@ -130,7 +131,7 @@ export function createGrid(options = {}) {
     handle.type = "button";
     handle.className = "nx-grid-card__handle";
     handle.dataset.dragHandle = "";
-    handle.textContent = "⋮⋮";
+    handle.append(icon("grip"));
     handle.setAttribute("aria-label", `${vocab("grid.move", "Move")} ${title.textContent}`);
 
     const body = document.createElement("div");
@@ -140,7 +141,7 @@ export function createGrid(options = {}) {
     resize.type = "button";
     resize.className = "nx-grid-card__resize";
     resize.dataset.resizeHandle = "";
-    resize.textContent = "◢";
+    resize.append(icon("resize"));
     resize.setAttribute("aria-label", `${vocab("grid.resize", "Resize")} ${title.textContent}`);
 
     head.append(title, flags, handle);

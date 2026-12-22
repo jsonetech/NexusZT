@@ -1,1 +1,61 @@
-/* nx-nav: top bar, side rail, bottom bar (§11.7). Component layer. */
+/*
+ * nx-nav: top bar, side rail, bottom bar (§11.7). Component layer.
+ *
+ * The shell nav renders one button per capability: a side rail of 240 px
+ * (72 px collapsed) on desktop, a bottom bar of four entries plus More on
+ * mobile. The active entry carries aria-current="page" and a 3 px cobalt bar.
+ * The normative anchor rules live in layout.css (§27.2); these are the same
+ * states for the buttons the shell actually renders.
+ */
+
+/* ---------------------------------------------------------------- top bar */
+
+.nx-topbar__brand { display: flex; align-items: center; min-width: 0; }
+.nx-topbar__context { display: flex; align-items: center; gap: var(--sys-space-1); min-width: 0;
+  font: var(--sys-type-meta); color: var(--sys-text-2); }
+.nx-topbar__org, .nx-topbar__space { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-topbar__org { color: var(--sys-text); }
+.nx-topbar__sep { color: var(--sys-text-3); }
+.nx-topbar__state { display: inline-flex; align-items: center; gap: var(--sys-space-2);
+  font: var(--sys-type-meta); color: var(--sys-text-2); }
+.nx-topbar__led { width: var(--sys-space-2); height: var(--sys-space-2);
+  border-radius: var(--sys-radius-pill); background: var(--sys-text-3); }
+.nx-topbar__state[data-state="online"] .nx-topbar__led { background: var(--sys-ok); }
+.nx-topbar__state[data-state="offline"] .nx-topbar__led { background: var(--sys-danger); }
+.nx-topbar__actions { margin-inline-start: auto; }
+
+/* ---------------------------------------------------------------- entries */
+
+.nx-nav__item, .nx-nav__more { flex: 1; min-height: 56px; display: grid; place-items: center;
+  align-content: center; gap: var(--sys-space-1); padding: 0; border: 0; background: transparent;
+  color: var(--sys-text-2); font: var(--sys-type-meta); cursor: pointer; }
+.nx-nav__item:hover, .nx-nav__more:hover { color: var(--sys-text); background: var(--sys-raised); }
+.nx-nav__item[aria-current="page"] { color: var(--sys-text); background: var(--sys-raised);
+  box-shadow: inset 0 3px 0 var(--sys-link); }
+.nx-nav__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-nav__more { display: none; }
+.nx-nav__collapse { display: flex; align-items: center; justify-content: center; min-height: 56px;
+  border: 0; background: transparent; color: var(--sys-text-2); cursor: pointer; }
+.nx-nav__collapse:hover { color: var(--sys-text); }
+
+/* Mobile: the bottom bar keeps four entries and More; More reveals the rest. */
+@media (max-width: 767px) {
+  .nx-nav { overflow-x: auto; }
+  .nx-nav__more { display: grid; }
+  .nx-nav[data-expanded="false"] .nx-nav__item:nth-child(n + 5) { display: none; }
+  .nx-nav__collapse { display: none; }
+}
+
+/* Desktop: the side rail is 240 px, 72 px when collapsed to its icons. */
+@media (min-width: 768px) {
+  .nx-nav { inline-size: 240px; }
+  .nx-nav[data-collapsed="true"] { inline-size: 72px; }
+  .nx-nav__item { flex: 0; grid-auto-flow: column; justify-content: start; place-items: center;
+    gap: var(--sys-space-3); padding-inline: var(--sys-space-4); font: var(--sys-type-ui); }
+  .nx-nav__item[aria-current="page"] { box-shadow: inset 3px 0 0 var(--sys-link); }
+  .nx-nav__more { display: none; }
+  .nx-nav[data-collapsed="true"] .nx-nav__label { position: absolute; width: 1px; height: 1px;
+    overflow: hidden; clip-path: inset(50%); }
+  .nx-nav[data-collapsed="true"] .nx-nav__collapse .nx-icon { rotate: 180deg; }
+  .nx-nav__collapse { margin-block-start: auto; }
+}

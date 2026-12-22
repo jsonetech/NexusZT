@@ -58,13 +58,14 @@ const DESIGN_STAT_CSS: &str = include_str!("../../../../ui/design/components/sta
 const DESIGN_HASH_CSS: &str = include_str!("../../../../ui/design/components/hash.css");
 const DESIGN_STEPS_CSS: &str = include_str!("../../../../ui/design/components/steps.css");
 const DESIGN_GRIDCARD_CSS: &str = include_str!("../../../../ui/design/components/gridcard.css");
+const DESIGN_ICONS_JS: &str = include_str!("../../../../ui/design/icons.js");
+const DESIGN_SEAL_JS: &str = include_str!("../../../../ui/design/seal.js");
+const DESIGN_CHAIN_JS: &str = include_str!("../../../../ui/design/chain.js");
 
 // Self-hosted fonts
 const FONT_GEIST: &[u8] = include_bytes!("../../../../ui/fonts/geist-latin.woff2");
 const FONT_JETBRAINS: &[u8] = include_bytes!("../../../../ui/fonts/jetbrains-mono-latin.woff2");
 const FONT_ORBITRON: &[u8] = include_bytes!("../../../../ui/fonts/orbitron-latin.woff2");
-const FONT_MATERIAL_ICONS: &[u8] =
-    include_bytes!("../../../../ui/fonts/material-icons-latin-400-normal.woff2");
 
 // Material textures & Torx hardware sprites
 const TEX_LED_GLOW: &[u8] = include_bytes!("../../../../ui/brand/textures/sprite-led-glow.webp");
@@ -225,6 +226,18 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
         "design/components/gridcard.css" => {
             asset_response("text/css; charset=utf-8", DESIGN_GRIDCARD_CSS.as_bytes())
         }
+        "design/icons.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            DESIGN_ICONS_JS.as_bytes(),
+        ),
+        "design/seal.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            DESIGN_SEAL_JS.as_bytes(),
+        ),
+        "design/chain.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            DESIGN_CHAIN_JS.as_bytes(),
+        ),
         _ => (StatusCode::NOT_FOUND, "not found").into_response(),
     }
 }
@@ -235,9 +248,6 @@ pub async fn font_handler(Path(path): Path<String>) -> Response {
         "geist-latin.woff2" => asset_response("font/woff2", FONT_GEIST),
         "jetbrains-mono-latin.woff2" => asset_response("font/woff2", FONT_JETBRAINS),
         "orbitron-latin.woff2" => asset_response("font/woff2", FONT_ORBITRON),
-        "material-icons-latin-400-normal.woff2" => {
-            asset_response("font/woff2", FONT_MATERIAL_ICONS)
-        }
         _ => (StatusCode::NOT_FOUND, "not found").into_response(),
     }
 }

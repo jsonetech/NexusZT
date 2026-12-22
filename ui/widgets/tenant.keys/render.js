@@ -1,21 +1,32 @@
 // The tenant key widget (capability admin.users): the Tenant signing key block
-// of the Tenant administration view (S7), migrated out of ui/index.html in M2.
+// of the administration view (S9, DESIGN.md §13), migrated out of
+// ui/index.html in M2 and brought to the design contract in step 7b-2.
 //
 // Renderer contract: see ui/widgets/seal.form/render.js - `mount(container,
-// ctx) -> { destroy() }`, container-scoped references only, DOM identical to
-// the inline section (checked against the M2 snapshot baseline).
+// ctx) -> { destroy() }`, container-scoped references only.
+//
+// §11.13: the kid and the fingerprint are data in a well, each with its copy
+// button and its confirmation; the whole public key is the code block.
 
 const DEFAULT_VOCAB = (key, fallback) => fallback ?? key;
 
 /**
  * Paints the tenant key fields. `elements` = `{ kid, fingerprint, scope,
- * publicKey (pre) }`; `body` is the `GET /v1/tenant/keys` answer. Shared by the
- * widget and the legacy admin view.
+ * publicKey (pre) }` (each a `{ value, copy }` pair except the pre); `body` is
+ * the `GET /v1/tenant/keys` answer. Shared by the widget and the legacy admin
+ * view.
  */
 export function renderAdminKey(elements, body = {}) {
-  if (elements.kid) elements.kid.textContent = body.kid || "--";
-  if (elements.fingerprint) elements.fingerprint.textContent = body.fingerprint || "--";
-  if (elements.scope) elements.scope.textContent = body.scope || "--";
+  const fields = [
+    [elements.kid, body.kid],
+    [elements.fingerprint, body.fingerprint],
+    [elements.scope, body.scope],
+  ];
+  for (const [field, value] of fields) {
+    if (!field?.value) continue;
+    field.value.textContent = value || "--";
+    if (field.copy) field.copy.hidden = !value;
+  }
   const pre = elements.publicKey;
   if (pre) {
     pre.hidden = !body.publicKey;
@@ -36,8 +47,8 @@ export async function loadTenantKey(elements, api = {}) {
     renderAdminKey(elements, res.json);
   } else if (res.status === 404) {
     renderAdminKey(elements);
-    if (elements.kid) {
-      elements.kid.textContent = vocab(
+    if (elements.kid?.value) {
+      elements.kid.value.textContent = vocab(
         "admin.keys.no_signing_key",
         "NO_SIGNING_KEY - run `nexus-gateway --setup`",
       );
@@ -54,7 +65,7 @@ export function mount(container, ctx = {}) {
   title.textContent = vocab("admin.keys.title", "Tenant signing key");
 
   const list = document.createElement("dl");
-  list.setAttribute("class", "kv-list");
+  list.setAttribute("class", "nx-session");
 
   const row = (label, id) => {
     const wrapper = document.createElement("div");
@@ -62,21 +73,30 @@ export function mount(container, ctx = {}) {
     term.textContent = label;
     const value = document.createElement("dd");
     value.setAttribute("id", id);
+    value.setAttribute("class", "nx-data");
     value.textContent = "--";
-    wrapper.append(term, value);
+    const copy = document.createElement("button");
+    copy.setAttribute("type", "button");
+    copy.setAttribute("class", "nx-hash__copy");
+    copy.textContent = vocab("admin.keys.copy", "Copy");
+    copy.hidden = true;
+    copy.addEventListener("click", () => {
+      void copyField(value.textContent, copy, vocab);
+    });
+    wrapper.append(term, value, copy);
     list.appendChild(wrapper);
-    return value;
+    return { value, copy };
   };
 
   const elements = {
-    kid: row("Key id (kid)", "admin-key-kid"),
-    fingerprint: row("Fingerprint (SHA-256)", "admin-key-fingerprint"),
-    scope: row("Scope", "admin-key-scope"),
+    kid: row(vocab("admin.keys.kid", "Key id (kid)"), "admin-key-kid"),
+    fingerprint: row(vocab("admin.keys.fingerprint", "Fingerprint (SHA-256)"), "admin-key-fingerprint"),
+    scope: row(vocab("admin.keys.scope", "Scope"), "admin-key-scope"),
   };
 
   const publicKey = document.createElement("pre");
   publicKey.setAttribute("id", "admin-key-public");
-  publicKey.setAttribute("class", "code-box neo-well-input kk-lcd-glass kk-scanline-screen");
+  publicKey.setAttribute("class", "nx-code");
   publicKey.hidden = true;
   elements.publicKey = publicKey;
 
@@ -92,4 +112,18 @@ export function mount(container, ctx = {}) {
       container.replaceChildren();
     },
   };
+}
+
+/** Copies one field and confirms on its button (§11.13). */
+async function copyField(value, button, vocab) {
+  try {
+    const clipboard = globalThis.navigator?.clipboard;
+    if (!clipboard?.writeText) throw new Error("no clipboard");
+    await clipboard.writeText(String(value ?? ""));
+    button.textContent = vocab("admin.keys.copied", "Copied");
+    button.dataset.copied = "true";
+  } catch {
+    button.textContent = vocab("admin.keys.copy_failed", "Could not copy");
+    button.dataset.copied = "false";
+  }
 }

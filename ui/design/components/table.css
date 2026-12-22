@@ -1,1 +1,43 @@
 /* nx-table (§11.6). Component layer. Rules land here in migration step 4 (§18). */
+
+/* Normative block: DESIGN.md §27.3. */
+.nx-table { width: 100%; border-collapse: collapse; font: var(--sys-type-ui); }
+.nx-table th { text-align: start; color: var(--sys-text-2); font: var(--sys-type-meta); }
+.nx-table :where(th, td) { height: var(--cmp-row-height); padding-inline: var(--sys-space-2); border-block-end: 1px solid var(--sys-line); }
+.nx-table [data-num] { text-align: end; font-variant-numeric: tabular-nums; }
+.nx-table tbody tr:hover { background: var(--sys-raised); }
+@container (max-width: 419px) {
+  .nx-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .nx-table, .nx-table tbody, .nx-table tr, .nx-table td { display: block; width: 100%; }
+  .nx-table tr { padding-block: var(--sys-space-2); border-block-end: 1px solid var(--sys-line); }
+  .nx-table td { display: flex; justify-content: space-between; height: auto; border: 0; }
+  .nx-table td::before { content: attr(data-label); color: var(--sys-text-2); }
+}
+
+/*
+ * §11.6 implementation: the fixed header, the whole-row keyboard target, the
+ * sortable column and the selected row. Below 420 px the container query above
+ * turns every row into a labeled list, so each cell carries `data-label`.
+ */
+.nx-table-wrap { max-height: 24rem; overflow: auto; border: 1px solid var(--sys-line);
+  border-radius: var(--sys-radius-panel); container-type: inline-size; }
+.nx-table-wrap .nx-table { border-collapse: separate; border-spacing: 0; }
+.nx-table thead th { position: sticky; inset-block-start: 0; z-index: var(--sys-z-sticky);
+  background: var(--sys-surface); border-block-end: 1px solid var(--sys-border-control); }
+.nx-table__sort { display: inline-flex; align-items: center; gap: var(--sys-space-1);
+  min-height: var(--cmp-control-height); padding: 0; border: 0; background: transparent;
+  color: inherit; font: inherit; cursor: pointer; }
+.nx-table__sort:hover { color: var(--sys-text); }
+.nx-table__sort .nx-icon { inline-size: 16px; block-size: 16px; }
+.nx-table th[aria-sort="ascending"] .nx-table__sort .nx-icon { rotate: -90deg; }
+.nx-table th[aria-sort="descending"] .nx-table__sort .nx-icon { rotate: 90deg; }
+
+/* The row is the target: Tab reaches it, Enter or Space activates it. */
+.nx-table tbody tr[tabindex] { cursor: pointer; }
+.nx-table tbody tr[tabindex]:focus-visible { outline: 2px solid var(--sys-focus); outline-offset: -2px; }
+.nx-table tbody tr[aria-current="true"] { background: var(--sys-selection); }
+.nx-table tbody tr[aria-current="true"] td { border-block-end-color: var(--sys-link); }
+
+/* A cell that holds a control keeps the row height but may wrap at 320 px. */
+.nx-table td { vertical-align: middle; }
+
