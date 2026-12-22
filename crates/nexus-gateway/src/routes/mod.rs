@@ -2,6 +2,7 @@
 
 pub mod acp_hub;
 pub mod admin;
+pub mod authn;
 pub mod chat;
 pub mod health;
 pub mod landmarks;

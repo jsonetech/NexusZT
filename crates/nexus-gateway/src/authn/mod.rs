@@ -1,0 +1,10 @@
+//! Multi-tenant authentication storage.
+//!
+//! Tenants, users, sessions and login-attempt counters live in a single
+//! SQLite database (`tenants.sqlite3` by default, in the ACP state
+//! directory). The schema is migrated forward with `PRAGMA user_version`.
+
+pub mod migrations;
+pub mod passwords;
+pub mod sessions;
+pub mod store;

@@ -1,0 +1,52 @@
+# Blueprint execution (docs/commercial/BLUEPRINT-COMMERCIAL.md §B9)
+
+Objective: execute F0 -> F1 unit by unit, recording evidence (criterio -> comando -> resultado)
+for every exit criterion. A phase is CLOSED only when its evidence is recorded here, the full
+gate is green in the closing PR, the KPIs are measured and the PR is merged.
+
+Constraints (B9.0): no new dependency without explicit approval; per-unit branches; never skip
+the closing gate (xtask arch, cargo deny bans sources licenses, workspace clippy -D warnings,
+workspace tests, node --test tests/ui, check-docs-sync).
+
+## Checklist
+
+- [x] F0-U1 - authn schema and migrations (`crates/nexus-gateway/src/authn/`)
+- [x] F0-U2 - Argon2id passwords + hashed opaque sessions (argon2 APPROVED by the user)
+- [x] F0-U3 - auth routes (register/login/logout/me) + rate limit
+- [ ] F0-U4 - middleware AuthContext + per-route role matrix
+- [ ] F0-U5 - tenant admin routes
+- [ ] F0-U6 - UI S1/S2/S7
+- [ ] F0-U7 - phase close (p99 login bench, >= 12 authn tests)
+- [ ] F1-V1 ... F1-V7 - profile layer, widget registry, layout engine, migration, wizard, close
+
+## Verification evidence
+
+### F0-U1 - authn schema and migrations
+
+- Criterio: tenants/users/sessions/login_attempts exist on tenants.sqlite3, migrations driven by `PRAGMA user_version`, idempotent reopen.
+  - Comando: `cargo test -p nexus-gateway --lib authn --locked`
+  - Resultado: ok. 6 passed; 0 failed (152 filtered) - fresh schema, idempotent reopen, FK enforcement, unique (tenant, email), role CHECK, WAL mode.
+- Criterio: no new dependency, clippy clean.
+  - Comando: `cargo clippy -p nexus-gateway --all-targets --locked -- -D warnings`
+  - Resultado: exit 0.
+- Nota: `rustfmt` on `lib.rs` follows the module tree and normalizes line endings crate-wide (zero content changes); the writer restored the tracked files and re-applied the one-line `pub mod authn;` edit, so only the intended files are dirty.
+
+### F0-U2 - Argon2id passwords + hashed opaque sessions
+
+- Criterio: Argon2id (m=19456 KiB, t=2, p=1, v=0x13) PHC hashing; opaque session tokens `nxs_` stored only as SHA-256 digests; session lifecycle guarded by canonical UTC RFC 3339 timestamps (lexical order = chronological).
+  - Comando: `cargo test -p nexus-gateway --lib authn --locked`
+  - Resultado: ok. 20 passed; 0 failed (152 filtered) - 5 passwords, 4 sessions, 11 store.
+- Criterio: no dependency beyond the approved argon2; clippy clean.
+  - Comando: `cargo clippy -p nexus-gateway --all-targets --locked -- -D warnings`
+  - Resultado: exit 0.
+- Nota: argon2 pinned to 0.5.3 (not 0.6.0): 0.6 moved to password-hash 0.6 / rand_core 0.10, which removed `OsRng`, so the approved `SaltString::generate(&mut OsRng)` API is impossible there. `cargo search` still reports 0.6.0 as latest; revisit when the API returns.
+
+### F0-U3 - auth routes + rate limit
+
+- Criterio: register/login/logout/me served and wired (register/login public, logout/me bearer-protected); login rate-limited on `login_attempts` (5 failures per (ip, email) per 15 min -> 429 + `Retry-After`; a success clears the row); session tokens stored only as SHA-256 hashes.
+  - Comando: `cargo test -p nexus-gateway --test authn_routes --locked`
+  - Resultado: ok. 10 passed; 0 failed - register 201 + tenant/owner rows, validation 400s, wrong password 401 + attempts increment, unknown tenant generic 401, 6th attempt 429 + Retry-After (correct password still refused), success clears attempts and returns an `nxs_` token stored only as a hash, tenant resolved by id or name, `me` identity, logout 204 then `me` 401, `me` without a token 401. Full crate run `cargo test -p nexus-gateway --locked`: lib 176 passed / 1 ignored, main 1, acp_preflight 1, anchor_chaos 5, authn_routes 10, config_load 6, gateway 27, tsa_fuzz 2, doctests 0.
+- Criterio: no new dependency, clippy clean on the touched crates.
+  - Comando: `cargo clippy -p nexus-gateway -p nexus-core --all-targets --locked -- -D warnings`
+  - Resultado: exit 0 (re-run by the parent).
+- Nota: `AppState.authn` is `Option<Arc<tokio::sync::Mutex<AuthStore>>>` because `rusqlite::Connection` is `Send` but not `Sync` (axum requires `Clone + Send + Sync`); a failed open only warns and the auth routes answer 503. The session TTL is a 24 h constant (no `[authn]` TTL knob yet). The duplicate (tenant, email) -> 409 path is tested at module level because the public API always mints a fresh tenant id. `ui/api.js` gained the four auth helpers so the route-coverage contract keeps every gateway route referenced by the dashboard.
