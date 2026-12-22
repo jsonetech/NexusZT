@@ -1,1 +1,21 @@
 /* nx-button (§11.1). Component layer. Rules land here in migration step 4 (§18). */
+
+/* Normative blocks: DESIGN.md §11.1 and §27.3, concatenated in document order (§27). */
+.nx-button { min-height: var(--cmp-control-height, 36px); padding-inline: var(--sys-space-4);
+  border: 1px solid transparent; border-radius: var(--sys-radius-control); font: var(--sys-type-ui); }
+.nx-button[data-variant="primary"] { background: var(--sys-action); color: var(--sys-on-action); }
+.nx-button[data-variant="primary"]:hover { background: var(--sys-action-hover); }
+.nx-button[data-variant="secondary"] { background: var(--sys-surface); color: var(--sys-text); border-color: var(--sys-border-control); }
+.nx-button:focus-visible { outline: 2px solid var(--sys-focus); outline-offset: 2px; }
+
+.nx-button { display: inline-flex; align-items: center; justify-content: center; gap: var(--sys-space-2); min-height: var(--cmp-control-height);
+  padding-inline: var(--sys-space-4); border: 1px solid transparent; border-radius: var(--sys-radius-control); background: transparent; font: var(--sys-type-ui); cursor: pointer; }
+.nx-button[data-variant="primary"] { background: var(--sys-action); color: var(--sys-on-action); }
+.nx-button[data-variant="primary"]:hover { background: var(--sys-action-hover); }
+.nx-button[data-variant="primary"]:active { background: var(--sys-action-press); }
+.nx-button[data-variant="secondary"] { background: var(--sys-surface); border-color: var(--sys-border-control); }
+.nx-button[data-variant="secondary"]:hover { background: var(--sys-raised); }
+.nx-button[data-variant="ghost"] { color: var(--sys-link); }
+.nx-button[data-variant="danger"] { color: var(--sys-danger); border-color: var(--sys-danger); }
+.nx-button:is(:disabled, [aria-disabled="true"]) { background: var(--sys-disabled-bg); color: var(--sys-disabled-text); border-color: var(--sys-line); cursor: not-allowed; }
+.nx-button[aria-busy="true"] { cursor: progress; }

@@ -1,1 +1,23 @@
-/* nx-hash: fingerprint and code (§11.13). Component layer. */
+/* nx-hash: fingerprint and code (DESIGN.md §11.13). Component layer. */
+
+/* Normative block: DESIGN.md §27.3. */
+.nx-hash { display: inline-flex; align-items: center; gap: var(--sys-space-2); padding: var(--sys-space-1) var(--sys-space-2); background: var(--sys-well); border-radius: var(--sys-radius-control); font-family: var(--sys-font-data); font-size: 0.75rem; }
+
+/*
+ * §11.13 implementation: the fingerprint is a `data` datum in a well, with a
+ * copy button that confirms. The full value is kept in the text (wrapped, never
+ * cut at the end, §22); the abbreviated form is decided by the caller.
+ */
+.nx-hash__text { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.nx-hash__copy { flex: none; min-height: 24px; padding-inline: var(--sys-space-2);
+  border: 1px solid var(--sys-border-control); border-radius: var(--sys-radius-control);
+  background: transparent; color: var(--sys-link); font: var(--sys-type-meta); cursor: pointer; }
+.nx-hash__copy:hover { background: var(--sys-raised); }
+.nx-hash__copy[data-copied="true"] { color: var(--sys-ok); border-color: var(--sys-ok); }
+.nx-hash__copy[data-copied="false"] { color: var(--sys-danger); border-color: var(--sys-danger); }
+
+/* A block of code (a gateway answer, a raw payload): mono, wrapped, scrollable. */
+.nx-code { display: block; margin: 0; padding: var(--sys-space-3); background: var(--sys-well);
+  border: 1px solid var(--sys-line); border-radius: var(--sys-radius-control);
+  font: var(--sys-type-meta); font-family: var(--sys-font-data); line-height: 1.5; color: var(--sys-text-2);
+  white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; max-height: 18rem; }

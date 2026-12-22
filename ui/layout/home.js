@@ -166,7 +166,10 @@ export function mountWidgetHome(options) {
   gridHost.className = "nx-home__grid-host";
   gridHost.appendChild(grid.element);
 
-  host.append(shell.element, toolbar.bar, hiddenNotice, gridHost);
+  // The shell owns the region (DESIGN.md §13): the toolbar and the grid are
+  // its main content, not siblings of the shell.
+  shell.main.append(toolbar.bar, hiddenNotice, gridHost);
+  host.append(shell.element);
   window.addEventListener("resize", onResize);
 
   function setStatus(text) {
@@ -547,6 +550,10 @@ export function mountWidgetHome(options) {
     /** A shell notification, for loaders whose widget is not mounted. */
     notify(notification) {
       return shell.notifications.notify(notification);
+    },
+    /** The gateway link state shown in the top bar (§13); app.js owns the truth. */
+    setLinkState(level) {
+      shell.setLinkState(level);
     },
     destroy() {
       widgetBoundaries.clear();

@@ -223,7 +223,7 @@ body {
     var(--ds-collar-active);
 }
 
-/* Interior Card Chamfered Corner Plates + Countersunk Photographic Torx T10 Screws */
+/* Interior Card Chamfered Corner Plates + Countersunk Photographic hexalobular T10 Screws */
 .neo-card--screwed {
   padding: 1.5rem;
 }
@@ -1214,7 +1214,7 @@ body {
 }
 
 /* ==========================================================================
-   CSS Pure Hardware Chassis & Realistic Torx Sprite Assets (Dual-Mode Shell)
+   CSS Pure Hardware Chassis & Realistic hexalobular Sprite Assets (Dual-Mode Shell)
    ========================================================================== */
 
 .kk-torx-sprite {

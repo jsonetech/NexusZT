@@ -916,6 +916,21 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
             "text/css; charset=utf-8",
         ),
         (
+            "/ui/design/icons.js",
+            "design/icons.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/design/seal.js",
+            "design/seal.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/design/chain.js",
+            "design/chain.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
             "/fonts/geist-latin.woff2",
             "fonts/geist-latin.woff2",
             "font/woff2",
@@ -928,11 +943,6 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
         (
             "/fonts/orbitron-latin.woff2",
             "fonts/orbitron-latin.woff2",
-            "font/woff2",
-        ),
-        (
-            "/fonts/material-icons-latin-400-normal.woff2",
-            "fonts/material-icons-latin-400-normal.woff2",
             "font/woff2",
         ),
         (

@@ -1,1 +1,18 @@
 /* nx-field (§11.2). Component layer. Rules land here in migration step 4 (§18). */
+
+/* Normative block: DESIGN.md §27.3. */
+.nx-field { display: grid; gap: var(--sys-space-1); }
+.nx-field__label { font: var(--sys-type-ui); }
+.nx-field__help { font: var(--sys-type-meta); color: var(--sys-text-2); }
+.nx-field__box { display: flex; align-items: center; min-height: var(--cmp-control-height); background: var(--sys-well); border: 1px solid var(--sys-border-control); border-radius: var(--sys-radius-control); }
+.nx-field__box:focus-within { outline: 2px solid var(--sys-focus); outline-offset: 2px; }
+.nx-field__box > :where(input, select) { flex: 1; min-width: 0; border: 0; background: transparent; padding-inline: var(--sys-space-3); font-size: 1rem; }
+.nx-field__box > :where(input, select):focus-visible { outline: 0; }
+.nx-field__unit { padding-inline: var(--sys-space-3); color: var(--sys-text-2); }
+.nx-field:has([aria-invalid="true"]) .nx-field__box { border: 2px solid var(--sys-danger); }
+.nx-field__error { display: flex; gap: var(--sys-space-1); align-items: center; font: var(--sys-type-meta); color: var(--sys-danger); }
+
+/* A select outside a field box (a table cell, a toolbar): same control face. */
+.nx-select { min-height: var(--cmp-control-height); padding-inline: var(--sys-space-3);
+  background: var(--sys-well); color: var(--sys-text); border: 1px solid var(--sys-border-control);
+  border-radius: var(--sys-radius-control); font: var(--sys-type-ui); }

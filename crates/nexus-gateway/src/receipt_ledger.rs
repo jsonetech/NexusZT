@@ -429,11 +429,21 @@ where
 
 fn ledger_for(log_path: &Path) -> Result<Arc<Mutex<Ledger>>, AppendError> {
     let mut registry = lock_unpoisoned(registry());
-    if let Some(ledger) = registry.get(log_path) {
+    // Key by the canonical path: two spellings of the same log are one log,
+    // and one process must hold one writer connection per log. Independent
+    // connections to one SQLite database do not add parallelism; they only
+    // convoy on the busy handler (measured BEGIN IMMEDIATE waits of 7-24 s
+    // between two connections while each held the write lock for 200-400 ms).
+    // BEGIN IMMEDIATE stays for the cross-process case, which no in-process
+    // mutex can cover.
+    let key = canonical_log_path(log_path);
+    if let Some(ledger) = registry.get(&key) {
         return Ok(Arc::clone(ledger));
     }
     let ledger = Arc::new(Mutex::new(Ledger::open(log_path)?));
-    registry.insert(log_path.to_owned(), Arc::clone(&ledger));
+    // `open` created the parent directory, so the path canonicalizes now even
+    // when it did not before: every later spelling finds this entry.
+    registry.insert(canonical_log_path(log_path), Arc::clone(&ledger));
     Ok(ledger)
 }
 

@@ -1,0 +1,82 @@
+<div class="nx-shell">
+  <header class="nx-shell__topbar nx-topbar">
+    <div class="nx-shell__brand nx-topbar__brand">
+      <span class="nx-topbar__plate">
+        <strong class="nx-shell__brand-title">NexusZT</strong>
+      </span>
+    </div>
+    <p class="nx-topbar__context">
+      <span class="nx-topbar__org">Acme Foods</span>
+      <span class="nx-topbar__sep" aria-hidden="true">›</span>
+      <span class="nx-shell__profile nx-topbar__space">HACCP</span>
+    </p>
+    <span class="nx-topbar__state" role="status" data-state="online">
+      <span class="nx-topbar__led" aria-hidden="true"></span>
+      <span class="nx-topbar__state-text">Gateway link: online</span>
+    </span>
+    <div class="nx-shell__actions nx-topbar__actions">
+      <button type="button" class="kk-bevel-btn kk-bevel-btn--obsidian nx-shell__commands" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">Commands</button>
+      <div class="nx-shell__user">
+        <span class="nx-shell__email">owner@example.com</span>
+        <span class="pill pill-muted nx-shell__role">owner</span>
+      </div>
+      <button type="button" class="kk-bevel-btn kk-bevel-btn--obsidian">Settings</button>
+      <button type="button" class="kk-bevel-btn kk-bevel-btn--obsidian">Sign out</button>
+    </div>
+  </header>
+  <nav id="nx-capability-nav" class="nx-shell__nav nx-nav" aria-label="Sections" data-collapsed="false" data-expanded="false">
+    <button type="button" class="nx-shell__nav-btn nx-nav__item" data-capability="attestation.seal">
+      <svg class="nx-icon nx-nav__icon" viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+        <path d="M12 5v14M5 12h14"></path>
+      </svg>
+      <span class="nx-nav__label">Register</span>
+    </button>
+    <button type="button" class="nx-shell__nav-btn nx-nav__item" data-capability="attestation.history">
+      <svg class="nx-icon nx-nav__icon" viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+        <path d="M12 5v14M5 12h14"></path>
+      </svg>
+      <span class="nx-nav__label">History</span>
+    </button>
+    <button type="button" class="nx-shell__nav-btn nx-nav__item" data-capability="attestation.verify">
+      <svg class="nx-icon nx-nav__icon" viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+        <path d="M12 5v14M5 12h14"></path>
+      </svg>
+      <span class="nx-nav__label">Verify</span>
+    </button>
+    <button type="button" class="nx-shell__nav-btn nx-nav__item" data-capability="bundle.export">
+      <svg class="nx-icon nx-nav__icon" viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+        <path d="M12 15V4M8 8l4-4l4 4M5 14v6h14v-6"></path>
+      </svg>
+      <span class="nx-nav__label">Export</span>
+    </button>
+    <button type="button" class="nx-shell__nav-btn nx-nav__item" data-capability="integrations.keys">
+      <svg class="nx-icon nx-nav__icon" viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+        <path d="M9 8l-5 4l5 4M15 8l5 4l-5 4"></path>
+      </svg>
+      <span class="nx-nav__label">Integrations</span>
+    </button>
+    <button type="button" class="nx-shell__nav-btn nx-nav__item" data-capability="admin.users">
+      <svg class="nx-icon nx-nav__icon" viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+        <path d="M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6"></path>
+      </svg>
+      <span class="nx-nav__label">Administration</span>
+    </button>
+    <button type="button" class="nx-nav__more" aria-expanded="false" aria-controls="nx-capability-nav">More</button>
+    <button type="button" class="nx-nav__collapse" aria-expanded="true" aria-controls="nx-capability-nav" aria-label="Collapse navigation" title="Collapse navigation">
+      <svg class="nx-icon" viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+        <path d="M9 6l6 6l-6 6"></path>
+      </svg>
+    </button>
+  </nav>
+  <div class="nx-main" role="region" aria-label="Main"></div>
+  <div class="nx-toasts" aria-live="polite" aria-relevant="additions" aria-label="Notifications"></div>
+  <div class="nx-palette" hidden="" role="dialog" aria-modal="true" aria-label="Commands">
+    <div class="nx-palette__backdrop"></div>
+    <div class="nx-palette__panel">
+      <input type="search" class="nx-palette__input neo-well-input" placeholder="Search commands" aria-label="Search commands" role="combobox" aria-expanded="true" aria-controls="nx-command-palette-list" aria-autocomplete="list" aria-activedescendant=""></input>
+      <ul class="nx-palette__list" id="nx-command-palette-list" role="listbox">
+        <li class="nx-palette__empty">No matching command</li>
+      </ul>
+    </div>
+  </div>
+</div>

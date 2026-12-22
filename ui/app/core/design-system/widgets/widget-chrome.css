@@ -14,7 +14,7 @@
   flex-direction: column;
   max-height: calc(100dvh - 16px);
   max-width: calc(100dvw - 16px);
-  padding: 20px 16px 16px; /* hueco de tornillería Torx (inset 12px, Ø10px) */
+  padding: 20px 16px 16px; /* hueco de tornillería hexalobular (inset 12px, Ø10px) */
   overscroll-behavior: contain;
   pointer-events: auto;
   transition: filter var(--ds-motion-base) var(--ds-easing-standard);

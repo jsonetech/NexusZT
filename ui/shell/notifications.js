@@ -2,6 +2,8 @@
 // sync errors, anchor alerts and async verification results. The region stays
 // in the DOM so a screen reader announces each toast as it is added.
 
+import { icon } from "../design/icons.js";
+
 /** How many toasts are kept at once. */
 export const MAX_NOTIFICATIONS = 4;
 
@@ -54,7 +56,7 @@ export function createNotifications({
     close.type = "button";
     close.className = "nx-toast__dismiss";
     close.setAttribute("aria-label", vocab("shell.dismiss", "Dismiss"));
-    close.textContent = "×";
+    close.append(icon("close"));
     close.addEventListener("click", () => dismiss(toast.id));
     node.appendChild(close);
     nodes.set(toast.id, node);

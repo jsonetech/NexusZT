@@ -23,9 +23,13 @@
 //! store, or onto another receipt id, does not open. Deleting a row is the
 //! erasure: `secure_delete` zeroes the freed pages and the WAL is truncated.
 
+use std::collections::HashMap;
+use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use nexus_acp::sha256_hex;
@@ -111,6 +115,74 @@ pub struct PayloadStore {
     cipher: SessionCipher,
     scope: String,
     dek_id: String,
+}
+
+/// One sidecar connection per database file per process.
+///
+/// SQLite admits a single writer per database anyway, so independent
+/// connections buy no parallelism: they only convoy on the busy handler. Each
+/// thread polls the write lock with a sleeping backoff, and a thread can
+/// starve for seconds while another connection reacquires the lock between
+/// polls (measured: `BEGIN` waits of 7-24 s, pragma batches of 60-250 ms
+/// waiting on the lock). Every thread of a process shares this handle
+/// instead, and the mutex decides who writes; the busy timeout stays as the
+/// cross-process guard.
+type Registry = Mutex<HashMap<PathBuf, SharedPayloadStore>>;
+
+fn registry() -> &'static Registry {
+    static REGISTRY: OnceLock<Registry> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A process-wide handle to one payload sidecar: clones share one SQLite
+/// connection behind a mutex.
+#[derive(Clone)]
+pub struct SharedPayloadStore {
+    inner: Arc<Mutex<PayloadStore>>,
+}
+
+impl SharedPayloadStore {
+    /// [`PayloadStore::store`] on the shared connection.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`PayloadStore::store`].
+    pub fn store(
+        &self,
+        receipt_id: &str,
+        salt: &str,
+        canonical: &[u8],
+    ) -> Result<(), PayloadError> {
+        lock_unpoisoned(&self.inner).store(receipt_id, salt, canonical)
+    }
+}
+
+/// The shared sidecar of `scope`, opened on first use in this process.
+///
+/// Two spellings of the same scope directory resolve to the same sidecar, so
+/// they share one connection: the key is the canonical directory.
+///
+/// # Errors
+///
+/// Same as [`PayloadStore::open`].
+pub fn shared(scope: &TenantScope) -> Result<SharedPayloadStore, PayloadError> {
+    fs::create_dir_all(scope.directory())?;
+    let directory =
+        fs::canonicalize(scope.directory()).unwrap_or_else(|_| scope.directory().to_path_buf());
+    let key = directory.join(crate::tenant_scope::PAYLOAD_STORE_FILE);
+    let mut registry = lock_unpoisoned(registry());
+    if let Some(store) = registry.get(&key) {
+        return Ok(store.clone());
+    }
+    let store = SharedPayloadStore {
+        inner: Arc::new(Mutex::new(PayloadStore::open(scope)?)),
+    };
+    registry.insert(key, store.clone());
+    Ok(store)
 }
 
 impl PayloadStore {
@@ -246,7 +318,7 @@ fn load_or_create_data_key(dir: &Path) -> Result<(SessionCipher, String), Payloa
         Ok(raw) => raw.trim().to_owned(),
         Err(err) if err.kind() == io::ErrorKind::NotFound => {
             let candidate = SessionCipher::generate_key();
-            match write_new_key(&path, &candidate) {
+            match publish_new_key(&path, &candidate) {
                 Ok(()) => candidate,
                 // Another process created it first: use theirs.
                 Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
@@ -261,8 +333,48 @@ fn load_or_create_data_key(dir: &Path) -> Result<(SessionCipher, String), Payloa
     Ok((SessionCipher::from_key(&key_text)?, dek_id))
 }
 
-/// Creates `path` exclusively (never replacing a key) and flushes the key.
-fn write_new_key(path: &Path, key: &str) -> io::Result<()> {
+/// Stores `key` at `path` without ever replacing an existing file
+/// (`AlreadyExists`) and without ever exposing a half-written key: the
+/// contents are written and flushed to a private temporary file that is then
+/// hard-linked into place, the same publication the ACP signing key uses
+/// (`nexus_acp_nexus::signing_key`). A reader only ever sees a complete key.
+fn publish_new_key(path: &Path, key: &str) -> io::Result<()> {
+    let contents = format!("{key}\n");
+    // Unique per process and per call, so concurrent first starts never write
+    // to the same temporary file.
+    static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+    let mut temp_name = path
+        .file_name()
+        .map(OsString::from)
+        .unwrap_or_else(|| OsString::from(PAYLOAD_DATA_KEY_FILE));
+    temp_name.push(format!(
+        ".{}.{}.tmp",
+        std::process::id(),
+        NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
+    ));
+    let temp = path.with_file_name(temp_name);
+    // A leftover from a crashed run must not be reused: it may have looser
+    // permissions than the ones set below.
+    let _ = fs::remove_file(&temp);
+    let published = write_private_file(&temp, contents.as_bytes()).and_then(|()| {
+        match fs::hard_link(&temp, path) {
+            // The key already exists: report it so the caller loads that one.
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => Err(err),
+            // This file system cannot hard-link (FAT, some network shares):
+            // create the key in place instead, still exclusively. A process
+            // that loses a race there may see the file half written; the next
+            // start succeeds.
+            Err(_) => write_private_file(path, contents.as_bytes()),
+            Ok(()) => Ok(()),
+        }
+    });
+    let _ = fs::remove_file(&temp);
+    published
+}
+
+/// Creates `path` (it must not exist), readable and writable by its owner only
+/// on Unix, and flushes `contents` to disk.
+fn write_private_file(path: &Path, contents: &[u8]) -> io::Result<()> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -271,8 +383,7 @@ fn write_new_key(path: &Path, key: &str) -> io::Result<()> {
         options.mode(0o600);
     }
     let mut file = options.open(path)?;
-    file.write_all(key.as_bytes())?;
-    file.write_all(b"\n")?;
+    file.write_all(contents)?;
     file.sync_all()
 }
 
@@ -495,5 +606,41 @@ mod tests {
         assert_eq!(first.dek_id(), second.dek_id());
         let stored = fs::read_to_string(scope.payload_data_key_path()).expect("key file");
         assert_eq!(stored.trim().len(), 43, "32 bytes as URL-safe base64");
+    }
+
+    #[test]
+    fn an_existing_data_key_is_never_replaced() {
+        let dir = scratch("key-no-replace");
+        let path = dir.join(PAYLOAD_DATA_KEY_FILE);
+        fs::write(&path, "the-existing-key\n").expect("seed");
+        let err = publish_new_key(&path, "a-new-key").expect_err("must not replace");
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(
+            fs::read_to_string(&path).expect("read"),
+            "the-existing-key\n",
+            "a losing first start keeps the winner's key"
+        );
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .expect("dir")
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().contains(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "the temporary file is cleaned up");
+    }
+
+    #[test]
+    fn two_spellings_of_a_scope_share_one_sidecar() {
+        let dir = scratch("shared-spelling");
+        let direct = TenantScope::for_tenant(&dir, "acme").expect("scope");
+        // The same directory reached through a detour: same file, other path.
+        let detour_root = dir.join("tenants").join("acme").join("..").join("..");
+        let detour = TenantScope::for_tenant(&detour_root, "acme").expect("scope");
+        assert_ne!(direct.directory(), detour.directory());
+        let first = shared(&direct).expect("first");
+        let second = shared(&detour).expect("second");
+        assert!(
+            Arc::ptr_eq(&first.inner, &second.inner),
+            "two spellings of one scope must share one connection"
+        );
     }
 }

@@ -1,1 +1,6 @@
 /* nx-badge: badge and pill (§11.4). Component layer. */
+
+/* Normative block: DESIGN.md §27.3. */
+.nx-badge { display: inline-flex; align-items: center; gap: var(--sys-space-1); min-height: 24px; padding-inline: var(--sys-space-2); border-radius: var(--sys-radius-pill); border: 1px solid currentColor; font: var(--sys-type-meta); color: var(--sys-text-2); }
+.nx-badge[data-tone="ok"] { color: var(--sys-ok); } .nx-badge[data-tone="warn"] { color: var(--sys-warn); }
+.nx-badge[data-tone="danger"] { color: var(--sys-danger); } .nx-badge[data-tone="info"] { color: var(--sys-info); }

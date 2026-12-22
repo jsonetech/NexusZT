@@ -1,1 +1,5 @@
 /* nx-panel (§11.5). Component layer. Rules land here in migration step 4 (§18). */
+
+/* Normative block: DESIGN.md §27.3. */
+.nx-panel { container-type: inline-size; min-width: 0; display: grid; gap: var(--sys-space-4); align-content: start; padding: var(--sys-space-5); background: var(--sys-surface); border: 1px solid var(--sys-line); border-radius: var(--sys-radius-panel); }
+.nx-panel__head { display: flex; justify-content: space-between; align-items: center; gap: var(--sys-space-3); }

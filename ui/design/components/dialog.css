@@ -1,1 +1,12 @@
-/* nx-dialog: native <dialog> (§11.9). Component layer. */
+/* nx-dialog: native <dialog> (DESIGN.md §11.9). Component layer. */
+
+/* Normative block: DESIGN.md §27.3. */
+.nx-dialog { width: min(480px, calc(100vw - 32px)); padding: var(--sys-space-5); background: var(--sys-raised); color: var(--sys-text); border: 1px solid var(--sys-border-control); border-radius: var(--sys-radius-panel); box-shadow: var(--sys-elevation-2); }
+.nx-dialog::backdrop { background: var(--sys-scrim); }
+
+/* §11.9: the title is the question and the button carries the exact verb. A
+   destructive dialog opens with the focus on Cancel. The history dialog is the
+   exception to the 480 px cap: its table needs the wide measure. */
+.nx-dialog--wide { width: min(960px, calc(100vw - 32px)); }
+.nx-dialog__head { display: flex; justify-content: space-between; align-items: center; gap: var(--sys-space-3); }
+.nx-dialog__actions { display: flex; flex-wrap: wrap; justify-content: end; gap: var(--sys-space-2); }

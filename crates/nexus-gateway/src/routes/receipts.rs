@@ -47,7 +47,7 @@ use serde::{Deserialize, Deserializer};
 use serde_json::{json, Map, Value};
 
 use crate::authn::context::AuthContext;
-use crate::payload_store::{fresh_salt, payload_commitment, PayloadStore};
+use crate::payload_store::{fresh_salt, payload_commitment, shared};
 use crate::receipt_ledger::{seal_serialized, SealPosition};
 use crate::tenant_scope::TenantScope;
 
@@ -264,8 +264,7 @@ fn append_attestation_scoped(
     let signer = signing_key::load_or_create_signer(scope.directory())
         .map(CryptoReceiptSigner::new)
         .map_err(|error| AppendError::Signer(error.to_string()))?;
-    let payloads =
-        PayloadStore::open(scope).map_err(|error| AppendError::Payload(error.to_string()))?;
+    let payloads = shared(scope).map_err(|error| AppendError::Payload(error.to_string()))?;
     // One salt per record: it lives only in the encrypted sidecar, so erasing
     // the payload makes the commitment unverifiable against a guess.
     let salt = fresh_salt();
@@ -614,6 +613,7 @@ mod tests {
     use nexus_acp::{ReceiptStore, GENESIS_PREV_HASH};
 
     use super::*;
+    use crate::payload_store::PayloadStore;
 
     fn scratch(label: &str) -> std::path::PathBuf {
         let dir =

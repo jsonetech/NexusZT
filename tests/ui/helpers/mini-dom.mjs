@@ -422,6 +422,11 @@ export function createDocument() {
     createElement(tagName) {
       return new MiniElement(document, tagName);
     },
+    createElementNS(namespace, tagName) {
+      const element = new MiniElement(document, tagName);
+      element.namespaceURI = namespace;
+      return element;
+    },
     createTextNode(data) {
       return new MiniText(document, data);
     },
