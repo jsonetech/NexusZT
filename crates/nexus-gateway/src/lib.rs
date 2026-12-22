@@ -1,6 +1,7 @@
 //! Axum gateway server, routes, and middleware for NEXUS-ZT.
 
 pub mod anchor;
+pub mod authn;
 pub mod bootstrap;
 pub mod error;
 pub mod landmark;
@@ -133,6 +134,8 @@ pub fn build_router(state: AppState) -> Router {
             "/admin/acp-hub/sync",
             post(routes::acp_hub::sync_registry_handler),
         )
+        .route("/v1/auth/logout", post(routes::authn::logout))
+        .route("/v1/auth/me", get(routes::authn::me))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             middleware_auth::auth_middleware,
@@ -147,6 +150,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/brand/{*path}", get(routes::ui::brand_handler))
         .route("/assets/{*path}", get(routes::ui::assets_handler))
         .route("/health", get(routes::health::handler))
+        .route("/v1/auth/register", post(routes::authn::register))
+        .route("/v1/auth/login", post(routes::authn::login))
         .merge(protected)
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())

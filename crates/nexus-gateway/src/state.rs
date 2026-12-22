@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 
+use crate::authn::store::AuthStore;
 use crate::response_cache::ResponseCache;
 use crate::session_queue::SessionQueueManager;
 use nexus_agent::{BudgetGuard, NexusAgent};
@@ -74,6 +75,10 @@ pub struct AppState {
     pub provider: Option<Arc<NvidiaKimiClient>>,
     /// Encrypted SQLite session store, if configured.
     pub auth: Option<Arc<SessionStore>>,
+    /// Multi-tenant authentication store (tenants, users, sessions), if it
+    /// could be opened. Held behind a mutex because a SQLite connection is
+    /// `Send` but not `Sync`.
+    pub authn: Option<Arc<Mutex<AuthStore>>>,
     /// Outbound network / tunnel manager.
     pub network: Arc<NetworkManager>,
     /// Per-user token budget guard.
@@ -128,6 +133,7 @@ impl AppState {
             config.routing.coalesce_in_flight,
         ));
         let budget = Arc::new(BudgetGuard::from_config(&config.budget));
+        let authn = open_authn_store(&config);
         Self {
             config,
             secrets: None,
@@ -135,6 +141,7 @@ impl AppState {
             durable: None,
             provider: None,
             auth: None,
+            authn,
             network,
             budget,
             arbiter: Arc::new(FormatArbiter::default()),
@@ -232,6 +239,43 @@ impl AppState {
             durable,
             secrets,
             agent,
+        }
+    }
+}
+
+/// Opens the multi-tenant authentication database.
+///
+/// The path is `[authn] database` when configured, else
+/// [`AuthStore::default_path`]. A failure is only a warning: the gateway keeps
+/// booting and the authentication routes answer 503, the same way a missing
+/// session store or response cache degrades instead of blocking startup.
+fn open_authn_store(config: &Config) -> Option<Arc<Mutex<AuthStore>>> {
+    let path = match config
+        .authn
+        .as_ref()
+        .and_then(|authn| authn.database.clone())
+    {
+        Some(path) => path,
+        None => match nexus_acp::hub::try_default_state_dir() {
+            // `default_path` is the documented location; resolving the state
+            // directory first keeps its panic unreachable.
+            Ok(_) => AuthStore::default_path(),
+            Err(err) => {
+                tracing::warn!(error = %err, "authentication store unavailable");
+                return None;
+            }
+        },
+    };
+
+    match AuthStore::open(&path) {
+        Ok(store) => Some(Arc::new(Mutex::new(store))),
+        Err(err) => {
+            tracing::warn!(
+                error = %err,
+                path = %path.display(),
+                "authentication store unavailable; the auth routes answer 503"
+            );
+            None
         }
     }
 }

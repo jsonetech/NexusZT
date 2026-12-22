@@ -88,6 +88,8 @@ pub struct Config {
     pub network: NetworkConfig,
     /// Credential store settings.
     pub auth: AuthConfig,
+    /// Multi-tenant authentication (tenants, users, sessions) settings.
+    pub authn: Option<AuthnConfig>,
     /// Upstream provider settings.
     pub providers: ProvidersConfig,
     /// Local secret broker settings introduced in v5.
@@ -176,6 +178,13 @@ impl Config {
         self.auth.db_path = expand_tilde(&self.auth.db_path);
         if let MasterKeySource::File(path) = &mut self.auth.master_key_source {
             *path = expand_tilde(path);
+        }
+        if let Some(database) = self
+            .authn
+            .as_mut()
+            .and_then(|authn| authn.database.as_mut())
+        {
+            *database = expand_tilde(database);
         }
         if let Some(secrets) = &mut self.secrets {
             secrets.broker_socket = expand_tilde(&secrets.broker_socket);
@@ -418,6 +427,17 @@ pub enum MasterKeySource {
     Keyring,
     /// Read the key from a file on disk.
     File(PathBuf),
+}
+
+/// Multi-tenant authentication settings (tenants, users, sessions).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct AuthnConfig {
+    /// Path to the authentication SQLite database.
+    ///
+    /// When unset, the gateway uses `tenants.sqlite3` in the ACP state
+    /// directory.
+    pub database: Option<PathBuf>,
 }
 
 /// Upstream provider configuration.

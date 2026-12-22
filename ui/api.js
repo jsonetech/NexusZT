@@ -89,3 +89,25 @@ export async function submitReviewChoice(id, choice) {
     body: JSON.stringify({ id, choice }),
   });
 }
+
+export async function registerAccount(tenantName, email, password) {
+  return gwRequest("/v1/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ tenant_name: tenantName, email, password }),
+  });
+}
+
+export async function login(tenant, email, password) {
+  return gwRequest("/v1/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ tenant, email, password }),
+  });
+}
+
+export async function logout() {
+  return gwRequest("/v1/auth/logout", { method: "POST" });
+}
+
+export async function getIdentity() {
+  return gwRequest("/v1/auth/me");
+}

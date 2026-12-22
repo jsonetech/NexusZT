@@ -1,0 +1,423 @@
+//! Integration tests for the multi-tenant authentication routes
+//! (`/v1/auth/register|login|logout|me`) and the login rate limit.
+
+use std::path::PathBuf;
+
+use axum::{
+    body::{to_bytes, Body},
+    http::{
+        header::{AUTHORIZATION, CONTENT_TYPE, RETRY_AFTER},
+        Request, StatusCode,
+    },
+    response::Response,
+    Router,
+};
+use nexus_core::config::{AuthnConfig, Config};
+use nexus_gateway::{
+    authn::{sessions, store::AuthStore},
+    build_router, AppState,
+};
+use serde_json::{json, Value};
+use tower::ServiceExt;
+
+/// The password every registered user in these tests uses.
+const PASSWORD: &str = "correct horse battery staple";
+
+/// A gateway on its own temporary database.
+///
+/// `router` is declared before `_dir` on purpose: struct fields drop in
+/// declaration order, so the SQLite connection is closed before the
+/// directory is removed (Windows cannot delete an open database file).
+struct TestApp {
+    router: Router,
+    path: PathBuf,
+    _dir: tempfile::TempDir,
+}
+
+impl TestApp {
+    /// A second handle to the same database, for seeding and assertions.
+    fn store(&self) -> AuthStore {
+        AuthStore::open(&self.path).expect("reopen the test store")
+    }
+
+    /// A router whose shared bearer token is `token`.
+    ///
+    /// Until U4 unifies the legacy token and the session token in one
+    /// middleware, `logout` and `me` sit behind the shared bearer middleware
+    /// *and* read the session token from the same header, so the tests serve a
+    /// router that accepts the session token as the shared one too.
+    fn router_with_gateway_token(&self, token: &str) -> Router {
+        let mut config = Config::default();
+        config.gateway.token = token.to_owned();
+        config.authn = Some(AuthnConfig {
+            database: Some(self.path.clone()),
+        });
+        build_router(AppState::new(config))
+    }
+}
+
+fn test_app() -> TestApp {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("tenants.sqlite3");
+    let mut config = Config::default();
+    config.gateway.token = "gateway-secret".to_owned();
+    config.authn = Some(AuthnConfig {
+        database: Some(path.clone()),
+    });
+    TestApp {
+        router: build_router(AppState::new(config)),
+        path,
+        _dir: dir,
+    }
+}
+
+fn json_request(
+    method: &str,
+    uri: &str,
+    body: Value,
+    token: Option<&str>,
+    forwarded_for: Option<&str>,
+) -> Request<Body> {
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(CONTENT_TYPE, "application/json");
+    if let Some(token) = token {
+        builder = builder.header(AUTHORIZATION, format!("Bearer {token}"));
+    }
+    if let Some(ip) = forwarded_for {
+        builder = builder.header("x-forwarded-for", ip);
+    }
+    builder
+        .body(Body::from(body.to_string()))
+        .expect("test request should build")
+}
+
+fn bearer_request(method: &str, uri: &str, token: &str) -> Request<Body> {
+    Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .expect("test request should build")
+}
+
+async fn json_body(response: Response) -> Value {
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body should be readable");
+    serde_json::from_slice(&bytes).expect("body should be JSON")
+}
+
+async fn register(router: &Router, tenant: &str, email: &str, password: &str) -> Response {
+    router
+        .clone()
+        .oneshot(json_request(
+            "POST",
+            "/v1/auth/register",
+            json!({ "tenant_name": tenant, "email": email, "password": password }),
+            None,
+            None,
+        ))
+        .await
+        .expect("register should respond")
+}
+
+async fn login(
+    router: &Router,
+    tenant: &str,
+    email: &str,
+    password: &str,
+    forwarded_for: Option<&str>,
+) -> Response {
+    router
+        .clone()
+        .oneshot(json_request(
+            "POST",
+            "/v1/auth/login",
+            json!({ "tenant": tenant, "email": email, "password": password }),
+            None,
+            forwarded_for,
+        ))
+        .await
+        .expect("login should respond")
+}
+
+/// Registers the owner of `tenant` and returns `(tenant id, user id)`.
+async fn register_owner(app: &TestApp, tenant: &str, email: &str) -> (String, String) {
+    let response = register(&app.router, tenant, email, PASSWORD).await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let body = json_body(response).await;
+    (
+        body["tenantId"].as_str().expect("tenantId").to_owned(),
+        body["userId"].as_str().expect("userId").to_owned(),
+    )
+}
+
+#[tokio::test]
+async fn register_creates_a_tenant_and_its_owner() {
+    let app = test_app();
+    let response = register(&app.router, "  Acme  ", "owner@example.com", PASSWORD).await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+
+    let body = json_body(response).await;
+    assert_eq!(body["role"], "owner");
+    assert_eq!(body["email"], "owner@example.com");
+    let tenant_id = body["tenantId"].as_str().expect("tenantId");
+    let user_id = body["userId"].as_str().expect("userId");
+
+    let store = app.store();
+    let (name, tenant_of_user, email, role): (String, String, String, String) = store
+        .connection()
+        .query_row(
+            "SELECT t.name, u.tenant_id, u.email, u.role \
+             FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.id = ?1",
+            [user_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .expect("the owner row exists");
+    assert_eq!(name, "Acme", "the tenant name is trimmed");
+    assert_eq!(tenant_of_user, tenant_id);
+    assert_eq!(email, "owner@example.com");
+    assert_eq!(role, "owner");
+}
+
+#[tokio::test]
+async fn register_rejects_invalid_input() {
+    let app = test_app();
+    for (tenant, email, password) in [
+        ("   ", "owner@example.com", PASSWORD),
+        ("Acme", "no-at-sign", PASSWORD),
+        ("Acme", "owner@example.com", "too short"),
+    ] {
+        let response = register(&app.router, tenant, email, password).await;
+        assert_eq!(
+            response.status(),
+            StatusCode::BAD_REQUEST,
+            "{tenant:?} {email:?} {password:?}"
+        );
+    }
+    // Nothing was written by a rejected registration.
+    let tenants: i64 = app
+        .store()
+        .connection()
+        .query_row("SELECT COUNT(*) FROM tenants", [], |row| row.get(0))
+        .expect("count");
+    assert_eq!(tenants, 0);
+}
+
+#[tokio::test]
+async fn a_wrong_password_is_unauthorized_and_counts_the_attempt() {
+    let app = test_app();
+    register_owner(&app, "Acme", "owner@example.com").await;
+
+    let response = login(
+        &app.router,
+        "Acme",
+        "owner@example.com",
+        "wrong password",
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        json_body(response).await,
+        json!({ "error": "invalid credentials" })
+    );
+
+    let attempts = |store: &AuthStore| -> i64 {
+        store
+            .connection()
+            .query_row(
+                "SELECT count FROM login_attempts WHERE ip = 'unknown' AND email = 'owner@example.com'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("attempts row")
+    };
+    assert_eq!(attempts(&app.store()), 1);
+
+    let response = login(
+        &app.router,
+        "Acme",
+        "owner@example.com",
+        "wrong password",
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(attempts(&app.store()), 2, "each failure increments the row");
+}
+
+#[tokio::test]
+async fn an_unknown_tenant_is_the_same_401_as_a_wrong_password() {
+    let app = test_app();
+    register_owner(&app, "Acme", "owner@example.com").await;
+
+    let response = login(&app.router, "Nobody", "owner@example.com", PASSWORD, None).await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        json_body(response).await,
+        json!({ "error": "invalid credentials" }),
+        "no user enumeration: the body never says the tenant is unknown"
+    );
+}
+
+#[tokio::test]
+async fn the_sixth_failed_login_is_rate_limited_with_retry_after() {
+    let app = test_app();
+    register_owner(&app, "Acme", "owner@example.com").await;
+    let ip = Some("203.0.113.9");
+
+    for attempt in 1..=5 {
+        let response = login(&app.router, "Acme", "owner@example.com", "wrong", ip).await;
+        assert_eq!(
+            response.status(),
+            StatusCode::UNAUTHORIZED,
+            "attempt {attempt}"
+        );
+    }
+
+    let sixth = login(&app.router, "Acme", "owner@example.com", "wrong", ip).await;
+    assert_eq!(sixth.status(), StatusCode::TOO_MANY_REQUESTS);
+    let retry_after: u64 = sixth
+        .headers()
+        .get(RETRY_AFTER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse().ok())
+        .expect("a numeric Retry-After header");
+    assert!((1..=900).contains(&retry_after), "{retry_after}");
+
+    // The limit is checked before the password: even the right one is refused.
+    let correct = login(&app.router, "Acme", "owner@example.com", PASSWORD, ip).await;
+    assert_eq!(correct.status(), StatusCode::TOO_MANY_REQUESTS);
+
+    // Another address is a different bucket.
+    let other = login(
+        &app.router,
+        "Acme",
+        "owner@example.com",
+        "wrong",
+        Some("198.51.100.7"),
+    )
+    .await;
+    assert_eq!(other.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_successful_login_clears_the_attempts_and_returns_a_token() {
+    let app = test_app();
+    register_owner(&app, "Acme", "owner@example.com").await;
+
+    for _ in 0..2 {
+        let response = login(&app.router, "Acme", "owner@example.com", "wrong", None).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+    let response = login(&app.router, "Acme", "owner@example.com", PASSWORD, None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = json_body(response).await;
+    let token = body["token"].as_str().expect("token");
+    assert!(token.starts_with(sessions::TOKEN_PREFIX));
+    assert_eq!(body["role"], "owner");
+
+    let store = app.store();
+    let attempts: i64 = store
+        .connection()
+        .query_row("SELECT COUNT(*) FROM login_attempts", [], |row| row.get(0))
+        .expect("count");
+    assert_eq!(attempts, 0, "a success clears the window");
+    let stored: i64 = store
+        .connection()
+        .query_row(
+            "SELECT COUNT(*) FROM sessions WHERE token_hash = ?1",
+            [sessions::hash_token(token)],
+            |row| row.get(0),
+        )
+        .expect("count");
+    assert_eq!(stored, 1, "only the token hash is stored");
+}
+
+#[tokio::test]
+async fn login_resolves_the_tenant_by_id_or_name() {
+    let app = test_app();
+    let (tenant_id, _) = register_owner(&app, "Acme", "owner@example.com").await;
+
+    let by_name = login(&app.router, "Acme", "owner@example.com", PASSWORD, None).await;
+    assert_eq!(by_name.status(), StatusCode::OK);
+    let by_id = login(&app.router, &tenant_id, "owner@example.com", PASSWORD, None).await;
+    assert_eq!(by_id.status(), StatusCode::OK);
+}
+
+/// Registers and logs in through the public API, returning the session token.
+async fn login_owner(app: &TestApp) -> String {
+    register_owner(app, "Acme", "owner@example.com").await;
+    let response = login(&app.router, "Acme", "owner@example.com", PASSWORD, None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = json_body(response).await;
+    body["token"].as_str().expect("token").to_owned()
+}
+
+#[tokio::test]
+async fn me_returns_the_identity_of_the_session() {
+    let app = test_app();
+    let (tenant_id, user_id) = register_owner(&app, "Acme", "owner@example.com").await;
+    let response = login(&app.router, "Acme", "owner@example.com", PASSWORD, None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let token = json_body(response).await["token"]
+        .as_str()
+        .expect("token")
+        .to_owned();
+
+    let router = app.router_with_gateway_token(&token);
+    let response = router
+        .oneshot(bearer_request("GET", "/v1/auth/me", &token))
+        .await
+        .expect("me should respond");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = json_body(response).await;
+    assert_eq!(body["userId"], user_id.as_str());
+    assert_eq!(body["tenantId"], tenant_id.as_str());
+    assert_eq!(body["tenantName"], "Acme");
+    assert_eq!(body["email"], "owner@example.com");
+    assert_eq!(body["role"], "owner");
+}
+
+#[tokio::test]
+async fn logout_revokes_the_session_and_me_then_fails() {
+    let app = test_app();
+    let token = login_owner(&app).await;
+    let router = app.router_with_gateway_token(&token);
+
+    let response = router
+        .clone()
+        .oneshot(bearer_request("POST", "/v1/auth/logout", &token))
+        .await
+        .expect("logout should respond");
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    let response = router
+        .oneshot(bearer_request("GET", "/v1/auth/me", &token))
+        .await
+        .expect("me should respond");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn me_without_a_token_is_unauthorized() {
+    let app = test_app();
+    let request = Request::builder()
+        .uri("/v1/auth/me")
+        .header(AUTHORIZATION, "Bearer gateway-secret")
+        .body(Body::empty())
+        .expect("request should build");
+    let response = app
+        .router
+        .oneshot(request)
+        .await
+        .expect("me should respond");
+    assert_eq!(
+        response.status(),
+        StatusCode::UNAUTHORIZED,
+        "the shared token is not a session token"
+    );
+}
