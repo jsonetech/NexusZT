@@ -1,0 +1,24 @@
+{
+  "id": "seal.form",
+  "capability": "attestation.seal",
+  "titleKey": "widget.seal.title",
+  "category": "action",
+  "defaultSize": { "w": 8, "h": 8 },
+  "minSize": { "w": 4, "h": 6 },
+  "roles": ["Owner", "Operator"],
+  "data": [
+    { "source": "profile.active", "refresh": "on-mount" }
+  ],
+  "actions": ["receipt.seal"],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "schemaId": { "type": "string" },
+      "submitLabelKey": { "type": "string" },
+      "showAdvanced": { "type": "boolean" }
+    },
+    "additionalProperties": false
+  },
+  "states": ["empty", "loading", "error", "data"],
+  "telemetry": ["render_ms", "data_ms", "action_click"]
+}

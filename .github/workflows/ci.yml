@@ -102,6 +102,11 @@ jobs:
           node --version
           node --test tests/ui/*.test.mjs
 
+      # ui/registry.json is generated from ui/widgets/*/manifest.json: fail when
+      # the committed file is not exactly what the generator produces.
+      - name: Widget registry is up to date
+        run: node scripts/ui/build-registry.mjs --check
+
       # The bridge instantiates the module with no imports and calls its exports by name.
       - name: Shape of the committed WebAssembly module
         run: node scripts/ci/check_wasm_abi.mjs

@@ -1,0 +1,21 @@
+{
+  "id": "admin.profile",
+  "capability": "admin.profile",
+  "titleKey": "widget.admin_profile.title",
+  "category": "admin",
+  "defaultSize": { "w": 6, "h": 5 },
+  "minSize": { "w": 4, "h": 4 },
+  "roles": ["Owner"],
+  "data": [
+    { "source": "profile.active", "refresh": "on-mount" },
+    { "source": "profile.catalog", "refresh": "on-mount" }
+  ],
+  "actions": ["profile.change", "layout.edit"],
+  "configSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "states": ["empty", "loading", "error", "data"],
+  "telemetry": ["render_ms", "data_ms", "action_click"]
+}

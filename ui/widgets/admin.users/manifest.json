@@ -1,0 +1,23 @@
+{
+  "id": "admin.users",
+  "capability": "admin.users",
+  "titleKey": "widget.admin_users.title",
+  "category": "admin",
+  "defaultSize": { "w": 8, "h": 6 },
+  "minSize": { "w": 4, "h": 4 },
+  "roles": ["Owner"],
+  "data": [
+    { "source": "users.list", "refresh": "on-action" }
+  ],
+  "actions": [],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "allowRoleChange": { "type": "boolean" }
+    },
+    "additionalProperties": false
+  },
+  "states": ["empty", "loading", "error", "data"],
+  "telemetry": ["render_ms", "data_ms"],
+  "piiFields": ["email"]
+}

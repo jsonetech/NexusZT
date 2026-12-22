@@ -68,6 +68,14 @@ pub const ROUTE_ROLES: &[(&str, &[Role])] = &[
     ("PATCH /admin/authn/users/{id}", OWNER_ONLY),
     ("POST /admin/authn/users/{id}/revoke-sessions", OWNER_ONLY),
     ("GET /v1/tenant/keys", OWNER_ONLY),
+    ("GET /v1/profile", ANY_ROLE),
+    ("GET /v1/profile/catalog", ANY_ROLE),
+    ("PUT /admin/tenants/{id}/profile", OWNER_ONLY),
+    ("GET /v1/ui/layout", ANY_ROLE),
+    ("PUT /v1/ui/layout", ANY_ROLE),
+    ("POST /v1/ui/layout/reset", ANY_ROLE),
+    ("GET /v1/ui/layout/export", ANY_ROLE),
+    ("PUT /v1/ui/layout/import", ANY_ROLE),
 ];
 
 /// Authenticates `Authorization: Bearer nxs_...` and inserts the resolved

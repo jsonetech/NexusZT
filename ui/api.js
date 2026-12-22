@@ -117,6 +117,19 @@ export async function submitReviewChoice(id, choice) {
   });
 }
 
+/** Seals one attestation; the gateway signs and chains it. */
+export async function sealReceipt(kindCode, payload) {
+  return gwRequest("/v1/acp/receipt", {
+    method: "POST",
+    body: JSON.stringify({ kind_code: kindCode, payload }),
+  });
+}
+
+/** The stored Ed25519 audit receipts. */
+export async function listReceipts() {
+  return gwRequest("/admin/acp/receipts");
+}
+
 export async function registerAccount(tenantName, email, password) {
   return gwRequest("/v1/auth/register", {
     method: "POST",
@@ -168,4 +181,50 @@ export async function revokeTenantUserSessions(id) {
 
 export async function getTenantKeys() {
   return gwRequest("/v1/tenant/keys");
+}
+
+export async function getProfile() {
+  return gwRequest("/v1/profile");
+}
+
+export async function getProfileCatalog() {
+  return gwRequest("/v1/profile/catalog");
+}
+
+export async function setTenantProfile(tenantId, profileId) {
+  return gwRequest(`/admin/tenants/${encodeURIComponent(tenantId)}/profile`, {
+    method: "PUT",
+    body: JSON.stringify({ profile_id: profileId }),
+  });
+}
+
+/** The resolved UI layout (user > role > profile) and where it came from. */
+export async function getUiLayout({ profileId, breakpoint } = {}) {
+  const params = new URLSearchParams();
+  if (profileId) params.set("profile_id", profileId);
+  if (breakpoint) params.set("breakpoint", breakpoint);
+  const query = params.toString();
+  return gwRequest("/v1/ui/layout" + (query ? `?${query}` : ""));
+}
+
+/** Saves the layout; the gateway validates it before persisting. */
+export async function saveUiLayout(layout) {
+  return gwRequest("/v1/ui/layout", { method: "PUT", body: JSON.stringify(layout) });
+}
+
+/** Drops the saved layout (one breakpoint, or all when omitted). */
+export async function resetUiLayout(breakpoint) {
+  const query = breakpoint ? `?breakpoint=${encodeURIComponent(breakpoint)}` : "";
+  return gwRequest("/v1/ui/layout/reset" + query, { method: "POST" });
+}
+
+/** Exports the resolved layout as a portable, versioned document. */
+export async function exportUiLayout(breakpoint) {
+  const query = breakpoint ? `?breakpoint=${encodeURIComponent(breakpoint)}` : "";
+  return gwRequest("/v1/ui/layout/export" + query);
+}
+
+/** Imports an exported layout; the gateway re-validates it for this user. */
+export async function importUiLayout(layout) {
+  return gwRequest("/v1/ui/layout/import", { method: "PUT", body: JSON.stringify(layout) });
 }

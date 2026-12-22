@@ -1,0 +1,80 @@
+# Industry profile: EU AI Act / high-risk system.
+#
+# This is data, not code (blueprint B2.2): the gateway validates every
+# cross-reference at load (capability, widget, receipt kind, schema id,
+# vocabulary key) and the UI composes itself from it. It must stay free of
+# implementation details and never gain a branch of its own in code.
+
+id = "ai-act"
+name = "EU AI Act / high-risk system"
+version = 1
+
+# Label substitution for the UI. Keys are generic UI keys (blueprint UI §6.1),
+# never industry names; only the values are industry text.
+[vocabulary]
+receipt = "Decision record"
+verifier = "Auditor"
+"seal.action" = "Record model decision"
+"history.title" = "Decision history"
+"nav.seal" = "Record"
+"nav.history" = "History"
+"nav.verify" = "Verify"
+"nav.export" = "Export"
+
+# Registration wizard decision tree: the answers choose profile and role.
+[[questions]]
+id = "what"
+text = "What do you record?"
+choices = ["model_decision", "human_oversight", "training_data"]
+
+[[questions]]
+id = "who_verifies"
+text = "Who verifies your records?"
+choices = ["auditor", "regulator", "customer"]
+
+# The closed capability enum (blueprint §4.2) this profile enables.
+[capabilities]
+items = [
+  "attestation.seal",
+  "attestation.history",
+  "bundle.export",
+  "bundle.verify",
+  "audit.export",
+]
+
+[ui]
+# Schema a widget defaults to when it does not name one ($profile.primarySchema).
+primary_schema = "ai-act.decision.v1"
+# Home composition: widget ids of the v1 catalog, optionally bound to a schema.
+home = [
+  { widget = "seal.form", schema_id = "ai-act.decision.v1" },
+  "history.table",
+  "verify.upload",
+  "export.button",
+]
+# Sidebar navigation: one entry per enabled capability.
+nav = [
+  { capability = "attestation.seal", label_key = "nav.seal" },
+  { capability = "attestation.history", label_key = "nav.history" },
+  { capability = "bundle.verify", label_key = "nav.verify" },
+  { capability = "audit.export", label_key = "nav.export" },
+]
+
+# Payload schemas of this profile. `kind_code` is a nexus-acp ReceiptKind
+# wire code (1 = decision).
+[[payload_schemas]]
+id = "ai-act.decision.v1"
+kind_code = 1
+fields = [
+  { name = "model_decision_id", type = "string", required = true, max_len = 64 },
+  { name = "system_id", type = "string", required = true, max_len = 64 },
+  { name = "risk_class", type = "enum", required = true, values = ["high", "limited", "minimal"] },
+  { name = "human_reviewed", type = "bool", required = true },
+]
+
+# Regulatory traceability: which rule maps to which sealed evidence.
+[[compliance_map]]
+rule = "EU AI Act Art. 12 (record-keeping)"
+kind_code = 1
+schema_id = "ai-act.decision.v1"
+fields = ["model_decision_id", "risk_class"]

@@ -1,0 +1,24 @@
+{
+  "id": "history.timeline",
+  "capability": "attestation.history",
+  "titleKey": "widget.history_timeline.title",
+  "category": "data",
+  "defaultSize": { "w": 6, "h": 6 },
+  "minSize": { "w": 4, "h": 4 },
+  "roles": ["Owner", "Operator", "Verifier", "Auditor"],
+  "data": [
+    { "source": "receipts.list", "params": { "limit": 50 }, "refresh": "on-action" }
+  ],
+  "actions": ["receipt.open"],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "groupBy": { "type": "string", "enum": ["day", "schema"] },
+      "limit": { "type": "integer", "minimum": 10, "maximum": 200 }
+    },
+    "additionalProperties": false
+  },
+  "states": ["empty", "loading", "error", "data"],
+  "telemetry": ["render_ms", "data_ms", "action_click"],
+  "piiFields": ["payload"]
+}

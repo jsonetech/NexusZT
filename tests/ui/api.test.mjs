@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { METRICS, clearSession, encodeBase64Utf8, getTenantKeys, gwRequest, loadSession, loadSettings, parsePrometheusMetrics, saveSession, saveSettings } from "../../ui/api.js";
+import { METRICS, clearSession, encodeBase64Utf8, exportUiLayout, getTenantKeys, getUiLayout, gwRequest, importUiLayout, listReceipts, loadSession, loadSettings, parsePrometheusMetrics, resetUiLayout, saveSession, saveSettings, saveUiLayout, sealReceipt } from "../../ui/api.js";
 import { installBrowser, reply } from "./browser.mjs";
 
 // ---------------------------------------------------------------- settings
@@ -124,6 +124,36 @@ test("getTenantKeys calls the tenant keys route", async () => {
   const res = await getTenantKeys();
   assert.equal(calls[0].url, "http://127.0.0.1:3002/v1/tenant/keys");
   assert.equal(res.json.kid, "abcdef");
+});
+
+test("the receipt helpers call their gateway routes", async () => {
+  const { calls } = installBrowser({ respond: () => reply(200, { ok: true }) });
+  await sealReceipt(3, { note: "reviewed" });
+  assert.equal(calls[0].url, "http://127.0.0.1:3002/v1/acp/receipt");
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(calls[0].init.body, '{"kind_code":3,"payload":{"note":"reviewed"}}');
+  await listReceipts();
+  assert.equal(calls[1].url, "http://127.0.0.1:3002/admin/acp/receipts");
+});
+
+test("the layout helpers call their gateway routes", async () => {
+  const { calls } = installBrowser({ respond: () => reply(200, { source: "profile" }) });
+  await getUiLayout();
+  assert.equal(calls[0].url, "http://127.0.0.1:3002/v1/ui/layout");
+  await getUiLayout({ profileId: "haccp", breakpoint: "tablet" });
+  assert.equal(calls[1].url, "http://127.0.0.1:3002/v1/ui/layout?profile_id=haccp&breakpoint=tablet");
+  await saveUiLayout({ layoutVersion: 1, breakpoint: "desktop", widgets: [] });
+  assert.equal(calls[2].url, "http://127.0.0.1:3002/v1/ui/layout");
+  assert.equal(calls[2].init.method, "PUT");
+  assert.equal(calls[2].init.body, '{"layoutVersion":1,"breakpoint":"desktop","widgets":[]}');
+  await resetUiLayout("mobile");
+  assert.equal(calls[3].url, "http://127.0.0.1:3002/v1/ui/layout/reset?breakpoint=mobile");
+  assert.equal(calls[3].init.method, "POST");
+  await exportUiLayout();
+  assert.equal(calls[4].url, "http://127.0.0.1:3002/v1/ui/layout/export");
+  await importUiLayout({ layoutVersion: 1, breakpoint: "desktop", widgets: [] });
+  assert.equal(calls[5].url, "http://127.0.0.1:3002/v1/ui/layout/import");
+  assert.equal(calls[5].init.method, "PUT");
 });
 
 test("gwRequest labels a body as JSON unless the caller said otherwise", async () => {

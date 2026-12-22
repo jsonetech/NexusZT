@@ -1,5 +1,9 @@
-import { METRICS, ackReviewItem, clearSession, encodeBase64Utf8, getAcpPosture, getIdentity, getReviewQueue, getTenantKeys, gwRequest, listTenantUsers, loadSession, loadSettings, login, logout, parsePrometheusMetrics, registerAccount, revokeTenantUserSessions, saveSession, saveSettings, submitReviewChoice, updateTenantUser } from "./api.js";
+import { METRICS, ackReviewItem, clearSession, encodeBase64Utf8, getAcpPosture, getIdentity, getProfile, getReviewQueue, getTenantKeys, gwRequest, listReceipts, listTenantUsers, loadSession, loadSettings, login, logout, parsePrometheusMetrics, registerAccount, revokeTenantUserSessions, saveSession, saveSettings, sealReceipt, submitReviewChoice, updateTenantUser } from "./api.js";
+import { mountWidgetHome } from "./layout/home.js";
 import { arbitrateOfflineWasm } from "./wasm_bridge.js";
+import { closeReceipts, openReceipts } from "./widgets/history.table/render.js";
+import { createWidgetRenderers } from "./widgets/renderers.js";
+import { sealAttestation } from "./widgets/seal.form/render.js";
 
 const $ = (id) => document.getElementById(id);
 const tauriInvoke = window.__TAURI__?.core?.invoke || null;
@@ -152,6 +156,100 @@ function switchView(viewId, label) {
   });
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${viewId}`));
   $("view-heading").textContent = label || viewId;
+}
+
+/* Widget home: a tenant with an active profile gets the shell + layout grid as
+ * its home. A tenant without one (profile = null) gets the legacy home: the
+ * migrated sections composed through the same shell and grid, while every
+ * other view of this file keeps working unchanged. */
+
+let widgetHome = null;
+
+/* The legacy top nav gets a Home entry while the widget home is mounted, so
+ * leaving it is never a one-way trip. */
+function ensureHomeNav() {
+  if ($("nav-home")) return;
+  const nav = document.querySelector(".kk-zone-nav");
+  if (!nav) return;
+  const collar = document.createElement("span");
+  collar.className = "kk-nav-collar";
+  collar.id = "nav-home-collar";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "kk-liquid-metal-btn kk-liquid-metal-btn--nav nav-btn";
+  button.id = "nav-home";
+  button.dataset.view = "home";
+  const socket = document.createElement("span");
+  socket.className = "kk-nav-glyph-socket";
+  socket.setAttribute("aria-hidden", "true");
+  const glyph = document.createElement("span");
+  glyph.className = "kk-glyph-icon";
+  glyph.textContent = "⌂";
+  socket.appendChild(glyph);
+  const label = document.createElement("span");
+  label.className = "font-headline";
+  label.textContent = "Home";
+  button.append(socket, label);
+  button.addEventListener("click", () => switchView("home", "Home"));
+  collar.appendChild(button);
+  nav.appendChild(collar);
+}
+
+function removeHomeNav() {
+  $("nav-home-collar")?.remove();
+}
+
+async function initWidgetHome() {
+  if (widgetHome || !$("view-home")) return;
+  let answer;
+  try {
+    answer = await getProfile();
+  } catch {
+    return;
+  }
+  if (!answer.ok || !answer.json) return;
+  // profile = null (the gateway's legacy answer) still gets a home: the
+  // migrated sections as the legacy layout.
+  const legacy = Boolean(answer.json.legacy) || !answer.json.profile;
+  widgetHome = mountWidgetHome({
+    host: $("view-home"),
+    legacy,
+    profile: legacy ? null : answer.json.profile,
+    profileId: legacy ? null : answer.json.profileId,
+    identity: loadSession().identity,
+    renderers: createWidgetRenderers(),
+    api: { sealReceipt, listReceipts },
+    onSwitchView: (viewId, label) => switchView(viewId, label),
+    onLogout: submitLogout,
+    onSettings: () => $("open-settings-btn")?.click(),
+  });
+  const mounted = await widgetHome.refresh();
+  const home = widgetHome;
+  if (!home) return; // destroyed while loading (sign-out)
+  if (!loadSession().token && !loadSettings().bearerToken) {
+    // Signed out while the layout was loading: discard the late mount.
+    home.destroy();
+    widgetHome = null;
+    return;
+  }
+  if (mounted) {
+    ensureHomeNav();
+    // A legacy tenant keeps its current landing view; Home is one click away.
+    if (!legacy) switchView("home", "Home");
+  } else {
+    home.destroy();
+    widgetHome = null;
+  }
+}
+
+function destroyWidgetHome() {
+  const onHome = $("view-home")?.classList.contains("active");
+  if (widgetHome) {
+    widgetHome.destroy();
+    widgetHome = null;
+  }
+  removeHomeNav();
+  if (onHome) switchView("login", "Sign in");
 }
 
 // 100% Port of SpecularLightingService v5 (computeNwSpecular + 0.12 lerp rAF) + [appTilt]
@@ -1089,6 +1187,7 @@ async function submitLogin(event) {
     if ($("login-password")) $("login-password").value = "";
     await loadIdentity();
     refreshAll();
+    initWidgetHome();
   } catch (err) {
     setLoginState("error", `NETWORK_ERROR - ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -1105,6 +1204,7 @@ async function submitLogout() {
   clearSession();
   renderSession(null);
   setLoginState("empty");
+  destroyWidgetHome();
   if (btn) btn.disabled = false;
   refreshAll();
 }
@@ -1219,6 +1319,7 @@ async function finishRegistration() {
     if (loginRes.ok && loginRes.json?.token) {
       saveSession(loginRes.json.token, loginRes.json);
       await loadIdentity();
+      initWidgetHome();
       outcome = `Tenant created (${created.tenantId || "id unknown"}). Signed in as ${email}.`;
     } else {
       outcome = `Tenant created (${created.tenantId || "id unknown"}). Sign in with your email and password.`;
@@ -1444,19 +1545,12 @@ function wireEvents() {
     if (pre) pre.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
   });
 
-  $("acp-receipt-append-btn")?.addEventListener("click", async () => {
-    const pre = $("acp-verify-pre");
-    const kind = Number($("acp-receipt-kind")?.value ?? 1);
-    let payload;
-    try {
-      payload = JSON.parse($("acp-receipt-payload")?.value || "{}");
-    } catch {
-      if (pre) pre.textContent = "Invalid JSON: the payload must be one JSON object.";
-      return;
-    }
-    const res = await gwRequest("/v1/acp/receipt", { method: "POST", body: JSON.stringify({ kind_code: kind, payload }) });
-    if (pre) pre.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
-  });
+  $("acp-receipt-append-btn")?.addEventListener("click", () =>
+    sealAttestation(
+      { kind: $("acp-receipt-kind"), payload: $("acp-receipt-payload"), output: $("acp-verify-pre") },
+      { sealReceipt },
+    ),
+  );
 
   $("landmark-btn")?.addEventListener("click", async () => {
     const pre = $("landmark-pre");
@@ -1548,13 +1642,12 @@ function wireEvents() {
       alert(`Invalid acp.json: ${err}`);
     }
   });
-  $("acp-receipts-btn").addEventListener("click", async () => {
-    $("acp-receipts-pre").textContent = "Loading receipts...";
-    $("acp-receipts-dialog").showModal();
-    const res = await gwRequest("/admin/acp/receipts");
-    $("acp-receipts-pre").textContent = res.ok && res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
-  });
-  $("acp-receipts-close").addEventListener("click", () => $("acp-receipts-dialog").close());
+  $("acp-receipts-btn").addEventListener("click", () =>
+    openReceipts({ dialog: $("acp-receipts-dialog"), output: $("acp-receipts-pre") }, { listReceipts }),
+  );
+  $("acp-receipts-close").addEventListener("click", () =>
+    closeReceipts({ dialog: $("acp-receipts-dialog") }),
+  );
 
   $("acp-trace-btn")?.addEventListener("click", async () => {
     const tid = $("acp-trace-id")?.value?.trim() || "";
@@ -1704,6 +1797,7 @@ applyMaterial(localStorage.getItem("nexus_zt_material") || "carbon-3k");
 wireEvents();
 renderPasswordMeter();
 loadIdentity();
+initWidgetHome();
 initOpticalPhysics();
 initDesktopControls();
 initExperimentalBrowserApis();
