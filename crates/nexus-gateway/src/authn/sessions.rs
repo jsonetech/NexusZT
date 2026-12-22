@@ -5,11 +5,17 @@
 //! database, so the sessions table never holds a usable token: presenting a
 //! token is checked by hashing it and looking up the digest.
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use argon2::password_hash::rand_core::{OsRng, RngCore};
+use nexus_acp_wire::format_rfc3339_utc;
 use sha2::{Digest, Sha256};
 
 /// Prefix of every session token.
 pub const TOKEN_PREFIX: &str = "nxs_";
+
+/// Default lifetime of an idle session, in seconds (24 hours).
+pub const DEFAULT_TTL_SECS: u64 = 24 * 60 * 60;
 
 /// Random bytes in a token (64 hex characters after the prefix).
 const TOKEN_BYTES: usize = 32;
@@ -52,6 +58,30 @@ pub fn hash_token(token: &str) -> String {
 #[must_use]
 pub fn generate_id() -> String {
     random_hex(ID_BYTES)
+}
+
+/// Seconds since the Unix epoch (0 for a clock set before 1970).
+#[must_use]
+pub fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
+/// Canonical UTC RFC 3339 timestamp for the current second.
+///
+/// Every timestamp written to the sessions table uses this form, which is
+/// what makes the lexical comparisons in SQL chronological.
+#[must_use]
+pub fn now_rfc3339() -> String {
+    format_rfc3339_utc(unix_now())
+}
+
+/// Expiry of a session active at `now_secs`: one idle [`DEFAULT_TTL_SECS`]
+/// later, in the canonical form the sessions table compares lexically.
+#[must_use]
+pub fn expires_at(now_secs: u64) -> String {
+    format_rfc3339_utc(now_secs.saturating_add(DEFAULT_TTL_SECS))
 }
 
 #[cfg(test)]
@@ -98,5 +128,19 @@ mod tests {
         assert_eq!(id.len(), ID_BYTES * 2);
         assert!(is_lowercase_hex(&id));
         assert_ne!(id, generate_id());
+    }
+
+    #[test]
+    fn expiry_is_the_idle_ttl_after_now() {
+        let now = 1_781_222_400;
+        assert_eq!(
+            expires_at(now),
+            nexus_acp_wire::format_rfc3339_utc(now + DEFAULT_TTL_SECS)
+        );
+        assert_eq!(
+            expires_at(u64::MAX),
+            nexus_acp_wire::format_rfc3339_utc(u64::MAX),
+            "the TTL saturates instead of overflowing"
+        );
     }
 }

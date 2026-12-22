@@ -111,3 +111,30 @@ export async function logout() {
 export async function getIdentity() {
   return gwRequest("/v1/auth/me");
 }
+
+export async function listTenantUsers() {
+  return gwRequest("/admin/authn/users");
+}
+
+export async function createTenantUser(email, password, role) {
+  return gwRequest("/admin/authn/users", {
+    method: "POST",
+    body: JSON.stringify({ email, password, role }),
+  });
+}
+
+export async function updateTenantUser(id, { role, disabled } = {}) {
+  const body = {};
+  if (role !== undefined) body.role = role;
+  if (disabled !== undefined) body.disabled = disabled;
+  return gwRequest(`/admin/authn/users/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function revokeTenantUserSessions(id) {
+  return gwRequest(`/admin/authn/users/${encodeURIComponent(id)}/revoke-sessions`, {
+    method: "POST",
+  });
+}

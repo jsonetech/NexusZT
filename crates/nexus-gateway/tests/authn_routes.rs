@@ -1,5 +1,6 @@
 //! Integration tests for the multi-tenant authentication routes
-//! (`/v1/auth/register|login|logout|me`) and the login rate limit.
+//! (`/v1/auth/register|login|logout|me`), the login rate limit, and the
+//! session middleware with its role matrix.
 
 use std::path::PathBuf;
 
@@ -9,14 +10,22 @@ use axum::{
         header::{AUTHORIZATION, CONTENT_TYPE, RETRY_AFTER},
         Request, StatusCode,
     },
+    middleware,
     response::Response,
+    routing::get,
     Router,
 };
 use nexus_core::config::{AuthnConfig, Config};
 use nexus_gateway::{
-    authn::{sessions, store::AuthStore},
+    authn::{
+        context::{require_role, session_auth},
+        roles::Role,
+        sessions,
+        store::AuthStore,
+    },
     build_router, AppState,
 };
+use rusqlite::params;
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
@@ -42,10 +51,10 @@ impl TestApp {
 
     /// A router whose shared bearer token is `token`.
     ///
-    /// Until U4 unifies the legacy token and the session token in one
-    /// middleware, `logout` and `me` sit behind the shared bearer middleware
-    /// *and* read the session token from the same header, so the tests serve a
-    /// router that accepts the session token as the shared one too.
+    /// `logout` and `me` sit behind the shared bearer middleware *and* read
+    /// the session token from the same header, so the tests serve a router
+    /// that accepts the session token as the shared one too (the legacy
+    /// middleware is unchanged by design).
     fn router_with_gateway_token(&self, token: &str) -> Router {
         let mut config = Config::default();
         config.gateway.token = token.to_owned();
@@ -53,6 +62,17 @@ impl TestApp {
             database: Some(self.path.clone()),
         });
         build_router(AppState::new(config))
+    }
+
+    /// Application state over the same database, for routers built around
+    /// individual middleware.
+    fn state(&self) -> AppState {
+        let mut config = Config::default();
+        config.gateway.token = "gateway-secret".to_owned();
+        config.authn = Some(AuthnConfig {
+            database: Some(self.path.clone()),
+        });
+        AppState::new(config)
     }
 }
 
@@ -419,5 +439,245 @@ async fn me_without_a_token_is_unauthorized() {
         response.status(),
         StatusCode::UNAUTHORIZED,
         "the shared token is not a session token"
+    );
+    assert_eq!(
+        json_body(response).await,
+        json!({ "error": "unauthorized" })
+    );
+}
+
+/// Expiry far beyond the test clock: a session seeded with it is live.
+const FAR_FUTURE: &str = "2999-01-01T00:00:00Z";
+/// Creation timestamp of seeded rows.
+const CREATED: &str = "2026-01-01T00:00:00Z";
+
+/// Seeds one tenant, one user with `role`, and a live session for it,
+/// returning the plaintext session token.
+fn seed_session(store: &AuthStore, tenant: &str, user: &str, email: &str, role: &str) -> String {
+    let conn = store.connection();
+    conn.execute(
+        "INSERT INTO tenants (id, name, created_at) VALUES (?1, ?1, ?2) \
+         ON CONFLICT(id) DO NOTHING",
+        [tenant, CREATED],
+    )
+    .expect("insert tenant");
+    conn.execute(
+        "INSERT INTO users (id, tenant_id, email, password_hash, role, created_at) \
+         VALUES (?1, ?2, ?3, 'hash', ?4, ?5)",
+        params![user, tenant, email, role, CREATED],
+    )
+    .expect("insert user");
+    let token = sessions::generate_token();
+    store
+        .create_session(user, &sessions::hash_token(&token), CREATED, FAR_FUTURE)
+        .expect("create session");
+    token
+}
+
+/// The session row id behind `token`.
+fn session_id(store: &AuthStore, token: &str) -> String {
+    store
+        .connection()
+        .query_row(
+            "SELECT id FROM sessions WHERE token_hash = ?1",
+            [sessions::hash_token(token)],
+            |row| row.get(0),
+        )
+        .expect("session row")
+}
+
+/// Roles admitted by the test-only guarded route.
+const OWNER_ONLY: &[Role] = &[Role::Owner];
+
+/// A minimal router carrying only the session middleware and an
+/// Owner-guarded route.
+fn owner_only_router(state: AppState) -> Router {
+    Router::new()
+        .route("/owner-only", get(|| async { StatusCode::OK }))
+        .route_layer(middleware::from_fn(require_role(OWNER_ONLY)))
+        .layer(middleware::from_fn_with_state(state, session_auth))
+}
+
+#[tokio::test]
+async fn a_request_without_a_token_is_unauthorized() {
+    let app = test_app();
+    let request = Request::builder()
+        .uri("/v1/auth/me")
+        .body(Body::empty())
+        .expect("request should build");
+    let response = app
+        .router
+        .oneshot(request)
+        .await
+        .expect("me should respond");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_token_without_the_session_prefix_is_unauthorized() {
+    let app = test_app();
+    for token in ["not-a-session-token", "nxs_not-a-real-token"] {
+        let router = app.router_with_gateway_token(token);
+        let response = router
+            .oneshot(bearer_request("GET", "/v1/auth/me", token))
+            .await
+            .expect("me should respond");
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{token}");
+        assert_eq!(
+            json_body(response).await,
+            json!({ "error": "unauthorized" }),
+            "{token}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_expired_session_is_unauthorized() {
+    let app = test_app();
+    let store = app.store();
+    let token = seed_session(&store, "t1", "u1", "user@example.com", "owner");
+    store
+        .touch_session(&session_id(&store, &token), CREATED, "2000-01-01T00:00:00Z")
+        .expect("expire the session");
+
+    let router = app.router_with_gateway_token(&token);
+    let response = router
+        .oneshot(bearer_request("GET", "/v1/auth/me", &token))
+        .await
+        .expect("me should respond");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        json_body(response).await,
+        json!({ "error": "unauthorized" })
+    );
+}
+
+#[tokio::test]
+async fn a_revoked_session_is_unauthorized() {
+    let app = test_app();
+    let store = app.store();
+    let token = seed_session(&store, "t1", "u1", "user@example.com", "owner");
+    store
+        .revoke_session(&session_id(&store, &token), CREATED)
+        .expect("revoke");
+
+    let router = app.router_with_gateway_token(&token);
+    let response = router
+        .oneshot(bearer_request("GET", "/v1/auth/me", &token))
+        .await
+        .expect("me should respond");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_disabled_user_session_is_unauthorized() {
+    let app = test_app();
+    let store = app.store();
+    let token = seed_session(&store, "t1", "u1", "user@example.com", "owner");
+    store
+        .connection()
+        .execute("UPDATE users SET disabled = 1 WHERE id = 'u1'", [])
+        .expect("disable the user");
+
+    let router = app.router_with_gateway_token(&token);
+    let response = router
+        .oneshot(bearer_request("GET", "/v1/auth/me", &token))
+        .await
+        .expect("me should respond");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn me_returns_the_identity_the_middleware_resolved() {
+    let app = test_app();
+    let store = app.store();
+    let token = seed_session(&store, "beta", "u-aud", "auditor@example.com", "auditor");
+
+    let router = app.router_with_gateway_token(&token);
+    let response = router
+        .oneshot(bearer_request("GET", "/v1/auth/me", &token))
+        .await
+        .expect("me should respond");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = json_body(response).await;
+    assert_eq!(body["userId"], "u-aud");
+    assert_eq!(body["tenantId"], "beta");
+    assert_eq!(body["tenantName"], "beta");
+    assert_eq!(body["email"], "auditor@example.com");
+    assert_eq!(body["role"], "auditor");
+
+    // The accepted request touched the session: the seeded far-future expiry
+    // moved to one idle TTL from now.
+    let expires_at: String = store
+        .connection()
+        .query_row(
+            "SELECT expires_at FROM sessions WHERE token_hash = ?1",
+            [sessions::hash_token(&token)],
+            |row| row.get(0),
+        )
+        .expect("session row");
+    assert_ne!(expires_at, FAR_FUTURE);
+}
+
+#[tokio::test]
+async fn an_owner_only_route_forbids_an_auditor_and_admits_an_owner() {
+    let app = test_app();
+    let store = app.store();
+    let auditor = seed_session(&store, "t1", "u-aud", "auditor@example.com", "auditor");
+    let owner = seed_session(&store, "t1", "u-own", "owner@example.com", "owner");
+    let router = owner_only_router(app.state());
+
+    let response = router
+        .clone()
+        .oneshot(bearer_request("GET", "/owner-only", &auditor))
+        .await
+        .expect("owner-only should respond");
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(json_body(response).await, json!({ "error": "forbidden" }));
+
+    let response = router
+        .oneshot(bearer_request("GET", "/owner-only", &owner))
+        .await
+        .expect("owner-only should respond");
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn an_unknown_role_in_the_database_is_rejected_not_defaulted() {
+    let app = test_app();
+    let store = app.store();
+    let conn = store.connection();
+    // The schema CHECK refuses 'root'; ignore it to simulate a corrupted row.
+    conn.execute_batch("PRAGMA ignore_check_constraints = ON;")
+        .expect("ignore the CHECK constraint");
+    conn.execute(
+        "INSERT INTO tenants (id, name, created_at) VALUES ('t1', 't1', ?1)",
+        [CREATED],
+    )
+    .expect("insert tenant");
+    conn.execute(
+        "INSERT INTO users (id, tenant_id, email, password_hash, role, created_at) \
+         VALUES ('u1', 't1', 'user@example.com', 'hash', 'root', ?1)",
+        [CREATED],
+    )
+    .expect("insert a role outside the CHECK list");
+    let token = sessions::generate_token();
+    store
+        .create_session("u1", &sessions::hash_token(&token), CREATED, FAR_FUTURE)
+        .expect("create session");
+
+    let router = app.router_with_gateway_token(&token);
+    let response = router
+        .oneshot(bearer_request("GET", "/v1/auth/me", &token))
+        .await
+        .expect("me should respond");
+    assert_eq!(
+        response.status(),
+        StatusCode::UNAUTHORIZED,
+        "an unknown role is refused, not defaulted to a known one"
+    );
+    assert_eq!(
+        json_body(response).await,
+        json!({ "error": "unauthorized" })
     );
 }
