@@ -7,13 +7,17 @@
 // fixed string goes through the vocabulary (`ctx.vocab`: the profile's
 // `[vocabulary]`, then the generic system text of ui/shell/vocabulary.js).
 //
-// Sealing reuses the existing gateway API (`sealReceipt`, POST
-// /v1/acp/receipt) and follows §10.3: the button reads "Sealing" while the
-// symbol turns, then the face seats, the hash appears and the aria-live region
-// announces the sealed record. On failure there is no closing turn: the error
-// is written and the data stays in the form. A request that never reached the
-// gateway (a thrown fetch) is the offline state: the payload is queued on this
-// device and retried.
+// Sealing uses the typed record endpoint when the shell provides it
+// (`createRecord`, POST /v1/records): the schema id and its fields are
+// validated by the gateway against the active profile before sealing. Without
+// it the free-form path stays (`sealReceipt`, POST /v1/acp/receipt), which is
+// what the legacy form has always used. Both follow §10.3: the button reads
+// "Sealing" while the symbol turns, then the face seats, the hash appears and
+// the aria-live region announces the sealed record. On failure there is no
+// closing turn: the error is written and the data stays in the form - a
+// field-level server error is written on its own field. A request that never
+// reached the gateway (a thrown fetch) is the offline state: the payload is
+// queued on this device and retried.
 //
 // Every data region designs the five states of §11.11: the form region (the
 // schema answer) and the result region (the seal answer).
@@ -151,10 +155,10 @@ function element(document, tag, className, text) {
 /**
  * Builds the S3 Registrar into `options.host`.
  *
- * Options: `host`, `document`, `vocab`, `api` (`{ getProfile, sealReceipt }`),
- * `schemaId` (the widget's binding), `profile` (the active profile, when the
- * shell already resolved it), `perms` (`{ canSeal }`), `onSealed(entry)` and
- * `onBack()`.
+ * Options: `host`, `document`, `vocab`, `api` (`{ getProfile, createRecord,
+ * sealReceipt }`), `schemaId` (the widget's binding), `profile` (the active
+ * profile, when the shell already resolved it), `perms` (`{ canSeal }`),
+ * `onSealed(entry)` and `onBack()`.
  *
  * Returns `{ element, refresh, seal, pending, destroy }`.
  */
@@ -769,6 +773,57 @@ export function createRegistrar(options = {}) {
 
   const kindCode = () => Number(schema?.kind_code ?? 1);
 
+  /**
+   * The seal call for `payload`: the typed record endpoint when the shell
+   * provides it (the schema is bound), else the free-form receipt path.
+   * `null` when the shell provides neither.
+   */
+  function sealCall(payload, schemaId = schema?.id) {
+    if (schemaId && typeof api.createRecord === "function") {
+      return () => api.createRecord(schemaId, payload);
+    }
+    if (typeof api.sealReceipt === "function") {
+      return () => api.sealReceipt(kindCode(), payload);
+    }
+    return null;
+  }
+
+  /**
+   * The message of one server field error. The vocabulary carries the wording
+   * of the codes this build knows; the server detail is the fallback.
+   */
+  function serverErrorMessage(entry) {
+    const code = String(entry?.code ?? "");
+    const detail = entry?.detail ? String(entry.detail) : "";
+    if (code === "float_forbidden") return text("field.error.integer", "Use a whole number: no decimals.");
+    if (code === "missing_required") return text("field.error.required", "This field is required.");
+    if (code === "not_in_enum") return text("field.error.enum", "Choose one of the listed values.");
+    if (code === "unknown_field") return text("field.error.unknown", "This field is not in the schema.");
+    if (code === "wrong_type") return text("field.error.type", "Check the value's type.");
+    return detail || text("error.generic", "Not completed. Retry or copy the code");
+  }
+
+  /**
+   * Writes the gateway's field-level errors on their fields (§11.2: the error
+   * is part of the field, linked with aria-describedby), summarizes them and
+   * focuses the first one. Returns whether any was shown.
+   */
+  function showServerErrors(response) {
+    const entries = Array.isArray(response?.json?.fields) ? response.json.fields : [];
+    const errors = [];
+    for (const entry of entries) {
+      const name = String(entry?.field ?? "");
+      const control = controls.find((candidate) => String(candidate.field?.name ?? "") === name) ?? null;
+      const message = serverErrorMessage(entry);
+      control?.setError(message);
+      errors.push({ control, label: name ? humanize(name) : text("form.summary", "Payload"), error: message });
+    }
+    if (!errors.length) return false;
+    paintSummary(errors);
+    errors[0].control?.focus();
+    return true;
+  }
+
   function paintSeal(fields, size) {
     sealHost.replaceChildren(createSeal({ ...fields, size }, document));
   }
@@ -791,7 +846,8 @@ export function createRegistrar(options = {}) {
       return null;
     }
     paintSummary([]);
-    if (typeof api.sealReceipt !== "function") {
+    const call = sealCall(payload);
+    if (!call) {
       paintResult({ state: "error", code: "SEAL_API_MISSING", retry: false });
       return null;
     }
@@ -808,7 +864,7 @@ export function createRegistrar(options = {}) {
 
     let response;
     try {
-      response = await api.sealReceipt(kindCode(), payload);
+      response = await call();
     } catch (error) {
       busy = false;
       restoreButton(label);
@@ -848,6 +904,7 @@ export function createRegistrar(options = {}) {
     }
 
     const reason = response ? `HTTP ${response.status}: ${response.text ?? ""}` : "no answer";
+    showServerErrors(response);
     paintSeal({ state: "invalid", verdict: text("state.invalid", SEAL_TEXT.invalid), meta: reason }, "md");
     if (response?.status === 403) paintResult({ state: "forbidden", code: "HTTP 403" });
     else paintResult({ state: "error", code: reason, retry: true });
@@ -1049,7 +1106,9 @@ export function createRegistrar(options = {}) {
   /** Sends the queued seals in order; a failure keeps the rest waiting. */
   async function flushQueue() {
     if (busy || destroyed || queue.length === 0) return;
-    if (typeof api.sealReceipt !== "function") {
+    const entry = queue[0];
+    const call = sealCall(entry.payload, entry.schemaId);
+    if (!call) {
       paintResult({ state: "error", code: "SEAL_API_MISSING", retry: false });
       return;
     }
@@ -1058,9 +1117,8 @@ export function createRegistrar(options = {}) {
     sealButton.textContent = text("seal.busy", "Sealing");
     sealButton.setAttribute("aria-busy", "true");
     paintResult({ state: "loading" });
-    const entry = queue[0];
     try {
-      const response = await api.sealReceipt(entry.kindCode, entry.payload);
+      const response = await call();
       if (response?.ok) {
         queue.shift();
         saveQueue();
@@ -1074,6 +1132,7 @@ export function createRegistrar(options = {}) {
       } else if (response?.status === 403) {
         paintResult({ state: "forbidden", code: "HTTP 403" });
       } else {
+        showServerErrors(response);
         paintResult({ state: "error", code: `HTTP ${response?.status}: ${response?.text ?? ""}`, retry: true });
       }
     } catch {

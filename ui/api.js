@@ -125,6 +125,30 @@ export async function sealReceipt(kindCode, payload) {
   });
 }
 
+/**
+ * Seals one typed domain record against the active profile's payload schema
+ * (POST /v1/records): the gateway validates the fields and answers the same
+ * seal data as /v1/acp/receipt plus the schema id and the normalized payload.
+ */
+export async function createRecord(schemaId, fields, idempotencyKey) {
+  const body = { schemaId, fields };
+  if (idempotencyKey) body.idempotencyKey = idempotencyKey;
+  return gwRequest("/v1/records", { method: "POST", body: JSON.stringify(body) });
+}
+
+/**
+ * Seals a correction of an earlier record (POST /v1/records/corrections): the
+ * original receipt is never rewritten; the new one cites it. The correction
+ * screen of the Registrar lands in a later F2 unit; the call is here so the UI
+ * and the gateway contract stay enumerated together.
+ */
+export async function correctRecord(schemaId, fields, correctsReceiptId, reason) {
+  return gwRequest("/v1/records/corrections", {
+    method: "POST",
+    body: JSON.stringify({ schemaId, fields, correctsReceiptId, reason }),
+  });
+}
+
 /** The stored Ed25519 audit receipts. */
 export async function listReceipts() {
   return gwRequest("/admin/acp/receipts");

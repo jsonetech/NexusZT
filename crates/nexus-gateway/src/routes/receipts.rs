@@ -38,7 +38,8 @@ use nexus_acp::spi::ReceiptSigner as _;
 use nexus_acp::spi::TurnCounters;
 use nexus_acp::{
     build_v1_2, canonical_strict, is_signed_by, sign_with_spi, verify_receipt_strict, DecidedBy,
-    ReceiptBuildInput, ReceiptKind, ReceiptStore, ReceiptV12BuildInput, SignedReceipt, Verdict,
+    DecisionRef, ReceiptBuildInput, ReceiptKind, ReceiptStore, ReceiptV12BuildInput, SignedReceipt,
+    Verdict,
 };
 use nexus_acp_nexus::signing_key;
 use nexus_acp_nexus::CryptoReceiptSigner;
@@ -212,6 +213,7 @@ pub fn append_attestation_with_idempotency(
         kind_code,
         payload,
         idempotency_key,
+        None,
     )
 }
 
@@ -231,7 +233,7 @@ pub fn append_attestation_for_tenant(
 ) -> Result<Value, AppendError> {
     let scope = TenantScope::from_optional(state_dir, tenant_id)
         .map_err(|error| AppendError::Tenant(error.to_string()))?;
-    append_attestation_scoped(&scope, kind_code, payload, idempotency_key)
+    append_attestation_scoped(&scope, kind_code, payload, idempotency_key, None)
 }
 
 /// Seal one attestation into `scope`'s log: validate, commit to the payload,
@@ -241,11 +243,16 @@ pub fn append_attestation_for_tenant(
 /// `HMAC-SHA-256(salt, canonical payload)`, and the payload (with its salt) is
 /// sealed in the scope's encrypted sidecar in the same serialized section, so
 /// a receipt is never reported as sealed without its payload being retained.
-fn append_attestation_scoped(
+///
+/// `decision_ref` cites another receipt of the same chain (the v1.2
+/// `decisionRef` field): the correction flow uses it to point at the receipt it
+/// corrects. It is `None` for an ordinary attestation.
+pub(crate) fn append_attestation_scoped(
     scope: &TenantScope,
     kind_code: u32,
     payload: &Value,
     idempotency_key: Option<&str>,
+    decision_ref: Option<&DecisionRef>,
 ) -> Result<Value, AppendError> {
     let kind = ReceiptKind::from_code(kind_code).map_err(AppendError::UnknownKind)?;
     match kind {
@@ -276,8 +283,14 @@ fn append_attestation_scoped(
         idempotency_key.as_deref(),
         &request_hash,
         |position| {
-            let (signed, response) =
-                build_attestation(&signer, kind, kind_code, &commitment, position)?;
+            let (signed, response) = build_attestation(
+                &signer,
+                kind,
+                kind_code,
+                &commitment,
+                position,
+                decision_ref,
+            )?;
             // Inside the serialized section: if the payload cannot be
             // retained, the seal fails before the receipt is appended.
             payloads
@@ -308,6 +321,7 @@ fn build_attestation(
     kind_code: u32,
     commitment: &str,
     position: &SealPosition<'_>,
+    decision_ref: Option<&DecisionRef>,
 ) -> Result<(SignedReceipt, Value), AppendError> {
     let ts = now_rfc3339();
     let kid = signer.kid();
@@ -340,7 +354,7 @@ fn build_attestation(
             redaction: "hash-only",
         },
         kind,
-        decision_ref: None,
+        decision_ref,
         posture_ref: None,
         // An audit gap declares a discontinuity; what it lost is payload too,
         // so it is only committed here and stays in the encrypted sidecar.
@@ -479,11 +493,39 @@ impl<'de> Visitor<'de> for StrictVisitor {
 /// Parses the raw request body: valid UTF-8 JSON, no trailing data, and no
 /// duplicate object key at any level.
 fn parse_receipt_request(body: &[u8]) -> Result<ReceiptRequest, String> {
+    parse_strict_body(body)
+}
+
+/// Parses a raw request body as strict JSON: valid UTF-8, no trailing data and
+/// no duplicate object key at any level, then the typed shape.
+pub(crate) fn parse_strict_body<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, String> {
     let text = std::str::from_utf8(body).map_err(|_| "the body is not UTF-8".to_owned())?;
     let mut deserializer = serde_json::Deserializer::from_str(text);
     let strict = StrictValue::deserialize(&mut deserializer).map_err(|error| error.to_string())?;
     deserializer.end().map_err(|error| error.to_string())?;
-    serde_json::from_value::<ReceiptRequest>(strict.0).map_err(|error| error.to_string())
+    serde_json::from_value::<T>(strict.0).map_err(|error| error.to_string())
+}
+
+/// The HTTP answer for a failed attestation append, shared by every sealing
+/// route so the same failure reads the same everywhere.
+pub(crate) fn append_error_response(error: AppendError) -> (StatusCode, Json<Value>) {
+    match error {
+        error @ (AppendError::UnknownKind(_)
+        | AppendError::NotAttestable(_)
+        | AppendError::PayloadNotCanonical(_)
+        | AppendError::InvalidIdempotencyKey(_)) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_request", "detail": error.to_string() })),
+        ),
+        error @ AppendError::IdempotencyConflict => (
+            StatusCode::CONFLICT,
+            Json(json!({ "error": "idempotency_conflict", "detail": error.to_string() })),
+        ),
+        error => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "error": "audit_record_failed", "detail": error.to_string() })),
+        ),
+    }
 }
 
 /// `POST /v1/acp/receipt` - seal an attestation, or fail closed.
@@ -518,23 +560,7 @@ pub async fn post_receipt(
         request.idempotency_key.as_deref(),
     ) {
         Ok(response) => (StatusCode::OK, Json(response)),
-        Err(
-            error @ (AppendError::UnknownKind(_)
-            | AppendError::NotAttestable(_)
-            | AppendError::PayloadNotCanonical(_)
-            | AppendError::InvalidIdempotencyKey(_)),
-        ) => (
-            StatusCode::BAD_REQUEST,
-            Json(json!({ "error": "invalid_request", "detail": error.to_string() })),
-        ),
-        Err(error @ AppendError::IdempotencyConflict) => (
-            StatusCode::CONFLICT,
-            Json(json!({ "error": "idempotency_conflict", "detail": error.to_string() })),
-        ),
-        Err(error) => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({ "error": "audit_record_failed", "detail": error.to_string() })),
-        ),
+        Err(error) => append_error_response(error),
     }
 }
 

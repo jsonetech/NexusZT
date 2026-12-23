@@ -172,6 +172,10 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     tenant_legacy("/v1/landmarks/standalone", ANY_ROLE),
     tenant_legacy("/v1/landmarks/{tree_size}", ANY_ROLE),
     tenant_legacy("/v1/acp/receipt", SEAL_ROLES),
+    // Typed records: the tenant's active profile decides the schema, so the
+    // request needs a session identity (the static token names no tenant).
+    tenant("/v1/records", SEAL_ROLES),
+    tenant("/v1/records/corrections", SEAL_ROLES),
     tenant_legacy("/v1/chat/completions", ANY_ROLE),
     tenant_legacy("/v1/mcp", ANY_ROLE),
 ];
@@ -345,15 +349,23 @@ mod tests {
 
     #[test]
     fn sealing_is_owner_or_operator_only() {
-        let seal = policy_for("/v1/acp/receipt").expect("the seal route is classified");
-        assert_eq!(seal.plane, Plane::Tenant);
-        for (role, expected) in [
-            (Role::Owner, Access::Allow),
-            (Role::Operator, Access::Allow),
-            (Role::Verifier, Access::Forbidden),
-            (Role::Auditor, Access::Forbidden),
-        ] {
-            assert_eq!(decide(seal, Some(role)), expected, "{role}");
+        for route in ["/v1/acp/receipt", "/v1/records", "/v1/records/corrections"] {
+            let seal = policy_for(route).expect("the seal route is classified");
+            assert_eq!(seal.plane, Plane::Tenant, "{route}");
+            for (role, expected) in [
+                (Role::Owner, Access::Allow),
+                (Role::Operator, Access::Allow),
+                (Role::Verifier, Access::Forbidden),
+                (Role::Auditor, Access::Forbidden),
+            ] {
+                assert_eq!(decide(seal, Some(role)), expected, "{route} as {role}");
+            }
+        }
+        // The typed record routes resolve the tenant's profile: no session,
+        // no tenant, so the static operator token is not admitted there.
+        for route in ["/v1/records", "/v1/records/corrections"] {
+            let policy = policy_for(route).expect("classified");
+            assert_eq!(decide(policy, None), Access::Unauthorized, "{route}");
         }
     }
 

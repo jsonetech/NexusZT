@@ -1,4 +1,4 @@
-import { METRICS, ackReviewItem, clearSession, createInvitation, encodeBase64Utf8, getAcpPosture, getIdentity, getProfile, getReviewQueue, getTenantKeys, gwRequest, listReceipts, listTenantReceipts, listTenantUsers, loadSession, loadSettings, login, logout, parsePrometheusMetrics, registerAccount, revokeTenantUserSessions, saveSession, saveSettings, sealReceipt, submitReviewChoice, updateTenantUser, verifyBundle } from "./api.js";
+import { METRICS, ackReviewItem, clearSession, createInvitation, createRecord, encodeBase64Utf8, getAcpPosture, getIdentity, getProfile, getReviewQueue, getTenantKeys, gwRequest, listReceipts, listTenantReceipts, listTenantUsers, loadSession, loadSettings, login, logout, parsePrometheusMetrics, registerAccount, revokeTenantUserSessions, saveSession, saveSettings, sealReceipt, submitReviewChoice, updateTenantUser, verifyBundle } from "./api.js";
 import { icon } from "./design/icons.js";
 import { mountWidgetHome } from "./layout/home.js";
 import { loadRegistry } from "./layout/registry.js";
@@ -242,7 +242,7 @@ async function initWidgetHome() {
     profileId: legacy ? null : answer.json.profileId,
     identity: loadSession().identity,
     renderers: createAllRenderers(),
-    api: { gwRequest, getProfile, getTenantKeys, createInvitation, listReceipts, listTenantReceipts, listTenantUsers, revokeTenantUserSessions, sealReceipt, updateTenantUser, verifyBundle },
+    api: { gwRequest, getProfile, getTenantKeys, createInvitation, createRecord, listReceipts, listTenantReceipts, listTenantUsers, revokeTenantUserSessions, sealReceipt, updateTenantUser, verifyBundle },
     onSwitchView: (viewId, label) => switchView(viewId, label),
     onLogout: submitLogout,
     onSettings: () => $("open-settings-btn")?.click(),
