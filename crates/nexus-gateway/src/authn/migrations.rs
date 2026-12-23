@@ -10,7 +10,7 @@ use rusqlite::{params, Connection};
 use super::slug;
 
 /// Schema version this build migrates the database to.
-pub const SCHEMA_VERSION: u32 = 5;
+pub const SCHEMA_VERSION: u32 = 6;
 
 struct Migration {
     version: u32,
@@ -126,6 +126,24 @@ CREATE INDEX invitations_tenant ON invitations(tenant_id);
         sql: "ALTER TABLE tenants ADD COLUMN slug TEXT;",
         complete: Some(backfill_tenant_slugs),
     },
+    // F2b: tenant API keys (machine credentials). The token is stored only as
+    // a SHA-256 digest, like a session; a key has no expiry and is live until
+    // `revoked_at` is set. The tenant foreign key scopes every key to one log.
+    Migration {
+        version: 6,
+        sql: r#"
+CREATE TABLE api_keys (
+    id         TEXT PRIMARY KEY NOT NULL,
+    tenant_id  TEXT NOT NULL REFERENCES tenants(id),
+    name       TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    revoked_at TEXT
+);
+CREATE INDEX api_keys_tenant ON api_keys(tenant_id);
+"#,
+        complete: None,
+    },
 ];
 
 /// Gives every pre-slug tenant a unique slug (oldest row keeps the base) and
@@ -188,7 +206,7 @@ mod tests {
     #[test]
     fn every_version_is_listed_once_in_ascending_order() {
         let versions: Vec<u32> = MIGRATIONS.iter().map(|m| m.version).collect();
-        assert_eq!(versions, [1, 2, 3, 4, 5]);
+        assert_eq!(versions, [1, 2, 3, 4, 5, 6]);
         assert_eq!(
             MIGRATIONS.last().map(|m| m.version),
             Some(SCHEMA_VERSION),
@@ -374,5 +392,49 @@ mod tests {
             [],
         );
         assert!(orphan.is_err(), "an invitation needs an existing tenant");
+    }
+
+    /// A database at schema version 5, before API keys.
+    fn version_five_database() -> Connection {
+        let conn = Connection::open_in_memory().expect("in-memory database");
+        for migration in &MIGRATIONS[..5] {
+            conn.execute_batch(migration.sql).expect("migration");
+            if let Some(complete) = migration.complete {
+                complete(&conn).expect("completion");
+            }
+        }
+        conn.pragma_update(None, "user_version", 5)
+            .expect("version bump");
+        conn.execute(
+            "INSERT INTO tenants (id, name, created_at) VALUES ('t1', 'Tenant', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .expect("seed tenant");
+        conn
+    }
+
+    #[test]
+    fn migrating_from_version_five_adds_the_api_keys_table() {
+        let mut conn = version_five_database();
+        conn.execute_batch("PRAGMA foreign_keys = ON;")
+            .expect("foreign keys");
+        migrate(&mut conn).expect("migrate");
+
+        let version: u32 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .expect("user_version");
+        assert_eq!(version, SCHEMA_VERSION);
+        conn.execute(
+            "INSERT INTO api_keys (id, tenant_id, name, token_hash, created_at) \
+             VALUES ('k1', 't1', 'ingest', 'hash', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .expect("the table exists");
+        let orphan = conn.execute(
+            "INSERT INTO api_keys (id, tenant_id, name, token_hash, created_at) \
+             VALUES ('k2', 'missing', 'ingest', 'other', '2026-01-01T00:00:00Z')",
+            [],
+        );
+        assert!(orphan.is_err(), "an API key needs an existing tenant");
     }
 }

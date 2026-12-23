@@ -11,7 +11,7 @@ use anyhow::{bail, Context, Result};
 use der::Encode;
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
 
-use crate::tsa::tst::{parse_timestamp_response, TimeStampReq, TimestampToken};
+use crate::tsa::tst::{parse_timestamp_response_with_token_der, TimeStampReq, TimestampToken};
 
 /// RFC 3161 media type of a timestamp query.
 pub const TIMESTAMP_QUERY: &str = "application/timestamp-query";
@@ -27,6 +27,16 @@ pub async fn request_token(
     request: &TimeStampReq,
     timeout: Duration,
 ) -> Result<Option<TimestampToken>> {
+    Ok(request_token_response(tsa_url, request, timeout).await?.1)
+}
+
+/// Like [`request_token`], also returning the PKI status and the DER of the
+/// granted token (what a caller attaches to the timestamped bytes).
+pub async fn request_token_response(
+    tsa_url: &str,
+    request: &TimeStampReq,
+    timeout: Duration,
+) -> Result<(u32, Option<TimestampToken>, Option<Vec<u8>>)> {
     let client = reqwest::Client::builder()
         .timeout(timeout)
         .build()
@@ -44,11 +54,12 @@ pub async fn request_token(
         bail!("the TSA answered with HTTP {}", response.status());
     }
     let bytes = response.bytes().await.context("read the TSA response")?;
-    let (status, token) = parse_timestamp_response(&bytes).context("parse the TSA response")?;
+    let (status, token, token_der) =
+        parse_timestamp_response_with_token_der(&bytes).context("parse the TSA response")?;
     if status != 0 && status != 1 {
         bail!("the TSA refused the request with PKI status {status}");
     }
-    Ok(token)
+    Ok((status, token, token_der))
 }
 
 #[cfg(test)]

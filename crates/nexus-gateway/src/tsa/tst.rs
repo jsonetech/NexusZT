@@ -11,7 +11,7 @@ use cms::cert::CertificateChoices;
 use cms::content_info::ContentInfo;
 use cms::signed_data::{SignedData, SignerInfo};
 use der::asn1::{Any, GeneralizedTime, Int, ObjectIdentifier, OctetString};
-use der::{Decode, Sequence};
+use der::{Decode, Encode, Sequence};
 use spki::AlgorithmIdentifierOwned;
 use x509_cert::Certificate;
 
@@ -131,12 +131,24 @@ pub struct TimestampToken {
 
 /// Parse a DER `TimeStampResp` into its PKI status and, when granted, the token.
 pub fn parse_timestamp_response(bytes: &[u8]) -> Result<(u32, Option<TimestampToken>)> {
+    let (status, token, _) = parse_timestamp_response_with_token_der(bytes)?;
+    Ok((status, token))
+}
+
+/// Like [`parse_timestamp_response`], also returning the DER of the granted
+/// token: the bytes a caller attaches to whatever it timestamped.
+pub fn parse_timestamp_response_with_token_der(
+    bytes: &[u8],
+) -> Result<(u32, Option<TimestampToken>, Option<Vec<u8>>)> {
     let response = TimeStampResp::from_der(bytes)?;
-    let token = match &response.time_stamp_token {
-        Some(content_info) => Some(parse_token(content_info)?),
-        None => None,
+    let (token, token_der) = match &response.time_stamp_token {
+        Some(content_info) => (
+            Some(parse_token(content_info)?),
+            Some(content_info.to_der()?),
+        ),
+        None => (None, None),
     };
-    Ok((response.status.status, token))
+    Ok((response.status.status, token, token_der))
 }
 
 /// Parse a CMS `ContentInfo` carrying a `TSTInfo` into its parts.

@@ -1,5 +1,6 @@
-//! `POST /v1/records` and `POST /v1/records/corrections` - typed domain
-//! records sealed into the caller tenant's receipt log.
+//! `POST /v1/records`, `POST /v1/records/corrections` and
+//! `POST /v1/records/batch` - typed domain records sealed into the caller
+//! tenant's receipt log.
 //!
 //! These are the typed siblings of `POST /v1/acp/receipt` (the free-form
 //! path): the body names a payload schema of the tenant's ACTIVE industry
@@ -85,6 +86,19 @@
 //! key with a different request), `unknown_receipt` (a correction target that
 //! is not in this tenant's log) and `audit_record_failed` (the seal could not
 //! be written: fail closed, never a 200 without a seal).
+//!
+//! # Batch
+//!
+//! `POST /v1/records/batch` carries `{ "records": [ <the body of /v1/records>, ... ] }`
+//! and answers 200 with one result per item - `{ "index", "status": "ok",
+//! "receipt" }` or `{ "index", "status": "error", "httpStatus", ...the error
+//! body }` - plus the `ok` and `failed` counts. Each item is sealed
+//! independently and atomically: one invalid item changes nothing and does not
+//! stop the others, and each item's idempotency key behaves as on the single
+//! route. The whole batch is refused before anything seals when the body is
+//! malformed or over [`BATCH_MAX_BODY_BYTES`], when it is empty or holds more
+//! than [`MAX_BATCH_ITEMS`] records, or when the tenant's batch limiter is
+//! exhausted (429 + `Retry-After`).
 
 use axum::body::Bytes;
 use axum::extract::{Extension, State};
@@ -95,9 +109,11 @@ use nexus_acp::{hub, DecisionRef, ReceiptStore};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
-use crate::authn::context::{authn_unavailable, internal_server_error, AuthContext};
+use crate::authn::context::AuthContext;
+use crate::authn::sessions;
 use crate::profile::loader::ProfileCatalog;
 use crate::profile::schema::{FieldType, PayloadSchema, SchemaField};
+use crate::routes::authn::too_many_requests;
 use crate::routes::receipts::{
     append_attestation_scoped, append_error_response, parse_strict_body, AppendError,
 };
@@ -283,23 +299,30 @@ fn validate_field(field: &SchemaField, value: &Value) -> Result<Value, FieldErro
     }
 }
 
-/// `{ "error": code, "detail": detail }` as an answer.
-fn envelope_error(status: StatusCode, code: &str, detail: impl Into<String>) -> Response {
-    (
-        status,
-        Json(json!({ "error": code, "detail": detail.into() })),
-    )
-        .into_response()
+/// One failed item, as both the single routes and the batch report it: the
+/// HTTP status and the JSON body.
+type ItemError = (StatusCode, Value);
+
+/// `{ "error": code, "detail": detail }`.
+fn envelope_error(status: StatusCode, code: &str, detail: impl Into<String>) -> ItemError {
+    (status, json!({ "error": code, "detail": detail.into() }))
 }
 
-/// The 400 answer carrying every field-level problem.
-fn invalid_fields(schema_id: &str, errors: Vec<FieldError>) -> Response {
+/// The 400 body carrying every field-level problem.
+fn invalid_fields(schema_id: &str, errors: Vec<FieldError>) -> ItemError {
     let fields: Vec<Value> = errors.iter().map(FieldError::to_json).collect();
     (
         StatusCode::BAD_REQUEST,
-        Json(json!({ "error": "record_invalid", "schemaId": schema_id, "fields": fields })),
+        json!({ "error": "record_invalid", "schemaId": schema_id, "fields": fields }),
     )
-        .into_response()
+}
+
+/// One item outcome as an HTTP answer (the single-record routes).
+fn item_response(result: Result<Value, ItemError>) -> Response {
+    match result {
+        Ok(value) => (StatusCode::OK, Json(value)).into_response(),
+        Err((status, body)) => (status, Json(body)).into_response(),
+    }
 }
 
 /// Resolves `schema_id` among the payload schemas of the caller tenant's
@@ -308,9 +331,9 @@ async fn active_schema(
     state: &AppState,
     tenant_id: &str,
     schema_id: &str,
-) -> Result<PayloadSchema, Response> {
+) -> Result<PayloadSchema, ItemError> {
     let Some(store) = state.authn.as_ref() else {
-        return Err(authn_unavailable());
+        return Err(unavailable_item());
     };
     let profile_id = {
         let store = store.lock().await;
@@ -318,7 +341,7 @@ async fn active_schema(
             Ok(profile_id) => profile_id,
             Err(error) => {
                 tracing::error!(error = %error, "authentication database error");
-                return Err(internal_server_error());
+                return Err(internal_item());
             }
         }
     };
@@ -331,7 +354,7 @@ async fn active_schema(
     };
     let catalog = ProfileCatalog::load().map_err(|error| {
         tracing::error!(error = %error, "the embedded industry profiles are invalid");
-        internal_server_error()
+        internal_item()
     })?;
     let Some(profile) = catalog.get(&profile_id) else {
         tracing::error!(profile_id = %profile_id, "the tenant's profile is not in the catalog");
@@ -355,16 +378,31 @@ async fn active_schema(
                 .collect();
             Err((
                 StatusCode::BAD_REQUEST,
-                Json(json!({
+                json!({
                     "error": "unknown_schema",
                     "schemaId": schema_id,
                     "detail": format!("the active profile {profile_id:?} declares no schema {schema_id:?}"),
                     "available": declared,
-                })),
-            )
-                .into_response())
+                }),
+            ))
         }
     }
+}
+
+/// The 500 item body, shared with the single routes' answer.
+fn internal_item() -> ItemError {
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        json!({ "error": "internal" }),
+    )
+}
+
+/// The 503 item body for a gateway without an authentication store.
+fn unavailable_item() -> ItemError {
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        json!({ "error": "authn_unavailable" }),
+    )
 }
 
 /// A receipt of the caller's own log that a correction cites.
@@ -449,51 +487,46 @@ async fn seal_typed(
     fields: Value,
     correction: Option<(&str, &str)>,
     idempotency_key: Option<&str>,
-) -> Response {
+) -> Result<Value, ItemError> {
     if let Some((corrects_receipt_id, _)) = correction {
         if !is_receipt_id(corrects_receipt_id) {
-            return invalid_fields(
+            return Err(invalid_fields(
                 schema_id,
                 vec![FieldError::new(
                     "correctsReceiptId",
                     "invalid_receipt_id",
                     "a receipt id is 64 lowercase hex characters",
                 )],
-            );
+            ));
         }
     }
-    let schema = match active_schema(state, &context.tenant_id, schema_id).await {
-        Ok(schema) => schema,
-        Err(response) => return response,
-    };
-    let normalized = match validate_fields(&schema, &fields) {
-        Ok(normalized) => normalized,
-        Err(errors) => return invalid_fields(schema_id, errors),
-    };
+    let schema = active_schema(state, &context.tenant_id, schema_id).await?;
+    let normalized =
+        validate_fields(&schema, &fields).map_err(|errors| invalid_fields(schema_id, errors))?;
     let state_dir = hub::default_state_dir();
-    let scope = match TenantScope::for_tenant(&state_dir, &context.tenant_id) {
-        Ok(scope) => scope,
-        Err(error) => {
-            return envelope_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "tenant_scope_unavailable",
-                error.to_string(),
-            )
-        }
-    };
+    let scope = TenantScope::for_tenant(&state_dir, &context.tenant_id).map_err(|error| {
+        envelope_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "tenant_scope_unavailable",
+            error.to_string(),
+        )
+    })?;
     let (payload, decision_ref) = match correction {
         None => (record_payload(schema_id, normalized), None),
         Some((corrects_receipt_id, reason)) => {
             let cited = match find_cited_receipt(&scope, corrects_receipt_id) {
                 Ok(Some(cited)) => cited,
                 Ok(None) => {
-                    return envelope_error(
+                    return Err(envelope_error(
                         StatusCode::NOT_FOUND,
                         "unknown_receipt",
                         "no receipt with that id in this tenant's log",
-                    )
+                    ))
                 }
-                Err(error) => return append_error_response(error).into_response(),
+                Err(error) => {
+                    let (status, Json(body)) = append_error_response(error);
+                    return Err((status, body));
+                }
             };
             (
                 correction_payload(
@@ -510,20 +543,20 @@ async fn seal_typed(
             )
         }
     };
-    match append_attestation_scoped(
+    let mut response = append_attestation_scoped(
         &scope,
         schema.kind_code,
         &payload,
         idempotency_key,
         decision_ref.as_ref(),
-    ) {
-        Ok(mut response) => {
-            response["schemaId"] = json!(schema_id);
-            response["payload"] = payload;
-            (StatusCode::OK, Json(response)).into_response()
-        }
-        Err(error) => append_error_response(error).into_response(),
-    }
+    )
+    .map_err(|error| {
+        let (status, Json(body)) = append_error_response(error);
+        (status, body)
+    })?;
+    response["schemaId"] = json!(schema_id);
+    response["payload"] = payload;
+    Ok(response)
 }
 
 /// `POST /v1/records` - seal one typed domain record.
@@ -537,17 +570,25 @@ pub async fn post_record(
 ) -> Response {
     let request: RecordRequest = match parse_strict_body(&body) {
         Ok(request) => request,
-        Err(detail) => return envelope_error(StatusCode::BAD_REQUEST, "invalid_request", detail),
+        Err(detail) => {
+            return item_response(Err(envelope_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                detail,
+            )))
+        }
     };
-    seal_typed(
-        &state,
-        &context,
-        &request.schema_id,
-        request.fields,
-        None,
-        request.idempotency_key.as_deref(),
+    item_response(
+        seal_typed(
+            &state,
+            &context,
+            &request.schema_id,
+            request.fields,
+            None,
+            request.idempotency_key.as_deref(),
+        )
+        .await,
     )
-    .await
 }
 
 /// `POST /v1/records/corrections` - seal a correction of an earlier record.
@@ -561,7 +602,13 @@ pub async fn post_correction(
 ) -> Response {
     let request: CorrectionRequest = match parse_strict_body(&body) {
         Ok(request) => request,
-        Err(detail) => return envelope_error(StatusCode::BAD_REQUEST, "invalid_request", detail),
+        Err(detail) => {
+            return item_response(Err(envelope_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                detail,
+            )))
+        }
     };
     let reason = request.reason.trim();
     let mut problems = Vec::new();
@@ -579,17 +626,140 @@ pub async fn post_correction(
         ));
     }
     if !problems.is_empty() {
-        return invalid_fields(&request.schema_id, problems);
+        return item_response(Err(invalid_fields(&request.schema_id, problems)));
     }
-    seal_typed(
-        &state,
-        &context,
-        &request.schema_id,
-        request.fields,
-        Some((&request.corrects_receipt_id, reason)),
-        request.idempotency_key.as_deref(),
+    item_response(
+        seal_typed(
+            &state,
+            &context,
+            &request.schema_id,
+            request.fields,
+            Some((&request.corrects_receipt_id, reason)),
+            request.idempotency_key.as_deref(),
+        )
+        .await,
     )
-    .await
+}
+
+/// Maximum records in one batch: a batch is one request of many records, and
+/// the per-item seal is what keeps a slow record from blocking the rest.
+pub const MAX_BATCH_ITEMS: usize = 100;
+
+/// Maximum accepted body of the batch route (a batch of short records is
+/// kilobytes; 1 MiB is far above [`MAX_BATCH_ITEMS`] ordinary records and
+/// bounds a hostile one).
+pub const BATCH_MAX_BODY_BYTES: usize = 1024 * 1024;
+
+/// Request body of `POST /v1/records/batch`: an ordered array of records, each
+/// exactly the body of `POST /v1/records`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BatchRequest {
+    /// The records, sealed in order.
+    pub records: Vec<RecordRequest>,
+}
+
+/// One failed item as the batch reports it: the error body with its index,
+/// its status and the HTTP status it would have been alone.
+fn batch_item_error(index: usize, (status, body): ItemError) -> Value {
+    let mut item = match body {
+        Value::Object(map) => map,
+        other => {
+            let mut map = Map::new();
+            map.insert("detail".to_owned(), other);
+            map
+        }
+    };
+    // The reserved keys win over anything the error body carries.
+    item.insert("index".to_owned(), json!(index));
+    item.insert("status".to_owned(), json!("error"));
+    item.insert("httpStatus".to_owned(), json!(status.as_u16()));
+    Value::Object(item)
+}
+
+/// `POST /v1/records/batch` - validate and seal an array of records, one
+/// result per item.
+///
+/// Each item is sealed independently and atomically: an invalid item changes
+/// nothing and leaves the rest of the batch sealing (never a partial receipt).
+/// An item's `idempotencyKey` behaves exactly as on the single route (a retry
+/// returns the first answer, a different record under the same key is a
+/// `idempotency_conflict` for that item only). The answer is 200 with
+/// `{ "results": [...], "ok": n, "failed": m }`, where each result is
+/// `{ "index", "status": "ok", "receipt": {...} }` or
+/// `{ "index", "status": "error", "httpStatus", ...the error body }`.
+///
+/// The body limit is [`BATCH_MAX_BODY_BYTES`], at most [`MAX_BATCH_ITEMS`]
+/// records are accepted, and the tenant's batch limiter
+/// ([`crate::rate_limit::BATCH_MAX_PER_WINDOW`] per window) answers 429 with
+/// `Retry-After` before any record is sealed.
+pub async fn post_batch(
+    State(state): State<AppState>,
+    Extension(context): Extension<AuthContext>,
+    body: Bytes,
+) -> Response {
+    let request: BatchRequest = match parse_strict_body(&body) {
+        Ok(request) => request,
+        Err(detail) => {
+            return item_response(Err(envelope_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                detail,
+            )))
+        }
+    };
+    if request.records.is_empty() {
+        return item_response(Err(envelope_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "records must not be empty",
+        )));
+    }
+    if request.records.len() > MAX_BATCH_ITEMS {
+        return item_response(Err(envelope_error(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "batch_too_large",
+            format!(
+                "at most {MAX_BATCH_ITEMS} records per batch, got {}",
+                request.records.len()
+            ),
+        )));
+    }
+    if let Err(retry_after) = state
+        .batch_limiter
+        .allow(&context.tenant_id, sessions::unix_now())
+    {
+        return too_many_requests(retry_after);
+    }
+
+    let mut results = Vec::with_capacity(request.records.len());
+    let (mut ok, mut failed) = (0usize, 0usize);
+    for (index, record) in request.records.iter().enumerate() {
+        let outcome = seal_typed(
+            &state,
+            &context,
+            &record.schema_id,
+            record.fields.clone(),
+            None,
+            record.idempotency_key.as_deref(),
+        )
+        .await;
+        match outcome {
+            Ok(receipt) => {
+                ok += 1;
+                results.push(json!({ "index": index, "status": "ok", "receipt": receipt }));
+            }
+            Err(error) => {
+                failed += 1;
+                results.push(batch_item_error(index, error));
+            }
+        }
+    }
+    (
+        StatusCode::OK,
+        Json(json!({ "results": results, "ok": ok, "failed": failed })),
+    )
+        .into_response()
 }
 
 #[cfg(test)]

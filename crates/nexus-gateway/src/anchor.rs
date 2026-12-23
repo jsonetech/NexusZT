@@ -36,7 +36,9 @@ pub fn anchor_pending_counter(registry: &prometheus::Registry) -> prometheus::Re
     Ok(counter)
 }
 
-fn record_anchor_pending() {
+/// Counts one anchor publication that failed closed on the process-wide
+/// `anchor_pending_total` counter (a no-op when no registry registered it).
+pub(crate) fn record_anchor_pending() {
     if let Some(counter) = ANCHOR_PENDING_TOTAL.get() {
         counter.inc();
     }
@@ -51,12 +53,26 @@ fn record_anchor_pending() {
 /// never a silent unanchored success.
 pub struct TsaAnchor<F> {
     provider: F,
+    count_pending: bool,
 }
 
 impl<F> TsaAnchor<F> {
-    /// Creates the anchor over a TSA provider closure.
+    /// Creates the anchor over a TSA provider closure. A fail-closed
+    /// publication increments `anchor_pending_total`.
     pub fn new(provider: F) -> Self {
-        Self { provider }
+        Self {
+            provider,
+            count_pending: true,
+        }
+    }
+
+    /// Same verification, but the caller owns `anchor_pending_total` (the
+    /// bundle export counts a failed publication once at its own boundary).
+    pub fn without_pending_counter(provider: F) -> Self {
+        Self {
+            provider,
+            count_pending: false,
+        }
     }
 }
 
@@ -74,7 +90,9 @@ where
                 token: tsa_token,
             }),
             AnchorStatus::Pending { reason, .. } => {
-                record_anchor_pending();
+                if self.count_pending {
+                    record_anchor_pending();
+                }
                 Err(AnchorError(format!(
                     "the TSA could not anchor the checkpoint: {reason}"
                 )))

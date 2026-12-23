@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { METRICS, clearSession, createInvitation, encodeBase64Utf8, exportUiLayout, getTenantKeys, getUiLayout, gwRequest, importUiLayout, listReceipts, loadSession, loadSettings, parsePrometheusMetrics, resetUiLayout, saveSession, saveSettings, saveUiLayout, sealReceipt } from "../../ui/api.js";
+import { METRICS, clearSession, createApiKey, createInvitation, createRecordBatch, encodeBase64Utf8, exportUiLayout, getTenantKeys, getUiLayout, gwRequest, importUiLayout, listApiKeys, listReceipts, loadSession, loadSettings, parsePrometheusMetrics, resetUiLayout, revokeApiKey, saveSession, saveSettings, saveUiLayout, sealReceipt } from "../../ui/api.js";
 import { installBrowser, reply } from "./browser.mjs";
 
 // ---------------------------------------------------------------- settings
@@ -134,6 +134,27 @@ test("the receipt helpers call their gateway routes", async () => {
   assert.equal(calls[0].init.body, '{"kind_code":3,"payload":{"note":"reviewed"}}');
   await listReceipts();
   assert.equal(calls[1].url, "http://127.0.0.1:3002/admin/acp/receipts");
+});
+
+test("the API key and batch helpers call their gateway routes", async () => {
+  const { calls } = installBrowser({ respond: () => reply(201, { token: "nxa_abc" }) });
+  const created = await createApiKey("ingest");
+  assert.equal(calls[0].url, "http://127.0.0.1:3002/v1/tenant/api-keys");
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(calls[0].init.body, '{"name":"ingest"}');
+  assert.equal(created.json.token, "nxa_abc");
+
+  await listApiKeys();
+  assert.equal(calls[1].url, "http://127.0.0.1:3002/v1/tenant/api-keys");
+
+  await revokeApiKey("k 1");
+  assert.equal(calls[2].url, "http://127.0.0.1:3002/v1/tenant/api-keys/k%201/revoke");
+  assert.equal(calls[2].init.method, "POST");
+
+  await createRecordBatch([{ schemaId: "haccp.temperature.v1", fields: { a: 1 } }]);
+  assert.equal(calls[3].url, "http://127.0.0.1:3002/v1/records/batch");
+  assert.equal(calls[3].init.method, "POST");
+  assert.equal(calls[3].init.body, '{"records":[{"schemaId":"haccp.temperature.v1","fields":{"a":1}}]}');
 });
 
 test("createInvitation calls the invitations route with the email and role", async () => {

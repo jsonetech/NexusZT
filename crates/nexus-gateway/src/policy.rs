@@ -22,6 +22,12 @@
 //! carries no tenant identity, so routes that read an [`AuthContext`] require
 //! a session.
 //!
+//! A tenant API key is a third kind of caller: it authenticates as a machine
+//! identity of one tenant with the operator role, so the role check alone
+//! would let it reach user, key and layout administration. [`RoutePolicy::api_key`]
+//! is the second dimension that prevents that: only a route explicitly marked
+//! ([`machine`]) is reachable with a machine key, whatever its role list says.
+//!
 //! Policies are keyed by the route template (`MatchedPath`), not by method:
 //! no registered path has a method-dependent policy today, and the router test
 //! fails if the policy of a path ever needs to differ per method.
@@ -62,6 +68,10 @@ pub struct RoutePolicy {
     pub roles: &'static [Role],
     /// Whether the static operator token is admitted (legacy operator mode).
     pub operator_token: bool,
+    /// Whether a tenant API key (a machine identity) may reach the route.
+    /// False for every route that belongs to a person: user, key and layout
+    /// administration, session management and the operator plane.
+    pub api_key: bool,
 }
 
 /// A public route: no credential.
@@ -71,6 +81,7 @@ const fn public(route: &'static str) -> RoutePolicy {
         plane: Plane::Public,
         roles: &[],
         operator_token: false,
+        api_key: false,
     }
 }
 
@@ -81,6 +92,7 @@ const fn operator(route: &'static str) -> RoutePolicy {
         plane: Plane::Operator,
         roles: &[],
         operator_token: true,
+        api_key: false,
     }
 }
 
@@ -91,6 +103,7 @@ const fn tenant(route: &'static str, roles: &'static [Role]) -> RoutePolicy {
         plane: Plane::Tenant,
         roles,
         operator_token: false,
+        api_key: false,
     }
 }
 
@@ -102,6 +115,16 @@ const fn tenant_legacy(route: &'static str, roles: &'static [Role]) -> RoutePoli
         plane: Plane::Tenant,
         roles,
         operator_token: true,
+        api_key: false,
+    }
+}
+
+/// Marks a tenant route as reachable by a tenant API key (the record plane:
+/// sealing and reading the tenant's own evidence, never administration).
+const fn machine(policy: RoutePolicy) -> RoutePolicy {
+    RoutePolicy {
+        api_key: true,
+        ..policy
     }
 }
 
@@ -156,8 +179,14 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     tenant("/admin/authn/users/{id}", OWNER_ONLY),
     tenant("/admin/authn/users/{id}/revoke-sessions", OWNER_ONLY),
     tenant("/v1/tenant/keys", OWNER_ONLY),
-    tenant("/v1/profile", ANY_ROLE),
-    tenant("/v1/profile/catalog", ANY_ROLE),
+    // API keys are administered by a person (an Owner), never by a machine
+    // key: a key that could mint keys would never expire.
+    tenant("/v1/tenant/api-keys", OWNER_ONLY),
+    tenant("/v1/tenant/api-keys/{id}/revoke", OWNER_ONLY),
+    // The profile read is part of the machine plane: an ingest client needs
+    // the active profile's schemas.
+    machine(tenant("/v1/profile", ANY_ROLE)),
+    machine(tenant("/v1/profile/catalog", ANY_ROLE)),
     tenant("/admin/tenants/{id}/profile", OWNER_ONLY),
     tenant("/v1/ui/layout", ANY_ROLE),
     tenant("/v1/ui/layout/reset", ANY_ROLE),
@@ -165,17 +194,19 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     tenant("/v1/ui/layout/import", ANY_ROLE),
     // The caller's own receipt log: resolved from the session tenant, so
     // there is nothing to name another tenant's log with.
-    tenant("/v1/acp/receipts", ANY_ROLE),
+    machine(tenant("/v1/acp/receipts", ANY_ROLE)),
     // Tenant: legacy routes, the operator token is still admitted.
     tenant_legacy("/v1/models", ANY_ROLE),
     tenant_legacy("/v1/landmarks/latest", ANY_ROLE),
     tenant_legacy("/v1/landmarks/standalone", ANY_ROLE),
     tenant_legacy("/v1/landmarks/{tree_size}", ANY_ROLE),
-    tenant_legacy("/v1/acp/receipt", SEAL_ROLES),
+    machine(tenant_legacy("/v1/acp/receipt", SEAL_ROLES)),
     // Typed records: the tenant's active profile decides the schema, so the
     // request needs a session identity (the static token names no tenant).
-    tenant("/v1/records", SEAL_ROLES),
-    tenant("/v1/records/corrections", SEAL_ROLES),
+    // These are the routes a machine key is for: sealing evidence in batches.
+    machine(tenant("/v1/records", SEAL_ROLES)),
+    machine(tenant("/v1/records/corrections", SEAL_ROLES)),
+    machine(tenant("/v1/records/batch", SEAL_ROLES)),
     tenant_legacy("/v1/chat/completions", ANY_ROLE),
     tenant_legacy("/v1/mcp", ANY_ROLE),
 ];
@@ -238,10 +269,15 @@ pub async fn guard(request: Request, next: Next) -> Response {
         // Fail closed: an unclassified route is unreachable.
         return forbidden();
     };
-    let session = request
-        .extensions()
-        .get::<AuthContext>()
-        .map(|context| context.role);
+    let (session, is_api_key) = match request.extensions().get::<AuthContext>() {
+        Some(context) => (Some(context.role), context.api_key_id.is_some()),
+        None => (None, false),
+    };
+    // A machine key has a role, so the role matrix alone would admit it where
+    // a person is meant. The route must be marked for machines as well.
+    if is_api_key && !policy.api_key {
+        return forbidden();
+    }
     match decide(policy, session) {
         Access::Allow => next.run(request).await,
         Access::Forbidden => forbidden(),
@@ -277,6 +313,11 @@ mod tests {
                         "{}: public routes need no token",
                         policy.route
                     );
+                    assert!(
+                        !policy.api_key,
+                        "{}: public routes need no key",
+                        policy.route
+                    );
                 }
                 Plane::Operator => {
                     assert!(
@@ -287,6 +328,11 @@ mod tests {
                     assert!(
                         policy.operator_token,
                         "{}: the operator token is the credential",
+                        policy.route
+                    );
+                    assert!(
+                        !policy.api_key,
+                        "{}: a machine key never reaches the operator plane",
                         policy.route
                     );
                 }
@@ -391,5 +437,55 @@ mod tests {
     fn an_unclassified_route_has_no_policy() {
         assert!(policy_for("/admin/not-a-route").is_none());
         assert!(policy_for("").is_none());
+    }
+
+    #[test]
+    fn a_machine_key_reaches_only_the_record_plane() {
+        // A machine route is a tenant route where the operator role (the key's
+        // role) is admitted: the flag never widens a role list.
+        for policy in ROUTE_POLICIES.iter().filter(|policy| policy.api_key) {
+            assert_eq!(
+                policy.plane,
+                Plane::Tenant,
+                "{}: only tenant routes are machine routes",
+                policy.route
+            );
+            assert!(
+                policy.roles.contains(&Role::Operator),
+                "{}: a machine key acts as operator",
+                policy.route
+            );
+        }
+        // The record plane is reachable by a machine key...
+        for route in [
+            "/v1/records",
+            "/v1/records/corrections",
+            "/v1/records/batch",
+            "/v1/acp/receipt",
+            "/v1/acp/receipts",
+            "/v1/profile",
+        ] {
+            assert!(
+                policy_for(route).expect("classified").api_key,
+                "{route} is a machine route"
+            );
+        }
+        // ...and the administration of a person is not, whatever the role.
+        for route in [
+            "/v1/tenant/api-keys",
+            "/v1/tenant/api-keys/{id}/revoke",
+            "/v1/tenant/keys",
+            "/v1/auth/me",
+            "/v1/auth/logout",
+            "/v1/ui/layout",
+            "/admin/authn/users",
+            "/v1/invitations",
+            "/admin/overview",
+        ] {
+            assert!(
+                !policy_for(route).expect("classified").api_key,
+                "{route} must not be reachable by a machine key"
+            );
+        }
     }
 }

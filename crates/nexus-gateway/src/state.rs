@@ -96,6 +96,8 @@ pub struct AppState {
     pub response_cache: Option<Arc<ResponseCache>>,
     /// Per-client-address rate limit of the public verifier (`POST /v1/verify`).
     pub verify_limiter: Arc<VerifyRateLimiter>,
+    /// Per-tenant rate limit of the batch seal (`POST /v1/records/batch`).
+    pub batch_limiter: Arc<VerifyRateLimiter>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -153,7 +155,16 @@ impl AppState {
             session_queue,
             response_cache: None,
             verify_limiter: Arc::new(VerifyRateLimiter::default()),
+            batch_limiter: Arc::new(VerifyRateLimiter::for_batches()),
         }
+    }
+
+    /// Replace the batch-seal limiter (tests choose a small window; a
+    /// deployment keeps the documented policy).
+    #[must_use]
+    pub fn with_batch_limiter(mut self, limiter: Arc<VerifyRateLimiter>) -> Self {
+        self.batch_limiter = limiter;
+        self
     }
 
     /// Attach the encrypted SQLite session store.

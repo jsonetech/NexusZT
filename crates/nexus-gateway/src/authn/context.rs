@@ -23,6 +23,7 @@ use rusqlite::{Connection, OptionalExtension};
 use serde_json::json;
 
 use super::{
+    api_keys,
     roles::Role,
     sessions,
     store::{AuthStore, AuthStoreError},
@@ -48,6 +49,12 @@ pub struct AuthContext {
     /// Id of the session that authenticated the request, so `logout` revokes
     /// exactly the presented session.
     pub session_id: String,
+    /// Id of the API key that authenticated the request, when it was a machine
+    /// credential instead of a user session (`None` for sessions). Such a
+    /// request has no user and no session: `user_id`, `email` and `session_id`
+    /// are empty and the role is [`api_keys::KEY_ROLE`], and the route policy
+    /// decides where a machine credential may go.
+    pub api_key_id: Option<String>,
 }
 
 /// Every role: routes that admit any authenticated user.
@@ -56,16 +63,17 @@ pub const ANY_ROLE: &[Role] = &Role::ALL;
 /// Only owners: tenant administration routes.
 pub const OWNER_ONLY: &[Role] = &[Role::Owner];
 
-/// Authenticates `Authorization: Bearer nxs_...` and inserts the resolved
-/// [`AuthContext`] into the request extensions.
+/// Authenticates `Authorization: Bearer nxs_...` (a user session) or
+/// `nxa_...` (a tenant API key) and inserts the resolved [`AuthContext`] into
+/// the request extensions.
 ///
 /// It runs inside the gateway bearer middleware, which has already accepted
-/// the credential: a request without an `nxs_` token (the static operator
+/// the credential: a request without one of those tokens (the static operator
 /// token) passes through untouched, and the route policy decides what it may
-/// reach. A malformed, expired or revoked session token answers 401 with a
-/// JSON body; a stored role outside [`Role`] is rejected the same way instead
-/// of defaulting. An accepted request touches its session, pushing the expiry
-/// one idle time-to-live forward.
+/// reach. A malformed, expired or revoked session token, or a revoked API key,
+/// answers 401 with a JSON body; a stored role outside [`Role`] is rejected
+/// the same way instead of defaulting. An accepted session request touches its
+/// session, pushing the expiry one idle time-to-live forward.
 pub async fn session_auth(
     State(state): State<AppState>,
     mut request: Request,
@@ -74,7 +82,8 @@ pub async fn session_auth(
     let Some(token) = bearer_token(request.headers()) else {
         return next.run(request).await;
     };
-    if !token.starts_with(sessions::TOKEN_PREFIX) {
+    let is_api_key = token.starts_with(api_keys::TOKEN_PREFIX);
+    if !is_api_key && !token.starts_with(sessions::TOKEN_PREFIX) {
         return next.run(request).await;
     }
     let Some(store) = state.authn.as_ref() else {
@@ -85,7 +94,12 @@ pub async fn session_auth(
     let now = format_rfc3339_utc(now_secs);
     let context = {
         let store = store.lock().await;
-        match resolve_session(&store, token, &now, now_secs) {
+        let resolved = if is_api_key {
+            resolve_api_key(&store, token)
+        } else {
+            resolve_session(&store, token, &now, now_secs)
+        };
+        match resolved {
             Ok(Some(context)) => context,
             Ok(None) => return unauthorized(),
             Err(error) => {
@@ -170,6 +184,36 @@ fn resolve_session(
         email: user.email,
         role,
         session_id: session.id,
+        api_key_id: None,
+    }))
+}
+
+/// Resolves an `nxa_` API key token to its machine context.
+///
+/// A revoked or unknown key is `Ok(None)` (one generic 401, never which).
+/// The context has no user and no session; it acts with
+/// [`api_keys::KEY_ROLE`] inside the key's tenant.
+fn resolve_api_key(store: &AuthStore, token: &str) -> Result<Option<AuthContext>, AuthStoreError> {
+    let Some(key) = api_keys::find_active(store.connection(), &sessions::hash_token(token))? else {
+        return Ok(None);
+    };
+    let tenant_name = store
+        .connection()
+        .query_row(
+            "SELECT name FROM tenants WHERE id = ?1",
+            [&key.tenant_id],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?
+        .unwrap_or_default();
+    Ok(Some(AuthContext {
+        user_id: String::new(),
+        tenant_id: key.tenant_id,
+        tenant_name,
+        email: String::new(),
+        role: api_keys::KEY_ROLE,
+        session_id: String::new(),
+        api_key_id: Some(key.id),
     }))
 }
 
