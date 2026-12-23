@@ -30,6 +30,92 @@ const DEFAULT_VOCAB = (key, fallback) => fallback ?? key;
 /** Where a pending seal waits between an offline attempt and its retry. */
 export const QUEUE_STORAGE_KEY = "nexus_zt_seal_queue";
 
+/** Version of the stored queue envelope (a bare array is the legacy form). */
+export const QUEUE_VERSION = 2;
+
+/** The integrity algorithm of a stored queue element. */
+export const QUEUE_MAC_ALG = "HMAC-SHA-256";
+
+/**
+ * Stable JSON of `value`: object keys sorted, so a MAC computed before a reload
+ * still matches after one. Values are the JSON ones the queue stores.
+ */
+export function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const keys = Object.keys(value).sort();
+    return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+// The imported HMAC key, kept between calls: importKey is the expensive half.
+let hmacKey = { material: null, key: null };
+
+/**
+ * HMAC-SHA-256 of `text` under `keyMaterial` (the session token), lowercase hex.
+ * Resolves to "" when the platform has no WebCrypto (the queue then keeps the
+ * legacy behavior: no integrity, see `verifyQueue`).
+ */
+async function hmacHex(keyMaterial, text) {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle || !keyMaterial) return "";
+  try {
+    if (hmacKey.material !== keyMaterial) {
+      const key = await subtle.importKey(
+        "raw",
+        new TextEncoder().encode(String(keyMaterial)),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"],
+      );
+      hmacKey = { material: keyMaterial, key };
+    }
+    const mac = await subtle.sign("HMAC", hmacKey.key, new TextEncoder().encode(String(text)));
+    return [...new Uint8Array(mac)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return "";
+  }
+}
+
+/** The bytes a queue element's MAC covers: everything but the MAC itself. */
+function elementContent(element) {
+  const content = {};
+  for (const [key, value] of Object.entries(element)) {
+    if (key !== "mac") content[key] = value;
+  }
+  return canonicalJson(content);
+}
+
+/** The MAC of one queue element. */
+function elementMac(keyMaterial, element) {
+  return hmacHex(keyMaterial, `element|${QUEUE_MAC_ALG}|${elementContent(element)}`);
+}
+
+/**
+ * The MAC of the whole queue: the ordered element MACs and the count, so an
+ * element added, removed, duplicated or reordered breaks it even when every
+ * kept element is intact.
+ */
+function queueMac(keyMaterial, count, items) {
+  return hmacHex(
+    keyMaterial,
+    `queue|${QUEUE_MAC_ALG}|${QUEUE_VERSION}|${count}|${items.map((item) => item.mac ?? "").join("|")}`,
+  );
+}
+
+// Idempotency keys of the queued seals: a replayed element is the same seal.
+let idempotencySequence = 0;
+
+/** A fresh idempotency key (printable ASCII, unique per capture attempt). */
+function newIdempotencyKey() {
+  idempotencySequence += 1;
+  const random =
+    globalThis.crypto?.randomUUID?.() ??
+    `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  return `seal-${random}-${idempotencySequence}`;
+}
+
 /** The seven controls of the §11.2 field table. */
 export const CONTROL = Object.freeze({
   NUMBER: "number",
@@ -158,9 +244,11 @@ function element(document, tag, className, text) {
  * Options: `host`, `document`, `vocab`, `api` (`{ getProfile, createRecord,
  * sealReceipt }`), `schemaId` (the widget's binding), `profile` (the active
  * profile, when the shell already resolved it), `perms` (`{ canSeal }`),
- * `onSealed(entry)` and `onBack()`.
+ * `sessionToken` (key material of the offline queue's integrity check; without
+ * it the queue keeps its legacy, unchecked form), `onSealed(entry)` and
+ * `onBack()`.
  *
- * Returns `{ element, refresh, seal, pending, destroy }`.
+ * Returns `{ element, refresh, seal, flush, pending, destroy }`.
  */
 export function createRegistrar(options = {}) {
   const document = options.document ?? globalThis.document;
@@ -168,6 +256,7 @@ export function createRegistrar(options = {}) {
   const api = options.api ?? {};
   const perms = options.perms ?? {};
   const schemaId = options.schemaId ?? null;
+  const integrityKey = String(options.sessionToken ?? "");
   const text = (key, fallback) => vocab(key, fallback);
 
   let profile = options.profile ?? null;
@@ -176,7 +265,8 @@ export function createRegistrar(options = {}) {
   let controls = [];
   let busy = false;
   let destroyed = false;
-  let queue = loadQueue();
+  let { items: queue, meta: queueMeta } = loadQueue();
+  const verifiedElements = new WeakSet();
   let lastSealed = null;
 
   // ------------------------------------------------------------- the frame
@@ -778,9 +868,9 @@ export function createRegistrar(options = {}) {
    * provides it (the schema is bound), else the free-form receipt path.
    * `null` when the shell provides neither.
    */
-  function sealCall(payload, schemaId = schema?.id) {
+  function sealCall(payload, schemaId = schema?.id, idempotencyKey) {
     if (schemaId && typeof api.createRecord === "function") {
-      return () => api.createRecord(schemaId, payload);
+      return () => api.createRecord(schemaId, payload, idempotencyKey);
     }
     if (typeof api.sealReceipt === "function") {
       return () => api.sealReceipt(kindCode(), payload);
@@ -846,7 +936,10 @@ export function createRegistrar(options = {}) {
       return null;
     }
     paintSummary([]);
-    const call = sealCall(payload);
+    // One key per capture attempt: a queued replay of a lost answer is the
+    // same seal, never a second one.
+    const idempotencyKey = newIdempotencyKey();
+    const call = sealCall(payload, schema.id, idempotencyKey);
     if (!call) {
       paintResult({ state: "error", code: "SEAL_API_MISSING", retry: false });
       return null;
@@ -869,7 +962,13 @@ export function createRegistrar(options = {}) {
       busy = false;
       restoreButton(label);
       const reason = error instanceof Error ? error.message : String(error);
-      enqueue({ schemaId: schema.id, kindCode: kindCode(), payload, at: new Date().toISOString() });
+      await enqueue({
+        schemaId: schema.id,
+        kindCode: kindCode(),
+        payload,
+        at: new Date().toISOString(),
+        idempotencyKey,
+      });
       paintSeal({ state: "queued", verdict: text("state.queued", SEAL_TEXT.queued), meta: text("net.offline", "Offline") }, "md");
       paintResult({ state: "offline" });
       live.textContent = text("net.offline", "Offline. Saved here and sent when you reconnect");
@@ -1083,64 +1182,151 @@ export function createRegistrar(options = {}) {
   function loadQueue() {
     try {
       const raw = globalThis.localStorage?.getItem(QUEUE_STORAGE_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
+      if (!raw) return { items: [], meta: null };
+      const parsed = JSON.parse(raw);
+      // The legacy form is the bare array; with integrity it is an envelope.
+      if (Array.isArray(parsed)) return { items: parsed, meta: null };
+      if (parsed && Array.isArray(parsed.items)) {
+        return {
+          items: parsed.items,
+          meta: { version: parsed.v ?? 0, count: parsed.count ?? -1, mac: String(parsed.mac ?? "") },
+        };
+      }
+      return { items: [], meta: null };
     } catch {
-      return [];
+      return { items: [], meta: null };
     }
   }
 
-  function saveQueue() {
+  async function saveQueue() {
+    const mac = integrityKey ? await queueMac(integrityKey, queue.length, queue) : "";
+    queueMeta = { version: QUEUE_VERSION, count: queue.length, mac };
     try {
-      globalThis.localStorage?.setItem(QUEUE_STORAGE_KEY, JSON.stringify(queue));
+      globalThis.localStorage?.setItem(
+        QUEUE_STORAGE_KEY,
+        JSON.stringify({ v: QUEUE_VERSION, count: queue.length, mac, items: queue }),
+      );
     } catch {
       // Storage may be unavailable (private mode, tests): the queue lives in memory.
     }
   }
 
-  function enqueue(entry) {
-    queue.push(entry);
-    saveQueue();
+  async function enqueue(entry) {
+    const element = {
+      schemaId: entry.schemaId,
+      kindCode: entry.kindCode,
+      payload: entry.payload,
+      at: entry.at,
+      idempotencyKey: entry.idempotencyKey,
+      mac: "",
+    };
+    // The MAC covers the element with the session token as key material: a
+    // later edit of the stored JSON no longer matches it.
+    if (integrityKey) element.mac = await elementMac(integrityKey, element);
+    queue.push(element);
+    await saveQueue();
   }
 
-  /** Sends the queued seals in order; a failure keeps the rest waiting. */
+  /**
+   * Whether the stored queue is intact: every element matches its MAC and the
+   * envelope MAC covers the count and order. Without a session token there is
+   * no key material, so the legacy queue is accepted unchecked.
+   */
+  async function verifyQueue() {
+    if (!integrityKey || queue.length === 0) return { ok: true, reason: "" };
+    if (!queueMeta) return { ok: false, reason: "the stored queue carries no integrity envelope" };
+    if (queueMeta.version !== QUEUE_VERSION) {
+      return { ok: false, reason: `unknown queue version ${queueMeta.version}` };
+    }
+    if (queueMeta.count !== queue.length) {
+      return { ok: false, reason: `the stored count ${queueMeta.count} does not match the ${queue.length} stored elements` };
+    }
+    for (const [index, element] of queue.entries()) {
+      if (!element || typeof element !== "object" || !element.mac) {
+        return { ok: false, reason: `element ${index} carries no integrity check` };
+      }
+      // A queued element is immutable while it waits: its MAC is checked once.
+      if (verifiedElements.has(element)) continue;
+      if ((await elementMac(integrityKey, element)) !== element.mac) {
+        return { ok: false, reason: `element ${index} does not match its integrity check` };
+      }
+      verifiedElements.add(element);
+    }
+    if ((await queueMac(integrityKey, queueMeta.count, queue)) !== queueMeta.mac) {
+      return { ok: false, reason: "the queue does not match its integrity check: an element was added, removed or reordered" };
+    }
+    return { ok: true, reason: "" };
+  }
+
+  /** The QUEUE_TAMPERED answer: nothing of the queue is sent. */
+  function paintTampered(reason) {
+    paintSeal({ state: "invalid", verdict: text("state.invalid", SEAL_TEXT.invalid), meta: "QUEUE_TAMPERED" }, "md");
+    paintResult({ state: "error", code: `QUEUE_TAMPERED: ${reason}`, retry: false });
+    live.textContent = text("queue.tampered", "The saved queue was altered on this device: nothing is sent.");
+  }
+
+  /**
+   * Sends the queued seals in order, until the queue is empty or a send fails
+   * (a failure keeps the rest waiting). A replayed element carries the
+   * idempotency key of its first attempt, so the gateway answers the first
+   * receipt instead of sealing a second one.
+   */
   async function flushQueue() {
     if (busy || destroyed || queue.length === 0) return;
-    const entry = queue[0];
-    const call = sealCall(entry.payload, entry.schemaId);
-    if (!call) {
-      paintResult({ state: "error", code: "SEAL_API_MISSING", retry: false });
+    const integrity = await verifyQueue();
+    if (!integrity.ok) {
+      paintTampered(integrity.reason);
       return;
     }
     busy = true;
     const label = sealButton.textContent;
     sealButton.textContent = text("seal.busy", "Sealing");
     sealButton.setAttribute("aria-busy", "true");
-    paintResult({ state: "loading" });
+    let sealed = null;
+    let failure = null;
     try {
-      const response = await call();
-      if (response?.ok) {
-        queue.shift();
-        saveQueue();
-        const receiptId = String(response.json?.receiptId ?? response.json?.receipt_id ?? "");
-        lastSealed = { hash: receiptId, at: new Date().toISOString(), schemaId: entry.schemaId, kindCode: entry.kindCode, payload: entry.payload };
-        // A queued seal is a seal: the face seats, but it is still not verified.
-        paintSeal({ state: "sealed", verdict: text("state.sealed", SEAL_TEXT.sealed), hash: abbreviateHash(receiptId) }, "lg");
-        paintResult({ state: "data", entry: lastSealed });
-        live.textContent = text("seal.done", "Record sealed");
-        options.onSealed?.(lastSealed);
-      } else if (response?.status === 403) {
-        paintResult({ state: "forbidden", code: "HTTP 403" });
-      } else {
-        showServerErrors(response);
-        paintResult({ state: "error", code: `HTTP ${response?.status}: ${response?.text ?? ""}`, retry: true });
+      while (queue.length > 0) {
+        const entry = queue[0];
+        const call = sealCall(entry.payload, entry.schemaId, entry.idempotencyKey);
+        if (!call) {
+          failure = { state: "error", code: "SEAL_API_MISSING", retry: false };
+          break;
+        }
+        const response = await call();
+        if (response?.ok) {
+          queue.shift();
+          await saveQueue();
+          const receiptId = String(response.json?.receiptId ?? response.json?.receipt_id ?? "");
+          sealed = { hash: receiptId, at: new Date().toISOString(), schemaId: entry.schemaId, kindCode: entry.kindCode, payload: entry.payload };
+        } else if (response?.status === 403) {
+          failure = { state: "forbidden", code: "HTTP 403" };
+          break;
+        } else {
+          showServerErrors(response);
+          failure = { state: "error", code: `HTTP ${response?.status}: ${response?.text ?? ""}`, retry: true };
+          break;
+        }
       }
     } catch {
-      paintResult({ state: "offline" });
+      failure = { state: "offline" };
     } finally {
       busy = false;
       sealButton.textContent = label;
       sealButton.removeAttribute("aria-busy");
+    }
+    if (sealed) {
+      lastSealed = sealed;
+      // A queued seal is a seal: the face seats, but it is still not verified.
+      paintSeal({ state: "sealed", verdict: text("state.sealed", SEAL_TEXT.sealed), hash: abbreviateHash(sealed.hash) }, "lg");
+      paintResult({ state: "data", entry: lastSealed });
+      live.textContent = text("seal.done", "Record sealed");
+      options.onSealed?.(lastSealed);
+    }
+    if (failure) {
+      paintResult(failure);
+      if (failure.state === "offline") {
+        live.textContent = text("net.offline", "Offline. Saved here and sent when you reconnect");
+      }
     }
   }
 
@@ -1161,6 +1347,7 @@ export function createRegistrar(options = {}) {
     element: root,
     refresh,
     seal,
+    flush: flushQueue,
     pending: () => queue.length,
     destroy() {
       destroyed = true;
@@ -1182,6 +1369,8 @@ export function registrarContext(ctx = {}) {
     profile: ctx.profile ?? null,
     perms: ctx.perms ?? {},
     api: ctx.api ?? {},
+    // Key material of the offline queue's integrity check (never sent).
+    sessionToken: ctx.sessionToken ?? null,
     vocab: ctx.vocab,
     onSealed: ctx.onSealed,
     onBack: ctx.onBack,

@@ -241,6 +241,8 @@ async function initWidgetHome() {
     profile: legacy ? null : answer.json.profile,
     profileId: legacy ? null : answer.json.profileId,
     identity: loadSession().identity,
+    // The offline queue's elements are keyed with the session token.
+    sessionToken: loadSession().token,
     renderers: createAllRenderers(),
     api: { gwRequest, getProfile, getTenantKeys, createInvitation, createRecord, listReceipts, listTenantReceipts, listTenantUsers, revokeTenantUserSessions, sealReceipt, updateTenantUser, verifyBundle },
     onSwitchView: (viewId, label) => switchView(viewId, label),

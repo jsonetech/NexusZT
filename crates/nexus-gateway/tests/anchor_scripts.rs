@@ -85,6 +85,76 @@ fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
+/// Alters one field of the canonical receipt: its hash no longer matches the
+/// envelope's `payloadSha256`.
+fn alter_receipt(dir: &Path) {
+    let path = dir.join("receipt.canonical.json");
+    let mut receipt: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("read")).expect("receipt JSON");
+    receipt["ruleId"] = serde_json::json!("K2.deny");
+    std::fs::write(&path, serde_json::to_vec(&receipt).expect("serialize")).expect("write");
+}
+
+/// Flips the first hex digit of the envelope's signature: same length, wrong
+/// signature.
+fn flip_signature(dir: &Path) {
+    let path = dir.join("receipt.envelope.json");
+    let text = std::fs::read_to_string(&path).expect("envelope");
+    let envelope: serde_json::Value = serde_json::from_str(&text).expect("envelope JSON");
+    let signature = envelope["signatureHex"].as_str().expect("signatureHex");
+    let mut bytes = signature.as_bytes().to_vec();
+    bytes[0] = if bytes[0] == b'0' { b'1' } else { b'0' };
+    let flipped = String::from_utf8(bytes).expect("hex");
+    std::fs::write(&path, text.replace(signature, &flipped)).expect("write envelope");
+}
+
+/// Flips the first hex digit of the first sibling: the proof no longer walks
+/// to the checkpoint root.
+fn flip_proof(dir: &Path) {
+    let path = dir.join("inclusion-proof.txt");
+    let text = std::fs::read_to_string(&path).expect("proof");
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let first = lines.first_mut().expect("a proof line");
+    let replacement = if first.starts_with('0') { "1" } else { "0" };
+    first.replace_range(..1, replacement);
+    std::fs::write(&path, format!("{}\n", lines.join("\n"))).expect("write proof");
+}
+
+/// Flips one byte of `root.bin`: it no longer carries the checkpoint root.
+fn flip_root(dir: &Path) {
+    let path = dir.join("root.bin");
+    let mut bytes = std::fs::read(&path).expect("read");
+    bytes[0] ^= 0x01;
+    std::fs::write(&path, bytes).expect("write");
+}
+
+/// Edits one numeric field of `checkpoint.json`.
+fn edit_checkpoint(dir: &Path, edit: impl FnOnce(&mut serde_json::Value)) {
+    let path = dir.join("checkpoint.json");
+    let mut checkpoint: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("read")).expect("checkpoint JSON");
+    edit(&mut checkpoint);
+    std::fs::write(&path, serde_json::to_vec(&checkpoint).expect("serialize")).expect("write");
+}
+
+/// Moves `leaf_index` one leaf: the proof is walked from the wrong position.
+fn bump_leaf_index(dir: &Path) {
+    edit_checkpoint(dir, |checkpoint| {
+        checkpoint["leaf_index"] = serde_json::json!(3)
+    });
+}
+
+/// Grows `tree_size` by one: the proof no longer reaches the tree size.
+fn bump_tree_size(dir: &Path) {
+    edit_checkpoint(dir, |checkpoint| {
+        checkpoint["tree_size"] = serde_json::json!(5)
+    });
+}
+
+/// One altered-field case: the field, how it is altered, and the message the
+/// verifier must produce.
+type TamperCase = (&'static str, fn(&Path), &'static str);
+
 #[test]
 fn the_bundle_scripts_export_a_real_receipt_and_refuse_tampering() {
     let Some(_bash) = bash() else {
@@ -163,6 +233,71 @@ fn the_bundle_scripts_export_a_real_receipt_and_refuse_tampering() {
         assert!(!verified, "tampering with {file} was not caught:\n{output}");
         assert!(output.contains("FAIL"), "{file}: {output}");
     }
+
+    // Each altered bundle field is caught by its own check, with its own
+    // message - not just "something failed".
+    let cases: [TamperCase; 6] = [
+        ("receipt", alter_receipt, "receipt.canonical.json hashes to"),
+        (
+            "signature",
+            flip_signature,
+            "the receipt's Ed25519 signature does not verify against the key it carries",
+        ),
+        ("proof", flip_proof, "the receipt and proof rebuild"),
+        (
+            "root",
+            flip_root,
+            "root.bin does not carry the checkpoint root",
+        ),
+        (
+            "leafIndex",
+            bump_leaf_index,
+            "the receipt and proof rebuild",
+        ),
+        (
+            "treeSize",
+            bump_tree_size,
+            "the proof does not reach the tree size",
+        ),
+    ];
+    let mut failure_lines = Vec::new();
+    for (label, mutate, expected) in cases {
+        let tampered = scratch.join(format!("field-{label}"));
+        copy_dir(&bundle, &tampered);
+        mutate(&tampered);
+        let (verified, output) = run_script(
+            &tampered.join("verify-bundle.sh"),
+            &[tampered.to_str().expect("utf-8")],
+            &[],
+        );
+        assert!(!verified, "altering {label} was not caught:\n{output}");
+        assert!(
+            output.contains(expected),
+            "{label}: expected {expected:?} in:\n{output}"
+        );
+        failure_lines.push((
+            label,
+            output
+                .lines()
+                .find(|line| line.starts_with("FAIL"))
+                .unwrap_or("")
+                .to_owned(),
+        ));
+    }
+    // The proof and the leaf index fail differently: each names the root it
+    // rebuilt from its own (wrong) walk.
+    let line_of = |label: &str| {
+        failure_lines
+            .iter()
+            .find(|(name, _)| *name == label)
+            .map(|(_, line)| line.clone())
+            .unwrap_or_default()
+    };
+    assert_ne!(
+        line_of("proof"),
+        line_of("leafIndex"),
+        "the proof and the leaf index are distinguished by the rebuilt root"
+    );
 
     let _ = std::fs::remove_dir_all(&scratch);
 }
