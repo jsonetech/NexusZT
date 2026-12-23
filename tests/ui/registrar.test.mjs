@@ -10,6 +10,7 @@ import { test } from "node:test";
 
 import {
   CONTROL,
+  QUEUE_STORAGE_KEY,
   controlFor,
   createRegistrar,
   formatBytes,
@@ -59,12 +60,45 @@ const profileAnswer = (profile = PROFILE) => ({
 
 // ---------------------------------------------------------------- harness
 
-function mountRegistrar({ api = {}, profile = PROFILE, schemaId = SCHEMA.id, vocab = createVocab({}) } = {}) {
+function mountRegistrar({ api = {}, profile = PROFILE, schemaId = SCHEMA.id, vocab = createVocab({}), sessionToken } = {}) {
   const document = createDocument();
   const host = document.createElement("div");
   document.body.appendChild(host);
-  const registrar = createRegistrar({ host, document, vocab, api, profile, schemaId });
+  const registrar = createRegistrar({ host, document, vocab, api, profile, schemaId, sessionToken });
   return { document, host, registrar };
+}
+
+/**
+ * Installs a Map-backed localStorage for one test (the mini DOM has none) and
+ * returns it with a restore. Node's own experimental localStorage is a getter,
+ * so it is replaced through a property descriptor, never assigned.
+ */
+function withLocalStorage() {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const store = new Map();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key) => (store.has(key) ? store.get(key) : null),
+      setItem: (key, value) => store.set(key, String(value)),
+      removeItem: (key) => store.delete(key),
+    },
+  });
+  return {
+    store,
+    restore() {
+      if (descriptor) Object.defineProperty(globalThis, "localStorage", descriptor);
+      else delete globalThis.localStorage;
+    },
+  };
+}
+
+/** The session token the queue's integrity check is keyed with. */
+const SESSION = "nxs_session_for_the_test";
+
+/** Mounts a Registrar over the current localStorage, online as `api` says. */
+function remount(api) {
+  return ready({ api, sessionToken: SESSION });
 }
 
 async function ready(options = {}) {
@@ -389,6 +423,164 @@ test("an offline seal is queued on the device and retried", async () => {
     assert.equal(sealState(host).dataset.state, "sealed");
   } finally {
     registrar.destroy();
+  }
+});
+
+// ---------------------------------------------------------------- queue integrity
+
+test("an altered queue element is QUEUE_TAMPERED and is never sealed", async () => {
+  const storage = withLocalStorage();
+  try {
+    const first = await remount({
+      sealReceipt: async () => {
+        throw new Error("network down");
+      },
+    });
+    fillRequired(first);
+    await first.registrar.seal();
+    assert.equal(first.registrar.pending(), 1);
+    const stored = JSON.parse(storage.store.get(QUEUE_STORAGE_KEY));
+    assert.equal(stored.count, 1);
+    assert.ok(stored.mac, "the stored queue carries its envelope MAC");
+    assert.ok(stored.items[0].mac, "each element carries its own MAC");
+    first.registrar.destroy();
+
+    // One field of the stored element is altered: its MAC no longer matches.
+    stored.items[0].payload.milli_celsius = 1;
+    storage.store.set(QUEUE_STORAGE_KEY, JSON.stringify(stored));
+
+    const calls = [];
+    const second = await remount({
+      sealReceipt: async (...args) => {
+        calls.push(args);
+        return { ok: true, status: 200, json: { receiptId: "a3f91c2e90ab77b0" }, text: "" };
+      },
+    });
+    await second.registrar.flush();
+    await tick();
+    assert.equal(calls.length, 0, "a tampered element is never sealed");
+    assert.match(second.host.textContent, /QUEUE_TAMPERED/);
+    assert.equal(second.registrar.pending(), 1, "nothing was dropped either");
+    second.registrar.destroy();
+  } finally {
+    storage.restore();
+  }
+});
+
+test("an altered queue count is QUEUE_TAMPERED even when every kept element is intact", async () => {
+  const storage = withLocalStorage();
+  try {
+    const first = await remount({
+      sealReceipt: async () => {
+        throw new Error("network down");
+      },
+    });
+    fillRequired(first);
+    await first.registrar.seal();
+    const stored = JSON.parse(storage.store.get(QUEUE_STORAGE_KEY));
+    // An extra element appears and the count says it is genuine: the envelope
+    // MAC covers the ordered element MACs, so it no longer matches.
+    stored.items.push(JSON.parse(JSON.stringify(stored.items[0])));
+    stored.count = stored.items.length;
+    storage.store.set(QUEUE_STORAGE_KEY, JSON.stringify(stored));
+    first.registrar.destroy();
+
+    const calls = [];
+    const second = await remount({
+      sealReceipt: async (...args) => {
+        calls.push(args);
+        return { ok: true, status: 200, json: { receiptId: "a3f91c2e90ab77b0" }, text: "" };
+      },
+    });
+    await second.registrar.flush();
+    await tick();
+    assert.equal(calls.length, 0, "a queue whose count was altered is never sealed");
+    assert.match(second.host.textContent, /QUEUE_TAMPERED/);
+    second.registrar.destroy();
+  } finally {
+    storage.restore();
+  }
+});
+
+test("a replayed queued seal is idempotent: one receipt, never two", async () => {
+  const storage = withLocalStorage();
+  try {
+    const receipts = new Map();
+    const calls = [];
+    let seals = 0;
+    const api = {
+      createRecord: async (schemaId, payload, key) => {
+        calls.push(key);
+        if (!receipts.has(key)) {
+          seals += 1;
+          receipts.set(key, `r-${seals}`);
+        }
+        // The first answer is lost on the wire after the gateway sealed it.
+        if (calls.length === 1) throw new Error("the answer was lost");
+        return { ok: true, status: 200, json: { receiptId: receipts.get(key) }, text: "" };
+      },
+    };
+    const mounted = await remount(api);
+    fillRequired(mounted);
+    await mounted.registrar.seal();
+    assert.equal(mounted.registrar.pending(), 1);
+    assert.equal(seals, 1, "the gateway sealed before the cut");
+
+    await mounted.registrar.flush();
+    await tick();
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0], calls[1], "the replay carries the first attempt's key");
+    assert.equal(seals, 1, "the replay did not seal a second receipt");
+    assert.equal(mounted.registrar.pending(), 0);
+    mounted.registrar.destroy();
+  } finally {
+    storage.restore();
+  }
+});
+
+test("200 captures survive repeated cuts with 0 lost and 0 duplicated", async () => {
+  const storage = withLocalStorage();
+  try {
+    const receipts = new Map();
+    const deliveries = new Map();
+    let calls = 0;
+    let online = false;
+    const api = {
+      createRecord: async (schemaId, payload, key) => {
+        calls += 1;
+        if (!online) throw new Error("network down");
+        if (!receipts.has(key)) receipts.set(key, `receipt-${String(receipts.size + 1).padStart(4, "0")}`);
+        // A repeating cut: sometimes after the gateway sealed (the answer is
+        // lost), sometimes before it answered at all.
+        if (calls % 3 === 0 || calls % 7 === 0) throw new Error("the connection dropped");
+        deliveries.set(key, (deliveries.get(key) ?? 0) + 1);
+        return { ok: true, status: 200, json: { receiptId: receipts.get(key) }, text: "" };
+      },
+    };
+    const mounted = await remount(api);
+    for (let capture = 0; capture < 200; capture += 1) {
+      fillRequired(mounted);
+      await mounted.registrar.seal();
+    }
+    assert.equal(mounted.registrar.pending(), 200, "every capture waits in the queue");
+
+    online = true;
+    let rounds = 0;
+    while (mounted.registrar.pending() > 0 && rounds < 1000) {
+      rounds += 1;
+      await mounted.registrar.flush();
+      await tick();
+    }
+    assert.ok(calls > 200, "the cuts really happened");
+    assert.equal(mounted.registrar.pending(), 0, "the queue drains");
+    assert.equal(receipts.size, 200, "0 lost: one receipt per capture");
+    assert.equal(new Set(receipts.values()).size, 200, "0 duplicated: no receipt is shared");
+    for (const [key, count] of deliveries) {
+      assert.equal(count, 1, `element ${key} was delivered ${count} times`);
+    }
+    mounted.registrar.destroy();
+  } finally {
+    storage.restore();
   }
 });
 

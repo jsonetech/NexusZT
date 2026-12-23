@@ -70,18 +70,22 @@ fn a_failed_anchor_is_counted_once_and_a_successful_one_not() {
         "a successful publication is not counted"
     );
 
-    let mut failing = Publisher {
-        outcome: Err("tsa down".to_owned()),
-    };
-    let export = export_bundle(&log, "log", &ReceiptSelection::Last, Some(&mut failing))
-        .expect("an anchor failure still exports");
-    assert!(export.tsa_token.is_none());
-    assert_eq!(export.anchor_error.as_deref(), Some("tsa down"));
-    assert_eq!(
-        counter.get(),
-        before + 1,
-        "a failed publication is counted exactly once"
-    );
+    // A TSA outage: every failed export increments exactly once, never more.
+    for attempt in 1..=3u64 {
+        let reason = format!("tsa down ({attempt})");
+        let mut failing = Publisher {
+            outcome: Err(reason.clone()),
+        };
+        let export = export_bundle(&log, "log", &ReceiptSelection::Last, Some(&mut failing))
+            .expect("an anchor failure still exports");
+        assert!(export.tsa_token.is_none());
+        assert_eq!(export.anchor_error.as_deref(), Some(reason.as_str()));
+        assert_eq!(
+            counter.get(),
+            before + attempt,
+            "export {attempt} of the outage increments the counter exactly once"
+        );
+    }
 
     let _ = std::fs::remove_dir_all(&scratch);
 }
