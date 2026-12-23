@@ -1,11 +1,20 @@
-//! A fixed-window rate limiter for the public verifier.
+//! The gateway's fixed-window rate limiters.
 //!
-//! The policy mirrors the login limiter (five attempts per fifteen minutes)
-//! but the windows live in memory instead of the authentication database: the
-//! verifier is public, must keep answering - and stay limited - when the auth
-//! store is unavailable, and it has no user to key on. The key is the client
-//! address, resolved like login's (`peer`, or `X-Forwarded-For` behind a
-//! configured trusted proxy).
+//! The windows live in memory instead of in the authentication database: the
+//! limited routes must keep answering - and stay limited - when the auth store
+//! is unavailable, and each has an obvious key without a user lookup.
+//!
+//! - **The public verifier** (`POST /v1/verify`): the policy mirrors the login
+//!   limiter (five attempts per fifteen minutes), keyed by the client address,
+//!   resolved like login's (`peer`, or `X-Forwarded-For` behind a configured
+//!   trusted proxy).
+//! - **The batch seal** (`POST /v1/records/batch`): [`BATCH_MAX_PER_WINDOW`]
+//!   batches per [`BATCH_WINDOW_SECS`], keyed by the authenticated tenant (a
+//!   machine key belongs to one tenant, and the address of a machine says
+//!   nothing about who pays for the seals).
+//!
+//! [`VerifyRateLimiter`] is the one implementation both use; the name is the
+//! first route it served.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -14,6 +23,20 @@ use std::sync::Mutex;
 pub const VERIFY_MAX_ATTEMPTS: u32 = 5;
 /// Length of the window, in seconds (the login window).
 pub const VERIFY_WINDOW_SECS: u64 = 15 * 60;
+/// Batches allowed per window per tenant (an initial parameter, like every
+/// quota: recalibrate with measurements).
+pub const BATCH_MAX_PER_WINDOW: u32 = 60;
+/// Length of the batch window, in seconds.
+pub const BATCH_WINDOW_SECS: u64 = 60;
+
+impl VerifyRateLimiter {
+    /// The batch route's limiter: [`BATCH_MAX_PER_WINDOW`] per
+    /// [`BATCH_WINDOW_SECS`].
+    #[must_use]
+    pub fn for_batches() -> Self {
+        Self::new(BATCH_MAX_PER_WINDOW, BATCH_WINDOW_SECS)
+    }
+}
 /// Windows kept before expired ones are dropped. A public route sees many
 /// addresses; the cap keeps a hostile spray from growing the map without
 /// bound (a full map is cleared, which is the worst case of a best-effort

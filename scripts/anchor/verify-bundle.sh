@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
 # Verify a Merkle anchor evidence bundle without the NexusZT repository.
 #
-# Needs only openssl, sha256sum and xxd. Checks, in order:
-#   1. the receipt hashes to the leaf and the inclusion proof rebuilds the
-#      checkpoint root at the checkpoint tree size (no other receipt needed);
-#   2. root.bin carries that checkpoint root;
-#   3. the TSA token covers root.bin and verifies against roots.pem.
+# Needs only openssl, sha256sum, xxd and cmp. Checks, in order:
+#   1. the receipt is signed: Ed25519 over `nexus-acp/receipt/v1.2\0` plus the
+#      canonical receipt, against the key the receipt carries, with the key id
+#      being that key's digest and the receipt hash being the declared one;
+#   2. the canonical signed receipt rebuilt from the envelope and the receipt
+#      is one leaf, and the inclusion proof walks it to the checkpoint root at
+#      the checkpoint tree size (no other receipt needed);
+#   3. root.bin carries that checkpoint root;
+#   4. every TSA token covers root.bin and verifies against roots.pem.
+#
+# What it does NOT prove: who owns the signing key (the bundle carries no
+# trusted key to compare it with), that the attested fact is true, or - when
+# no token is present - when the checkpoint existed.
 #
 # Usage: verify-bundle.sh <bundle-dir>
 set -euo pipefail
@@ -13,27 +21,92 @@ set -euo pipefail
 bundle="${1:?usage: verify-bundle.sh <bundle-dir>}"
 cd "$bundle"
 
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
 hash_node() { # left_hex right_hex -> hex
     { printf '\x01'; printf '%s%s' "$1" "$2" | xxd -r -p; } | sha256sum | cut -d' ' -f1
+}
+
+hex_only() { # value -> 0 when it is non-empty lowercase hex
+    case "$1" in ''|*[!0-9a-f]*) return 1 ;; *) return 0 ;; esac
 }
 
 root=$(sed -n 's/.*"root":"\([0-9a-f]*\)".*/\1/p' checkpoint.json)
 tree_size=$(sed -n 's/.*"tree_size":\([0-9]*\).*/\1/p' checkpoint.json)
 index=$(sed -n 's/.*"leaf_index":\([0-9]*\).*/\1/p' checkpoint.json)
 if [ -z "$root" ] || [ -z "$tree_size" ] || [ -z "$index" ]; then
-    echo "FAIL: checkpoint.json is incomplete" >&2
-    exit 1
+    fail "checkpoint.json is incomplete"
 fi
-[ "$tree_size" -ge 1 ] || { echo "FAIL: tree_size must be at least 1" >&2; exit 1; }
+[ ${#root} -eq 64 ] || fail "the checkpoint root is not 32 bytes of hex"
+[ "$tree_size" -ge 1 ] || fail "tree_size must be at least 1"
+[ "$index" -lt "$tree_size" ] || fail "leaf_index must be inside the tree"
 
-# RFC 9162 §2.1.3 inclusion verification, from the leaf and proof alone.
-leaf=$({ printf '\x00'; cat receipt.canonical.json; } | sha256sum | cut -d' ' -f1)
-current="$leaf"
+# ---------------------------------------------------------------- envelope
+[ -f receipt.envelope.json ] || fail "the bundle has no receipt.envelope.json"
+[ -f receipt.canonical.json ] || fail "the bundle has no receipt.canonical.json"
+envelope=$(cat receipt.envelope.json)
+field() { printf '%s' "$envelope" | sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }
+alg=$(field alg)
+kid=$(field kid)
+payload_sha256=$(field payloadSha256)
+public_key=$(field publicKeyHex)
+signature=$(field signatureHex)
+[ "$alg" = "Ed25519" ] || fail "the envelope's alg is not Ed25519: '$alg'"
+[ ${#kid} -eq 16 ] || fail "kid must be 16 hex characters"
+[ ${#payload_sha256} -eq 64 ] || fail "payloadSha256 must be 64 hex characters"
+[ ${#public_key} -eq 64 ] || fail "publicKeyHex must be 64 hex characters"
+[ ${#signature} -eq 128 ] || fail "signatureHex must be 128 hex characters"
+for value in "$kid" "$payload_sha256" "$public_key" "$signature"; do
+    hex_only "$value" || fail "an envelope field is not lowercase hex: '$value'"
+done
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# ---------------------------------------------------------------- signature
+# The receipt hash the envelope declares is the SHA-256 of the canonical receipt.
+actual=$(sha256sum receipt.canonical.json | cut -d' ' -f1)
+[ "$actual" = "$payload_sha256" ] \
+    || fail "receipt.canonical.json hashes to $actual, the envelope declares $payload_sha256"
+
+# The key id is SHA-256(public key)[0..8], the same 16-char id the receipt carries.
+printf '%s' "$public_key" | xxd -r -p > "$work/key.bin"
+expected_kid=$(sha256sum "$work/key.bin" | cut -d' ' -f1 | cut -c1-16)
+[ "$expected_kid" = "$kid" ] || fail "kid $kid is not the digest of the embedded key ($expected_kid)"
+
+# Ed25519 verification: the SubjectPublicKeyInfo DER of an Ed25519 key is
+# 302a300506032b6570032100 || key, and `pkeyutl -rawin` hashes nothing.
+# `pkey` and `-rawin` need OpenSSL 3.
+{ printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; cat "$work/key.bin"; } > "$work/key.der"
+openssl pkey -pubin -inform DER -in "$work/key.der" -out "$work/key.pem" 2>/dev/null \
+    || fail "openssl cannot read the receipt key (needs OpenSSL 3)"
+{ printf 'nexus-acp/receipt/v1.2\0'; cat receipt.canonical.json; } > "$work/message.bin"
+printf '%s' "$signature" | xxd -r -p > "$work/signature.bin"
+openssl pkeyutl -verify -pubin -inkey "$work/key.pem" -rawin \
+    -in "$work/message.bin" -sigfile "$work/signature.bin" >/dev/null 2>&1 \
+    || fail "the receipt's Ed25519 signature does not verify against the key it carries"
+echo "OK: the receipt is signed by the key it carries (kid $kid)"
+
+# ---------------------------------------------------------------- inclusion
+# Rebuild the canonical signed receipt: canonical_strict sorts the object keys,
+# so the envelope's fields sit in a fixed order around the canonical receipt.
+printf '{"alg":"%s","kid":"%s","payloadSha256":"%s","publicKeyHex":"%s","receipt":' \
+    "$alg" "$kid" "$payload_sha256" "$public_key" > "$work/leaf.json"
+cat receipt.canonical.json >> "$work/leaf.json"
+printf ',"signatureHex":"%s"}' "$signature" >> "$work/leaf.json"
+if [ -f receipt.leaf.canonical.json ]; then
+    cmp -s "$work/leaf.json" receipt.leaf.canonical.json \
+        || fail "the rebuilt canonical receipt differs from receipt.leaf.canonical.json"
+fi
+
+# RFC 9162 §2.1.3.2 inclusion verification, from the leaf and proof alone.
+current=$({ printf '\x00'; cat "$work/leaf.json"; } | sha256sum | cut -d' ' -f1)
 fn="$index"
 sn=$((tree_size - 1))
 while read -r sibling; do
     [ -n "$sibling" ] || continue
-    [ "$sn" -ne 0 ] || { echo "FAIL: the proof is longer than the tree" >&2; exit 1; }
+    hex_only "$sibling" || fail "the inclusion proof holds a non-hex sibling: '$sibling'"
+    [ "$sn" -ne 0 ] || fail "the proof is longer than the tree"
     if [ $((fn % 2)) -eq 1 ] || [ "$fn" -eq "$sn" ]; then
         current=$(hash_node "$sibling" "$current")
         if [ $((fn % 2)) -eq 0 ]; then
@@ -49,24 +122,29 @@ while read -r sibling; do
     sn=$((sn / 2))
 done < inclusion-proof.txt
 
-[ "$sn" -eq 0 ] || { echo "FAIL: the proof does not reach the tree size" >&2; exit 1; }
-if [ "$current" != "$root" ]; then
-    echo "FAIL: the receipt and proof rebuild $current, not the checkpoint root $root" >&2
-    exit 1
-fi
-echo "OK: receipt $index is a leaf of a tree of $tree_size leaves with root $root"
+[ "$sn" -eq 0 ] || fail "the proof does not reach the tree size"
+[ "$current" = "$root" ] \
+    || fail "the receipt and proof rebuild $current, not the checkpoint root $root"
+echo "OK: the receipt is leaf $index of a tree of $tree_size leaves with root $root"
 
-printf '%s' "$root" | xxd -r -p > root.check.bin
-cmp -s root.check.bin root.bin || { echo "FAIL: root.bin does not carry the checkpoint root" >&2; exit 1; }
+# ---------------------------------------------------------------- checkpoint
+printf '%s' "$root" | xxd -r -p > "$work/root.check.bin"
+cmp -s "$work/root.check.bin" root.bin || fail "root.bin does not carry the checkpoint root"
 
+# ---------------------------------------------------------------- timestamp
 tokens=0
 for token in token-*.tsr; do
     [ -f "$token" ] || continue
     tokens=$((tokens + 1))
-    openssl ts -verify -data root.bin -in "$token" -CAfile roots.pem -untrusted signer.pem >/dev/null 2>&1 \
-        || { echo "FAIL: $token does not cover the root or does not verify against roots.pem" >&2; exit 1; }
+    [ -f roots.pem ] || fail "$token is present but the bundle has no roots.pem"
+    untrusted=()
+    [ -f signer.pem ] && untrusted=(-untrusted signer.pem)
+    openssl ts -verify -data root.bin -in "$token" -CAfile roots.pem "${untrusted[@]}" >/dev/null 2>&1 \
+        || fail "$token does not cover the root or does not verify against roots.pem"
     echo "OK: $token covers the root and verifies against roots.pem"
 done
-[ "$tokens" -ge 1 ] || { echo "FAIL: the bundle has no token" >&2; exit 1; }
+if [ "$tokens" -eq 0 ]; then
+    echo "WARNING: no TSA token: inclusion is proven, the checkpoint's existence in time is not"
+fi
 
-echo "VERIFIED: the receipt is included in the anchored checkpoint"
+echo "VERIFIED: the receipt is signed and included in the checkpoint"

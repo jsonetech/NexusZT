@@ -149,6 +149,35 @@ export async function correctRecord(schemaId, fields, correctsReceiptId, reason)
   });
 }
 
+/**
+ * Seals an array of records in one request (POST /v1/records/batch): each item
+ * is validated and sealed independently and answered with its own result.
+ */
+export async function createRecordBatch(records) {
+  return gwRequest("/v1/records/batch", {
+    method: "POST",
+    body: JSON.stringify({ records }),
+  });
+}
+
+/** The tenant's API keys (never their tokens). */
+export async function listApiKeys() {
+  return gwRequest("/v1/tenant/api-keys");
+}
+
+/** Mints one API key; the token is in the answer once and never again. */
+export async function createApiKey(name) {
+  return gwRequest("/v1/tenant/api-keys", {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+}
+
+/** Revokes one API key of the tenant (idempotent). */
+export async function revokeApiKey(id) {
+  return gwRequest(`/v1/tenant/api-keys/${encodeURIComponent(id)}/revoke`, { method: "POST" });
+}
+
 /** The stored Ed25519 audit receipts. */
 export async function listReceipts() {
   return gwRequest("/admin/acp/receipts");

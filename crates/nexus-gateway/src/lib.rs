@@ -3,6 +3,7 @@
 pub mod anchor;
 pub mod authn;
 pub mod bootstrap;
+pub mod bundle;
 pub mod bundle_verify;
 pub mod error;
 pub mod landmark;
@@ -202,6 +203,16 @@ pub fn build_router(state: AppState) -> Router {
         )
         // The installation's ACP signing public key (kid + fingerprint).
         .route("/v1/tenant/keys", get(routes::admin_authn::tenant_keys))
+        // API keys: machine credentials of the tenant, administered by an
+        // Owner over a user session (the token is shown once).
+        .route(
+            "/v1/tenant/api-keys",
+            get(routes::api_keys::list_api_keys).post(routes::api_keys::create_api_key),
+        )
+        .route(
+            "/v1/tenant/api-keys/{id}/revoke",
+            post(routes::api_keys::revoke_api_key),
+        )
         // Industry profiles: the tenant's active profile, the catalog any
         // session may read, and the Owner-only switch.
         .route("/v1/profile", get(routes::profile::get_profile))
@@ -251,6 +262,13 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/v1/records/corrections",
             post(routes::records::post_correction),
+        )
+        // The batch form of /v1/records: one result per item, its own
+        // (smaller) body cap and per-tenant limiter.
+        .route(
+            "/v1/records/batch",
+            post(routes::records::post_batch)
+                .layer(DefaultBodyLimit::max(routes::records::BATCH_MAX_BODY_BYTES)),
         )
         .route(resilience::MODEL_ROUTE, post(routes::chat::handler))
         .route("/v1/mcp", post(routes::mcp::handler))

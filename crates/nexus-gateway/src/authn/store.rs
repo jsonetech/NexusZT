@@ -464,6 +464,7 @@ mod tests {
             "sessions",
             "login_attempts",
             "invitations",
+            "api_keys",
             "users_tenant_email",
             "sessions_user",
             "tenants_slug",

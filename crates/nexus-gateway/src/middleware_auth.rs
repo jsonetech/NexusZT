@@ -1,10 +1,12 @@
 //! Bearer-token authentication middleware.
 //!
-//! A request is admitted with either credential: the configured static gateway
-//! token (the legacy shared token, unchanged) or a live `nxs_` session token
-//! from the multi-tenant authentication store. The session-aware layers
-//! ([`crate::authn::context::session_auth`] and [`crate::policy::guard`]) then
-//! resolve the session and enforce the plane and role matrix.
+//! A request is admitted with any of three credentials: the configured static
+//! gateway token (the legacy shared token, unchanged), a live `nxs_` session
+//! token, or a live `nxa_` tenant API key from the multi-tenant authentication
+//! store. The session-aware layers ([`crate::authn::context::session_auth`]
+//! and [`crate::policy::guard`]) then resolve the credential into an identity
+//! and enforce the plane and role matrix (a machine key only reaches the
+//! routes the policy marks).
 
 use axum::{
     extract::{Request, State},
@@ -13,7 +15,10 @@ use axum::{
     response::Response,
 };
 
-use crate::{authn::sessions, state::AppState};
+use crate::{
+    authn::{api_keys, sessions},
+    state::AppState,
+};
 
 /// Compare two byte strings in time proportional only to their length.
 ///
@@ -73,8 +78,25 @@ async fn session_token_valid(state: &AppState, token: &str) -> bool {
     }
 }
 
+/// Whether `token` is a live (not revoked) API key in the authentication store.
+///
+/// Fails closed like [`session_token_valid`].
+async fn api_key_token_valid(state: &AppState, token: &str) -> bool {
+    let Some(store) = state.authn.as_ref() else {
+        return false;
+    };
+    let store = store.lock().await;
+    match api_keys::find_active(store.connection(), &sessions::hash_token(token)) {
+        Ok(key) => key.is_some(),
+        Err(error) => {
+            tracing::error!(error = %error, "authentication database error");
+            false
+        }
+    }
+}
+
 /// Reject requests that do not carry a valid bearer token: the configured
-/// static token, or a live `nxs_` session token.
+/// static token, a live `nxs_` session token, or a live `nxa_` API key.
 pub async fn auth_middleware(
     State(state): State<AppState>,
     req: Request,
@@ -87,7 +109,14 @@ pub async fn auth_middleware(
     let Some(token) = bearer_token(authorization) else {
         return Err(StatusCode::UNAUTHORIZED);
     };
-    if !token.starts_with(sessions::TOKEN_PREFIX) || !session_token_valid(&state, token).await {
+    let valid = if token.starts_with(api_keys::TOKEN_PREFIX) {
+        api_key_token_valid(&state, token).await
+    } else if token.starts_with(sessions::TOKEN_PREFIX) {
+        session_token_valid(&state, token).await
+    } else {
+        false
+    };
+    if !valid {
         return Err(StatusCode::UNAUTHORIZED);
     }
     Ok(next.run(req).await)
