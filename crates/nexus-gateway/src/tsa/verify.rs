@@ -110,6 +110,46 @@ pub fn verify_token(token: &TimestampToken, options: &VerifyOptions<'_>) -> Resu
     })
 }
 
+/// Verifies a DER `TimeStampResp` attached to a checkpoint.
+///
+/// The response must be granted and carry a token; the token's signer chain
+/// must reach one of `trusted_roots_der` (DER X.509 certificates) and, when
+/// `expected_imprint` is given, its `messageImprint` must be the SHA-256
+/// digest of it (the anchor convention: the TSA stamps the checkpoint root
+/// bytes). Revocation is reported, never assumed.
+pub fn verify_attached_token(
+    token_der: &[u8],
+    trusted_roots_der: &[Vec<u8>],
+    expected_imprint: Option<&[u8]>,
+) -> Result<VerifiedToken> {
+    let (status, token) = crate::tsa::tst::parse_timestamp_response(token_der)?;
+    if status != 0 && status != 1 {
+        bail!("the TSA refused the request with PKI status {status}");
+    }
+    let token = token.ok_or_else(|| anyhow!("the timestamp response carries no token"))?;
+    if let Some(expected) = expected_imprint {
+        if token.tst_info.message_imprint.hash_algorithm.oid != OID_SHA256 {
+            bail!("the token's message imprint is not SHA-256");
+        }
+        if token.tst_info.message_imprint.hashed_message.as_bytes() != &Sha256::digest(expected)[..]
+        {
+            bail!("the token's message imprint does not cover the checkpoint root");
+        }
+    }
+    let roots = trusted_roots_der
+        .iter()
+        .map(|der| Certificate::from_der(der))
+        .collect::<Result<Vec<_>, _>>()?;
+    verify_token(
+        &token,
+        &VerifyOptions {
+            trusted_roots: &roots,
+            expected_imprint: None,
+            expected_nonce: None,
+        },
+    )
+}
+
 fn signer_certificate<'a>(
     sid: &SignerIdentifier,
     certificates: &'a [Certificate],
@@ -492,5 +532,21 @@ mod tests {
             expected_nonce: None,
         };
         assert!(verify_token(&token, &options).is_err());
+    }
+
+    #[test]
+    fn an_attached_token_is_checked_against_its_imprint_and_roots() {
+        let response = fixture("resp.tsr");
+        let trusted = vec![fixture("ca.der")];
+        let stamped = fixture("data.txt");
+
+        let verified = verify_attached_token(&response, &trusted, Some(&stamped))
+            .expect("the fixture token covers data.txt");
+        assert_eq!(verified.revocation, RevocationStatus::NotChecked);
+
+        // Another imprint, no trusted root, and a garbage response all fail.
+        assert!(verify_attached_token(&response, &trusted, Some(b"other data")).is_err());
+        assert!(verify_attached_token(&response, &[], Some(&stamped)).is_err());
+        assert!(verify_attached_token(b"not a timestamp response", &trusted, None).is_err());
     }
 }

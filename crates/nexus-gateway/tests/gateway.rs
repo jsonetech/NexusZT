@@ -996,6 +996,11 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
             "application/javascript; charset=utf-8",
         ),
         (
+            "/ui/layout/verify.js",
+            "layout/verify.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
             "/ui/layout/registrar.js",
             "layout/registrar.js",
             "application/javascript; charset=utf-8",

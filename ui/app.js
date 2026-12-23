@@ -1,7 +1,8 @@
-import { METRICS, ackReviewItem, clearSession, createInvitation, encodeBase64Utf8, getAcpPosture, getIdentity, getProfile, getReviewQueue, getTenantKeys, gwRequest, listReceipts, listTenantReceipts, listTenantUsers, loadSession, loadSettings, login, logout, parsePrometheusMetrics, registerAccount, revokeTenantUserSessions, saveSession, saveSettings, sealReceipt, submitReviewChoice, updateTenantUser } from "./api.js";
+import { METRICS, ackReviewItem, clearSession, createInvitation, encodeBase64Utf8, getAcpPosture, getIdentity, getProfile, getReviewQueue, getTenantKeys, gwRequest, listReceipts, listTenantReceipts, listTenantUsers, loadSession, loadSettings, login, logout, parsePrometheusMetrics, registerAccount, revokeTenantUserSessions, saveSession, saveSettings, sealReceipt, submitReviewChoice, updateTenantUser, verifyBundle } from "./api.js";
 import { icon } from "./design/icons.js";
 import { mountWidgetHome } from "./layout/home.js";
 import { loadRegistry } from "./layout/registry.js";
+import { createPublicVerifier } from "./layout/verify.js";
 import { createVocab } from "./shell/vocabulary.js";
 import { arbitrateOfflineWasm } from "./wasm_bridge.js";
 import { createProfileWizard } from "./wizard/profile-wizard.js";
@@ -274,6 +275,21 @@ function destroyWidgetHome() {
   }
   removeHomeNav();
   if (onHome) switchView("login", "Sign in");
+}
+
+/* S8 Verificador público (DESIGN.md §13): the account-free verification view.
+ * It is a plain view of the page, not of the widget home, so it is reachable
+ * before any session exists (the Verify nav entry is never hidden). */
+let publicVerifier = null;
+
+function initPublicVerifier() {
+  if (publicVerifier || !$("public-verifier")) return;
+  publicVerifier = createPublicVerifier({
+    document,
+    vocab,
+    api: { verifyBundle },
+  });
+  $("public-verifier").appendChild(publicVerifier.element);
 }
 
 // 100% Port of SpecularLightingService v5 (computeNwSpecular + 0.12 lerp rAF) + [appTilt]
@@ -1881,6 +1897,7 @@ wireEvents();
 renderPasswordMeter();
 loadIdentity();
 initWidgetHome();
+initPublicVerifier();
 initOpticalPhysics();
 initDesktopControls();
 initExperimentalBrowserApis();

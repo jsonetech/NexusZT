@@ -3,6 +3,7 @@
 pub mod anchor;
 pub mod authn;
 pub mod bootstrap;
+pub mod bundle_verify;
 pub mod error;
 pub mod landmark;
 pub mod layout;
@@ -13,6 +14,7 @@ pub mod otel;
 pub mod payload_store;
 pub mod policy;
 pub mod profile;
+pub mod rate_limit;
 mod receipt_ledger;
 pub mod resilience;
 pub mod response_cache;
@@ -32,6 +34,7 @@ pub use state::{AppState, Readiness, SubsystemState};
 use std::time::Duration;
 
 use axum::{
+    extract::DefaultBodyLimit,
     http::{header, HeaderValue, Method, StatusCode},
     middleware,
     routing::{get, patch, post, put},
@@ -262,6 +265,12 @@ pub fn build_router(state: AppState) -> Router {
         .route("/health", get(routes::health::handler))
         .route("/v1/auth/register", post(routes::authn::register))
         .route("/v1/auth/login", post(routes::authn::login))
+        // The public verifier: no account, no tenant state, its own body cap.
+        .route(
+            "/v1/verify",
+            post(routes::verify::post_verify)
+                .layer(DefaultBodyLimit::max(routes::verify::VERIFY_MAX_BODY_BYTES)),
+        )
         .merge(protected)
         .layer(cors)
         .layer(TraceLayer::new_for_http())

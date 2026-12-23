@@ -139,3 +139,83 @@
 .nx-history__seal-skeleton { align-items: center; }
 .nx-history__seal-mark { inline-size: var(--sys-space-7); block-size: var(--sys-space-7); }
 .nx-history__seal-lines { display: grid; gap: var(--sys-space-2); }
+
+/*
+ * S7 Compartir (§13): the share summary (what goes out, what stays hidden,
+ * why no link exists), its real actions and the §17 certificate. The
+ * certificate is print-only: it is a body-level print view, so on screen it
+ * takes no space and never competes with the screen's own content.
+ */
+.nx-history__share { display: grid; gap: var(--sys-space-4); min-width: 0; }
+.nx-history__share-summary { display: grid; gap: var(--sys-space-3); padding: var(--sys-space-4);
+  background: var(--sys-surface); border: 1px solid var(--sys-line); border-radius: var(--sys-radius-panel); }
+.nx-history__share-block { display: grid; gap: var(--sys-space-1); }
+.nx-history__share-list { margin: 0; padding-inline-start: var(--sys-space-5); display: grid;
+  gap: var(--sys-space-1); font: var(--sys-type-ui); }
+.nx-history__share-expiry { color: var(--sys-text-2); font: var(--sys-type-ui); }
+.nx-history__share-actions, .nx-history__record-actions { flex-wrap: wrap; }
+
+/* The §17 certificate: A4, monochrome, shown by the print stylesheet alone. */
+.nx-certificate { display: none; }
+.nx-certificate__head { display: flex; flex-wrap: wrap; justify-content: space-between;
+  align-items: baseline; gap: var(--sys-space-4); }
+.nx-certificate__brand { display: flex; align-items: center; gap: var(--sys-space-2);
+  font: var(--sys-type-brand); letter-spacing: 0.08em; }
+.nx-certificate__brand .nx-seal__mark { inline-size: var(--sys-space-5); block-size: var(--sys-space-5); }
+.nx-certificate__number { font: var(--sys-type-meta); }
+.nx-certificate__title { font: var(--sys-type-title); }
+.nx-certificate__columns { display: grid; gap: var(--sys-space-5);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+@media (max-width: 480px) { .nx-certificate__columns { grid-template-columns: minmax(0, 1fr); } }
+.nx-certificate__table { width: 100%; border-collapse: collapse; font: var(--sys-type-meta); }
+.nx-certificate__table th { text-align: start; font-weight: 600; vertical-align: top;
+  padding: var(--sys-space-1) var(--sys-space-2) var(--sys-space-1) 0; }
+.nx-certificate__table td { padding: var(--sys-space-1) 0; overflow-wrap: anywhere; }
+.nx-certificate__table tr { border-block-end: 1px solid var(--sys-line); }
+.nx-certificate__author { display: grid; gap: var(--sys-space-1); align-content: start;
+  font: var(--sys-type-meta); }
+.nx-certificate__author h3 { font: var(--sys-type-ui); }
+.nx-certificate__author-key { font-family: var(--sys-font-data); overflow-wrap: anywhere; }
+.nx-certificate__seal { display: flex; align-items: center; gap: var(--sys-space-3);
+  padding: var(--sys-space-3); border: 1px solid var(--sys-line); }
+.nx-certificate__seal .nx-seal__mark { inline-size: var(--sys-space-7); block-size: var(--sys-space-7); flex: none; }
+.nx-certificate__hash { display: grid; gap: var(--sys-space-1); }
+.nx-certificate__hash-value { font-family: var(--sys-font-data); overflow-wrap: anywhere; }
+.nx-certificate__claims { display: grid; gap: var(--sys-space-4);
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
+.nx-certificate__claims ul { margin: 0; padding-inline-start: var(--sys-space-5); font: var(--sys-type-meta); }
+.nx-certificate__footer { border-block-start: 1px solid var(--sys-line);
+  padding-block-start: var(--sys-space-2); font: var(--sys-type-meta); }
+
+/*
+ * S8 Verificador público (§13, §24): the centered verifier (max 640 px), the
+ * drop zone, the checks one by one and the verdict's claim lists.
+ */
+.nx-verify { display: grid; gap: var(--sys-space-4); inline-size: 100%; max-inline-size: 640px;
+  margin-inline: auto; min-inline-size: 0; }
+.nx-verify__brand { display: flex; align-items: center; gap: var(--sys-space-2);
+  font: var(--sys-type-brand); letter-spacing: 0.08em; }
+.nx-verify__brand .nx-seal__mark { inline-size: var(--sys-space-6); block-size: var(--sys-space-6); }
+.nx-verify__title { font: var(--sys-type-title); }
+.nx-verify__subtitle { font: var(--sys-type-ui); color: var(--sys-text-2); }
+.nx-verify__drop { display: grid; gap: var(--sys-space-3); justify-items: center;
+  padding: var(--sys-space-6) var(--sys-space-4); text-align: center; background: var(--sys-well);
+  border: 2px dashed var(--sys-border-control); border-radius: var(--sys-radius-panel); }
+.nx-verify__drop[data-over="true"] { border-color: var(--sys-link); }
+.nx-verify__drop-title { font: var(--sys-type-ui); }
+.nx-verify__file { font: var(--sys-type-meta); color: var(--sys-text-2); overflow-wrap: anywhere; }
+.nx-verify__privacy { font: var(--sys-type-meta); color: var(--sys-text-2); }
+.nx-verify__state, .nx-verify__result { display: grid; gap: var(--sys-space-4); min-inline-size: 0; }
+.nx-verify__checks { display: grid; gap: var(--sys-space-2); margin: 0; padding: 0; list-style: none; }
+.nx-verify__check { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sys-space-2);
+  padding: var(--sys-space-3); background: var(--sys-surface);
+  border: 1px solid var(--sys-line); border-radius: var(--sys-radius-control); }
+.nx-verify__check[data-status="failed"] { border-color: var(--sys-danger); }
+.nx-verify__check-label { flex: 1 1 10rem; font: var(--sys-type-ui); }
+.nx-verify__check-detail { flex-basis: 100%; margin: 0; font: var(--sys-type-meta);
+  color: var(--sys-text-2); overflow-wrap: anywhere; }
+.nx-verify__claims { display: grid; gap: var(--sys-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.nx-verify__claim-title { font: var(--sys-type-ui); color: var(--sys-text-2); }
+.nx-verify__claim ul { margin: 0; padding-inline-start: var(--sys-space-5); font: var(--sys-type-meta); }
+.nx-verify__code { font-family: var(--sys-font-data); overflow-wrap: anywhere; }

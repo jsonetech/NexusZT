@@ -113,6 +113,14 @@ fn unix_from_rfc3339(timestamp: &str) -> Option<u64> {
 /// supplies it.
 pub struct PeerAddr(Option<SocketAddr>);
 
+impl PeerAddr {
+    /// The peer address, when the server supplied one.
+    #[must_use]
+    pub fn socket(&self) -> Option<SocketAddr> {
+        self.0
+    }
+}
+
 impl<S: Send + Sync> FromRequestParts<S> for PeerAddr {
     type Rejection = Infallible;
 
@@ -133,7 +141,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PeerAddr {
 /// (a reverse proxy that appends the header): then its first entry, when it
 /// parses as an IP address, names the client. Without connect info (embedding,
 /// tests) the address is `"unknown"`.
-fn client_ip(headers: &HeaderMap, peer: Option<IpAddr>, trusted_proxies: &[String]) -> String {
+pub(crate) fn client_ip(
+    headers: &HeaderMap,
+    peer: Option<IpAddr>,
+    trusted_proxies: &[String],
+) -> String {
     let Some(peer) = peer else {
         return "unknown".to_owned();
     };
@@ -372,7 +384,7 @@ fn invalid_credentials() -> Response {
         .into_response()
 }
 
-fn too_many_requests(retry_after_secs: u64) -> Response {
+pub(crate) fn too_many_requests(retry_after_secs: u64) -> Response {
     let mut response = (
         StatusCode::TOO_MANY_REQUESTS,
         Json(json!({ "error": "too many attempts" })),

@@ -10,6 +10,10 @@
 // copy, the payload rendered by the schema (label + value, never a raw JSON
 // dump as the primary view), the Chain context around the record with the
 // verification status of each node (§10.2) and the copy/export actions.
+// S7 Compartir is the same record as something to hand out: what is shared and
+// what stays hidden, why no link is created on an installation without a
+// share-link endpoint, the copies (fingerprint, full hash, previous hash), the
+// receipt export and the printable evidence certificate of §17.
 //
 // The table, the hash element, the Chain records and the data mapping are the
 // ones the history.table widget already migrated (ui/widgets/history.table/
@@ -19,7 +23,7 @@
 
 import { renderChain as renderChainView } from "../design/chain.js";
 import { groupHash } from "../design/format.js";
-import { SEAL_TEXT, createSeal } from "../design/seal.js";
+import { SEAL_TEXT, createSeal, sealSymbol } from "../design/seal.js";
 import {
   STATE_TONE,
   abbreviateHash,
@@ -39,6 +43,14 @@ import {
 import { formatBytes, humanize } from "./registrar.js";
 
 const DEFAULT_VOCAB = (key, fallback) => fallback ?? key;
+
+/** The UTC form of a receipt time (§14: local in the detail, UTC beside it). */
+export function utcReceiptTime(ts) {
+  if (!ts) return "—";
+  const date = new Date(ts);
+  if (Number.isNaN(date.getTime())) return String(ts);
+  return `${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(date)} UTC`;
+}
 
 // ---------------------------------------------------------------- payload
 
@@ -147,6 +159,8 @@ export function createHistory(options = {}) {
   const perms = options.perms ?? {};
   const text = (key, fallback) => vocab(key, fallback);
   const download = options.download ?? ((filename, data) => downloadJson(document, filename, data));
+  // The certificate prints through the browser; tests inject the call.
+  const print = options.print ?? (() => globalThis.print?.());
 
   let rows = [];
   let lastAnswer = null;
@@ -158,6 +172,9 @@ export function createHistory(options = {}) {
   let direction = "desc";
   let offline = false;
   let rowElements = new Map();
+  let shareActionElement = null;
+  let printActionElement = null;
+  let certificateElement = null;
   let destroyed = false;
 
   const root = element(document, "section", "nx-history");
@@ -170,7 +187,7 @@ export function createHistory(options = {}) {
 
   const head = element(document, "header", "nx-history__head");
   const heading = element(document, "div", "nx-history__heading");
-  const backButton = button(document, text("history.back", "Back to history"), "ghost", () => back());
+  const backButton = button(document, text("history.back", "Back to history"), "ghost", () => goBack());
   backButton.classList.add("nx-history__back");
   backButton.hidden = true;
   const title = element(document, "h1", "nx-history__title", text("history.screen.title", "History"));
@@ -224,21 +241,38 @@ export function createHistory(options = {}) {
     }
   });
 
+  // ------------------------------------------------------------- S7 Compartir
+
+  // The share view of one record: what goes out and what stays hidden, the
+  // real actions, and the §17 certificate (hidden on screen, printed alone).
+  const shareSection = element(document, "section", "nx-history__share");
+  shareSection.hidden = true;
+  shareSection.setAttribute("aria-labelledby", "nx-history-title");
+  shareSection.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && view === "share") {
+      event.preventDefault?.();
+      closeShare();
+    }
+  });
+
   const live = element(document, "p", "nx-seal-live nx-sr-only");
   live.setAttribute("aria-live", "polite");
 
-  root.append(head, listSection, recordSection, live);
+  root.append(head, listSection, recordSection, shareSection, live);
 
   // ------------------------------------------------------------- the views
 
   function showList() {
     view = "list";
     currentId = null;
+    clearCertificate();
     root.dataset.view = "list";
     listSection.hidden = false;
     recordSection.hidden = true;
+    shareSection.hidden = true;
     backButton.hidden = true;
     context.hidden = true;
+    exportButton.hidden = false;
     title.textContent = text("history.screen.title", "History");
     exportButton.textContent = text("history.export", "Export");
     for (const node of rowElements.values()) node.removeAttribute("aria-current");
@@ -248,10 +282,13 @@ export function createHistory(options = {}) {
   function open(rowId) {
     currentId = rowId;
     view = "detail";
+    clearCertificate();
     root.dataset.view = "detail";
     listSection.hidden = true;
     recordSection.hidden = false;
+    shareSection.hidden = true;
     backButton.hidden = false;
+    exportButton.hidden = false;
     exportButton.textContent = text("history.export_record", "Export record");
     for (const [id, node] of rowElements) {
       if (id === currentId) node.setAttribute("aria-current", "true");
@@ -267,6 +304,15 @@ export function createHistory(options = {}) {
     const id = currentId;
     showList();
     rowElements.get(id)?.focus();
+  }
+
+  /** The back action of the head: S7 returns to S6, S6 returns to S5. */
+  function goBack() {
+    if (view === "share") {
+      closeShare();
+      return;
+    }
+    back();
   }
 
   function matchingRows() {
@@ -586,7 +632,285 @@ export function createHistory(options = {}) {
     main.append(data, payloadBlock, technical);
     aside.append(chainBlock);
     grid.append(main, aside);
-    recordBody.append(sealHost, copyAction, grid);
+    const shareAction = button(document, text("history.share.action", "Share"), "primary", () => openShare());
+    shareAction.dataset.testid = "share-record";
+    shareActionElement = shareAction;
+    const detailActions = element(document, "div", "nx-history__actions nx-history__record-actions");
+    detailActions.append(copyAction, shareAction);
+    // §13 S6's primary action is Compartir: the head's export steps down to
+    // secondary while the detail is open (it stays primary on S5).
+    exportButton.dataset.variant = "secondary";
+    recordBody.append(sealHost, detailActions, grid);
+  }
+
+  // ------------------------------------------------------------- S7 Compartir
+
+  /** Opens S7 for the record S6 shows. */
+  function openShare() {
+    const row = rows.find((entry) => entry.id === currentId);
+    if (!row) return false;
+    view = "share";
+    root.dataset.view = "share";
+    recordSection.hidden = true;
+    shareSection.hidden = false;
+    backButton.hidden = false;
+    // The certificate is the region's real action; the head export is repeated
+    // inside S7, so the head hides it instead of offering it twice.
+    exportButton.hidden = true;
+    title.textContent = `${text("history.share.title", "Share receipt")} #${row.seq}`;
+    paintShare(row);
+    printActionElement?.focus?.();
+    return true;
+  }
+
+  /** Returns from S7 to S6 of the same record. */
+  function closeShare() {
+    if (!currentId) {
+      showList();
+      return;
+    }
+    view = "detail";
+    root.dataset.view = "detail";
+    shareSection.hidden = true;
+    recordSection.hidden = false;
+    exportButton.hidden = false;
+    clearCertificate();
+    const row = rows.find((entry) => entry.id === currentId);
+    if (row) {
+      title.textContent = `${text("history.detail.title", "Receipt")} #${row.seq}`;
+      paintDetail();
+    }
+    shareActionElement?.focus?.();
+  }
+
+  /** Paints S7: what is shared, what stays hidden, why, and the actions. */
+  function paintShare(row) {
+    shareSection.replaceChildren();
+    const state = receiptState(row);
+
+    const summary = element(document, "div", "nx-history__share-summary");
+    const shared = element(document, "section", "nx-history__share-block");
+    shared.append(element(document, "h2", "nx-history__section-title", text("history.share.shared", "What is shared")));
+    const sharedList = element(document, "ul", "nx-history__share-list");
+    sharedList.append(
+      element(
+        document,
+        "li",
+        null,
+        text(
+          "history.share.shared_receipt",
+          "The signed receipt: its payload hash, signature, public key, kind, sequence and dates.",
+        ),
+      ),
+    );
+    shared.append(sharedList);
+
+    const kept = element(document, "section", "nx-history__share-block");
+    kept.append(element(document, "h2", "nx-history__section-title", text("history.share.hidden", "What stays hidden")));
+    const keptList = element(document, "ul", "nx-history__share-list");
+    keptList.append(
+      element(
+        document,
+        "li",
+        null,
+        text("history.share.hidden_payload", "The attested payload: the log keeps only its commitment, not the data."),
+      ),
+      element(
+        document,
+        "li",
+        null,
+        text("history.share.hidden_session", "Your session and tenant credentials: nothing shared here names them."),
+      ),
+    );
+    kept.append(keptList);
+
+    const noLink = element(
+      document,
+      "p",
+      "nx-history__share-expiry",
+      text(
+        "history.share.no_link",
+        "This installation has no share-link endpoint, so no link is created and nothing expires. Share the record by copying its hash, exporting the receipt, or printing the certificate.",
+      ),
+    );
+    summary.append(shared, kept, noLink);
+
+    const actions = element(document, "div", "nx-history__actions nx-history__share-actions");
+    const copyFingerprint = button(document, text("history.share.copy_fingerprint", "Copy fingerprint"), "secondary", () => {
+      void copyText(abbreviateHash(row.hash), copyFingerprint, vocab);
+    });
+    const copyFull = button(document, text("history.copy_hash", "Copy hash"), "secondary", () => {
+      void copyText(row.hash, copyFull, vocab);
+    });
+    const copyPrevious = row.prevHash
+      ? button(document, text("history.share.copy_prev", "Copy previous hash"), "secondary", () => {
+          void copyText(row.prevHash, copyPrevious, vocab);
+        })
+      : null;
+    const exportAction = button(document, text("history.export_record", "Export record"), "secondary", () => {
+      if (row.raw) download("nexus-receipt.json", row.raw);
+    });
+    const printAction = button(document, text("history.share.print", "Print certificate"), "primary", () => print());
+    printAction.dataset.testid = "share-print";
+    printActionElement = printAction;
+    actions.append(...[copyFingerprint, copyFull, copyPrevious, exportAction, printAction].filter(Boolean));
+
+    shareSection.append(summary, actions);
+    mountCertificate(row, state);
+  }
+
+  /**
+   * The §17 certificate is a print view, not screen content: it hangs off the
+   * body so the print stylesheet can hide everything else and show it alone
+   * (a nested block could never escape a hidden ancestor). It is removed as
+   * soon as S7 closes, so it always reflects the record that was open.
+   */
+  function mountCertificate(row, state) {
+    clearCertificate();
+    certificateElement = certificate(row, state);
+    document.body.append(certificateElement);
+  }
+
+  function clearCertificate() {
+    certificateElement?.remove();
+    certificateElement = null;
+  }
+
+  /**
+   * The §17 evidence certificate: A4, monochrome when printed, with the record
+   * number, the data table, the author and both dates, the Seal's state at
+   * print time with the check date, the full hash in groups of 4, what it
+   * proves and does not prove, and the source-of-truth footer.
+   *
+   * It is hidden on screen (the print stylesheet shows it alone), so it always
+   * reflects the record that was open when it was built. A verified state is
+   * never printed as "Verified" alone: the verdict carries its date and key.
+   */
+  function certificate(row, state) {
+    const verdict = text(`state.${state}`, SEAL_TEXT[state]);
+    const checked = new Date();
+    const checkedLocal = formatReceiptTime(checked.toISOString());
+    const cert = element(document, "article", "nx-certificate");
+    cert.dataset.state = state;
+    cert.setAttribute("aria-label", text("history.share.certificate", "Evidence certificate"));
+
+    const head = element(document, "header", "nx-certificate__head");
+    const brand = element(document, "p", "nx-certificate__brand");
+    brand.append(sealSymbol("sealed", document), element(document, "span", "nx-certificate__brand-name", "NEXUS·ZT"));
+    head.append(
+      brand,
+      element(document, "p", "nx-certificate__number", `${text("history.certificate.record", "Record no.")} ${row.seq}`),
+    );
+
+    const title = element(
+      document,
+      "h2",
+      "nx-certificate__title",
+      row.kind ? humanize(row.kind) : text("history.detail.title", "Receipt"),
+    );
+
+    const columns = element(document, "div", "nx-certificate__columns");
+    const table = element(document, "table", "nx-certificate__table");
+    table.append(element(document, "caption", "nx-sr-only", text("history.certificate.data", "Record data")));
+    const tbody = document.createElement("tbody");
+    const fields = [
+      [text("history.detail.hash", "Payload hash"), groupHash(row.hash)],
+      [text("history.detail.prev", "Previous hash"), groupHash(row.prevHash)],
+      [text("history.detail.kind", "Kind"), row.kind ? humanize(row.kind) : ""],
+      [text("history.detail.seq", "Sequence"), String(row.seq)],
+      [text("history.detail.time", "Sealed at"), row.ts ? formatReceiptTime(row.ts) : ""],
+      [text("history.detail.rule", "Rule"), row.rule],
+      [text("history.detail.session", "Session"), row.session],
+      [text("history.detail.kid", "Key id"), row.kid],
+    ].filter(([, value]) => value);
+    for (const [label, value] of fields) {
+      const tr = document.createElement("tr");
+      tr.append(element(document, "th", null, label), element(document, "td", null, value));
+      tbody.append(tr);
+    }
+    table.append(tbody);
+
+    const author = element(document, "div", "nx-certificate__author");
+    author.append(element(document, "h3", null, text("history.certificate.author", "Author")));
+    author.append(element(document, "p", "nx-certificate__author-key", row.kid || "unknown"));
+    author.append(
+      element(
+        document,
+        "p",
+        null,
+        `${text("history.certificate.local", "Local")}: ${row.ts ? formatReceiptTime(row.ts) : "—"}`,
+      ),
+    );
+    author.append(
+      element(document, "p", null, `${text("history.certificate.utc", "UTC")}: ${utcReceiptTime(row.ts)}`),
+    );
+    columns.append(table, author);
+
+    const seal = element(document, "div", "nx-certificate__seal");
+    seal.append(sealSymbol(state, document));
+    const printedState =
+      state === "verified"
+        ? `${verdict} · ${row.ts ? formatReceiptTime(row.ts) : "no date"} · ${row.kid || "unknown key"}`
+        : verdict;
+    seal.append(
+      element(
+        document,
+        "p",
+        "nx-certificate__seal-state",
+        `${text("history.certificate.state", "State at print")}: ${printedState}`,
+      ),
+      element(
+        document,
+        "p",
+        "nx-certificate__seal-date",
+        `${text("history.certificate.checked", "Checked")}: ${checkedLocal}`,
+      ),
+    );
+
+    const hash = element(document, "div", "nx-certificate__hash");
+    hash.append(element(document, "p", "nx-certificate__label", text("history.certificate.full_hash", "Full hash")));
+    hash.append(element(document, "code", "nx-certificate__hash-value", groupHash(row.hash)));
+
+    const claims = element(document, "div", "nx-certificate__claims");
+    const proves = element(document, "section");
+    proves.append(element(document, "h3", null, text("history.certificate.proves", "What it proves")));
+    const provesList = element(document, "ul");
+    provesList.append(
+      element(
+        document,
+        "li",
+        null,
+        text(
+          "history.certificate.proves_line",
+          "That the record existed with this content when it was printed: its Ed25519 signature matches the public key it embeds, and its hash continues the previous record's chain.",
+        ),
+      ),
+    );
+    proves.append(provesList);
+    const notProves = element(document, "section");
+    notProves.append(element(document, "h3", null, text("history.certificate.not_proves", "What it does not prove")));
+    const notProvesList = element(document, "ul");
+    notProvesList.append(
+      element(
+        document,
+        "li",
+        null,
+        text(
+          "history.certificate.not_proves_line",
+          "That the attested fact is true, or that the key belongs to who the paper says: check it against the gateway.",
+        ),
+      ),
+    );
+    notProves.append(notProvesList);
+    claims.append(proves, notProves);
+
+    const footer = element(document, "footer", "nx-certificate__footer");
+    footer.append(
+      element(document, "p", null, "La fuente de verdad es el paquete verificable, no este papel"),
+    );
+
+    cert.append(head, title, columns, seal, hash, claims, footer);
+    return cert;
   }
 
   // ------------------------------------------------------------- the data
@@ -609,6 +933,11 @@ export function createHistory(options = {}) {
       listState.replaceChildren();
       renderList();
       if (view === "detail") paintDetail();
+      if (view === "share") {
+        const row = rows.find((entry) => entry.id === currentId);
+        if (row) paintShare(row);
+        else showList();
+      }
       return next;
     }
     if (next.state === "empty") {
@@ -686,11 +1015,14 @@ export function createHistory(options = {}) {
     open,
     back,
     showList,
+    openShare,
+    closeShare,
     view: () => view,
     rows: () => rows,
     lastView: () => lastView,
     destroy() {
       destroyed = true;
+      clearCertificate();
       root.remove();
     },
   };
