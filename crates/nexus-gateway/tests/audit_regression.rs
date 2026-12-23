@@ -139,6 +139,72 @@ async fn a_verifier_cannot_seal() {
 }
 
 #[tokio::test]
+async fn an_auditor_is_read_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = app(dir.path());
+    let boss = owner(&r, "acme").await;
+
+    let body = json!({"email": "a@acme.test", "password": PW, "role": "auditor"}).to_string();
+    let (s, _) = call(
+        &r,
+        "POST",
+        "/admin/authn/users",
+        Some(&boss),
+        Some(body),
+        None,
+    )
+    .await;
+    assert_eq!(s, 201, "the Owner creates the auditor");
+    let auditor = login(&r, "acme", "a@acme.test").await;
+
+    // What an Auditor is for: reading the tenant's log.
+    let (s, v) = call(&r, "GET", "/v1/acp/receipts", Some(&auditor), None, None).await;
+    assert_eq!(s, 200, "an auditor reads the receipts: {v}");
+
+    // Every write of the tenant plane answers 403, and the Owner-only reads
+    // too: the policy decides before the handler, so no body is parsed.
+    //
+    // The personal layout routes (`PUT /v1/ui/layout` and its reset/import)
+    // stay open to every role on purpose: they change how this person sees the
+    // dashboard, never a record or a tenant setting, and the Auditor has as
+    // much right to arrange their own screen as anyone.
+    for (method, uri, body) in [
+        (
+            "POST",
+            "/v1/acp/receipt",
+            Some(json!({"kind_code": 6, "payload": {"by": "auditor"}}).to_string()),
+        ),
+        (
+            "POST",
+            "/v1/invitations",
+            Some(json!({"email": "x@acme.test", "role": "auditor"}).to_string()),
+        ),
+        (
+            "POST",
+            "/admin/authn/users",
+            Some(json!({"email": "n@acme.test", "password": PW, "role": "operator"}).to_string()),
+        ),
+        (
+            "PATCH",
+            "/admin/authn/users/u-any",
+            Some(json!({"disabled": true}).to_string()),
+        ),
+        ("POST", "/admin/authn/users/u-any/revoke-sessions", None),
+        (
+            "PUT",
+            "/admin/tenants/acme/profile",
+            Some(json!({"profile_id": "haccp"}).to_string()),
+        ),
+        ("GET", "/v1/tenant/keys", None),
+        ("GET", "/admin/authn/users", None),
+    ] {
+        let (s, v) = call(&r, method, uri, Some(&auditor), body, None).await;
+        assert_eq!(s, 403, "{method} {uri} as auditor: {v}");
+        assert_eq!(v["error"], "forbidden", "{method} {uri}");
+    }
+}
+
+#[tokio::test]
 async fn duplicate_keys_are_rejected_over_http() {
     let dir = tempfile::tempdir().unwrap();
     let r = app(dir.path());

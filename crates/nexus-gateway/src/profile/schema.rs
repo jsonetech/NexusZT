@@ -108,9 +108,9 @@ pub fn widget_capability(widget: &str) -> Option<Capability> {
 /// Vocabulary keys a profile may declare (blueprint UI §6.1).
 ///
 /// Keys are generic UI labels - `receipt`, `verifier`, `seal.action`,
-/// `history.title`, ... - and never an industry name (`haccp.temperature.label`
-/// is forbidden). Only the values carry industry text. The set grows with the
-/// UI's string catalog; it is deliberately not open-ended.
+/// `history.title`, ... - and never an industry name (a key like
+/// `domain.field.label` is forbidden). Only the values carry industry text. The
+/// set grows with the UI's string catalog; it is deliberately not open-ended.
 pub const GENERIC_VOCABULARY_KEYS: &[&str] = &[
     "receipt",
     "receipts",

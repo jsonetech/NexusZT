@@ -53,22 +53,55 @@ test("an option offered by both profiles lists both owners (the tie source)", ()
 
 // ---------------------------------------------------------------- the table
 
-// Every row: the answers, the profile they select, whether the scores tie and
-// the full candidate list. A tie preselects the first profile in catalog order.
-const CASES = [
-  { name: "unique answers, first profile", answers: [["what", "temperature"], ["who_verifies", "inspector"]], profileId: "haccp", ambiguous: false, candidates: ["haccp"] },
-  { name: "unique answers, second profile", answers: [["what", "model_decision"], ["who_verifies", "auditor"]], profileId: "ai-act", ambiguous: false, candidates: ["ai-act"] },
-  { name: "unique answer + shared verifier, haccp", answers: [["what", "cleaning"], ["who_verifies", "customer"]], profileId: "haccp", ambiguous: false, candidates: ["haccp"] },
-  { name: "unique answer + shared verifier, ai-act", answers: [["what", "training_data"], ["who_verifies", "customer"]], profileId: "ai-act", ambiguous: false, candidates: ["ai-act"] },
-  { name: "internal auditor stays with its profile", answers: [["what", "traceability"], ["who_verifies", "internal_auditor"]], profileId: "haccp", ambiguous: false, candidates: ["haccp"] },
-  { name: "regulator stays with its profile", answers: [["what", "human_oversight"], ["who_verifies", "regulator"]], profileId: "ai-act", ambiguous: false, candidates: ["ai-act"] },
-  { name: "tie: one distinctive answer each", answers: [["what", "traceability"], ["who_verifies", "auditor"]], profileId: "ai-act", ambiguous: true, candidates: ["ai-act", "haccp"] },
-  { name: "tie: crossed profiles", answers: [["what", "human_oversight"], ["who_verifies", "inspector"]], profileId: "ai-act", ambiguous: true, candidates: ["ai-act", "haccp"] },
-  { name: "tie: crossed profiles, the other way", answers: [["what", "temperature"], ["who_verifies", "auditor"]], profileId: "ai-act", ambiguous: true, candidates: ["ai-act", "haccp"] },
-  { name: "tie: cleaning + regulator", answers: [["what", "cleaning"], ["who_verifies", "regulator"]], profileId: "ai-act", ambiguous: true, candidates: ["ai-act", "haccp"] },
-  { name: "tie: only the shared verifier", answers: [["who_verifies", "customer"]], profileId: "ai-act", ambiguous: true, candidates: ["ai-act", "haccp"] },
-  { name: "tie: no answers at all", answers: [], profileId: "ai-act", ambiguous: true, candidates: ["ai-act", "haccp"] },
-];
+// The full cross product of the shipped choices: 6 "what" answers x 5 "who
+// verifies" answers = 30 cases. Every row names the selected profile, whether
+// the scores tie and the full candidate list; a tie preselects the first
+// profile in catalog order (ai-act before haccp) and the role is always the
+// registration's Owner.
+const WHAT = ["temperature", "cleaning", "traceability", "model_decision", "human_oversight", "training_data"];
+const WHO = ["inspector", "internal_auditor", "customer", "auditor", "regulator"];
+// An answer owned by one profile scores 1 for it; the shared verifier
+// ("customer") scores 1/2 for each. The winner is the higher total, and a tie
+// keeps both candidates.
+const HACCP_ONLY = new Set(["temperature", "cleaning", "traceability", "inspector", "internal_auditor"]);
+const ACT_ONLY = new Set(["model_decision", "human_oversight", "training_data", "auditor", "regulator"]);
+
+function expected(what, who) {
+  let haccp = 0;
+  let act = 0;
+  for (const choice of [what, who]) {
+    if (HACCP_ONLY.has(choice)) haccp += 1;
+    else if (ACT_ONLY.has(choice)) act += 1;
+    else {
+      haccp += 0.5;
+      act += 0.5;
+    }
+  }
+  const scores = { "ai-act": act, haccp };
+  const best = Math.max(haccp, act);
+  const candidates = ["ai-act", "haccp"].filter((id) => scores[id] === best);
+  return { profileId: candidates[0], ambiguous: candidates.length > 1, candidates, scores };
+}
+
+const CASES = WHAT.flatMap((what) =>
+  WHO.map((who) => ({
+    name: `${what} + ${who}`,
+    answers: [
+      ["what", what],
+      ["who_verifies", who],
+    ],
+    role: DEFAULT_ROLE,
+    ...expected(what, who),
+  })),
+);
+
+test("the table covers every combination of the shipped choices", () => {
+  assert.equal(CASES.length, 30);
+  assert.equal(WHAT.length * WHO.length, CASES.length);
+  assert.ok(CASES.some((entry) => entry.ambiguous), "a tie is covered");
+  assert.ok(CASES.some((entry) => entry.profileId === "haccp"), "haccp wins somewhere");
+  assert.ok(CASES.some((entry) => entry.profileId === "ai-act"), "ai-act wins somewhere");
+});
 
 for (const entry of CASES) {
   test(`mapping: ${entry.name}`, () => {
@@ -79,7 +112,8 @@ for (const entry of CASES) {
     assert.equal(result.profileId, entry.profileId);
     assert.equal(result.ambiguous, entry.ambiguous);
     assert.deepEqual(result.candidates, entry.candidates);
-    assert.equal(result.role, DEFAULT_ROLE, "the registration creates an Owner");
+    assert.deepEqual(result.scores, entry.scores, "the specificity weights");
+    assert.equal(result.role, entry.role, "the registration creates an Owner");
   });
 }
 

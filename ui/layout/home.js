@@ -29,6 +29,8 @@ import {
 } from "./resolver.js";
 import { createToday } from "./today.js";
 import { createHistory } from "./history.js";
+import { createIntegrations } from "./integrations.js";
+import { createAuditor } from "./auditor.js";
 import { describeValidation, validateLayoutDocument } from "./validator.js";
 
 /**
@@ -51,6 +53,23 @@ export function admitsRole(manifest, role) {
   if (!role || !Array.isArray(manifest?.roles) || manifest.roles.length === 0) return true;
   return manifest.roles.some((admitted) => String(admitted).toLowerCase() === String(role).toLowerCase());
 }
+
+/**
+ * The screen each capability opens in the shell (DESIGN.md §13): the
+ * capability nav is the profile's, so a screen is reached exactly when the
+ * profile enables its capability and lists it in `ui.nav`.
+ *
+ * `admin.users` opens S10 Integraciones (the tenant key, the invitations and
+ * the MCP endpoint are the tenant's integration surface) and `audit.export`
+ * opens S11 Auditor (the read-only browsing and the evidence package the
+ * audit.export widget represents). The legacy home has no profile and no nav,
+ * so it never reaches any of them.
+ */
+export const SCREEN_BY_CAPABILITY = Object.freeze({
+  "attestation.history": "history",
+  "admin.users": "integrations",
+  "audit.export": "auditor",
+});
 
 /**
  * The legacy home layout (profile = null): the migrated widgets sized from
@@ -132,6 +151,8 @@ export function mountWidgetHome(options) {
   let toolbar = null;
   let today = null;
   let history = null;
+  let integrations = null;
+  let auditor = null;
   let resizeTimer = null;
   const widgetBoundaries = new Map();
 
@@ -197,11 +218,34 @@ export function mountWidgetHome(options) {
       },
       onNavigate: (capability) => selectCapability(capability),
     });
+    // S10 Integraciones and S11 Auditor (DESIGN.md §13): two more views of the
+    // shell, reached through the profile nav like S5. Both only exist for a
+    // profile tenant; the legacy home below never sees them.
+    integrations = createIntegrations({
+      document: host.ownerDocument,
+      vocab,
+      profile,
+      profileId,
+      identity,
+      api,
+      onNavigate: (capability) => selectCapability(capability),
+    });
+    auditor = createAuditor({
+      document: host.ownerDocument,
+      vocab,
+      profile,
+      profileId,
+      identity,
+      api,
+    });
   }
 
   // The shell owns the region (DESIGN.md §13): the today screen, the history
-  // screen, the toolbar and the grid are its main content, not siblings of the shell.
-  shell.main.append(...[today?.element, history?.element, toolbar.bar, hiddenNotice, gridHost].filter(Boolean));
+  // screen, the integrations and auditor screens, the toolbar and the grid are
+  // its main content, not siblings of the shell.
+  shell.main.append(
+    ...[today?.element, history?.element, integrations?.element, auditor?.element, toolbar.bar, hiddenNotice, gridHost].filter(Boolean),
+  );
   host.append(shell.element);
   window.addEventListener("resize", onResize);
 
@@ -277,22 +321,24 @@ export function mountWidgetHome(options) {
       filteredCapability === capability || capability === null ? null : capability;
     shell.setActiveNav(filteredCapability);
     renderLayout();
-    showScreen(filteredCapability === "attestation.history" ? "history" : "home");
+    showScreen(SCREEN_BY_CAPABILITY[filteredCapability] ?? "home");
   }
 
   /**
-   * Which screen the main region shows: the S5 History screen when its nav
-   * entry is active, the profile home (S2 Hoy + the grid) otherwise. The grid
-   * keeps its filtered widgets either way - hiding a region never lies about
-   * what it holds.
+   * Which screen the main region shows: the S5 History screen, the S10
+   * Integrations screen or the S11 Auditor screen when their nav entry is
+   * active, the profile home (S2 Hoy + the grid) otherwise. The grid keeps its
+   * filtered widgets either way - hiding a region never lies about what it holds.
    */
   function showScreen(screen) {
     if (legacy) return;
-    const historyActive = screen === "history";
-    history?.setActive(historyActive);
-    if (today) today.element.hidden = historyActive;
-    toolbar.bar.hidden = historyActive;
-    gridHost.hidden = historyActive;
+    const name = screen ?? "home";
+    history?.setActive(name === "history");
+    integrations?.setActive(name === "integrations");
+    auditor?.setActive(name === "auditor");
+    if (today) today.element.hidden = name !== "home";
+    toolbar.bar.hidden = name !== "home";
+    gridHost.hidden = name !== "home";
   }
 
   /**
@@ -618,6 +664,10 @@ export function mountWidgetHome(options) {
     getToday: () => today,
     /** The S5/S6 History screen handle, or null in the legacy home. */
     getHistory: () => history,
+    /** The S10 Integrations screen handle, or null in the legacy home. */
+    getIntegrations: () => integrations,
+    /** The S11 Auditor screen handle, or null in the legacy home. */
+    getAuditor: () => auditor,
     /** The widgets the grid actually mounted (after the admission gate). */
     getWidgets: () => grid.getWidgets(),
     /** The mounted widget's handle (from its renderer), or null. */
@@ -638,6 +688,10 @@ export function mountWidgetHome(options) {
       today = null;
       history?.destroy();
       history = null;
+      integrations?.destroy();
+      integrations = null;
+      auditor?.destroy();
+      auditor = null;
       window.removeEventListener("resize", onResize);
       if (resizeTimer) clearTimeout(resizeTimer);
       grid.destroy();
