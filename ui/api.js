@@ -130,6 +130,11 @@ export async function listReceipts() {
   return gwRequest("/admin/acp/receipts");
 }
 
+/** Verifies an evidence bundle on the public verifier (no account needed). */
+export async function verifyBundle(bundle) {
+  return gwRequest("/v1/verify", { method: "POST", body: JSON.stringify(bundle) });
+}
+
 /** This tenant's own receipts (tenant-scoped log). */
 export async function listTenantReceipts() {
   return gwRequest("/v1/acp/receipts");

@@ -121,6 +121,8 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     public("/health"),
     public("/v1/auth/register"),
     public("/v1/auth/login"),
+    // The account-free verifier: any holder of a bundle may check it.
+    public("/v1/verify"),
     // Operator: global administration, metrics and readiness.
     operator("/ready"),
     operator("/metrics"),

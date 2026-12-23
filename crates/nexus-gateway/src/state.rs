@@ -9,6 +9,7 @@
 use std::sync::Arc;
 
 use crate::authn::store::AuthStore;
+use crate::rate_limit::VerifyRateLimiter;
 use crate::response_cache::ResponseCache;
 use crate::session_queue::SessionQueueManager;
 use nexus_agent::{BudgetGuard, NexusAgent};
@@ -93,6 +94,8 @@ pub struct AppState {
     pub session_queue: Arc<SessionQueueManager>,
     /// SQLite-backed exact + semantic response cache.
     pub response_cache: Option<Arc<ResponseCache>>,
+    /// Per-client-address rate limit of the public verifier (`POST /v1/verify`).
+    pub verify_limiter: Arc<VerifyRateLimiter>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -149,6 +152,7 @@ impl AppState {
             cache_metrics,
             session_queue,
             response_cache: None,
+            verify_limiter: Arc::new(VerifyRateLimiter::default()),
         }
     }
 

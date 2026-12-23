@@ -79,6 +79,7 @@ const LAYOUT_TODAY_JS: &str = include_str!("../../../../ui/layout/today.js");
 const LAYOUT_HISTORY_JS: &str = include_str!("../../../../ui/layout/history.js");
 const LAYOUT_REGISTRAR_JS: &str = include_str!("../../../../ui/layout/registrar.js");
 const LAYOUT_VALIDATOR_JS: &str = include_str!("../../../../ui/layout/validator.js");
+const LAYOUT_VERIFY_JS: &str = include_str!("../../../../ui/layout/verify.js");
 const SHELL_APP_SHELL_JS: &str = include_str!("../../../../ui/shell/app-shell.js");
 const SHELL_COMMAND_PALETTE_JS: &str = include_str!("../../../../ui/shell/command-palette.js");
 const SHELL_ERROR_BOUNDARY_JS: &str = include_str!("../../../../ui/shell/error-boundary.js");
@@ -363,6 +364,10 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
         "layout/validator.js" => asset_response(
             "application/javascript; charset=utf-8",
             LAYOUT_VALIDATOR_JS.as_bytes(),
+        ),
+        "layout/verify.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            LAYOUT_VERIFY_JS.as_bytes(),
         ),
         "shell/app-shell.js" => asset_response(
             "application/javascript; charset=utf-8",

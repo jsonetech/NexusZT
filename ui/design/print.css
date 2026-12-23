@@ -1,4 +1,10 @@
 /* Generado desde DESIGN.md 3.1. Editar allí. */
+
+/* S7 Compartir (§17): the evidence certificate is a print view, never screen
+ * content. It hangs off the body so this stylesheet can show it alone. */
+@media screen {
+  .nx-certificate { display: none; }
+}
 @media print {
   @page { size: A4; margin: 18mm; }
   :root:root {
@@ -12,4 +18,15 @@
   .nx-shell { display: block; }
   .nx-seal, .nx-table tr { break-inside: avoid; }
   .nx-table thead { display: table-header-group; }
+
+  /* The certificate, when the page has one, is the whole printed document:
+   * every other body child is removed from layout so no blank page follows.
+   * Scoped with :has so a print from any other screen is untouched. */
+  body:has(> .nx-certificate) > *:not(.nx-certificate) { display: none !important; }
+  .nx-certificate { display: block; }
+  .nx-certificate tr, .nx-certificate__seal, .nx-certificate__hash,
+  .nx-certificate__claims section { break-inside: avoid; }
+  .nx-certificate__head { break-after: avoid; }
+  .nx-certificate__title { break-after: avoid; }
+  .nx-certificate__footer { break-before: avoid; }
 }

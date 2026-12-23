@@ -94,6 +94,12 @@
                   <span class="font-headline">Sign in</span>
                 </button>
               </span>
+              <span class="kk-nav-collar">
+                <button type="button" class="kk-liquid-metal-btn kk-liquid-metal-btn--nav nav-btn" data-view="verify" id="nav-verify">
+                  <span class="kk-nav-glyph-socket" aria-hidden="true" data-icon="verify"></span>
+                  <span class="font-headline">Verify</span>
+                </button>
+              </span>
               <span class="kk-nav-collar" id="nav-admin-collar" hidden>
                 <button type="button" class="kk-liquid-metal-btn kk-liquid-metal-btn--nav nav-btn" data-view="admin" id="nav-admin">
                   <span class="kk-nav-glyph-socket" aria-hidden="true" data-icon="admin"></span>
@@ -731,6 +737,13 @@
 
                 <!-- View: widget home (shell + layout grid); the legacy home or the active profile's -->
                 <section id="view-home" class="view" aria-label="Widget home"></section>
+
+                <!-- View: public verifier (S8 Verificador público, DESIGN.md §13); no account -->
+                <section id="view-verify" class="view">
+                  <div class="nx-auth">
+                    <div id="public-verifier" class="nx-verify-host"></div>
+                  </div>
+                </section>
                 </div>
               </main>
             </section>
