@@ -16,87 +16,28 @@
 
 import { renderChain as renderChainView } from "../../design/chain.js";
 import { SEAL_TEXT, createSeal } from "../../design/seal.js";
+import {
+  abbreviateHash,
+  buildReceiptTable,
+  button as sharedButton,
+  chainRecords,
+  createCountFigure,
+  createFilterField,
+  downloadJson,
+  element as sharedElement,
+  formatReceiptTime,
+  hashElement as sharedHashElement,
+  receiptRow,
+  receiptState,
+  receiptsFrom,
+} from "./view.js";
+
+// The data mapping is shared with the History screen (ui/layout/history.js);
+// it stays exported here because the widgets and tests import it from the
+// history.table module.
+export { abbreviateHash, formatReceiptTime, receiptRow, receiptState, receiptsFrom };
 
 const DEFAULT_VOCAB = (key, fallback) => fallback ?? key;
-
-// ---------------------------------------------------------------- the data
-
-/** 4 first … 4 last (§22): the abbreviated fingerprint, never cut at the end of the full value. */
-export function abbreviateHash(hash) {
-  const value = String(hash ?? "");
-  return value.length > 8 ? `${value.slice(0, 4)}…${value.slice(-4)}` : value;
-}
-
-/**
- * The receipts of either answer shape: the gateway answers
- * `{ count, receipts: [...] }`; a bare array is accepted too (the widget
- * contract is the list, the envelope is the gateway's).
- */
-export function receiptsFrom(answer) {
-  if (Array.isArray(answer)) return answer;
-  if (Array.isArray(answer?.receipts)) return answer.receipts;
-  return [];
-}
-
-/**
- * The table's view of one signed receipt. Every field is optional and stays
- * empty when absent: nothing is invented (§11.12), and the id is the payload
- * hash when there is one.
- */
-export function receiptRow(entry, index = 0) {
-  const receipt = entry?.receipt && typeof entry.receipt === "object" ? entry.receipt : {};
-  const hash = String(entry?.payloadSha256 ?? receipt.payloadSha256 ?? entry?.id ?? receipt.id ?? "");
-  const seq = Number(receipt.seq);
-  return {
-    id: hash || `#${index + 1}`,
-    seq: Number.isFinite(seq) ? seq : index + 1,
-    kind: String(receipt.kind ?? entry?.kind ?? ""),
-    rule: String(receipt.ruleId ?? ""),
-    ts: String(receipt.ts ?? ""),
-    session: String(receipt.sessionId ?? ""),
-    prevHash: String(receipt.prevHash ?? ""),
-    kid: String(entry?.kid ?? receipt.kid ?? ""),
-    alg: String(entry?.alg ?? receipt.alg ?? ""),
-    signature: String(entry?.signatureHex ?? ""),
-    publicKey: String(entry?.publicKeyHex ?? ""),
-    valid: entry?.valid === true,
-    selfConsistent: typeof entry?.selfConsistent === "boolean" ? entry.selfConsistent : null,
-    trusted: typeof entry?.signedByTrustedKey === "boolean" ? entry.signedByTrustedKey : null,
-    problem: entry?.error ? String(entry.error) : "",
-    hash,
-  };
-}
-
-/**
- * The §10.2 state of a row: `verified` only when the receipt is valid AND
- * signed by the trusted key; a consistent but untrusted one is
- * `unknown_issuer`; an inconsistent one is `invalid`; the rest stays neutral.
- */
-export function receiptState(row) {
-  if (row.valid && row.trusted === true) return "verified";
-  if (row.selfConsistent === false) return "invalid";
-  if (row.selfConsistent === true && row.trusted === false) return "unknown_issuer";
-  if (row.problem) return "invalid";
-  if (row.valid) return "sealed";
-  return "draft";
-}
-
-const STATE_TONE = Object.freeze({
-  verified: "ok",
-  not_anchored: "warn",
-  unknown_issuer: "warn",
-  invalid: "danger",
-  queued: "info",
-  sealing: "info",
-});
-
-/** Local date and time (§14); the raw value when it is not a date. */
-export function formatReceiptTime(ts, locales) {
-  if (!ts) return "—";
-  const date = new Date(ts);
-  if (Number.isNaN(date.getTime())) return ts;
-  return new Intl.DateTimeFormat(locales, { dateStyle: "medium", timeStyle: "short" }).format(date);
-}
 
 // ---------------------------------------------------------------- the view
 
@@ -107,6 +48,11 @@ export function formatReceiptTime(ts, locales) {
  */
 export function createReceiptsView({ document, form, output, actions, vocab, retry, canExport = false }) {
   const text = (key, fallback) => vocab(key, fallback);
+  // The shared content module's builders, bound to this dialog's document and
+  // vocabulary: the same nodes the History screen uses.
+  const element = (tag, className, content) => sharedElement(document, tag, className, content);
+  const button = (label, variant, onClick) => sharedButton(document, label, variant, onClick);
+  const hashElement = (shown, full) => sharedHashElement(document, { shown, full, vocab });
   const hosts = {};
   let rows = [];
   let current = null;
@@ -118,49 +64,6 @@ export function createReceiptsView({ document, form, output, actions, vocab, ret
   let countValue = null;
   let countLabel = null;
   let rowElements = new Map();
-
-  function element(tag, className, content) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (content !== undefined) node.textContent = content;
-    return node;
-  }
-
-  function button(label, variant, onClick) {
-    const node = element("button", "nx-button", label);
-    node.type = "button";
-    node.dataset.variant = variant;
-    node.addEventListener("click", onClick);
-    return node;
-  }
-
-  async function copy(value, buttonEl) {
-    try {
-      const clipboard = globalThis.navigator?.clipboard;
-      if (!clipboard?.writeText) throw new Error("no clipboard");
-      await clipboard.writeText(String(value ?? ""));
-      buttonEl.textContent = text("history.copied", "Copied");
-      buttonEl.dataset.copied = "true";
-    } catch {
-      buttonEl.textContent = text("history.copy_failed", "Could not copy");
-      buttonEl.dataset.copied = "false";
-    }
-  }
-
-  /** A `span.nx-hash` (§11.13): the shown text, the full value, and the copy button. */
-  function hashElement(shown, full) {
-    const root = element("span", "nx-hash");
-    const value = element("span", "nx-hash__text", shown);
-    if (full && full !== shown) value.title = full;
-    const copyButton = element("button", "nx-hash__copy", text("history.copy", "Copy"));
-    copyButton.type = "button";
-    copyButton.addEventListener("click", (event) => {
-      event?.stopPropagation?.();
-      void copy(full ?? shown, copyButton);
-    });
-    root.append(value, copyButton);
-    return root;
-  }
 
   function ensure() {
     if (hosts.state) return hosts;
@@ -179,30 +82,26 @@ export function createReceiptsView({ document, form, output, actions, vocab, ret
   }
 
   function buildTools() {
-    const field = element("div", "nx-field");
-    const label = element("label", "nx-field__label", text("history.filter", "Filter receipts"));
-    label.setAttribute("for", "acp-receipts-filter");
-    const box = element("div", "nx-field__box");
-    const filterInput = document.createElement("input");
-    filterInput.type = "search";
-    filterInput.id = "acp-receipts-filter";
+    const { field, input: filterInput } = createFilterField({
+      document,
+      vocab,
+      id: "acp-receipts-filter",
+      onInput: () => {
+        filter = filterInput.value;
+        renderTable();
+        renderChain(matchingRows());
+      },
+    });
     // The form has method="dialog": Enter in the filter would close it.
     filterInput.addEventListener("keydown", (event) => {
       if (event.key === "Enter") event.preventDefault();
     });
-    filterInput.addEventListener("input", () => {
-      filter = filterInput.value;
-      renderTable();
-      renderChain(matchingRows());
-    });
-    box.append(filterInput);
-    field.append(label, box);
     // §11.12: the receipt count is the view's key figure. Without data it is an
     // em dash with a reason, never an invented zero.
-    countEl = element("p", "nx-stat nx-receipts__count");
-    countValue = element("span", "nx-stat__value", "—");
-    countLabel = element("span", "nx-stat__label", text("history.count", "receipts"));
-    countEl.append(countValue, countLabel);
+    const figure = createCountFigure({ document, vocab });
+    countEl = figure.root;
+    countValue = figure.value;
+    countLabel = figure.label;
     hosts.tools.append(field, countEl);
     // §13 S5: Export is the region's primary action; the raw answer is what leaves.
     if (canExport) {
@@ -213,16 +112,7 @@ export function createReceiptsView({ document, form, output, actions, vocab, ret
   /** Downloads the loaded answer as JSON (the same shape the gateway returned). */
   function exportAnswer() {
     if (lastAnswer === null) return;
-    const blob = new Blob([JSON.stringify(lastAnswer, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "nexus-receipts.json";
-    link.textContent = "nexus-receipts.json";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    downloadJson(document, "nexus-receipts.json", lastAnswer);
   }
 
   function showState(state, title, body, buttons = [], { keepTable = false } = {}) {
@@ -355,93 +245,29 @@ export function createReceiptsView({ document, form, output, actions, vocab, ret
       return;
     }
 
-    const wrap = element("div", "nx-table-wrap");
-    const table = element("table", "nx-table");
-    table.append(element("caption", "nx-sr-only", text("history.title", "ACP Ed25519 Audit Receipts")));
-    const thead = document.createElement("thead");
-    const headRow = document.createElement("tr");
-    const columns = [
-      ["history.col.seq", "#", true],
-      ["history.col.kind", "Kind", false],
-      ["history.col.hash", "Hash", false],
-      ["history.col.time", "Time", false],
-      ["history.col.state", "State", false],
-    ];
-    for (const [key, fallback, sortable] of columns) {
-      const th = document.createElement("th");
-      th.setAttribute("scope", "col");
-      if (key === "history.col.seq") {
-        th.dataset.num = "";
-        th.setAttribute("aria-sort", sort.direction === "asc" ? "ascending" : "descending");
-      }
-      if (sortable) {
-        const sortButton = element("button", "nx-table__sort", text(key, fallback));
-        sortButton.type = "button";
-        sortButton.setAttribute("aria-label", text("history.sort", "Sort by sequence"));
-        sortButton.addEventListener("click", () => {
-          sort = { direction: sort.direction === "asc" ? "desc" : "asc" };
-          renderTable();
-        });
-        th.append(sortButton);
-      } else {
-        th.textContent = text(key, fallback);
-      }
-      headRow.append(th);
-    }
-    thead.append(headRow);
-
-    const body = document.createElement("tbody");
-    rowElements = new Map();
-    for (const row of list) {
-      const state = receiptState(row);
-      const tr = document.createElement("tr");
-      tr.setAttribute("tabindex", "0");
-      tr.setAttribute("data-receipt", row.id);
-      if (current === row.id) tr.setAttribute("aria-current", "true");
-      rowElements.set(row.id, tr);
+    const built = buildReceiptTable({
+      document,
+      vocab,
+      rows: list,
+      current,
+      direction: sort.direction,
       // Selecting keeps the row in place (and the focus on it): only the
       // marked row and the detail change.
-      const activate = () => {
+      onActivate: (row) => {
         current = row.id;
-        for (const [id, element] of rowElements) {
-          if (id === current) element.setAttribute("aria-current", "true");
-          else element.removeAttribute("aria-current");
+        for (const [id, node] of built.rows) {
+          if (id === current) node.setAttribute("aria-current", "true");
+          else node.removeAttribute("aria-current");
         }
         paintDetail(row);
-      };
-      tr.addEventListener("click", activate);
-      tr.addEventListener("keydown", (event) => {
-        // Enter or Space on the row itself: a control inside the row keeps its own keys.
-        if (event.target !== tr) return;
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          activate();
-        }
-      });
-
-      const seq = element("td", null, String(row.seq));
-      seq.dataset.num = "";
-      seq.dataset.label = text("history.col.seq", "#");
-      const kind = element("td", null, row.kind || "—");
-      kind.dataset.label = text("history.col.kind", "Kind");
-      const hashCell = document.createElement("td");
-      hashCell.dataset.label = text("history.col.hash", "Hash");
-      hashCell.append(hashElement(abbreviateHash(row.hash) || "—", row.hash));
-      const time = element("td", null, formatReceiptTime(row.ts));
-      time.dataset.label = text("history.col.time", "Time");
-      if (row.ts) time.title = row.ts;
-      const stateCell = document.createElement("td");
-      stateCell.dataset.label = text("history.col.state", "State");
-      const badge = element("span", "nx-badge", text(`state.${state}`, SEAL_TEXT[state]));
-      if (STATE_TONE[state]) badge.dataset.tone = STATE_TONE[state];
-      stateCell.append(badge);
-
-      tr.append(seq, kind, hashCell, time, stateCell);
-      body.append(tr);
-    }
-    table.append(thead, body);
-    wrap.append(table);
-    host.append(wrap);
+      },
+      onSort: () => {
+        sort = { direction: sort.direction === "asc" ? "desc" : "asc" };
+        renderTable();
+      },
+    });
+    rowElements = built.rows;
+    host.append(built.wrap);
     host.append(element("p", "nx-field__help", text("history.row_hint", "Activate a row (Enter) to see its detail.")));
   }
 
@@ -450,16 +276,16 @@ export function createReceiptsView({ document, form, output, actions, vocab, ret
     host.replaceChildren();
     if (!rows.length) return;
     host.append(element("p", "nx-receipts__chain-title", text("history.chain", "Chain")));
-    // `list` is already in log order (oldest first): the Chain joins each
-    // record with the one before it.
-    const records = list.map((row) => ({
-      id: row.id,
-      seq: row.seq,
-      hash: row.hash,
-      prevHash: row.prevHash,
-      logId: row.session,
-    }));
-    host.append(renderChainView(records, { document, vocab, filtered: Boolean(filter.trim()), current }));
+    // The Chain joins each record with the one before it in the log's order
+    // (oldest first), whatever order the table shows.
+    host.append(
+      renderChainView(chainRecords(list), {
+        document,
+        vocab,
+        filtered: Boolean(filter.trim()),
+        current,
+      }),
+    );
   }
 
   function paintDetail(row) {

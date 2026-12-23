@@ -256,6 +256,27 @@ export const SYSTEM_TEXT = Object.freeze({
   "history.detail.technical": "Technical detail",
   "history.yes": "Yes",
   "history.no": "No",
+  // S5/S6 screens (ui/layout/history.js): the full-view layout of the history
+  // and the detail of one record.
+  "history.screen.title": "History",
+  "history.list": "Receipt history",
+  "history.back": "Back to history",
+  "history.copy": "Copy",
+  "history.copied": "Copied",
+  "history.copy_failed": "Could not copy",
+  "history.copy_hash": "Copy hash",
+  "history.export_record": "Export record",
+  "history.export_forbidden": "Your role cannot export records.",
+  "history.register": "Register",
+  "history.detail.title": "Receipt",
+  "history.detail.payload": "Payload",
+  "history.detail.schema": "Schema",
+  "history.detail.no_payload": "The log keeps only the payload commitment, not the payload itself.",
+  "history.detail.commitment": "Payload commitment",
+  "history.detail.chain": "Chain context",
+  "history.detail.chain_single": "This record is alone in the loaded log.",
+  "history.record_loading": "Loading the record...",
+  "history.record_empty": "This record does not exist or you have no access to it.",
 
   // S2 Hoy (§13): the profile home screen - title row, the four key figures
   // (§11.12), the compact history and the quick actions. The five states of

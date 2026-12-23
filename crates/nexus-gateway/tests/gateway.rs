@@ -991,6 +991,11 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
             "application/javascript; charset=utf-8",
         ),
         (
+            "/ui/layout/history.js",
+            "layout/history.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
             "/ui/layout/registrar.js",
             "layout/registrar.js",
             "application/javascript; charset=utf-8",
@@ -1038,6 +1043,11 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
         (
             "/ui/widgets/history.table/render.js",
             "widgets/history.table/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/history.table/view.js",
+            "widgets/history.table/view.js",
             "application/javascript; charset=utf-8",
         ),
         (

@@ -103,3 +103,39 @@
 .nx-admin-user__who strong { overflow-wrap: anywhere; font: var(--sys-type-ui); }
 .nx-admin-user__controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sys-space-2); }
 .nx-admin-user__empty { padding: var(--sys-space-3); color: var(--sys-text-2); font: var(--sys-type-ui); }
+
+/*
+ * S5 Historial and S6 Detalle (§13, §24): the History screen of a profile
+ * tenant, shown in the shell's main region through the attestation.history nav
+ * entry. S5 is the title row, the filters, the table and the Chain; S6 is one
+ * record (Seal, data, payload, Chain context, technical detail) with the Chain
+ * beside it on wide screens. Tokens only (§3.4).
+ */
+.nx-history { display: grid; gap: var(--sys-space-5); min-width: 0; }
+.nx-history__head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between;
+  gap: var(--sys-space-3); }
+.nx-history__heading { display: grid; gap: var(--sys-space-1); min-width: 0; }
+.nx-history__title { font: var(--sys-type-title); }
+.nx-history__context { font: var(--sys-type-meta); color: var(--sys-text-2); overflow-wrap: anywhere; }
+.nx-history__actions { display: flex; flex-wrap: wrap; gap: var(--sys-space-2); }
+.nx-history__back { justify-self: start; }
+.nx-history__list { display: grid; gap: var(--sys-space-4); min-width: 0; }
+.nx-history__record { display: grid; gap: var(--sys-space-4); min-width: 0; }
+.nx-history__record-body { display: grid; gap: var(--sys-space-4); min-width: 0; }
+.nx-history__seal { max-width: 480px; }
+.nx-history__record-grid { display: grid; gap: var(--sys-space-4); align-items: start; }
+.nx-history__record-main { display: grid; gap: var(--sys-space-4); min-width: 0; }
+.nx-history__record-aside { display: grid; gap: var(--sys-space-3); min-width: 0; }
+.nx-history__section-title { font: var(--sys-type-ui); color: var(--sys-text-2); }
+.nx-history__payload, .nx-history__chain-context { display: grid; gap: var(--sys-space-2);
+  padding: var(--sys-space-4); background: var(--sys-surface);
+  border: 1px solid var(--sys-line); border-radius: var(--sys-radius-panel); }
+.nx-history__offline { color: var(--sys-warn); }
+.nx-history__technical summary { cursor: pointer; font: var(--sys-type-ui); color: var(--sys-text-2); }
+.nx-history__technical .nx-code { margin-block-start: var(--sys-space-2); }
+@media (min-width: 1200px) {
+  .nx-history__record-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+}
+.nx-history__seal-skeleton { align-items: center; }
+.nx-history__seal-mark { inline-size: var(--sys-space-7); block-size: var(--sys-space-7); }
+.nx-history__seal-lines { display: grid; gap: var(--sys-space-2); }
