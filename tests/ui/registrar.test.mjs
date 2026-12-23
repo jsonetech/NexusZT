@@ -392,6 +392,88 @@ test("an offline seal is queued on the device and retried", async () => {
   }
 });
 
+test("a schema-bound seal posts to /v1/records (createRecord) with the schema id and the typed fields", async () => {
+  const calls = [];
+  const { host, registrar } = await ready({
+    api: {
+      createRecord: async (...args) => {
+        calls.push(args);
+        return { ok: true, status: 200, json: { receiptId: "a3f91c2e90ab77b0", schemaId: SCHEMA.id }, text: "" };
+      },
+      sealReceipt: async () => {
+        throw new Error("the free-form path must not be used when the schema is bound");
+      },
+    },
+  });
+  try {
+    fillRequired({ host });
+    await submit({ host });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], SCHEMA.id, "the schema id names the payload schema");
+    assert.equal(calls[0][1].milli_celsius, 3500);
+    assert.equal(calls[0][1].stage, "storage");
+    assert.equal(calls[0][1].region, "c");
+  } finally {
+    registrar.destroy();
+  }
+});
+
+test("without createRecord the schema-bound form keeps the free-form sealReceipt path", async () => {
+  const calls = [];
+  const { host, registrar } = await ready({
+    api: {
+      sealReceipt: async (...args) => {
+        calls.push(args);
+        return { ok: true, status: 200, json: { receiptId: "a3f91c2e90ab77b0" }, text: "" };
+      },
+    },
+  });
+  try {
+    fillRequired({ host });
+    await submit({ host });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], SCHEMA.kind_code, "the schema's kind code is sealed");
+  } finally {
+    registrar.destroy();
+  }
+});
+
+test("field-level server errors land on their fields and are summarized (§11.2)", async () => {
+  const { host, registrar } = await ready({
+    api: {
+      createRecord: async () => ({
+        ok: false,
+        status: 400,
+        json: {
+          error: "record_invalid",
+          schemaId: SCHEMA.id,
+          fields: [
+            { field: "milli_celsius", code: "float_forbidden", detail: "whole numbers only: send 3500, not 35.5" },
+            { field: "stage", code: "not_in_enum", detail: "must be one of: storage, cooking, chilling" },
+          ],
+        },
+        text: "",
+      }),
+    },
+  });
+  try {
+    fillRequired({ host });
+    await submit({ host });
+    assert.match(byField(host, "milli_celsius").textContent, /no decimals/);
+    assert.equal(inputOf(byField(host, "milli_celsius")).getAttribute("aria-invalid"), "true");
+    assert.match(byField(host, "stage").textContent, /listed values/);
+    const summary = byClass(host, "nx-registrar__summary")[0];
+    assert.equal(summary.hidden, false);
+    assert.equal(byClass(host, "nx-registrar__summary-link").length, 2);
+    assert.equal(documentOf(host).activeElement, inputOf(byField(host, "milli_celsius")));
+    // The data stays in the form and nothing turned closed.
+    assert.equal(inputOf(byField(host, "milli_celsius")).value, "3500");
+    assert.equal(sealState(host).dataset.state, "invalid");
+  } finally {
+    registrar.destroy();
+  }
+});
+
 // ---------------------------------------------------------------- five states
 
 test("form region: loading is a skeleton with the shape of the fields", async () => {

@@ -244,6 +244,14 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/v1/acp/receipt", post(routes::receipts::post_receipt))
         .route("/v1/acp/receipts", get(routes::receipts::list_receipts))
+        // Typed domain records: the body names a payload schema of the active
+        // profile and is validated against it before sealing; a correction
+        // appends a new receipt citing the corrected one.
+        .route("/v1/records", post(routes::records::post_record))
+        .route(
+            "/v1/records/corrections",
+            post(routes::records::post_correction),
+        )
         .route(resilience::MODEL_ROUTE, post(routes::chat::handler))
         .route("/v1/mcp", post(routes::mcp::handler))
         .layer(middleware::from_fn(policy::guard))
