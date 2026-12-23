@@ -76,6 +76,7 @@ const LAYOUT_PERSISTENCE_JS: &str = include_str!("../../../../ui/layout/persiste
 const LAYOUT_REGISTRY_JS: &str = include_str!("../../../../ui/layout/registry.js");
 const LAYOUT_RESOLVER_JS: &str = include_str!("../../../../ui/layout/resolver.js");
 const LAYOUT_TODAY_JS: &str = include_str!("../../../../ui/layout/today.js");
+const LAYOUT_HISTORY_JS: &str = include_str!("../../../../ui/layout/history.js");
 const LAYOUT_REGISTRAR_JS: &str = include_str!("../../../../ui/layout/registrar.js");
 const LAYOUT_VALIDATOR_JS: &str = include_str!("../../../../ui/layout/validator.js");
 const SHELL_APP_SHELL_JS: &str = include_str!("../../../../ui/shell/app-shell.js");
@@ -89,6 +90,8 @@ const WIDGETS_ANCHOR_STATUS_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/anchor.status/render.js");
 const WIDGETS_HISTORY_TABLE_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/history.table/render.js");
+const WIDGETS_HISTORY_TABLE_VIEW_JS: &str =
+    include_str!("../../../../ui/widgets/history.table/view.js");
 const WIDGETS_HISTORY_TIMELINE_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/history.timeline/render.js");
 const WIDGETS_KPI_COUNTER_RENDER_JS: &str =
@@ -349,6 +352,10 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
             "application/javascript; charset=utf-8",
             LAYOUT_TODAY_JS.as_bytes(),
         ),
+        "layout/history.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            LAYOUT_HISTORY_JS.as_bytes(),
+        ),
         "layout/registrar.js" => asset_response(
             "application/javascript; charset=utf-8",
             LAYOUT_REGISTRAR_JS.as_bytes(),
@@ -388,6 +395,10 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
         "widgets/history.table/render.js" => asset_response(
             "application/javascript; charset=utf-8",
             WIDGETS_HISTORY_TABLE_RENDER_JS.as_bytes(),
+        ),
+        "widgets/history.table/view.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_HISTORY_TABLE_VIEW_JS.as_bytes(),
         ),
         "widgets/history.timeline/render.js" => asset_response(
             "application/javascript; charset=utf-8",

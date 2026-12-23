@@ -28,6 +28,7 @@ import {
   sourceLabel,
 } from "./resolver.js";
 import { createToday } from "./today.js";
+import { createHistory } from "./history.js";
 import { describeValidation, validateLayoutDocument } from "./validator.js";
 
 /**
@@ -130,6 +131,7 @@ export function mountWidgetHome(options) {
   let filteredCapability = null;
   let toolbar = null;
   let today = null;
+  let history = null;
   let resizeTimer = null;
   const widgetBoundaries = new Map();
 
@@ -182,11 +184,24 @@ export function mountWidgetHome(options) {
       onRegister: () => focusRegister(),
       onNavigate: (capability) => selectCapability(capability),
     });
+    // S5 Historial / S6 Detalle (DESIGN.md §13): the History screen is a view of
+    // the shell, reached through the profile's `attestation.history` nav entry.
+    // The legacy home has no profile and no nav, so it never mounts it.
+    history = createHistory({
+      document: host.ownerDocument,
+      vocab,
+      profile,
+      api,
+      perms: {
+        canExport: capabilities.has("bundle.export") || capabilities.has("audit.export"),
+      },
+      onNavigate: (capability) => selectCapability(capability),
+    });
   }
 
-  // The shell owns the region (DESIGN.md §13): the today screen, the toolbar
-  // and the grid are its main content, not siblings of the shell.
-  shell.main.append(...[today?.element, toolbar.bar, hiddenNotice, gridHost].filter(Boolean));
+  // The shell owns the region (DESIGN.md §13): the today screen, the history
+  // screen, the toolbar and the grid are its main content, not siblings of the shell.
+  shell.main.append(...[today?.element, history?.element, toolbar.bar, hiddenNotice, gridHost].filter(Boolean));
   host.append(shell.element);
   window.addEventListener("resize", onResize);
 
@@ -262,6 +277,22 @@ export function mountWidgetHome(options) {
       filteredCapability === capability || capability === null ? null : capability;
     shell.setActiveNav(filteredCapability);
     renderLayout();
+    showScreen(filteredCapability === "attestation.history" ? "history" : "home");
+  }
+
+  /**
+   * Which screen the main region shows: the S5 History screen when its nav
+   * entry is active, the profile home (S2 Hoy + the grid) otherwise. The grid
+   * keeps its filtered widgets either way - hiding a region never lies about
+   * what it holds.
+   */
+  function showScreen(screen) {
+    if (legacy) return;
+    const historyActive = screen === "history";
+    history?.setActive(historyActive);
+    if (today) today.element.hidden = historyActive;
+    toolbar.bar.hidden = historyActive;
+    gridHost.hidden = historyActive;
   }
 
   /**
@@ -279,6 +310,7 @@ export function mountWidgetHome(options) {
     filteredCapability = "attestation.seal";
     shell.setActiveNav(filteredCapability);
     renderLayout();
+    showScreen("home");
     grid.focusWidget(sealWidget.id);
   }
 
@@ -584,6 +616,8 @@ export function mountWidgetHome(options) {
     getLayout: () => resolved,
     /** The S2 Hoy screen handle, or null in the legacy home. */
     getToday: () => today,
+    /** The S5/S6 History screen handle, or null in the legacy home. */
+    getHistory: () => history,
     /** The widgets the grid actually mounted (after the admission gate). */
     getWidgets: () => grid.getWidgets(),
     /** The mounted widget's handle (from its renderer), or null. */
@@ -602,6 +636,8 @@ export function mountWidgetHome(options) {
       widgetBoundaries.clear();
       today?.destroy();
       today = null;
+      history?.destroy();
+      history = null;
       window.removeEventListener("resize", onResize);
       if (resizeTimer) clearTimeout(resizeTimer);
       grid.destroy();
