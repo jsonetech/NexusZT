@@ -52,7 +52,7 @@ pub enum ReceiptKind {
     /// existing kinds.
     VerifiedCook,
     /// A generic domain attestation sealed through the gateway for a
-    /// product-domain profile (for example a HACCP sanitary record).
+    /// product-domain profile (for example a record of a regulated activity).
     /// Additive; does not alter the canonical bytes of existing kinds.
     DomainAttestation,
 }

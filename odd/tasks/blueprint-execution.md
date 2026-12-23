@@ -181,3 +181,60 @@ R1b: `audit_regression` 5/5 y `tenant_isolation` 1/1 (spot-check del parent); ga
 R1c: kind 7 = DomainAttestation en el registry permanente (code/from_code, validación v1.2, sellado Owner/Operator, opción en el Control Center, fila del README); los 3 esquemas HACCP sellan end-to-end (`the_haccp_profile_schemas_seal_end_to_end`, con `haccp.traceability.v1` agregado) y `compliance_map` apunta a 7. `cargo test -p nexus-acp -p nexus-gateway`: 534 passed / 0 failed / 2 ignored; audit_regression 5/5; clippy 0; fmt 0. La única falla de UI era pre-existente (`GET /v1/acp/receipts` sin referencia en el dashboard) y se cerró con el helper `listTenantReceipts` en api.js - UI en verde otra vez.
 
 Pendiente para cerrar R1 por completo (criterios de salida del blueprint aún sin evidencia): 10.000 sellos desde 32 hilos y 2 procesos, test de corte a mitad de escritura, y bench de p99 < 50 ms con 100.000 recibos.
+
+## F1 closure (BLUEPRINT v3.0 §8) - F1-V7
+
+Cada criterio de salida ejecutable en este repo, con su comando y su resultado exacto.
+
+### Registro: ningún widget anunciado sin renderer
+
+Decisión por widget, leída del código (`ui/widgets/renderers.js`, `ui/registry.json`):
+
+| Widget | Decisión | Motivo |
+|---|---|---|
+| capture.quick | implementado | home de haccp (`attestation.seal`) |
+| export.button | implementado | home de ai-act (`bundle.export`) |
+| verify.upload | implementado | home de haccp y ai-act (`bundle.verify`); envuelve el verificador S8 existente (`ui/layout/verify.js`) |
+| audit.export | implementado | ai-act habilita `audit.export` (nav a S11); reusa `inRange`/`buildEvidencePackage` de `ui/layout/auditor.js` |
+| offline.queue | implementado | haccp habilita `offline.capture`; lee la cola real que escribe el registrar (`QUEUE_STORAGE_KEY`) |
+| admin.profile | retirado | sin renderer; la capability `admin.profile` sigue cubierta por `profile.summary` |
+| chart.series | retirado | sin renderer y sin ruta de estadísticas |
+| help.panel | retirado | sin renderer; `ui.meta` cubierta por `nav.quick` |
+| info.claim | retirado | sin renderer; `ui.meta` cubierta por `nav.quick` |
+| sync.status | retirado | sin renderer; `offline.capture` cubierta por `offline.queue` |
+| verify.result | retirado | sin renderer; `bundle.verify` cubierta por `verify.upload`, que muestra el veredicto |
+
+Ningún `config/profiles/*.toml` referenciaba los 6 retirados y ninguna prueba los fijaba (búsqueda en `config/`, `tests/` y `crates/`), así que solo cambia el registro generado y su lista de módulos servidos.
+
+### Criterios
+
+- Criterio: 100 % de widgets registrados con renderer, test de contrato y de a11y.
+  - Comando: `node scripts/ui/build-registry.mjs --check`; `node --test tests/ui/widget-registry.test.mjs tests/ui/widget-contracts.test.mjs`
+  - Resultado: `ui/registry.json is up to date (14 widgets)`; registry 5/5; contrato + a11y 42/42 (14 widgets x 3).
+- Criterio: perfil de ejemplo nuevo con diff vacío en `ui/` y `crates/`.
+  - Comando: `node --test tests/ui/example-profile.test.mjs`
+  - Resultado: 4/4. `config/profiles/field-notes.toml` compone su home con widgets registrados y ninguna fuente de `ui/` o `crates/` menciona `field-notes`.
+  - Nota: el catálogo del gateway se compila con `include_str!` (`loader.rs` SHIPPED), así que el perfil de ejemplo prueba la composición de la UI; cargarlo en el gateway exige agregar su entrada al catálogo compilado, que es el límite de arquitectura actual, no de la UI.
+- Criterio: 24+ casos de onboarding correctos.
+  - Comando: `node --test tests/ui/profile-mapping.test.mjs`
+  - Resultado: 40/40 (las 30 combinaciones de las opciones publicadas más empates, hint declarado, opción desconocida, último gana, rol y catálogo vacío).
+- Criterio: 0 cadenas de industria fuera de `config/`.
+  - Comando: `node --test tests/ui/industry-strings.test.mjs`
+  - Resultado: 2/2. Detector: vocabulario `haccp, ai-act, ai_act, food, kitchen, sanitary, milli_celsius` sobre `ui/**/*.js` y `crates/**/src/**/*.rs` de producción (módulos `#[cfg(test)]` excluidos; excepción documentada: una línea que referencia un fichero bajo `config/profiles/`). Cuatro comentarios de producción se limpiaron para cumplir la regla (`receipt.rs`, `schema.rs`, `routes/profile.rs`, `renderers.js`).
+- Criterio: TFR < 1 s.
+  - Comando: `node --test tests/ui/today-tfr.test.mjs`
+  - Resultado: 1/1; `TFR (mini DOM, 50 receipts + landmark + profile): 16.9 ms (budget 1000 ms)`. Mide el CPU del primer render en el harness; el paint del navegador queda para captura manual (DESIGN.md §19.2).
+- Criterio: suite de UI completa.
+  - Comando: `node --test tests/ui`
+  - Resultado: 464 tests, 464 passed, 0 failed.
+- Criterio: gateway completo.
+  - Comando: `cargo test -p nexus-gateway --locked --no-fail-fast`
+  - Resultado: exit 0; 433 passed, 0 failed, 3 ignored. Por target: lib 305/1 ignored, main 1, acp_preflight 1, anchor_chaos 5, audit_regression 6, authn_admin 12, authn_routes 25/1 ignored, config_load 6, design_assets 1, gateway 30, profile_routes 7, r1_exit_evidence 2/1 ignored (226.70 s; `seal_p99_stays_below_50_ms_with_100_000_receipts` se mide con `--ignored --release`), route_policy 4, tenant_isolation 1, tsa_fuzz 2, ui_layout 17, verify_route 8, doctests 0.
+- Criterio: clippy.
+  - Comando: `cargo clippy -p nexus-gateway --all-targets --locked -- -D warnings`
+  - Resultado: exit 0.
+- Criterio: fmt.
+  - Comando: `cargo fmt --all -- --check --config newline_style=Windows`
+  - Resultado: exit 0, sin diffs.
+
+No ejecutable aquí: "5 usuarios, al menos 4 completan sin ayuda en < 5 min" (necesita personas) y el TFR de escritorio en un navegador real. "Retirada de app.js" sigue pendiente y fuera de este alcance.

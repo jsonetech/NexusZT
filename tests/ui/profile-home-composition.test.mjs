@@ -10,7 +10,7 @@ import { test } from "node:test";
 
 import { mountWidgetHome } from "../../ui/layout/home.js";
 import { clearRegistryCache, setRegistry } from "../../ui/layout/registry.js";
-import { createWidgetRenderers } from "../../ui/widgets/renderers.js";
+import { createAllRenderers } from "../../ui/widgets/renderers.js";
 
 import { createDocument } from "./helpers/mini-dom.mjs";
 import { readProfile } from "./helpers/profile-toml.mjs";
@@ -119,7 +119,7 @@ for (const profileId of PROFILES) {
       const profile = readProfile(profileId);
       const { admitted, hidden } = admittedHome(profile, role);
       assert.ok(admitted.length > 0, `${profileId} has at least one widget for ${role}`);
-      const renderers = createWidgetRenderers();
+      const renderers = createAllRenderers();
       const { document, restore } = installGlobals();
       setRegistry(REGISTRY);
       const host = document.createElement("section");

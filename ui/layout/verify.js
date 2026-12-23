@@ -97,6 +97,13 @@ export function createPublicVerifier(options = {}) {
   const vocab = options.vocab ?? DEFAULT_VOCAB;
   const api = options.api ?? {};
   const readFile = options.readFile ?? ((file) => file.text());
+  // The widget's configSchema (verify.upload) narrows what the input accepts
+  // and how large a bundle may be; the defaults are the public verifier's.
+  const accept = Array.isArray(options.accept) && options.accept.length ? options.accept.join(",") : "application/json,.json";
+  const maxSizeMb = Number.isFinite(Number(options.maxSizeMb)) ? Number(options.maxSizeMb) : null;
+  // The manifest's optional showDetails: false keeps the checks but drops the
+  // two proof-limit lists.
+  const showDetails = options.showDetails !== false;
   const text = (key, fallback) => vocab(key, fallback);
 
   let state = "empty";
@@ -127,7 +134,8 @@ export function createPublicVerifier(options = {}) {
   const dropTitle = element(document, "p", "nx-verify__drop-title", text("verify.drop", "Drop the bundle here"));
   const fileInput = document.createElement("input");
   fileInput.type = "file";
-  fileInput.accept = "application/json,.json";
+  fileInput.accept = accept;
+  fileInput.setAttribute("aria-label", text("verify.choose", "Choose file"));
   fileInput.hidden = true;
   fileInput.id = "nx-verify-file";
   const chooseButton = element(document, "button", "nx-button", text("verify.choose", "Choose file"));
@@ -177,6 +185,13 @@ export function createPublicVerifier(options = {}) {
     lastFileName = String(file?.name ?? "");
     chosen.hidden = false;
     chosen.textContent = lastFileName;
+    if (maxSizeMb !== null && Number(file?.size) > maxSizeMb * 1024 * 1024) {
+      lastBundle = null;
+      return setState("error", {
+        code: "FILE_TOO_LARGE",
+        detail: `${text("verify.file_too_large", "The bundle is larger than the configured limit")} (${maxSizeMb} MB).`,
+      });
+    }
     let raw;
     try {
       raw = await readFile(file);
@@ -373,7 +388,8 @@ export function createPublicVerifier(options = {}) {
       claimList("not-proves", text("verify.not_proves", "What it does not prove"), verdict.doesNotProve),
     );
 
-    resultHost.append(seal, list, claims);
+    resultHost.append(seal, list);
+    if (showDetails) resultHost.append(claims);
   }
 
   function claimList(kind, heading, items) {

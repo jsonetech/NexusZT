@@ -12,6 +12,10 @@
 
 - [Sentinel Assurance](sentinel-assurance.md)
 
+## UI
+
+- [Widgets and Industry Profiles](ui-and-profiles.md)
+
 ## API & Reference
 
 - [API](api.md)

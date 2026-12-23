@@ -1,0 +1,89 @@
+# Industry profile: field notes (the example of a new profile).
+#
+# This file is the proof of the blueprint's first verifiable rule (§5): a new
+# profile in an available archetype changes only `config/profiles/<id>/`, never
+# `ui/` or `crates/`. tests/ui/example-profile.test.mjs loads it, composes its
+# home through the registry and asserts that no source file mentions its id.
+#
+# It is deliberately generic (equipment, sites, processes), not a vertical:
+# every industry-specific word beyond `config/` would fail the
+# industry-strings gate (tests/ui/industry-strings.test.mjs).
+#
+# Same document shape as haccp.toml and ai-act.toml: the gateway validates
+# every cross-reference at load (capability enum, registered widget, receipt
+# kind, schema id, generic vocabulary key).
+
+id = "field-notes"
+name = "Field notes / generic evidence"
+version = 1
+
+# Label substitution for the UI. Keys are generic UI keys, never industry
+# names; only the values are this profile's own text.
+[vocabulary]
+receipt = "Field note"
+verifier = "Reviewer"
+"seal.action" = "Record note"
+"history.title" = "Field notes"
+"nav.seal" = "Record"
+"nav.history" = "History"
+"nav.verify" = "Verify"
+"nav.export" = "Export"
+
+# Registration wizard decision tree: the answers choose profile and role.
+[[questions]]
+id = "what"
+text = "What do you record?"
+choices = ["reading", "observation", "handover"]
+
+[[questions]]
+id = "who_verifies"
+text = "Who verifies your records?"
+choices = ["reviewer", "customer"]
+
+# The closed capability enum entries this profile enables.
+[capabilities]
+items = [
+  "attestation.seal",
+  "attestation.history",
+  "bundle.export",
+  "bundle.verify",
+  "offline.capture",
+]
+
+[ui]
+primary_schema = "field-notes.note.v1"
+# Home composition: registered widget ids, optionally bound to a schema.
+# Every id here has a renderer in ui/widgets/renderers.js.
+home = [
+  { widget = "capture.quick", schema_id = "field-notes.note.v1" },
+  "history.table",
+  "verify.upload",
+  "export.button",
+  "offline.queue",
+]
+# Sidebar navigation: one entry per enabled capability that has a screen.
+nav = [
+  { capability = "attestation.seal", label_key = "nav.seal" },
+  { capability = "attestation.history", label_key = "nav.history" },
+  { capability = "bundle.verify", label_key = "nav.verify" },
+  { capability = "bundle.export", label_key = "nav.export" },
+]
+
+# Payload schema of this profile. `kind_code` is a nexus-acp ReceiptKind wire
+# code (7 = domain attestation).
+[[payload_schemas]]
+id = "field-notes.note.v1"
+kind_code = 7
+fields = [
+  { name = "reading", type = "int", required = true },
+  { name = "label", type = "string", required = true, max_len = 80 },
+  { name = "condition", type = "enum", required = true, values = ["ok", "attention", "critical"] },
+  { name = "comment", type = "string", required = false, max_len = 200 },
+]
+
+# Regulatory traceability: which rule maps to which sealed evidence.
+[[compliance_map]]
+rule = "Internal quality manual"
+kind_code = 7
+schema_id = "field-notes.note.v1"
+fields = ["reading", "condition"]

@@ -996,6 +996,16 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
             "application/javascript; charset=utf-8",
         ),
         (
+            "/ui/layout/integrations.js",
+            "layout/integrations.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/layout/auditor.js",
+            "layout/auditor.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
             "/ui/layout/verify.js",
             "layout/verify.js",
             "application/javascript; charset=utf-8",
@@ -1046,6 +1056,21 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
             "application/javascript; charset=utf-8",
         ),
         (
+            "/ui/widgets/audit.export/render.js",
+            "widgets/audit.export/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/capture.quick/render.js",
+            "widgets/capture.quick/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/export.button/render.js",
+            "widgets/export.button/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
             "/ui/widgets/history.table/render.js",
             "widgets/history.table/render.js",
             "application/javascript; charset=utf-8",
@@ -1071,6 +1096,11 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
             "application/javascript; charset=utf-8",
         ),
         (
+            "/ui/widgets/offline.queue/render.js",
+            "widgets/offline.queue/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
             "/ui/widgets/profile.summary/render.js",
             "widgets/profile.summary/render.js",
             "application/javascript; charset=utf-8",
@@ -1088,6 +1118,11 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
         (
             "/ui/widgets/tenant.keys/render.js",
             "widgets/tenant.keys/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/verify.upload/render.js",
+            "widgets/verify.upload/render.js",
             "application/javascript; charset=utf-8",
         ),
         (

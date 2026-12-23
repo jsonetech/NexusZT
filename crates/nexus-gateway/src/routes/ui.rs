@@ -77,6 +77,8 @@ const LAYOUT_REGISTRY_JS: &str = include_str!("../../../../ui/layout/registry.js
 const LAYOUT_RESOLVER_JS: &str = include_str!("../../../../ui/layout/resolver.js");
 const LAYOUT_TODAY_JS: &str = include_str!("../../../../ui/layout/today.js");
 const LAYOUT_HISTORY_JS: &str = include_str!("../../../../ui/layout/history.js");
+const LAYOUT_INTEGRATIONS_JS: &str = include_str!("../../../../ui/layout/integrations.js");
+const LAYOUT_AUDITOR_JS: &str = include_str!("../../../../ui/layout/auditor.js");
 const LAYOUT_REGISTRAR_JS: &str = include_str!("../../../../ui/layout/registrar.js");
 const LAYOUT_VALIDATOR_JS: &str = include_str!("../../../../ui/layout/validator.js");
 const LAYOUT_VERIFY_JS: &str = include_str!("../../../../ui/layout/verify.js");
@@ -89,6 +91,12 @@ const WIDGETS_ADMIN_USERS_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/admin.users/render.js");
 const WIDGETS_ANCHOR_STATUS_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/anchor.status/render.js");
+const WIDGETS_AUDIT_EXPORT_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/audit.export/render.js");
+const WIDGETS_CAPTURE_QUICK_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/capture.quick/render.js");
+const WIDGETS_EXPORT_BUTTON_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/export.button/render.js");
 const WIDGETS_HISTORY_TABLE_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/history.table/render.js");
 const WIDGETS_HISTORY_TABLE_VIEW_JS: &str =
@@ -99,6 +107,8 @@ const WIDGETS_KPI_COUNTER_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/kpi.counter/render.js");
 const WIDGETS_NAV_QUICK_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/nav.quick/render.js");
+const WIDGETS_OFFLINE_QUEUE_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/offline.queue/render.js");
 const WIDGETS_PROFILE_SUMMARY_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/profile.summary/render.js");
 const WIDGETS_RENDERERS_JS: &str = include_str!("../../../../ui/widgets/renderers.js");
@@ -106,6 +116,8 @@ const WIDGETS_SEAL_FORM_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/seal.form/render.js");
 const WIDGETS_TENANT_KEYS_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/tenant.keys/render.js");
+const WIDGETS_VERIFY_UPLOAD_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/verify.upload/render.js");
 const WIZARD_HOME_PREVIEW_JS: &str = include_str!("../../../../ui/wizard/home-preview.js");
 const WIZARD_PROFILE_MAPPING_JS: &str = include_str!("../../../../ui/wizard/profile-mapping.js");
 const WIZARD_PROFILE_WIZARD_JS: &str = include_str!("../../../../ui/wizard/profile-wizard.js");
@@ -357,6 +369,14 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
             "application/javascript; charset=utf-8",
             LAYOUT_HISTORY_JS.as_bytes(),
         ),
+        "layout/integrations.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            LAYOUT_INTEGRATIONS_JS.as_bytes(),
+        ),
+        "layout/auditor.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            LAYOUT_AUDITOR_JS.as_bytes(),
+        ),
         "layout/registrar.js" => asset_response(
             "application/javascript; charset=utf-8",
             LAYOUT_REGISTRAR_JS.as_bytes(),
@@ -397,6 +417,18 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
             "application/javascript; charset=utf-8",
             WIDGETS_ANCHOR_STATUS_RENDER_JS.as_bytes(),
         ),
+        "widgets/audit.export/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_AUDIT_EXPORT_RENDER_JS.as_bytes(),
+        ),
+        "widgets/capture.quick/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_CAPTURE_QUICK_RENDER_JS.as_bytes(),
+        ),
+        "widgets/export.button/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_EXPORT_BUTTON_RENDER_JS.as_bytes(),
+        ),
         "widgets/history.table/render.js" => asset_response(
             "application/javascript; charset=utf-8",
             WIDGETS_HISTORY_TABLE_RENDER_JS.as_bytes(),
@@ -417,6 +449,10 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
             "application/javascript; charset=utf-8",
             WIDGETS_NAV_QUICK_RENDER_JS.as_bytes(),
         ),
+        "widgets/offline.queue/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_OFFLINE_QUEUE_RENDER_JS.as_bytes(),
+        ),
         "widgets/profile.summary/render.js" => asset_response(
             "application/javascript; charset=utf-8",
             WIDGETS_PROFILE_SUMMARY_RENDER_JS.as_bytes(),
@@ -432,6 +468,10 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
         "widgets/tenant.keys/render.js" => asset_response(
             "application/javascript; charset=utf-8",
             WIDGETS_TENANT_KEYS_RENDER_JS.as_bytes(),
+        ),
+        "widgets/verify.upload/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_VERIFY_UPLOAD_RENDER_JS.as_bytes(),
         ),
         "wizard/home-preview.js" => asset_response(
             "application/javascript; charset=utf-8",

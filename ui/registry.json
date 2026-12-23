@@ -5,53 +5,6 @@
     "verify.portal": "v2: v1 verifies with the bundle.verify widgets and kiosk mode"
   },
   "widgets": {
-    "admin.profile": {
-      "actions": [
-        "profile.change",
-        "layout.edit"
-      ],
-      "capability": "admin.profile",
-      "category": "admin",
-      "configSchema": {
-        "additionalProperties": false,
-        "properties": {},
-        "type": "object"
-      },
-      "data": [
-        {
-          "refresh": "on-mount",
-          "source": "profile.active"
-        },
-        {
-          "refresh": "on-mount",
-          "source": "profile.catalog"
-        }
-      ],
-      "defaultSize": {
-        "h": 5,
-        "w": 6
-      },
-      "id": "admin.profile",
-      "minSize": {
-        "h": 4,
-        "w": 4
-      },
-      "roles": [
-        "Owner"
-      ],
-      "states": [
-        "empty",
-        "loading",
-        "error",
-        "data"
-      ],
-      "telemetry": [
-        "render_ms",
-        "data_ms",
-        "action_click"
-      ],
-      "titleKey": "widget.admin_profile.title"
-    },
     "admin.users": {
       "actions": [],
       "capability": "admin.users",
@@ -261,73 +214,6 @@
       ],
       "titleKey": "widget.capture.title"
     },
-    "chart.series": {
-      "actions": [],
-      "capability": "attestation.history",
-      "category": "data",
-      "configSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "bucket": {
-            "enum": [
-              "hour",
-              "day",
-              "week"
-            ],
-            "type": "string"
-          },
-          "metric": {
-            "type": "string"
-          },
-          "window": {
-            "enum": [
-              "24h",
-              "7d",
-              "30d"
-            ],
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "data": [
-        {
-          "params": {
-            "bucket": "day",
-            "metric": "count",
-            "window": "30d"
-          },
-          "refresh": "interval",
-          "source": "receipts.stats"
-        }
-      ],
-      "defaultSize": {
-        "h": 4,
-        "w": 6
-      },
-      "id": "chart.series",
-      "minSize": {
-        "h": 3,
-        "w": 4
-      },
-      "roles": [
-        "Owner",
-        "Operator",
-        "Verifier",
-        "Auditor"
-      ],
-      "states": [
-        "empty",
-        "loading",
-        "error",
-        "data"
-      ],
-      "telemetry": [
-        "render_ms",
-        "data_ms"
-      ],
-      "titleKey": "widget.chart.title"
-    },
     "export.button": {
       "actions": [
         "bundle.export"
@@ -387,52 +273,6 @@
         "action_click"
       ],
       "titleKey": "widget.export.title"
-    },
-    "help.panel": {
-      "actions": [],
-      "capability": "ui.meta",
-      "category": "info",
-      "configSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "topicKey": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "data": [
-        {
-          "refresh": "on-mount",
-          "source": "profile.active"
-        }
-      ],
-      "defaultSize": {
-        "h": 4,
-        "w": 4
-      },
-      "id": "help.panel",
-      "minSize": {
-        "h": 3,
-        "w": 3
-      },
-      "roles": [
-        "Owner",
-        "Operator",
-        "Verifier",
-        "Auditor"
-      ],
-      "states": [
-        "empty",
-        "loading",
-        "error",
-        "data"
-      ],
-      "telemetry": [
-        "render_ms",
-        "data_ms"
-      ],
-      "titleKey": "widget.help_panel.title"
     },
     "history.table": {
       "actions": [
@@ -565,52 +405,6 @@
         "action_click"
       ],
       "titleKey": "widget.history_timeline.title"
-    },
-    "info.claim": {
-      "actions": [],
-      "capability": "ui.meta",
-      "category": "info",
-      "configSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "claimKey": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "data": [
-        {
-          "refresh": "on-mount",
-          "source": "profile.active"
-        }
-      ],
-      "defaultSize": {
-        "h": 3,
-        "w": 6
-      },
-      "id": "info.claim",
-      "minSize": {
-        "h": 2,
-        "w": 3
-      },
-      "roles": [
-        "Owner",
-        "Operator",
-        "Verifier",
-        "Auditor"
-      ],
-      "states": [
-        "empty",
-        "loading",
-        "error",
-        "data"
-      ],
-      "telemetry": [
-        "render_ms",
-        "data_ms"
-      ],
-      "titleKey": "widget.info_claim.title"
     },
     "kpi.counter": {
       "actions": [],
@@ -862,50 +656,6 @@
       ],
       "titleKey": "widget.seal.title"
     },
-    "sync.status": {
-      "actions": [],
-      "capability": "offline.capture",
-      "category": "state",
-      "configSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "compact": {
-            "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
-      "data": [
-        {
-          "refresh": "interval",
-          "source": "offline.queue"
-        }
-      ],
-      "defaultSize": {
-        "h": 2,
-        "w": 3
-      },
-      "id": "sync.status",
-      "minSize": {
-        "h": 2,
-        "w": 2
-      },
-      "roles": [
-        "Owner",
-        "Operator"
-      ],
-      "states": [
-        "empty",
-        "loading",
-        "error",
-        "data"
-      ],
-      "telemetry": [
-        "render_ms",
-        "data_ms"
-      ],
-      "titleKey": "widget.sync.title"
-    },
     "tenant.keys": {
       "actions": [],
       "capability": "admin.users",
@@ -944,54 +694,6 @@
         "data_ms"
       ],
       "titleKey": "widget.tenant_keys.title"
-    },
-    "verify.result": {
-      "actions": [
-        "bundle.export"
-      ],
-      "capability": "bundle.verify",
-      "category": "data",
-      "configSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "bundleHash": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "data": [
-        {
-          "refresh": "on-action",
-          "source": "verify.bundle"
-        }
-      ],
-      "defaultSize": {
-        "h": 4,
-        "w": 6
-      },
-      "id": "verify.result",
-      "minSize": {
-        "h": 3,
-        "w": 4
-      },
-      "roles": [
-        "Owner",
-        "Verifier",
-        "Auditor"
-      ],
-      "states": [
-        "empty",
-        "loading",
-        "error",
-        "data"
-      ],
-      "telemetry": [
-        "render_ms",
-        "data_ms",
-        "action_click"
-      ],
-      "titleKey": "widget.verify_result.title"
     },
     "verify.upload": {
       "actions": [

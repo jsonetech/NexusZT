@@ -242,7 +242,7 @@ async function initWidgetHome() {
     profileId: legacy ? null : answer.json.profileId,
     identity: loadSession().identity,
     renderers: createAllRenderers(),
-    api: { gwRequest, getProfile, listReceipts, listTenantReceipts, listTenantUsers, revokeTenantUserSessions, sealReceipt, updateTenantUser },
+    api: { gwRequest, getProfile, getTenantKeys, createInvitation, listReceipts, listTenantReceipts, listTenantUsers, revokeTenantUserSessions, sealReceipt, updateTenantUser, verifyBundle },
     onSwitchView: (viewId, label) => switchView(viewId, label),
     onLogout: submitLogout,
     onSettings: () => $("open-settings-btn")?.click(),

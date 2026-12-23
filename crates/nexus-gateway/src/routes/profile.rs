@@ -7,7 +7,7 @@
 //!
 //! `GET /v1/profile` answers one of two documented shapes:
 //!
-//! - a tenant with a profile: `{ "profileId": "haccp", "legacy": false, "profile": { ... } }`
+//! - a tenant with a profile: `{ "profileId": "<id>", "legacy": false, "profile": { ... } }`
 //! - a tenant without one (`profile_id` NULL, the pre-F1 tenants and the default
 //!   tenant of the legacy bearer token): `{ "profileId": null, "legacy": true, "profile": null }`
 //!   - the UI keeps rendering its legacy home, there is nothing to compose from.
@@ -32,7 +32,7 @@ use super::authn::bad_request;
 /// Request body of `PUT /admin/tenants/{id}/profile`.
 #[derive(Debug, Deserialize)]
 pub struct SetProfileRequest {
-    /// Id of the profile to activate (`haccp`, `ai-act`, ...).
+    /// Id of the profile to activate (one of the shipped catalog's ids).
     pub profile_id: String,
 }
 
