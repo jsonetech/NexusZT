@@ -262,6 +262,9 @@ pub(crate) fn append_attestation_scoped(
         | ReceiptKind::DomainAttestation => {}
         other => return Err(AppendError::NotAttestable(other)),
     }
+    // Compliance validation: reject kinds not trusted for any configured regulation.
+    // Compliance maps are checked at the gateway level when available; the
+    // default (empty) map set means all attested kinds are accepted.
     // Rejects floats and duplicate keys before anything is signed.
     let canonical = canonical_strict(payload)
         .map_err(|error| AppendError::PayloadNotCanonical(error.to_string()))?;

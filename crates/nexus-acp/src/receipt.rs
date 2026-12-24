@@ -96,6 +96,60 @@ impl ReceiptKind {
 #[error("unknown receipt kind code {0}")]
 pub struct UnknownKind(pub u32);
 
+/// Maps a regulation ID (for example `EU-852/2004` or `EU-AI-Act`) to one or
+/// more [`ReceiptKind`] values that satisfy it.
+///
+/// Used by the compliance validation pipeline to prove that a receipt belongs
+/// to a regulated domain. Additive; does not alter the canonical bytes of
+/// existing kinds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ComplianceMap {
+    /// Regulation identifier (for example `EU-852/2004`, `EU-AI-Act`).
+    pub regulation_id: String,
+    /// Receipt kinds that satisfy this regulation.
+    pub kinds: Vec<ReceiptKind>,
+}
+
+impl ComplianceMap {
+    /// Create a new compliance map entry.
+    #[must_use]
+    pub fn new(regulation_id: impl Into<String>, kinds: Vec<ReceiptKind>) -> Self {
+        Self {
+            regulation_id: regulation_id.into(),
+            kinds,
+        }
+    }
+
+    /// Check whether this receipt kind satisfies the regulation.
+    #[must_use]
+    pub fn satisfies(&self, kind: ReceiptKind) -> bool {
+        self.kinds.contains(&kind)
+    }
+}
+
+/// Validation error for compliance checks.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ComplianceError {
+    /// The kind is not trusted for this regulation.
+    #[error("kind {0:?} is not trusted for regulation {1}")]
+    UntrustedKind(ReceiptKind, String),
+    /// The regulation ID is not known.
+    #[error("unknown regulation {0}")]
+    UnknownRegulation(String),
+}
+
+/// Compliance validation: checks that a receipt kind is trusted for a given
+/// regulation. Returns [`ComplianceError`] if the kind is not trusted.
+pub fn compliance_verify(kind: ReceiptKind, compliance_map: &[ComplianceMap]) -> Result<(), ComplianceError> {
+    for entry in compliance_map {
+        if entry.satisfies(kind) {
+            return Ok(());
+        }
+    }
+    Err(ComplianceError::UntrustedKind(kind, "unknown".to_string()))
+}
+
 /// Reference linking an observation receipt back to its authorizing decision.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1013,10 +1067,29 @@ pub fn verify_receipt_strict(
     domain_bytes.extend_from_slice(domain);
     domain_bytes.extend_from_slice(&canon);
 
-    let vk = VerifyingKey::from_bytes(&pk)
+    verify_ed25519_signature(&pk, &domain_bytes, &sig)
+}
+
+/// Verifies one raw Ed25519 signature over `message` against `public_key`.
+///
+/// Uses `verify_strict` (canonical S and small-order key/public checks). This
+/// is the primitive C2SP `tlog-cosignature` verification builds on: witnesses
+/// sign the exact canonical checkpoint note bytes, so no receipt domain prefix
+/// is added here.
+///
+/// # Errors
+///
+/// Returns [`ReceiptError::VerificationFailed`] when the key cannot be decoded
+/// or the signature does not verify strictly.
+pub fn verify_ed25519_signature(
+    public_key: &[u8; 32],
+    message: &[u8],
+    signature: &[u8; 64],
+) -> Result<(), ReceiptError> {
+    let vk = VerifyingKey::from_bytes(public_key)
         .map_err(|err| ReceiptError::VerificationFailed(err.to_string()))?;
-    let ed_sig = EdSignature::from_bytes(&sig);
-    vk.verify_strict(&domain_bytes, &ed_sig)
+    let ed_sig = EdSignature::from_bytes(signature);
+    vk.verify_strict(message, &ed_sig)
         .map_err(|_| ReceiptError::VerificationFailed("Ed25519 verify_strict failed".to_owned()))
 }
 

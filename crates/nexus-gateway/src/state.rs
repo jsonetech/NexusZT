@@ -98,6 +98,8 @@ pub struct AppState {
     pub verify_limiter: Arc<VerifyRateLimiter>,
     /// Per-tenant rate limit of the batch seal (`POST /v1/records/batch`).
     pub batch_limiter: Arc<VerifyRateLimiter>,
+    /// Compliance maps: regulation ID -> set of trusted receipt kinds.
+    pub compliance_maps: Vec<nexus_acp::receipt::ComplianceMap>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -156,6 +158,7 @@ impl AppState {
             response_cache: None,
             verify_limiter: Arc::new(VerifyRateLimiter::default()),
             batch_limiter: Arc::new(VerifyRateLimiter::for_batches()),
+            compliance_maps: Vec::new(),
         }
     }
 
