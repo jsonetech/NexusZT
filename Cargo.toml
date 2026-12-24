@@ -19,6 +19,7 @@ members = [
     "crates/nexus-acp-nexus",
     "crates/nexus-acp-ffi",
     "crates/nexus-verify",
+    "crates/nexus-verify-wasm",
     "crates/nexus-mcp",
     "crates/nx-assurance",
     "crates/nx-crypto-ct",

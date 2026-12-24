@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-3bedbde1.js";
+            window.path_to_searchindex_js = "../searchindex-4f114877.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-1673633e.js"></script>
+        <script src="../toc-f4a08095.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -256,6 +256,7 @@
 </ul>
 <h2 id="external-evidence-bundle"><a class="header" href="#external-evidence-bundle">External Evidence Bundle</a></h2>
 <p><code>scripts/anchor/make-bundle.sh</code> writes a self-contained evidence bundle: one receipt, its Merkle inclusion proof, the checkpoint (<code>tree_size</code>, root and leaf index), the root bytes, an RFC 3161 token over the root, the trusted roots and the signer certificate. <code>scripts/anchor/verify-bundle.sh</code> needs nothing but <code>openssl</code>, <code>sha256sum</code> and <code>xxd</code> - no repository and no private key: it recomputes the leaf from the receipt, walks the proof (RFC 9162 §2.1.3) back to the checkpoint root without the other receipts, and then verifies the token covers that root. A tampered receipt, proof or root fails with the same divergence <code>recover_chains_anchored</code> reports as a <code>ChainFork</code>.</p>
+<p>S8 (the public verifier screen) verifies the same bundle <strong>locally in the browser</strong> with <code>ui/wasm/nexus_verify_wasm.wasm</code>, built from <code>crates/nexus-verify-wasm</code> around the pure <code>nexus-verify</code> crate: no account and no POST of the bundle (the only request is the static GET of the WASM module). Key directories and selective-redaction descriptors travel in the same bundle JSON, and the seven-check Verdict JSON is byte-identical to the Rust library and CLI across the 38 conformance vectors. If the module cannot be loaded, S8 fails closed with a written message instead of falling back to a server call.</p>
 <h2 id="see-also"><a class="header" href="#see-also">See Also</a></h2>
 <ul>
 <li><a href="../diagrams/receipt-evidence-chain.html">Evidence Chain</a></li>

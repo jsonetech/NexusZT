@@ -16,15 +16,28 @@
 // Runs in the mini DOM: no browser, no network, no gateway.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { groupHash } from "../../ui/design/format.js";
 import { formatReceiptTime } from "../../ui/widgets/history.table/view.js";
 import { createHistory } from "../../ui/layout/history.js";
-import { createPublicVerifier } from "../../ui/layout/verify.js";
+import { LocalVerifierError, createPublicVerifier } from "../../ui/layout/verify.js";
 import { createVocab } from "../../ui/shell/vocabulary.js";
 
 import { createDocument } from "./helpers/mini-dom.mjs";
+
+const VERIFY_WASM_BYTES = readFileSync(
+  fileURLToPath(new URL("../../ui/wasm/nexus_verify_wasm.wasm", import.meta.url)),
+);
+const CORPUS = JSON.parse(
+  readFileSync(
+    fileURLToPath(new URL("../../crates/nexus-verify/tests/vectors/conformance.json", import.meta.url)),
+    "utf8",
+  ),
+);
+const vector = (name) => CORPUS.vectors.find((entry) => entry.name === name).bundle;
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -62,6 +75,8 @@ const VERDICT = {
     { id: "merkle_inclusion", status: "ok", detail: "leaf 4 of 8 follows the proof" },
     { id: "checkpoint_root", status: "ok", detail: "the proof rebuilds the declared root" },
     { id: "tsa_token", status: "not_present", detail: "no timestamp token in the bundle" },
+    { id: "key_directory", status: "ok", detail: "the key directory lists the receipt key" },
+    { id: "payload_redaction", status: "redacted", detail: "1 field redacted by the producer" },
   ],
   proves: ["The receipt is signed by the key it embeds."],
   doesNotProve: ["That the attested fact is true."],
@@ -280,8 +295,13 @@ test("S7: the printed certificate follows §17 and never says Verified without d
 
 // ---------------------------------------------------------------- S8
 
-function openVerifier(api, document = createDocument()) {
-  const verifier = createPublicVerifier({ document, vocab: createVocab({}), api });
+function openVerifier(options = {}, document = createDocument()) {
+  const verifier = createPublicVerifier({
+    document,
+    vocab: createVocab({}),
+    wasmBytes: VERIFY_WASM_BYTES,
+    ...options,
+  });
   document.body.appendChild(verifier.element);
   return { document, verifier };
 }
@@ -291,40 +311,48 @@ const bundleFile = (bundle) => ({
   text: async () => JSON.stringify(bundle),
 });
 
-test("S8 empty: the drop zone, the file action and the truthful privacy line", () => {
-  const { verifier } = openVerifier({});
+test("S8 empty: the drop zone, the file action and the truthful local privacy line", () => {
+  const { verifier } = openVerifier();
   assert.equal(verifier.state(), "empty");
   assert.equal(verifier.element.dataset.state, "empty");
   assert.ok(find(verifier.element, "nx-verify__drop"), "the drop zone is the empty state");
   assert.equal(find(verifier.element, "nx-button").textContent, "Choose file");
   const privacy = find(verifier.element, "nx-verify__privacy").textContent;
-  assert.match(privacy, /sent to this gateway/);
-  assert.doesNotMatch(privacy, /does not leave|stays? on (your|the) device/i);
+  assert.match(privacy, /stays on your device/);
+  assert.match(privacy, /local WebAssembly module/);
+  assert.match(privacy, /nothing is sent to the gateway/);
+  assert.doesNotMatch(privacy, /sent to this gateway/);
 });
 
-test("S8 loading: the five checks appear one by one while the gateway decides", async () => {
+test("S8 loading: the seven checks appear one by one while the local WASM decides", async () => {
   let settle;
   const pending = new Promise((resolve) => {
     settle = resolve;
   });
-  const { verifier } = openVerifier({ verifyBundle: () => pending });
+  const { verifier } = openVerifier({ localVerify: () => pending });
   const loading = verifier.verify({ receipt: {} });
   assert.equal(verifier.state(), "loading");
   const checks = findAll(verifier.element, "nx-verify__check");
   assert.deepEqual(
     checks.map((check) => check.dataset.check),
-    ["receipt_signature", "chain_prev_hash", "merkle_inclusion", "checkpoint_root", "tsa_token"],
+    [
+      "receipt_signature",
+      "chain_prev_hash",
+      "merkle_inclusion",
+      "checkpoint_root",
+      "tsa_token",
+      "key_directory",
+      "payload_redaction",
+    ],
   );
   assert.ok(checks.every((check) => check.dataset.status === "pending"));
-  settle({ ok: true, status: 200, json: VERDICT, text: "" });
+  settle(JSON.stringify(VERDICT));
   await loading;
   assert.equal(verifier.state(), "data");
 });
 
 test("S8 data: the verdict is rendered per check under a Seal that is never 'verified'", async () => {
-  const { verifier } = openVerifier({
-    verifyBundle: async () => ({ ok: true, status: 200, json: VERDICT, text: "" }),
-  });
+  const { verifier } = openVerifier({ localVerify: async () => JSON.stringify(VERDICT) });
   await verifier.load(bundleFile({ receipt: {} }));
 
   const seal = find(verifier.element, "nx-seal");
@@ -332,21 +360,23 @@ test("S8 data: the verdict is rendered per check under a Seal that is never 'ver
   assert.notEqual(seal.dataset.state, "verified");
   assert.equal(seal.dataset.size, "lg", "S8 shows the Seal lg");
   assert.equal(find(seal, "nx-seal__verdict").textContent, "Issuer not confirmed");
-  assert.match(find(seal, "nx-seal__meta").textContent, /3\/5 checks passed/);
+  assert.match(find(seal, "nx-seal__meta").textContent, /4\/7 checks passed/);
 
   const checks = findAll(verifier.element, "nx-verify__check");
-  assert.equal(checks.length, 5);
+  assert.equal(checks.length, 7);
   assert.deepEqual(
     checks.map((check) => check.dataset.status),
-    ["ok", "not_checked", "ok", "ok", "not_present"],
+    ["ok", "not_checked", "ok", "ok", "not_present", "ok", "redacted"],
   );
   assert.equal(checks[0].children[0].textContent, "Receipt signature");
   assert.equal(checks[0].children[1].textContent, "Passed");
   assert.equal(checks[2].children[1].textContent, "Passed");
   assert.equal(checks[4].children[1].textContent, "Not in the bundle");
   assert.equal(checks[1].children[1].textContent, "Not checked");
+  assert.equal(checks[5].children[0].textContent, "Key directory");
+  assert.equal(checks[6].children[1].textContent, "Redacted by producer");
 
-  // The proof limits: both lists, from the gateway's verdict.
+  // The proof limits: both lists, from the local verdict.
   const claims = findAll(verifier.element, "nx-verify__claim").map((claim) => claim.dataset.claim);
   assert.deepEqual(claims, ["proves", "not-proves"]);
   assert.match(find(verifier.element, "nx-verify__claims").textContent, /signed by the key it embeds/);
@@ -361,9 +391,7 @@ test("S8 data: a failing check is written as Failed and the Seal is invalid", as
       check.id === "merkle_inclusion" ? { ...check, status: "failed", detail: "does not follow the proof" } : check,
     ),
   };
-  const { verifier } = openVerifier({
-    verifyBundle: async () => ({ ok: true, status: 200, json: failed, text: "" }),
-  });
+  const { verifier } = openVerifier({ localVerify: async () => JSON.stringify(failed) });
   await verifier.load(bundleFile({ receipt: {} }));
   assert.equal(find(verifier.element, "nx-seal").dataset.state, "invalid");
   assert.equal(find(verifier.element, "nx-seal__verdict").textContent, "Does not match");
@@ -375,48 +403,79 @@ test("S8 data: a failing check is written as Failed and the Seal is invalid", as
   assert.match(inclusion.textContent, /does not follow the proof/);
 });
 
-test("S8 error: an invalid file and a gateway refusal name the concrete reason", async () => {
+test("S8 error: an invalid file and a malformed bundle name the concrete reason", async () => {
   const document = createDocument();
-  const { verifier } = openVerifier(
-    { verifyBundle: async () => ({ ok: false, status: 400, json: { error: "invalid_request", detail: "the body is not an evidence bundle" }, text: "" }) },
-    document,
-  );
+  const { verifier } = openVerifier({}, document);
   const badJson = { name: "notes.json", text: async () => "not json" };
   assert.equal(await verifier.load(badJson), "error");
   assert.match(find(verifier.element, "nx-state").textContent, /not a JSON evidence bundle/);
 
+  // The real WASM module rejects `{receipt: {}}` as malformed (CLI exit 4).
   assert.equal(await verifier.load(bundleFile({ receipt: {} })), "error");
   const state = find(verifier.element, "nx-state");
-  assert.match(state.textContent, /not an evidence bundle/);
-  assert.equal(find(state, "nx-verify__code").textContent, "HTTP 400");
+  assert.match(state.textContent, /not a JSON evidence bundle of the expected shape/);
+  assert.equal(find(state, "nx-verify__code").textContent, "MALFORMED_BUNDLE");
   assert.ok(find(state, "nx-button"), "a retry stays available");
 });
 
-test("S8 no permission: the rate limit says to wait, with the retry window", async () => {
+test("S8 no permission: blocked WebAssembly fails closed with a written message", async () => {
   const { verifier } = openVerifier({
-    verifyBundle: async () => ({
-      ok: false,
-      status: 429,
-      json: { error: "too many attempts" },
-      text: "",
-      headers: { get: (name) => (name === "Retry-After" ? "150" : null) },
-    }),
+    loadVerifier: () => {
+      throw new LocalVerifierError(
+        "WASM_UNAVAILABLE",
+        "WebAssembly is blocked by this browser's policy. No bundle was sent to the gateway.",
+        "forbidden",
+      );
+    },
   });
   await verifier.load(bundleFile({ receipt: {} }));
   assert.equal(verifier.state(), "forbidden");
   const state = find(verifier.element, "nx-state");
-  assert.match(state.textContent, /Too many attempts/);
-  assert.match(state.textContent, /150s/);
+  assert.match(state.textContent, /Local verification is blocked/);
+  assert.match(state.textContent, /No bundle was sent to the gateway/);
+  assert.equal(find(verifier.element, "nx-seal"), null, "no verdict is painted when blocked");
 });
 
-test("S8 offline: no answer is never cached as a verdict", async () => {
+test("S8 offline: a missing WASM module is never cached as a verdict", async () => {
   const { verifier } = openVerifier({
-    verifyBundle: async () => {
-      throw new Error("network down");
+    loadVerifier: () => {
+      throw new LocalVerifierError("WASM_OFFLINE", "The local verifier module could not be loaded.", "offline");
     },
   });
   await verifier.load(bundleFile({ receipt: {} }));
   assert.equal(verifier.state(), "offline");
-  assert.match(find(verifier.element, "nx-state").textContent, /needs the gateway/);
+  assert.match(find(verifier.element, "nx-state").textContent, /No bundle was sent to the gateway/);
   assert.equal(find(verifier.element, "nx-seal"), null, "no verdict is painted offline");
+});
+
+test("S8 local: zero POST /v1/verify calls, with key directory and redaction in one bundle", async () => {
+  // One bundle carrying both descriptors: the key directory of
+  // valid_with_key_directory and the redaction of valid_redacted_payload.
+  const combined = {
+    ...vector("valid_redacted_payload"),
+    keyDirectory: vector("valid_with_key_directory").keyDirectory,
+  };
+  let apiCalls = 0;
+  let fetchCalls = 0;
+  const savedFetch = globalThis.fetch;
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: () => {
+      fetchCalls += 1;
+      throw new Error("S8 must not call fetch when the WASM module is injected");
+    },
+  });
+  try {
+    const { verifier } = openVerifier({ api: { verifyBundle: () => { apiCalls += 1; } } });
+    assert.equal(await verifier.load(bundleFile(combined)), "data");
+    assert.equal(apiCalls, 0, "S8 never calls POST /v1/verify");
+    assert.equal(fetchCalls, 0, "S8 makes no network request during verification");
+    const checks = findAll(verifier.element, "nx-verify__check");
+    assert.equal(checks.find((check) => check.dataset.check === "key_directory").dataset.status, "ok");
+    assert.equal(checks.find((check) => check.dataset.check === "payload_redaction").dataset.status, "redacted");
+    assert.match(find(verifier.element, "nx-verify__claims").textContent, /producer's claim/);
+    assert.match(find(verifier.element, "nx-verify__claims").textContent, /values of redacted fields/);
+  } finally {
+    Object.defineProperty(globalThis, "fetch", { configurable: true, value: savedFetch });
+  }
 });
