@@ -1,0 +1,29 @@
+[package]
+name = "nexus-verify"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+description = "Pure offline verifier for NexusZT anchor evidence bundles: receipt signatures, chain links, Merkle inclusion, checkpoint roots, TSA message imprints, key directories and selective redaction"
+
+[lib]
+# The core path uses no OS-only API (no file system, clock, thread or network),
+# so the same library compiles to wasm32-unknown-unknown for the in-browser
+# verifier (F3b). File reading lives in the binary only.
+test = true
+
+[[bin]]
+name = "nexus-verify"
+path = "src/main.rs"
+
+[dependencies]
+nexus-acp = { path = "../nexus-acp" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Test-only: the corpus generator signs throwaway conformance receipts with a
+# fixed seed. Never part of the library's dependency graph.
+ed25519-dalek = { workspace = true }

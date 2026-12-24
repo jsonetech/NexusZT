@@ -1,0 +1,222 @@
+//! `nexus-verify <bundle.json>`: the human verdict of one evidence bundle.
+//!
+//! Reads one bundle (and optionally a key directory), verifies it with the
+//! library and prints the per-check verdict. Exit codes are the stable
+//! contract documented in [`nexus_verify::exit`].
+
+use std::process::ExitCode;
+
+use nexus_verify::bundle::Bundle;
+use nexus_verify::exit;
+use nexus_verify::keydir::KeyDirectory;
+use nexus_verify::verdict::{CheckStatus, Verdict};
+use nexus_verify::verify_bundle_with_keys;
+
+/// The command line help, also printed on a usage error.
+const USAGE: &str = "\
+usage: nexus-verify <bundle.json> [--keys <key-directory.json>] [--json]
+
+Verifies one NexusZT anchor evidence bundle and prints the per-check verdict.
+
+  --keys FILE   verify the receipt key against this key directory instead of
+                the one embedded in the bundle
+  --json        print the structured verdict as JSON instead of prose
+
+exit codes:
+  0   valid
+  2   usage error
+  3   a file could not be read
+  4   the bundle or key directory is not valid JSON of its shape
+  10  receipt signature failed
+  11  chain link failed
+  12  Merkle inclusion failed
+  13  checkpoint root failed
+  14  timestamp token failed
+  15  key directory failed
+  16  payload redaction failed
+";
+
+/// What the command line asked for.
+enum Args {
+    /// Print the help and stop.
+    Help,
+    /// Verify one bundle.
+    Run {
+        /// Path of the bundle JSON.
+        bundle: String,
+        /// Path of a key directory overriding the embedded one.
+        keys: Option<String>,
+        /// Print the verdict as JSON.
+        json: bool,
+    },
+}
+
+/// Parses the arguments after the program name.
+fn parse(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
+    let mut bundle = None;
+    let mut keys = None;
+    let mut json = false;
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "-h" | "--help" => return Ok(Args::Help),
+            "--json" => json = true,
+            "--keys" => {
+                let file = args.next().ok_or("--keys needs a file name")?;
+                keys = Some(file);
+            }
+            flag if flag.starts_with('-') => return Err(format!("unknown option: {flag}")),
+            file => {
+                if bundle.is_some() {
+                    return Err(format!("only one bundle can be verified at a time: {file}"));
+                }
+                bundle = Some(file.to_owned());
+            }
+        }
+    }
+    let bundle = bundle.ok_or("a bundle file is required")?;
+    Ok(Args::Run { bundle, keys, json })
+}
+
+fn main() -> ExitCode {
+    let parsed = match parse(std::env::args().skip(1)) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            eprintln!("nexus-verify: {error}");
+            eprint!("{USAGE}");
+            return ExitCode::from(exit::USAGE);
+        }
+    };
+    let Args::Run { bundle, keys, json } = parsed else {
+        print!("{USAGE}");
+        return ExitCode::from(exit::VALID);
+    };
+
+    let text = match std::fs::read_to_string(&bundle) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("nexus-verify: cannot read {bundle}: {error}");
+            return ExitCode::from(exit::IO);
+        }
+    };
+    let bundle = match Bundle::from_json(&text) {
+        Ok(bundle) => bundle,
+        Err(error) => {
+            eprintln!("nexus-verify: {bundle}: {error}");
+            return ExitCode::from(exit::MALFORMED);
+        }
+    };
+    let directory = match keys.as_deref().map(|file| -> Result<KeyDirectory, String> {
+        let text = std::fs::read_to_string(file)
+            .map_err(|error| format!("cannot read the key directory {file}: {error}"))?;
+        KeyDirectory::from_json(&text).map_err(|error| format!("{file}: {error}"))
+    }) {
+        None => None,
+        Some(Ok(directory)) => Some(directory),
+        Some(Err(error)) => {
+            eprintln!("nexus-verify: {error}");
+            return ExitCode::from(exit::MALFORMED);
+        }
+    };
+
+    let verdict = verify_bundle_with_keys(
+        &bundle,
+        directory.as_ref().or(bundle.key_directory.as_ref()),
+    );
+    if json {
+        match serde_json::to_string_pretty(&verdict) {
+            Ok(text) => println!("{text}"),
+            Err(error) => {
+                eprintln!("nexus-verify: cannot serialize the verdict: {error}");
+                return ExitCode::from(exit::USAGE);
+            }
+        }
+    } else {
+        print_human(&bundle_name(&bundle), &verdict);
+    }
+    ExitCode::from(exit::of_verdict(&verdict))
+}
+
+/// The bundle's own label: its session and sequence, for the human header.
+fn bundle_name(bundle: &Bundle) -> String {
+    let session = bundle.receipt.receipt["sessionId"].as_str().unwrap_or("?");
+    let sequence = bundle.receipt.receipt["seq"]
+        .as_u64()
+        .map_or_else(|| "?".to_owned(), |seq| seq.to_string());
+    format!("session {session} receipt {sequence}")
+}
+
+/// Prints the verdict as prose, one line per check plus the two claim lists.
+fn print_human(name: &str, verdict: &Verdict) {
+    let failed = verdict
+        .checks
+        .iter()
+        .filter(|check| check.status == CheckStatus::Failed)
+        .count();
+    let state = if verdict.valid {
+        "VALID".to_owned()
+    } else {
+        let first = verdict
+            .checks
+            .iter()
+            .find(|check| check.status == CheckStatus::Failed)
+            .map_or("?", |check| check.id);
+        format!("INVALID: {failed} check(s) failed, first {first}")
+    };
+    println!("bundle:  {name}");
+    println!("verdict: {state}");
+    println!("checks:");
+    for check in &verdict.checks {
+        let code = check
+            .code
+            .map_or_else(String::new, |code| format!(" [{}]", code.as_str()));
+        println!(
+            "  {:<12} {:<14}{code} {}",
+            check.status.label(),
+            check.id,
+            check.detail
+        );
+    }
+    println!("proves:");
+    for claim in &verdict.proves {
+        println!("  - {claim}");
+    }
+    println!("does not prove:");
+    for claim in &verdict.does_not_prove {
+        println!("  - {claim}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Result<Args, String> {
+        parse(list.iter().map(|text| (*text).to_owned()))
+    }
+
+    #[test]
+    fn the_command_line_names_one_bundle() {
+        assert!(matches!(
+            args(&["b.json"]),
+            Ok(Args::Run {
+                keys: None,
+                json: false,
+                ..
+            })
+        ));
+        assert!(matches!(
+            args(&["b.json", "--keys", "k.json", "--json"]),
+            Ok(Args::Run {
+                keys: Some(_),
+                json: true,
+                ..
+            })
+        ));
+        assert!(matches!(args(&["--help"]), Ok(Args::Help)));
+        assert!(args(&[]).is_err());
+        assert!(args(&["a.json", "b.json"]).is_err());
+        assert!(args(&["--nope"]).is_err());
+        assert!(args(&["--keys"]).is_err());
+    }
+}
