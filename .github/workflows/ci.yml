@@ -107,9 +107,11 @@ jobs:
       - name: Widget registry is up to date
         run: node scripts/ui/build-registry.mjs --check
 
-      # The bridge instantiates the module with no imports and calls its exports by name.
-      - name: Shape of the committed WebAssembly module
-        run: node scripts/ci/check_wasm_abi.mjs
+      # The bridges instantiate the modules with no imports and call their exports by name.
+      - name: Shape of the committed WebAssembly modules
+        run: |
+          node scripts/ci/check_wasm_abi.mjs
+          node scripts/ci/check_wasm_abi.mjs --verify
 
   # ui/wasm/nexus_context_wasm.wasm is a binary built from crates/nexus-context-wasm and committed:
   # the gateway embeds it and the dashboard runs it. Build it again from the source, check its
@@ -137,6 +139,11 @@ jobs:
 
       - name: Build the module from source
         run: scripts/build-wasm.sh --out target/wasm-check/nexus_context_wasm.wasm
+
+      - name: Build the local verifier module from source
+        run: |
+          cargo build --release --locked --target wasm32-unknown-unknown -p nexus-verify-wasm
+          node scripts/ci/check_wasm_abi.mjs --verify target/wasm32-unknown-unknown/release/nexus_verify_wasm.wasm
 
       - name: Dashboard WebAssembly tests on the fresh build
         run: |

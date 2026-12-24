@@ -2,7 +2,7 @@
 
 ## Workspace layout
 
-The root workspace (`Cargo.toml`) has 24 members: `crates/*`, `libs/nx-receipt-format`, and `xtask`.
+The root workspace (`Cargo.toml`) has 27 members (25 crates under `crates/*`, `libs/nx-receipt-format`, and `xtask`).
 
 - **Invariant layer** (portable): `nexus-acp` (gate-enforced dependency-free; owns the RFC 9162 Merkle log, the MTC landmark types, the `VerifyPolicy` crypto-agility module and the `Anchor` SPI port), `nx-assurance` and `nx-crypto-ct` (gate-enforced `no_std`), `libs/nx-receipt-format`.
 - **Mechanism layer**: `nx-platform` — the single platform crate; `nx-runtime`.
@@ -58,12 +58,16 @@ Pre-commit hooks check whitespace, final newlines, and formatting; they do not r
 
 ## Generated WASM
 
-`ui/wasm/nexus_context_wasm.wasm` is committed and embedded by the gateway. It is never rebuilt automatically. After changing `nexus-context` or `nexus-context-wasm`, rebuild and commit it:
+`ui/wasm/nexus_context_wasm.wasm` and `ui/wasm/nexus_verify_wasm.wasm` are committed and embedded by the gateway. They are never rebuilt automatically. After changing `nexus-context`/`nexus-context-wasm` or `nexus-verify`/`nexus-verify-wasm`, rebuild and commit the affected module:
 
 ```sh
 rustup target add wasm32-unknown-unknown
 bash scripts/build-wasm.sh
 bash scripts/build-wasm.sh --check
+# S8's local verifier:
+cargo build --target wasm32-unknown-unknown --release -p nexus-verify-wasm
+cp target/wasm32-unknown-unknown/release/nexus_verify_wasm.wasm ui/wasm/nexus_verify_wasm.wasm
+node --test tests/ui/verify-wasm-conformance.test.mjs
 ```
 
 Use `--out FILE` to build without replacing the committed module. Every build checks the fresh module ABI; Node is used to parse Cargo metadata. Byte identity is not guaranteed across compiler versions or absolute build paths. CI treats a committed/fresh byte mismatch as a warning, but a local `bash scripts/build-wasm.sh --check` mismatch exits nonzero. CI also runs the fresh bridge test with `NEXUS_WASM_FILE` set.

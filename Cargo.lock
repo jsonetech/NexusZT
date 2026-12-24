@@ -4527,6 +4527,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexus-verify-wasm"
+version = "0.1.0"
+dependencies = [
+ "nexus-verify",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "nix"
 version = "0.31.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

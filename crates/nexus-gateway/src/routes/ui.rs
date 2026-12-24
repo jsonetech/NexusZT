@@ -13,6 +13,7 @@ const API_JS: &str = include_str!("../../../../ui/api.js");
 const WASM_BRIDGE_JS: &str = include_str!("../../../../ui/wasm_bridge.js");
 const MANIFEST_JSON: &str = include_str!("../../../../ui/manifest.webmanifest");
 const CONTEXT_WASM: &[u8] = include_bytes!("../../../../ui/wasm/nexus_context_wasm.wasm");
+const VERIFY_WASM: &[u8] = include_bytes!("../../../../ui/wasm/nexus_verify_wasm.wasm");
 
 // KitKraft v6/v7 Design System CSS Stack
 const DS_TOKENS_CSS: &str =
@@ -214,6 +215,7 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
             MANIFEST_JSON.as_bytes(),
         ),
         "wasm/nexus_context_wasm.wasm" => asset_response("application/wasm", CONTEXT_WASM),
+        "wasm/nexus_verify_wasm.wasm" => asset_response("application/wasm", VERIFY_WASM),
         "app/core/design-system/tokens/material-tokens.css" => {
             asset_response("text/css; charset=utf-8", DS_TOKENS_CSS.as_bytes())
         }

@@ -756,6 +756,11 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
             "application/wasm",
         ),
         (
+            "/ui/wasm/nexus_verify_wasm.wasm",
+            "wasm/nexus_verify_wasm.wasm",
+            "application/wasm",
+        ),
+        (
             "/ui/app/core/design-system/tokens/material-tokens.css",
             "app/core/design-system/tokens/material-tokens.css",
             "text/css; charset=utf-8",

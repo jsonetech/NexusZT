@@ -8,9 +8,9 @@
 //
 // The screen it wraps is ui/layout/verify.js: the widget passes the manifest's
 // config (accept, maxSizeMb, showDetails) through and owns nothing else. The
-// bundle is sent to this gateway's POST /v1/verify through ctx.api.verifyBundle
-// and is not stored; the widget never claims a green state the verifier did not
-// return (an embedded key proves consistency, not the issuer).
+// bundle is verified locally in WebAssembly and never sent to the gateway; the
+// widget never claims a green state the verifier did not return (an embedded key
+// proves consistency, not the issuer).
 
 import { createPublicVerifier } from "../../layout/verify.js";
 

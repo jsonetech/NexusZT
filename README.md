@@ -44,7 +44,7 @@ All diagrams under `docs/diagrams/` are regenerated from their `.dot` sources wi
 
 ## Workspace Crates
 
-The root workspace has 24 members (`Cargo.toml`). Each responsibility below comes from the crate's own manifest, docs or public API.
+The root workspace has 27 members (25 crates plus `libs/nx-receipt-format` and `xtask`, `Cargo.toml`). Each responsibility below comes from the crate's own manifest, docs or public API.
 
 ### Gateway, agent and ACP crates
 
@@ -54,6 +54,8 @@ The root workspace has 24 members (`Cargo.toml`). Each responsibility below come
 | [`nexus-gateway`](crates/nexus-gateway) | Axum HTTP server, bearer auth middleware, `tower-resilience` (retry, circuit breaker, time limiter), Windows Service support, the ACP Hub and receipt endpoints, the embedded Control Center (`ui/`), operational routes, and the `--setup`, `acp`, `acp-agent`, `posture` and `verify` subcommands (the ACP ones delegate to `nexus-sentinel`). |
 | [`nexus-context`](crates/nexus-context) | Zero-copy iterative FSM `Document` parser, `ToonBuilder`, `FormatArbiter` (JSON/YAML/TOON), `PromptPreprocessor` (fenced JSON & YAML), `TokenSavingsEstimator`, and `toon-lab` 53-pattern benchmark harness. |
 | [`nexus-context-wasm`](crates/nexus-context-wasm) | C-ABI (`wasm_*`) around `FormatArbiter`, compiled to `ui/wasm/nexus_context_wasm.wasm` so the dashboard converts JSON/YAML to TOON in the browser. The module is committed; `scripts/build-wasm.sh` rebuilds it. |
+| [`nexus-verify`](crates/nexus-verify) | Pure offline verifier of self-contained anchor evidence bundles: receipt signature, chain link, RFC 9162 inclusion, checkpoint root, TSA message imprint, key directory and selective redaction, with a stable structured Verdict JSON shared by the library and CLI. |
+| [`nexus-verify-wasm`](crates/nexus-verify-wasm) | Zero-import C-ABI (`wasm_*`) around `nexus-verify`, compiled to `ui/wasm/nexus_verify_wasm.wasm` so S8 verifies bundles locally in the browser without sending them to the gateway. |
 | [`nexus-agent`](crates/nexus-agent) | Strands 0.1.0 agent loop, context strategies (`summarize`, `offload`, `emergency-truncate`), `SessionInjector`, `SessionTools`, and per-user `BudgetGuard`. |
 | [`nexus-auth`](crates/nexus-auth) | Encrypted SQLite session store (`rusqlite` bundled + `ChaCha20-Poly1305`) with OS keyring or file master-key resolution and lazy TTL eviction. |
 | [`nexus-browser`](crates/nexus-browser) | Native `ChromiumPool` (CDP via `chromiumoxide`), `FirefoxSidecarClient` (WebDriver BiDi), `StealthProfile` (`stygian-browser`), `BrowserRouter`, and per-user `ContextManager`. A library only: no other crate depends on it, so the gateway's `[browser]` section is read but not used and `GET /admin/browsers` reports a fixed answer. |
@@ -66,6 +68,7 @@ The root workspace has 24 members (`Cargo.toml`). Each responsibility below come
 | [`nexus-acp-wire`](crates/nexus-acp-wire) | ACP v5 wire adapter: `PolicyGate`, the proxy between an editor and an agent, and a stdio-to-HTTP shim for MCP. |
 | [`nexus-acp-nexus`](crates/nexus-acp-nexus) | The NEXUS side of the ACP ports (budget view, receipt signer and file sink, the persisted signing key, the SQLite correlation store) and the `nexus-acp-proxy` binary. |
 | [`nexus-acp-ffi`](crates/nexus-acp-ffi) | C ABI so a native app can verify attestations locally: inclusion/consistency proofs, receipt verification and checkpoint policy checks, with a stable error-code table and a hand-written header compiled in CI. `nexus-acp` keeps `forbid(unsafe_code)`; the bounded `unsafe` lives only here. |
+| [`nexus-mcp`](crates/nexus-mcp) | Native MCP server integration for the gateway. |
 
 ### SENTINEL, invariant, mechanism and custody crates
 

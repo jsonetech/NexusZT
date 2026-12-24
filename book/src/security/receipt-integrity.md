@@ -90,6 +90,8 @@ The `[acp.anchor]` configuration section types the anchor settings: `enabled`, `
 
 `scripts/anchor/make-bundle.sh` writes a self-contained evidence bundle: one receipt, its Merkle inclusion proof, the checkpoint (`tree_size`, root and leaf index), the root bytes, an RFC 3161 token over the root, the trusted roots and the signer certificate. `scripts/anchor/verify-bundle.sh` needs nothing but `openssl`, `sha256sum` and `xxd` - no repository and no private key: it recomputes the leaf from the receipt, walks the proof (RFC 9162 §2.1.3) back to the checkpoint root without the other receipts, and then verifies the token covers that root. A tampered receipt, proof or root fails with the same divergence `recover_chains_anchored` reports as a `ChainFork`.
 
+S8 (the public verifier screen) verifies the same bundle **locally in the browser** with `ui/wasm/nexus_verify_wasm.wasm`, built from `crates/nexus-verify-wasm` around the pure `nexus-verify` crate: no account and no POST of the bundle (the only request is the static GET of the WASM module). Key directories and selective-redaction descriptors travel in the same bundle JSON, and the seven-check Verdict JSON is byte-identical to the Rust library and CLI across the 38 conformance vectors. If the module cannot be loaded, S8 fails closed with a written message instead of falling back to a server call.
+
 ## See Also
 
 * [Evidence Chain](../diagrams/receipt-evidence-chain.md)

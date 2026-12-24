@@ -286,11 +286,9 @@ let publicVerifier = null;
 
 function initPublicVerifier() {
   if (publicVerifier || !$("public-verifier")) return;
-  publicVerifier = createPublicVerifier({
-    document,
-    vocab,
-    api: { verifyBundle },
-  });
+  // S8 verifies locally in WebAssembly; no API helper is passed, so the bundle
+  // can never be POSTed to /v1/verify from this screen.
+  publicVerifier = createPublicVerifier({ document, vocab });
   $("public-verifier").appendChild(publicVerifier.element);
 }
 

@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3bedbde1.js";
+            window.path_to_searchindex_js = "searchindex-4f114877.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-1673633e.js"></script>
+        <script src="toc-f4a08095.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -195,7 +195,7 @@
 </table>
 </div>
 <h2 id="workspace-layout"><a class="header" href="#workspace-layout">Workspace layout</a></h2>
-<p>The root Cargo workspace has <strong>24 members</strong> (<code>crates/*</code> (22), <code>libs/nx-receipt-format</code>, <code>xtask</code>); <code>apps/nexus-desktop</code> (Tauri) is a <strong>separate</strong> workspace with its own <code>Cargo.lock</code>.</p>
+<p>The root Cargo workspace has <strong>27 members</strong> (<code>crates/*</code> (25), <code>libs/nx-receipt-format</code>, <code>xtask</code>); <code>apps/nexus-desktop</code> (Tauri) is a <strong>separate</strong> workspace with its own <code>Cargo.lock</code>.</p>
 <pre><code>NexusZT/
 ├── crates/
 │   ├── nexus-acp/          ACP policy + evidence chain + Merkle/anchor (dependency-free, gate-enforced)
@@ -312,7 +312,7 @@
 <tr><th>Path</th><th>Purpose</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Cargo.toml</code></td><td>Workspace manifest; 24 members: <code>crates/*</code> (22), <code>libs/nx-receipt-format</code>, <code>xtask</code></td></tr>
+<tr><td><code>Cargo.toml</code></td><td>Workspace manifest; 27 members: <code>crates/*</code> (25), <code>libs/nx-receipt-format</code>, <code>xtask</code></td></tr>
 <tr><td><code>Cargo.lock</code></td><td>Locked dependency versions</td></tr>
 <tr><td><code>rust-toolchain.toml</code></td><td>Pinned Rust toolchain</td></tr>
 <tr><td><code>deny.toml</code></td><td>cargo-deny configuration (advisories, bans, licenses, sources)</td></tr>
@@ -669,6 +669,61 @@
 <li><a href="#diagrams-graphviz">Diagrams</a></li>
 </ul>
 <div style="break-before: page; page-break-before: always;"></div>
+<h1 id="widgets-and-industry-profiles"><a class="header" href="#widgets-and-industry-profiles">Widgets and Industry Profiles</a></h1>
+<p>The UI is composed from data. <code>ui/registry.json</code> is generated from
+<code>ui/widgets/*/manifest.json</code> by <code>scripts/ui/build-registry.mjs</code>; an industry
+profile (<code>config/profiles/&lt;id&gt;.toml</code>) declares the widgets of its home, the
+capabilities it enables and the vocabulary it substitutes. The gateway validates
+every profile cross-reference against the same generated registry the browser
+reads, and the grid mounts a widget through <code>mount(container, ctx) -&gt;  { destroy() }</code>.</p>
+<p>Three rules keep the composition honest:</p>
+<ol>
+<li><strong>No announced widget without a renderer.</strong> A manifest in the registry is a
+promise that the widget renders. <code>ui/widgets/renderers.js</code> is the only
+renderer map, and <code>tests/ui/widget-registry.test.mjs</code> asserts that the
+registry ids and the renderer ids are the same set - a new manifest without a
+renderer fails, and so does a renderer for an unregistered widget. A widget
+that is not composed by a shipped profile and has no renderer is withdrawn
+from the registry until both exist.</li>
+<li><strong>No industry in the code.</strong> Industry text lives in <code>config/</code> only: a
+profile changes vocabulary, schemas and home composition, never a branch.
+<code>tests/ui/industry-strings.test.mjs</code> scans <code>ui/**/*.js</code> and the production
+parts of <code>crates/**/src/**/*.rs</code> for the industry markers of the shipped
+profiles and fails on any hit outside <code>config/</code>. Rust test modules
+(<code>#[cfg(test)]</code> to the end of the file) are excluded, as is a reference to a
+file under <code>config/profiles/</code> - the compiled-in catalog has to name what it
+embeds.</li>
+<li><strong>A new profile is configuration only.</strong> <code>config/profiles/field-notes.toml</code>
+is the example: <code>tests/ui/example-profile.test.mjs</code> loads it, composes its
+home through the registry and asserts that no source file in <code>ui/</code> or
+<code>crates/</code> mentions its id.</li>
+</ol>
+<h2 id="registration-wizard"><a class="header" href="#registration-wizard">Registration wizard</a></h2>
+<p><code>ui/wizard/profile-mapping.js</code> maps the wizard’s answers to exactly one profile
+and one role: each answer scores 1 for a profile that offers it alone and 1/N
+for a choice shared by N profiles, the highest total wins, and a tie keeps every
+candidate (the first in catalog order is preselected and the UI shows the list).
+The role of a registration is always Owner; the answers never grant roles.
+<code>tests/ui/profile-mapping.test.mjs</code> drives the full cross product of the shipped
+choices plus the tie, hint and fallback branches.</p>
+<h2 id="measured-gates"><a class="header" href="#measured-gates">Measured gates</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Gate</th><th>Command</th><th>Result (F1)</th></tr>
+</thead>
+<tbody>
+<tr><td>UI suite</td><td><code>node --test tests/ui</code></td><td>464 tests, 0 failed</td></tr>
+<tr><td>Registry</td><td><code>node scripts/ui/build-registry.mjs --check</code></td><td>14 widgets, up to date</td></tr>
+<tr><td>TFR</td><td><code>node --test tests/ui/today-tfr.test.mjs</code></td><td>16.9 ms in the mini-DOM harness (budget 1000 ms)</td></tr>
+</tbody>
+</table>
+</div>
+<p>The TFR is the CPU path of the Today screen’s first paint (title row, four
+figures, recent-records Chain, quick actions, with 50 receipts, a landmark and
+the profile). Browser style, layout, paint and network latency are not
+measurable in the harness and remain a manual capture (DESIGN.md §19.2).</p>
+<div style="break-before: page; page-break-before: always;"></div>
 <h1 id="api--rustdoc"><a class="header" href="#api--rustdoc">API / rustdoc</a></h1>
 <h2 id="public-api-entry-points"><a class="header" href="#public-api-entry-points">Public API entry points</a></h2>
 <h3 id="nexus-sentinel-cli"><a class="header" href="#nexus-sentinel-cli"><code>nexus-sentinel</code> (CLI)</a></h3>
@@ -1015,6 +1070,7 @@
 </ul>
 <h2 id="external-evidence-bundle"><a class="header" href="#external-evidence-bundle">External Evidence Bundle</a></h2>
 <p><code>scripts/anchor/make-bundle.sh</code> writes a self-contained evidence bundle: one receipt, its Merkle inclusion proof, the checkpoint (<code>tree_size</code>, root and leaf index), the root bytes, an RFC 3161 token over the root, the trusted roots and the signer certificate. <code>scripts/anchor/verify-bundle.sh</code> needs nothing but <code>openssl</code>, <code>sha256sum</code> and <code>xxd</code> - no repository and no private key: it recomputes the leaf from the receipt, walks the proof (RFC 9162 §2.1.3) back to the checkpoint root without the other receipts, and then verifies the token covers that root. A tampered receipt, proof or root fails with the same divergence <code>recover_chains_anchored</code> reports as a <code>ChainFork</code>.</p>
+<p>S8 (the public verifier screen) verifies the same bundle <strong>locally in the browser</strong> with <code>ui/wasm/nexus_verify_wasm.wasm</code>, built from <code>crates/nexus-verify-wasm</code> around the pure <code>nexus-verify</code> crate: no account and no POST of the bundle (the only request is the static GET of the WASM module). Key directories and selective-redaction descriptors travel in the same bundle JSON, and the seven-check Verdict JSON is byte-identical to the Rust library and CLI across the 38 conformance vectors. If the module cannot be loaded, S8 fails closed with a written message instead of falling back to a server call.</p>
 <h2 id="see-also-8"><a class="header" href="#see-also-8">See Also</a></h2>
 <ul>
 <li><a href="#receipt-evidence-chain">Evidence Chain</a></li>

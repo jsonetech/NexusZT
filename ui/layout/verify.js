@@ -1,12 +1,14 @@
 // S8 Verificador público (DESIGN.md §13, §24): the account-free verification
-// screen. A holder of an evidence bundle drops or chooses the JSON file, the
-// gateway's public `POST /v1/verify` decides it, and the answer is rendered per
-// check under the Seal `lg` with what the bundle proves and does not prove.
+// screen. A holder of an evidence bundle drops or chooses the JSON file, and
+// the bundle is verified IN THE BROWSER by the committed WebAssembly module
+// built from `crates/nexus-verify-wasm` (the same checks and Verdict JSON as the
+// Rust library and CLI). No byte of the bundle is ever POSTed to the gateway:
+// the only network request S8 may make is the static GET of the WASM module.
 //
 // §24: the empty state is the drop zone, the loading state is the checks one
-// by one, the error state names the concrete reason. Nothing is claimed before
-// the gateway answers, and the screen never says the file stays on the device:
-// the verification runs on the gateway.
+// by one, the error state names the concrete reason. If the module cannot be
+// loaded or WebAssembly is unavailable, S8 fails closed with a written message:
+// it never falls back to POST /v1/verify.
 //
 // Pure view: createElement and textContent only, the five states of §11.11.
 
@@ -15,13 +17,33 @@ import { element } from "../widgets/history.table/view.js";
 
 const DEFAULT_VOCAB = (key, fallback) => fallback ?? key;
 
-/** The check ids of the gateway verdict, in their fixed order. */
+/** Static asset path of the zero-import verifier WASM module. */
+export const VERIFY_WASM_URL = "/ui/wasm/nexus_verify_wasm.wasm";
+
+/** The C-ABI exports `ui/layout/verify.js` relies on. */
+export const REQUIRED_WASM_EXPORTS = Object.freeze([
+  "memory",
+  "wasm_alloc",
+  "wasm_dealloc",
+  "wasm_verify_bundle_json",
+  "wasm_result_ptr",
+  "wasm_result_len",
+]);
+
+/** The check ids of the legacy gateway verdict (S11 keeps its own skeleton). */
 export const CHECK_ORDER = Object.freeze([
   "receipt_signature",
   "chain_prev_hash",
   "merkle_inclusion",
   "checkpoint_root",
   "tsa_token",
+]);
+
+/** The seven check ids of the local WASM verdict, in their fixed order. */
+export const LOCAL_CHECK_ORDER = Object.freeze([
+  ...CHECK_ORDER,
+  "key_directory",
+  "payload_redaction",
 ]);
 
 /** Human label and fallback of each check. */
@@ -31,6 +53,8 @@ const CHECK_TEXT = Object.freeze({
   merkle_inclusion: ["verify.check.inclusion", "Included in the tree"],
   checkpoint_root: ["verify.check.root", "Checkpoint root"],
   tsa_token: ["verify.check.tsa", "Timestamp (TSA)"],
+  key_directory: ["verify.check.key_directory", "Key directory"],
+  payload_redaction: ["verify.check.redaction", "Selective redaction"],
 });
 
 /** Written form of each check status (never colour alone, §15). */
@@ -39,6 +63,7 @@ const STATUS_TEXT = Object.freeze({
   failed: ["verify.status.failed", "Failed"],
   not_checked: ["verify.status.not_checked", "Not checked"],
   not_present: ["verify.status.not_present", "Not in the bundle"],
+  redacted: ["verify.status.redacted", "Redacted by producer"],
 });
 
 const STATUS_TONE = Object.freeze({
@@ -46,12 +71,104 @@ const STATUS_TONE = Object.freeze({
   failed: "danger",
   not_checked: "warn",
   not_present: "neutral",
+  redacted: "warn",
 });
 
-/** The S8 state of one verifier answer: `state` plus the verdict or a reason. */
+/** A typed failure of the local verifier, carrying one of the five states. */
+export class LocalVerifierError extends Error {
+  constructor(code, detail, state = "error") {
+    super(detail);
+    this.name = "LocalVerifierError";
+    this.code = code;
+    this.detail = detail;
+    this.state = state;
+  }
+}
+
+/**
+ * Loads and instantiates the verifier WASM module with an empty import object.
+ * No wasm-bindgen CLI or generated JS glue is needed at runtime.
+ *
+ * `bytes` may be injected for tests; otherwise the static asset is fetched by
+ * GET (never the bundle). Any failure throws `LocalVerifierError`.
+ */
+export async function loadVerifyWasm(bytes = null) {
+  if (typeof WebAssembly === "undefined") {
+    throw new LocalVerifierError(
+      "WASM_UNAVAILABLE",
+      "WebAssembly is not available in this browser, so the bundle cannot be verified locally. Nothing was sent to the gateway.",
+      "forbidden",
+    );
+  }
+  let moduleBytes = bytes;
+  if (!moduleBytes) {
+    let response;
+    try {
+      response = await fetch(VERIFY_WASM_URL);
+    } catch {
+      throw new LocalVerifierError(
+        "WASM_OFFLINE",
+        "The local verifier module could not be loaded: check the connection and retry. No bundle was sent to the gateway.",
+        "offline",
+      );
+    }
+    if (!response.ok) {
+      throw new LocalVerifierError(
+        "WASM_FETCH_FAILED",
+        `The local verifier module could not be loaded (HTTP ${response.status}). No bundle was sent to the gateway.`,
+        "error",
+      );
+    }
+    moduleBytes = await response.arrayBuffer();
+  }
+  let exports;
+  try {
+    ({ instance: { exports } } = await WebAssembly.instantiate(moduleBytes, {}));
+  } catch {
+    throw new LocalVerifierError(
+      "WASM_LOAD_FAILED",
+      "The local verifier module could not be instantiated. No bundle was sent to the gateway.",
+      "forbidden",
+    );
+  }
+  for (const name of REQUIRED_WASM_EXPORTS) {
+    const kind = name === "memory" ? "memory" : "function";
+    if (exports[name] === undefined || (kind === "function" && typeof exports[name] !== "function")) {
+      throw new LocalVerifierError(
+        "WASM_ABI_MISSING",
+        `The local verifier module is missing ${name}. No bundle was sent to the gateway.`,
+        "forbidden",
+      );
+    }
+  }
+  return {
+    /** Verifies one UTF-8 bundle JSON string; returns `null` for malformed bundles. */
+    verifyJson(jsonText) {
+      const encoded = new TextEncoder().encode(jsonText);
+      const ptr = exports.wasm_alloc(encoded.length);
+      try {
+        new Uint8Array(exports.memory.buffer, ptr, encoded.length).set(encoded);
+        const ok = exports.wasm_verify_bundle_json(ptr, encoded.length);
+        if (ok !== 1) return null;
+        const outPtr = exports.wasm_result_ptr();
+        const outLen = exports.wasm_result_len();
+        return new TextDecoder().decode(new Uint8Array(exports.memory.buffer, outPtr, outLen));
+      } finally {
+        exports.wasm_dealloc(ptr, encoded.length);
+      }
+    },
+  };
+}
+
+/**
+ * Classifies one verification result into one of the states of §11.11.
+ *
+ * S8 passes a local result (`{ ok: true, json: verdict }` or
+ * `{ ok: false, state, code, detail }`); S11 still imports this helper for its
+ * HTTP response shape (`{ ok, status, text, json, headers }`).
+ */
 export function verifierView(response) {
-  if (!response) return { state: "offline", code: "", detail: "", retryAfter: null, verdict: null };
-  if (!response.ok) {
+  if (response && "status" in response) {
     if (response.status === 429) {
       return {
         state: "forbidden",
@@ -62,40 +179,53 @@ export function verifierView(response) {
       };
     }
     if (!response.status) return { state: "offline", code: "", detail: "", retryAfter: null, verdict: null };
-    const detail = String(response.json?.detail ?? response.json?.error ?? response.text ?? "");
-    return {
-      state: "error",
-      code: `HTTP ${response.status}`,
-      detail,
-      retryAfter: null,
-      verdict: null,
-    };
+    if (!response.ok) {
+      const detail = String(response.json?.detail ?? response.json?.error ?? response.text ?? "");
+      return {
+        state: "error",
+        code: `HTTP ${response.status}`,
+        detail,
+        retryAfter: null,
+        verdict: null,
+      };
+    }
   }
-  const verdict = response.json;
-  if (!verdict || typeof verdict.valid !== "boolean" || !Array.isArray(verdict.checks)) {
-    return {
-      state: "error",
-      code: "MALFORMED_VERDICT",
-      detail: "the gateway answered without a verdict",
-      retryAfter: null,
-      verdict: null,
-    };
+  if (response?.ok) {
+    const verdict = response.json;
+    if (!verdict || typeof verdict.valid !== "boolean" || !Array.isArray(verdict.checks)) {
+      return {
+        state: "error",
+        code: "MALFORMED_VERDICT",
+        detail: "the verifier answered without a verdict",
+        retryAfter: null,
+        verdict: null,
+      };
+    }
+    return { state: "data", code: "", detail: "", retryAfter: null, verdict };
   }
-  return { state: "data", code: "", detail: "", retryAfter: null, verdict };
+  const state = response?.state === "forbidden" || response?.state === "offline" ? response.state : "error";
+  return {
+    state,
+    code: response?.code ?? "WASM_UNAVAILABLE",
+    detail: response?.detail ?? "",
+    retryAfter: null,
+    verdict: null,
+  };
 }
 
 /**
  * Builds S8 into the element it returns. Options: `document`, `vocab`,
- * `api` (`{ verifyBundle }`), `readFile` (injectable for tests; defaults to
- * the File text).
+ * `wasmBytes` (inject the compiled module), `loadVerifier` (inject the loader),
+ * `localVerify` (inject a verdict-JSON callback for tests), and `readFile`
+ * (injectable for tests; defaults to the File text). There is no API option:
+ * S8 never posts a bundle to the gateway, regardless of what the caller passes.
  *
  * Returns `{ element, load, verify, state, verdict, destroy }`: `load(file)`
- * reads and verifies a File, `verify(bundle)` posts one already-parsed bundle.
+ * reads and verifies a File, `verify(bundle)` verifies one already-parsed bundle.
  */
 export function createPublicVerifier(options = {}) {
   const document = options.document ?? globalThis.document;
   const vocab = options.vocab ?? DEFAULT_VOCAB;
-  const api = options.api ?? {};
   const readFile = options.readFile ?? ((file) => file.text());
   // The widget's configSchema (verify.upload) narrows what the input accepts
   // and how large a bundle may be; the defaults are the public verifier's.
@@ -111,6 +241,7 @@ export function createPublicVerifier(options = {}) {
   let lastVerdict = null;
   let lastFileName = "";
   let destroyed = false;
+  let verifierPromise = null;
 
   const root = element(document, "section", "nx-verify");
   root.dataset.testid = "public-verifier";
@@ -126,7 +257,7 @@ export function createPublicVerifier(options = {}) {
     document,
     "p",
     "nx-verify__subtitle",
-    text("verify.subtitle", "No account needed: the bundle is checked against the gateway's public verifier."),
+    text("verify.subtitle", "No account needed: the bundle is verified locally in your browser."),
   );
 
   const dropZone = element(document, "div", "nx-verify__drop");
@@ -150,7 +281,7 @@ export function createPublicVerifier(options = {}) {
     document,
     "p",
     "nx-verify__privacy",
-    text("verify.privacy", "The bundle is sent to this gateway to verify it; it is not stored."),
+    text("verify.privacy", "The bundle stays on your device: verification runs in a local WebAssembly module and nothing is sent to the gateway."),
   );
 
   const stateHost = element(document, "div", "nx-verify__state");
@@ -215,19 +346,54 @@ export function createPublicVerifier(options = {}) {
     return verify(bundle);
   }
 
-  /** Posts one parsed bundle to the verifier; returns the state name. */
+  /** Lazily instantiates the local WASM verifier once per screen. */
+  function ensureVerifier() {
+    if (!verifierPromise) {
+      const loader = options.loadVerifier ?? (() => loadVerifyWasm(options.wasmBytes));
+      verifierPromise = Promise.resolve().then(loader);
+    }
+    return verifierPromise;
+  }
+
+  /** Verifies one parsed bundle locally; returns the state name. */
   async function verify(bundle) {
     lastBundle = bundle;
     setState("loading");
-    let response = null;
-    if (typeof api.verifyBundle === "function") {
-      try {
-        response = await api.verifyBundle(bundle);
-      } catch {
-        response = { ok: false, status: 0, json: null, text: "" };
+    let response;
+    try {
+      const jsonText = JSON.stringify(bundle);
+      let verdictJson;
+      if (typeof options.localVerify === "function") {
+        verdictJson = await options.localVerify(jsonText);
+      } else {
+        const verifier = await ensureVerifier();
+        verdictJson = verifier.verifyJson(jsonText);
       }
-    } else {
-      response = { ok: false, status: 0, json: null, text: "VERIFY_API_MISSING" };
+      if (!verdictJson) {
+        response = {
+          ok: false,
+          code: "MALFORMED_BUNDLE",
+          detail: text("verify.malformed_bundle", "The file is not a JSON evidence bundle of the expected shape."),
+          state: "error",
+        };
+      } else {
+        let verdict;
+        try {
+          verdict = JSON.parse(verdictJson);
+        } catch {
+          response = { ok: false, code: "MALFORMED_VERDICT", detail: "the local verifier answered without a verdict", state: "error" };
+        }
+        if (verdict) response = { ok: true, json: verdict };
+      }
+    } catch (error) {
+      response = {
+        ok: false,
+        code: error?.code ?? "WASM_UNAVAILABLE",
+        detail:
+          error?.detail ||
+          text("verify.wasm_unavailable", "Local verification is unavailable. No bundle was sent to the gateway."),
+        state: error?.state ?? "error",
+      };
     }
     if (destroyed) return state;
     const view = verifierView(response);
@@ -262,7 +428,7 @@ export function createPublicVerifier(options = {}) {
       block.setAttribute("role", "status");
       block.append(element(document, "p", "nx-state__title", text("verify.loading", "Checking the bundle...")));
       const list = element(document, "ol", "nx-verify__checks nx-verify__checks--pending");
-      for (const id of CHECK_ORDER) {
+      for (const id of LOCAL_CHECK_ORDER) {
         const item = element(document, "li", "nx-verify__check");
         item.dataset.check = id;
         item.dataset.status = "pending";
@@ -277,8 +443,8 @@ export function createPublicVerifier(options = {}) {
     if (next === "data") {
       renderVerdict(payload.verdict);
       live.textContent = payload.verdict?.valid
-        ? text("verify.done_valid", "Bundle checked: every check passed, the issuer is not confirmed.")
-        : text("verify.done_invalid", "Bundle checked: at least one check failed.");
+        ? text("verify.done_valid", "Bundle checked locally: every check passed, the issuer is not confirmed.")
+        : text("verify.done_invalid", "Bundle checked locally: at least one check failed.");
       return next;
     }
     const block = element(document, "div", "nx-state");
@@ -286,31 +452,29 @@ export function createPublicVerifier(options = {}) {
     block.setAttribute("role", "status");
     const actions = element(document, "div", "nx-state__actions");
     if (next === "offline") {
-      live.textContent = text("verify.offline", "Offline");
-      block.append(element(document, "p", "nx-state__title", text("verify.offline", "Offline")));
+      live.textContent = text("verify.wasm_offline", "Local verifier could not be loaded");
+      block.append(element(document, "p", "nx-state__title", text("verify.wasm_offline", "Local verifier could not be loaded")));
       block.append(
         element(
           document,
           "p",
           "nx-state__body",
-          text("verify.offline_body", "The verifier needs the gateway: check the connection and retry. Nothing is cached here as a verdict."),
+          text("verify.wasm_offline_body", "The verifier module could not be fetched: check the connection and retry. No bundle was sent to the gateway; nothing is cached here as a verdict."),
         ),
       );
       if (lastBundle) actions.append(retryButton());
     } else if (next === "forbidden") {
-      live.textContent = text("verify.limited", "Too many attempts");
-      block.append(element(document, "p", "nx-state__title", text("verify.limited", "Too many attempts from this address")));
-      const wait = payload.retryAfter
-        ? ` ${text("verify.retry_after", "Retry after")} ${payload.retryAfter}s.`
-        : "";
+      live.textContent = text("verify.wasm_blocked", "Local verification is blocked");
+      block.append(element(document, "p", "nx-state__title", text("verify.wasm_blocked", "Local verification is blocked")));
       block.append(
         element(
           document,
           "p",
           "nx-state__body",
-          `${text("verify.limited_body", "The verifier is rate limited like sign-in. Wait for the window to end and retry.")}${wait}`,
+          text("verify.wasm_blocked_body", "WebAssembly is unavailable or blocked by this browser's policy. No bundle was sent to the gateway."),
         ),
       );
+      if (lastBundle) actions.append(retryButton());
     } else {
       live.textContent = text("verify.error", "The bundle could not be checked");
       block.append(element(document, "p", "nx-state__title", text("verify.error", "The bundle could not be checked")));
