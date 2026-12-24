@@ -21,6 +21,7 @@
 //! inclusion-proof.txt        RFC 9162 inclusion proof, one hex hash per line, bottom-up
 //! root.bin                   the checkpoint root bytes (what the TSA stamps)
 //! token-1.tsr                the RFC 3161 TimeStampResp, when the checkpoint was anchored
+//! checkpoint.note            C2SP tlog-checkpoint note with witness cosignatures (F5)
 //! ```
 //!
 //! `scripts/anchor/verify-bundle.sh` rebuilds `receipt.leaf.canonical.json`
@@ -129,6 +130,9 @@ pub struct BundleExport {
     pub checkpoint: Checkpoint,
     /// The anchor token over the checkpoint, when anchoring succeeded.
     pub tsa_token: Option<Vec<u8>>,
+    /// C2SP `tlog-checkpoint` note text with witness cosignatures, when the
+    /// publisher produced a quorum-signed note (F5).
+    pub checkpoint_note: Option<String>,
     /// Why anchoring failed, when it was requested and failed. The bundle is
     /// still written (unanchored) and `anchor_pending_total` was incremented.
     pub anchor_error: Option<String>,
@@ -149,6 +153,12 @@ pub trait CheckpointPublisher {
         log_id: &str,
         checkpoint: &Checkpoint,
     ) -> Result<AnchorReceipt, String>;
+
+    /// The C2SP checkpoint note with witness cosignatures produced by the last
+    /// successful publication, when this publisher uses a witness quorum.
+    fn checkpoint_note(&self) -> Option<String> {
+        None
+    }
 }
 
 impl<A, W, C> CheckpointPublisher for AnchorAggregator<A, W, C>
@@ -282,10 +292,14 @@ pub fn export_bundle(
     let checkpoint = Checkpoint { tree_size, root };
 
     let mut tsa_token = None;
+    let mut checkpoint_note = None;
     let mut anchor_error = None;
     if let Some(publisher) = anchor {
         match publisher.anchor_checkpoint(log_id, &checkpoint) {
-            Ok(receipt) if receipt.checkpoint == checkpoint => tsa_token = Some(receipt.token),
+            Ok(receipt) if receipt.checkpoint == checkpoint => {
+                tsa_token = Some(receipt.token);
+                checkpoint_note = publisher.checkpoint_note();
+            }
             Ok(receipt) => {
                 crate::anchor::record_anchor_pending();
                 anchor_error = Some(format!(
@@ -314,6 +328,7 @@ pub fn export_bundle(
         inclusion_proof: proof,
         checkpoint,
         tsa_token,
+        checkpoint_note,
         anchor_error,
     })
 }
@@ -361,6 +376,9 @@ impl BundleExport {
         std::fs::write(dir.join("root.bin"), self.root)?;
         if let Some(token) = &self.tsa_token {
             std::fs::write(dir.join("token-1.tsr"), token)?;
+        }
+        if let Some(note) = &self.checkpoint_note {
+            std::fs::write(dir.join("checkpoint.note"), note)?;
         }
         Ok(())
     }

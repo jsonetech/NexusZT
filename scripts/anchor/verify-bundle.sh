@@ -147,4 +147,68 @@ if [ "$tokens" -eq 0 ]; then
     echo "WARNING: no TSA token: inclusion is proven, the checkpoint's existence in time is not"
 fi
 
+# ------------------------------------------------------------ witness quorum (F5)
+# Optional C2SP tlog-checkpoint note with Ed25519 witness cosignatures. When
+# present, the note's tree_size and root must equal checkpoint.json/root.bin,
+# and at least 2 distinct witness cosignatures must be attached. If
+# witness-keys/<name>.hex (64 hex chars) is provided, every cosignature is
+# verified offline with openssl against the canonical 3-line note body.
+if [ -f checkpoint.note ]; then
+    note_origin=$(sed -n '1p' checkpoint.note)
+    note_size=$(sed -n '2p' checkpoint.note)
+    note_root=$(sed -n '3p' checkpoint.note)
+    expected_root_b64=$(openssl enc -base64 -A -in root.bin)
+    case "$note_origin" in
+        nexus-zt.tlog/v1/?*) ;;
+        *) fail "checkpoint.note has an invalid origin: '$note_origin'" ;;
+    esac
+    [ "$note_size" = "$tree_size" ] \
+        || fail "checkpoint.note tree_size $note_size differs from checkpoint.json $tree_size"
+    [ "$note_root" = "$expected_root_b64" ] \
+        || fail "checkpoint.note root differs from root.bin"
+    head -n 3 checkpoint.note > "$work/note.body"
+
+    cosignatures=0
+    verified=0
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        case "$line" in
+            --\ *) ;;
+            *) fail "checkpoint.note has an invalid cosignature line: '$line'" ;;
+        esac
+        rest=${line#-- }
+        witness=${rest%% *}
+        signature_b64=${rest#* }
+        [ -n "$witness" ] && [ "$signature_b64" != "$rest" ] \
+            || fail "checkpoint.note cosignature lacks a name or signature"
+        cosignatures=$((cosignatures + 1))
+        keyfile="witness-keys/$witness.hex"
+        if [ -f "$keyfile" ]; then
+            key_hex=$(tr -d '\r\n' < "$keyfile")
+            [ ${#key_hex} -eq 64 ] || fail "witness-keys/$witness.hex is not 32 bytes of hex"
+            { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; printf '%s' "$key_hex" | xxd -r -p; } > "$work/witness.der"
+            openssl pkey -pubin -inform DER -in "$work/witness.der" -out "$work/witness.pem" 2>/dev/null \
+                || fail "witness-keys/$witness.hex is not an Ed25519 public key"
+            printf '%s' "$signature_b64" | openssl enc -d -base64 -A -out "$work/cosig.bin" 2>/dev/null \
+                || fail "cosignature of $witness is not valid base64"
+            [ "$(wc -c < "$work/cosig.bin" | tr -d ' ')" -eq 64 ] \
+                || fail "cosignature of $witness is not 64 bytes"
+            openssl pkeyutl -verify -pubin -inkey "$work/witness.pem" -rawin \
+                -in "$work/note.body" -sigfile "$work/cosig.bin" >/dev/null 2>&1 \
+                || fail "cosignature of $witness does not verify over the checkpoint note"
+            verified=$((verified + 1))
+        fi
+    done < <(tail -n +4 checkpoint.note)
+    [ "$cosignatures" -ge 2 ] \
+        || fail "checkpoint.note needs at least 2 witness cosignatures, found $cosignatures"
+    if [ "$verified" -gt 0 ] && [ "$verified" -lt 2 ]; then
+        fail "at least 2 witness cosignatures must verify with witness-keys, verified $verified"
+    fi
+    if [ "$verified" -eq 0 ]; then
+        echo "WARNING: witness-keys/ absent: $cosignatures cosignatures present, none verified"
+    else
+        echo "OK: checkpoint.note binds tree_size $tree_size and root $root ($verified cosignatures verified offline)"
+    fi
+fi
+
 echo "VERIFIED: the receipt is signed and included in the checkpoint"

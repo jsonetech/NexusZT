@@ -1,0 +1,17 @@
+[package]
+name = "nexus-verify-wasm-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+description = "WebAssembly C-ABI bindings for nexus-verify-wasm: verifies evidence bundles locally in the browser (F3b)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nexus-verify = { path = "../nexus-verify" }
+serde_json.workspace = true
+
+[dev-dependencies]
+serde.workspace = true

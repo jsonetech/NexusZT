@@ -135,6 +135,10 @@ Contents:
   checkpoint was timestamped.
 - roots.pem / signer.pem - the trusted TSA root and the TSA signer
   certificate, when a token is present.
+- checkpoint.note - optional C2SP tlog-checkpoint note with Ed25519 witness
+  cosignatures over tree_size, root and origin (F5).
+- witness-keys/<name>.hex - optional 32-byte hex Ed25519 witness public keys
+  used by verify-bundle.sh to check cosignatures offline.
 - verify-bundle.sh - the verifier.
 
 Run:
@@ -148,6 +152,13 @@ root.bin carries that root, and that every token covers root.bin and verifies
 against roots.pem. By hand, the signature check needs OpenSSL 3:
 
     openssl pkeyutl -verify -pubin -inkey key.pem -rawin -in message.bin -sigfile signature.bin
+
+If checkpoint.note is present, verify-bundle.sh also checks that the note's
+tree_size and root match checkpoint.json/root.bin and that at least 2 distinct
+witness cosignatures are attached; with witness-keys/<name>.hex it verifies the
+cosignatures offline over the canonical 3-line note body. Real third-party
+quorum additionally requires distinct witness operators and separate-account
+WORM retention, which a local bundle cannot establish by itself.
 
 It does NOT prove who owns the signing key, that the attested fact is true, or
 - without a token - when the checkpoint existed.

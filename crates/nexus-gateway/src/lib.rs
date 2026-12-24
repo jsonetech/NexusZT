@@ -2,11 +2,13 @@
 
 pub mod anchor;
 pub mod authn;
+pub mod backup;
 pub mod bootstrap;
 pub mod bundle;
 pub mod bundle_verify;
 pub mod error;
 pub mod landmark;
+pub mod key_custody;
 pub mod layout;
 pub mod lifecycle;
 pub mod logging;

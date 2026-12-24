@@ -17,6 +17,8 @@ pub const CHECK_TSA_TOKEN: &str = "tsa_token";
 pub const CHECK_KEY_DIRECTORY: &str = "key_directory";
 /// Check id: the selective-redaction descriptor against the payload.
 pub const CHECK_PAYLOAD_REDACTION: &str = "payload_redaction";
+/// Check id: the offline distinct-operator witness quorum (additive F5 check).
+pub use crate::checkpoint_note::CHECK_WITNESS_QUORUM;
 
 /// Every check id, in verdict order.
 pub const CHECK_IDS: [&str; 7] = [
@@ -110,6 +112,8 @@ pub enum VerifyCode {
     RedactionHashMismatch,
     /// A field the descriptor names is not in the payload.
     RedactionPathMissing,
+    /// The offline witness cosignature quorum failed (including split view).
+    WitnessQuorumInvalid,
 }
 
 impl VerifyCode {
@@ -136,6 +140,7 @@ impl VerifyCode {
             Self::RedactionNotApplied => "redaction_not_applied",
             Self::RedactionHashMismatch => "redaction_hash_mismatch",
             Self::RedactionPathMissing => "redaction_path_missing",
+            Self::WitnessQuorumInvalid => "witness_quorum_invalid",
         }
     }
 }

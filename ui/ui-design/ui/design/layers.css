@@ -1,0 +1,9 @@
+/* Generado desde DESIGN.md 3.1. Editar allí. */
+@layer reset, tokens, base, layout, components, patterns, themes, utilities, print;
+@import url("./tokens.ref.css") layer(tokens);
+@import url("./tokens.sys.css") layer(tokens);
+@import url("./base.css") layer(base);
+@import url("./layout.css") layer(layout);
+@import url("./components.css") layer(components);
+@import url("./seal.css") layer(patterns);
+@import url("./print.css") layer(print);

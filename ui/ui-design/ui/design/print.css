@@ -1,0 +1,15 @@
+/* Generado desde DESIGN.md 3.1. Editar allí. */
+@media print {
+  @page { size: A4; margin: 18mm; }
+  :root:root {
+    color-scheme: light;
+    --sys-canvas: var(--ref-paper-0); --sys-surface: var(--ref-paper-0); --sys-raised: var(--ref-paper-0); --sys-well: var(--ref-paper-0);
+    --sys-text: var(--ref-black); --sys-text-2: var(--ref-black); --sys-text-3: var(--ref-black); --sys-link: var(--ref-black);
+    --sys-line: var(--ref-black); --sys-border-control: var(--ref-black);
+    --sys-ok: var(--ref-black); --sys-warn: var(--ref-black); --sys-danger: var(--ref-black); --sys-info: var(--ref-black);
+  }
+  .nx-topbar, .nx-nav, .nx-button, .nx-toast { display: none !important; }
+  .nx-shell { display: block; }
+  .nx-seal, .nx-table tr { break-inside: avoid; }
+  .nx-table thead { display: table-header-group; }
+}

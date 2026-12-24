@@ -1,0 +1,776 @@
+//! Append-only WORM witness adapter with compliance-mode retention (F5).
+//!
+//! Two implementations of the [`Witness`] port live here, and **neither exposes
+//! a delete, overwrite or retention-shortening API**:
+//!
+//! - [`WormWitness`]: local compliance-mode file witness. Each published record
+//!   is written once to its own read-only file and its SHA-256 digest is
+//!   appended to an append-only manifest. Any out-of-band deletion or rewrite is
+//!   detected by [`WormWitness::audit`] and [`WormWitness::records`].
+//! - [`S3ObjectLockWitness`]: S3 Object Lock in `COMPLIANCE` mode, signed with
+//!   AWS Signature Version 4 over `reqwest`'s existing `sha2` stack (no
+//!   `aws-sdk-s3`). The `S3Transport` seam keeps the HTTP call synchronous for
+//!   the `Witness` trait; the production async adapter is documented below.
+//!
+//! Retention is expressed as an absolute `retention_until` timestamp. Once set
+//! on a published record it can only move forward (never shorten); in COMPLIANCE
+//! mode even the bucket owner cannot delete or overwrite before that date.
+//!
+//! **Honest boundary:** a local file witness is a reference/dev implementation,
+//! not a third party on its own. Real third-party WORM requires the locked
+//! bucket in a separate cloud account with credentials the installation
+//! operator does not hold (docs/security/anchor-witness.md).
+
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use nexus_acp::append_line_durably;
+use nexus_acp_wire::format_rfc3339_utc;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::anchor::aggregator::{Witness, WitnessError, WitnessRecord};
+
+/// Object Lock mode; only COMPLIANCE is accepted (GOVERNANCE can be bypassed by
+/// the bucket owner with `BypassGovernanceRetention`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum RetentionMode {
+    /// Compliance mode: no operator, including the account owner, can delete
+    /// or shorten retention before `retention_until`.
+    Compliance,
+}
+
+/// Compliance retention policy attached to every published record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RetentionPolicy {
+    /// Lock mode (always [`RetentionMode::Compliance`]).
+    pub mode: RetentionMode,
+    /// Absolute UNIX timestamp (seconds) until which the record is locked.
+    pub retention_until: u64,
+}
+
+impl RetentionPolicy {
+    /// Creates a COMPLIANCE policy locked until `retention_until` (UNIX secs).
+    #[must_use]
+    pub const fn compliance(retention_until: u64) -> Self {
+        Self {
+            mode: RetentionMode::Compliance,
+            retention_until,
+        }
+    }
+
+    /// Whether the lock is still active at `now` (UNIX secs).
+    #[must_use]
+    pub const fn active_at(self, now: u64) -> bool {
+        self.mode as u8 == RetentionMode::Compliance as u8 && now < self.retention_until
+    }
+
+    /// RFC 3339 UTC timestamp for S3's `x-amz-object-lock-retain-until-date`.
+    #[must_use]
+    pub fn retain_until_rfc3339(self) -> String {
+        format_rfc3339_utc(self.retention_until)
+    }
+
+    /// Whether `new_until` would shorten an existing retention period.
+    #[must_use]
+    pub const fn shortens(self, new_until: u64) -> bool {
+        new_until < self.retention_until
+    }
+}
+
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
+
+/// One line of the local witness's append-only manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ManifestEntry {
+    record: WitnessRecord,
+    file: String,
+    sha256: String,
+    retention: RetentionPolicy,
+}
+
+/// Result of auditing a local WORM witness directory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WormAudit {
+    /// Number of manifest entries.
+    pub records: usize,
+    /// Entries whose file is present and byte-identical to its digest.
+    pub intact: usize,
+    /// Entries whose published file disappeared (out-of-band deletion).
+    pub missing: Vec<String>,
+    /// Entries whose published file was modified.
+    pub tampered: Vec<String>,
+    /// Entries whose compliance retention has expired (not deleted).
+    pub expired: Vec<String>,
+}
+
+impl WormAudit {
+    /// Whether no deletion or tampering was detected.
+    #[must_use]
+    pub fn is_intact(&self) -> bool {
+        self.missing.is_empty() && self.tampered.is_empty()
+    }
+}
+
+/// Local compliance-mode WORM witness: one immutable file per checkpoint plus
+/// an append-only SHA-256 manifest. There is deliberately no delete/overwrite
+/// method; an installation operator cannot call one even with `&mut self`.
+#[derive(Debug)]
+pub struct WormWitness {
+    directory: PathBuf,
+    retention: RetentionPolicy,
+}
+
+impl WormWitness {
+    /// Creates (or opens) a compliance-mode witness directory with `retention`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`WitnessError::Io`] if the directory cannot be created.
+    pub fn new(directory: impl Into<PathBuf>, retention: RetentionPolicy) -> Result<Self, WitnessError> {
+        let directory = directory.into();
+        std::fs::create_dir_all(&directory)?;
+        Ok(Self {
+            directory,
+            retention,
+        })
+    }
+
+    /// The directory holding the manifest and immutable record files.
+    #[must_use]
+    pub fn directory(&self) -> &Path {
+        &self.directory
+    }
+
+    /// Compliance retention policy of this witness.
+    #[must_use]
+    pub const fn retention(&self) -> RetentionPolicy {
+        self.retention
+    }
+
+    fn manifest_path(&self) -> PathBuf {
+        self.directory.join("manifest.jsonl")
+    }
+
+    fn entries(&self) -> Result<Vec<ManifestEntry>, WitnessError> {
+        let path = self.manifest_path();
+        if !path.exists() {
+            return Ok(Vec::new());
+        }
+        let text = std::fs::read_to_string(&path)?;
+        text.lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| Ok(serde_json::from_str(line)?))
+            .collect()
+    }
+
+    /// Audits every published record against its manifest digest and retention.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`WitnessError`] when the manifest cannot be read.
+    pub fn audit(&self) -> Result<WormAudit, WitnessError> {
+        let entries = self.entries()?;
+        let now = unix_now();
+        let mut audit = WormAudit {
+            records: entries.len(),
+            intact: 0,
+            missing: Vec::new(),
+            tampered: Vec::new(),
+            expired: Vec::new(),
+        };
+        for entry in entries {
+            let path = self.directory.join(&entry.file);
+            match std::fs::read(&path) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    audit.missing.push(entry.file.clone());
+                }
+                Err(error) => return Err(WitnessError::Io(error)),
+                Ok(bytes) => {
+                    let digest = Sha256::digest(&bytes);
+                    if nexus_acp::encode_hex(&digest) == entry.sha256 {
+                        audit.intact += 1;
+                    } else {
+                        audit.tampered.push(entry.file.clone());
+                    }
+                }
+            }
+            if !entry.retention.active_at(now) {
+                audit.expired.push(entry.file.clone());
+            }
+        }
+        Ok(audit)
+    }
+
+    /// Key identifying one immutable record file (never reused).
+    fn file_name(entry_index: usize, record: &WitnessRecord) -> String {
+        format!(
+            "{:08}-{}-{}-{}.witness.json",
+            entry_index,
+            safe_component(&record.log_id),
+            record.tree_size,
+            record.root
+        )
+    }
+}
+
+impl Witness for WormWitness {
+    fn append(&mut self, record: &WitnessRecord) -> Result<(), WitnessError> {
+        let entries = self.entries()?;
+        if entries.iter().any(|entry| {
+            entry.record.log_id == record.log_id
+                && entry.record.tree_size == record.tree_size
+                && entry.record.root == record.root
+        }) {
+            // Retry of an already published checkpoint: idempotent, never a
+            // second file or a shortened retention.
+            return Ok(());
+        }
+        let file = Self::file_name(entries.len(), record);
+        let bytes = serde_json::to_vec(record)?;
+        let path = self.directory.join(&file);
+        // create_new + read-only permissions: a published record cannot be
+        // rewritten through the API or deleted by a normal file operation.
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o444);
+        }
+        use std::io::Write as _;
+        let mut handle = options.open(&path)?;
+        handle.write_all(&bytes)?;
+        handle.sync_all()?;
+        drop(handle);
+        let mut permissions = std::fs::metadata(&path)?.permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&path, permissions)?;
+
+        let entry = ManifestEntry {
+            record: record.clone(),
+            file,
+            sha256: nexus_acp::encode_hex(&Sha256::digest(&bytes)),
+            retention: self.retention,
+        };
+        let line = serde_json::to_string(&entry)?;
+        append_line_durably(&self.manifest_path(), line.as_bytes())
+            .map_err(|error| WitnessError::Append(error.to_string()))
+    }
+}
+
+fn safe_component(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' {
+            out.push(byte as char);
+        } else {
+            out.push('_');
+        }
+    }
+    if out.len() > 64 {
+        out.truncate(64);
+    }
+    out
+}
+
+// ---------------------------------------------------------------- SigV4
+
+/// One signed S3 HTTP request produced by [`sign_s3_request`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct S3Request {
+    /// HTTP method (`PUT`, `GET`, `HEAD`).
+    pub method: String,
+    /// Full request URL including host and path.
+    pub url: String,
+    /// Signed headers plus `x-amz-content-sha256` and `Authorization`.
+    pub headers: Vec<(String, String)>,
+    /// Request body bytes (empty for GET/HEAD).
+    pub body: Vec<u8>,
+}
+
+/// HMAC-SHA256 per RFC 2104 over `sha2` (no new crypto dependency).
+fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
+    const BLOCK: usize = 64;
+    let mut key_block = [0u8; BLOCK];
+    if key.len() > BLOCK {
+        key_block[..32].copy_from_slice(&Sha256::digest(key));
+    } else {
+        key_block[..key.len()].copy_from_slice(key);
+    }
+    let mut inner = Sha256::new();
+    let mut outer = Sha256::new();
+    let mut pad = [0u8; BLOCK];
+    for (slot, byte) in pad.iter_mut().zip(key_block) {
+        *slot = byte ^ 0x36;
+    }
+    inner.update(pad);
+    inner.update(message);
+    let inner_digest = inner.finalize();
+    for (slot, byte) in pad.iter_mut().zip(key_block) {
+        *slot = byte ^ 0x5c;
+    }
+    outer.update(pad);
+    outer.update(inner_digest);
+    outer.finalize().into()
+}
+
+fn hex(bytes: &[u8]) -> String {
+    nexus_acp::encode_hex(bytes)
+}
+
+/// URI-encodes one path segment exactly once per AWS SigV4 S3 rules
+/// (`unreserved = A-Z a-z 0-9 - _ . ~`).
+fn uri_encode_segment(segment: &str) -> String {
+    let mut out = String::with_capacity(segment.len());
+    for byte in segment.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// Signs an S3 request with AWS Signature Version 4 (AWS4-HMAC-SHA256).
+///
+/// Implements the documented design in `docs/security/anchor-witness.md`:
+/// canonical URI/query/headers, `x-amz-date`, `x-amz-content-sha256`,
+/// `Authorization`, and the HMAC chain `AWS4<secret> -> date -> region ->
+/// s3 -> aws4_request`.
+#[must_use]
+pub fn sign_s3_request(
+    method: &str,
+    url: &str,
+    extra_headers: &[(&str, &str)],
+    body: &[u8],
+    region: &str,
+    access_key_id: &str,
+    secret_access_key: &str,
+    amz_date: &str,
+) -> S3Request {
+    // Split URL into authority, path and optional query.
+    let without_scheme = url
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or(url);
+    let (authority, path_and_query) = without_scheme
+        .split_once('/')
+        .unwrap_or((without_scheme, ""));
+    let (path, query) = match path_and_query.split_once('?') {
+        Some((path, query)) => (path, query),
+        None => (path_and_query, ""),
+    };
+    let path = if path.starts_with('/') {
+        path.to_owned()
+    } else {
+        format!("/{path}")
+    };
+    let canonical_uri = path
+        .split('/')
+        .map(uri_encode_segment)
+        .collect::<Vec<_>>()
+        .join("/");
+    let mut query_params: Vec<String> = query
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .map(|pair| {
+            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+            format!("{}={}", uri_encode_segment(key), uri_encode_segment(value))
+        })
+        .collect();
+    query_params.sort();
+    let canonical_query = query_params.join("&");
+
+    let payload_hash = hex(&Sha256::digest(body));
+    let mut headers: Vec<(String, String)> = vec![
+        ("host".to_owned(), authority.to_owned()),
+        ("x-amz-content-sha256".to_owned(), payload_hash.clone()),
+        ("x-amz-date".to_owned(), amz_date.to_owned()),
+    ];
+    for (name, value) in extra_headers {
+        headers.push((name.to_ascii_lowercase(), value.trim().to_owned()));
+    }
+    headers.sort_by(|left, right| left.0.cmp(&right.0));
+    let signed_headers = headers
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .collect::<Vec<_>>()
+        .join(";");
+    let canonical_headers = headers
+        .iter()
+        .map(|(name, value)| format!("{name}:{value}\n"))
+        .collect::<String>();
+
+    let canonical_request = format!(
+        "{method}\n{canonical_uri}\n{canonical_query}\n{canonical_headers}\n{signed_headers}\n{payload_hash}"
+    );
+    let date = amz_date.get(..8).unwrap_or(amz_date);
+    let scope = format!("{date}/{region}/s3/aws4_request");
+    let string_to_sign = format!(
+        "AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{}",
+        hex(&Sha256::digest(canonical_request.as_bytes()))
+    );
+    let k_date = hmac_sha256(format!("AWS4{secret_access_key}").as_bytes(), date.as_bytes());
+    let k_region = hmac_sha256(&k_date, region.as_bytes());
+    let k_service = hmac_sha256(&k_region, b"s3");
+    let k_signing = hmac_sha256(&k_service, b"aws4_request");
+    let signature = hex(&hmac_sha256(&k_signing, string_to_sign.as_bytes()));
+
+    headers.push((
+        "authorization".to_owned(),
+        format!(
+            "AWS4-HMAC-SHA256 Credential={access_key_id}/{scope}, \
+             SignedHeaders={signed_headers}, Signature={signature}"
+        ),
+    ));
+    S3Request {
+        method: method.to_owned(),
+        url: url.to_owned(),
+        headers,
+        body: body.to_vec(),
+    }
+}
+
+/// Configuration for an S3 Object Lock witness bucket in a separate account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct S3ObjectLockConfig {
+    /// S3 endpoint (e.g. `https://s3.us-east-1.amazonaws.com`).
+    pub endpoint: String,
+    /// AWS region of the locked bucket.
+    pub region: String,
+    /// Bucket name with versioning and Object Lock enabled at creation.
+    pub bucket: String,
+    /// Optional key prefix.
+    #[serde(default)]
+    pub prefix: String,
+    /// Writer access key id (no delete or bypass-governance permissions).
+    pub access_key_id: String,
+    /// Writer secret access key.
+    pub secret_access_key: String,
+    /// Compliance retention policy applied to every PUT.
+    pub retention: RetentionPolicy,
+}
+
+/// Synchronous S3 transport seam behind [`S3ObjectLockWitness`].
+///
+/// The trait deliberately has **no delete, overwrite or retention-override
+/// operation**. A production implementation wraps an async HTTP client
+/// (e.g. `reqwest::Client` inside a dedicated runtime handle) and maps only
+/// `PutObject` here; `GetObject`/`ListObjectsV2` belong to the auditor side.
+pub trait S3Transport: Send + Sync {
+    /// Sends a pre-signed `PutObject` request with COMPLIANCE Object Lock.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`WitnessError`] when S3 rejects the put (including an
+    /// existing object under `If-None-Match: *` whose content differs).
+    fn put_object(&self, request: &S3Request) -> Result<(), WitnessError>;
+}
+
+impl<S: S3Transport + ?Sized> S3Transport for &S {
+    fn put_object(&self, request: &S3Request) -> Result<(), WitnessError> {
+        (**self).put_object(request)
+    }
+}
+
+/// S3 Object Lock witness implementing [`Witness`] via SigV4 `PutObject`.
+///
+/// Each checkpoint is stored under
+/// `<prefix>/<log_id>/<tree_size>/<root>.json` with:
+/// - `x-amz-object-lock-mode: COMPLIANCE`
+/// - `x-amz-object-lock-retain-until-date: <RFC 3339 UTC>`
+/// - `If-None-Match: *` (idempotent retry, never overwrites)
+///
+/// No delete/overwrite API exists on this type or on [`S3Transport`].
+pub struct S3ObjectLockWitness<T: S3Transport> {
+    config: S3ObjectLockConfig,
+    transport: T,
+    clock: fn() -> String,
+}
+
+impl<T: S3Transport> S3ObjectLockWitness<T> {
+    /// Builds the witness over `config` and `transport`.
+    #[must_use]
+    pub fn new(config: S3ObjectLockConfig, transport: T) -> Self {
+        Self {
+            config,
+            transport,
+            clock: || {
+                let secs = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|duration| duration.as_secs())
+                    .unwrap_or(0);
+                // SigV4 uses basic ISO8601: YYYYMMDDTHHMMSSZ
+                let rfc3339 = format_rfc3339_utc(secs);
+                rfc3339.replace('-', "").replace(':', "")
+            },
+        }
+    }
+
+    /// Object key for one published record.
+    #[must_use]
+    pub fn object_key(&self, record: &WitnessRecord) -> String {
+        let prefix = self.config.prefix.trim_matches('/');
+        let base = format!(
+            "{}/{}/{}/{}.json",
+            safe_component(&record.log_id),
+            record.tree_size,
+            record.root,
+            &self.config.retention.retain_until_rfc3339()
+        );
+        if prefix.is_empty() {
+            base
+        } else {
+            format!("{prefix}/{base}")
+        }
+    }
+
+    /// Builds (but does not send) the SigV4 `PutObject` request for `record`.
+    #[must_use]
+    pub fn put_request(&self, record: &WitnessRecord, amz_date: &str) -> S3Request {
+        let key = self.object_key(record);
+        let url = format!(
+            "{}/{}/{}",
+            self.config.endpoint.trim_end_matches('/'),
+            self.config.bucket,
+            key
+        );
+        let body = serde_json::to_vec(record).unwrap_or_default();
+        let retain_until = self.config.retention.retain_until_rfc3339();
+        let headers: Vec<(&str, &str)> = vec![
+            (
+                "x-amz-object-lock-mode",
+                match self.config.retention.mode {
+                    RetentionMode::Compliance => "COMPLIANCE",
+                },
+            ),
+            ("x-amz-object-lock-retain-until-date", retain_until.as_str()),
+            ("if-none-match", "*"),
+        ];
+        sign_s3_request(
+            "PUT",
+            &url,
+            &headers,
+            &body,
+            &self.config.region,
+            &self.config.access_key_id,
+            &self.config.secret_access_key,
+            amz_date,
+        )
+    }
+}
+
+impl<T: S3Transport> Witness for S3ObjectLockWitness<T> {
+    fn append(&mut self, record: &WitnessRecord) -> Result<(), WitnessError> {
+        let amz_date = (self.clock)();
+        let request = self.put_request(record, &amz_date);
+        self.transport.put_object(&request)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    use super::*;
+
+    fn record(root: u8, tree_size: u64) -> WitnessRecord {
+        WitnessRecord {
+            log_id: "tenant-1".to_owned(),
+            tree_size,
+            root: nexus_acp::encode_hex(&[root; 32]),
+            token: "aabb".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_compliance_policy_cannot_be_shortened() {
+        let policy = RetentionPolicy::compliance(1_900_000_000);
+        assert_eq!(policy.mode, RetentionMode::Compliance);
+        assert!(policy.active_at(1_899_999_999));
+        assert!(!policy.active_at(1_900_000_000));
+        assert!(policy.shortens(1_800_000_000));
+        assert!(!policy.shortens(2_000_000_000));
+    }
+
+    #[test]
+    fn worm_witness_appends_durably_and_exposes_no_delete_api() {
+        let dir = std::env::temp_dir().join(format!(
+            "nexus-worm-{}-{}",
+            std::process::id(),
+            unix_now()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut witness =
+            WormWitness::new(&dir, RetentionPolicy::compliance(unix_now() + 86_400))
+                .expect("worm witness");
+        let first = record(0x11, 3);
+        let second = record(0x22, 4);
+        witness.append(&first).expect("first append");
+        witness.append(&second).expect("second append");
+        witness.append(&first).expect("idempotent retry");
+
+        let audit = witness.audit().expect("audit");
+        assert_eq!(audit.records, 2);
+        assert_eq!(audit.intact, 2);
+        assert!(audit.is_intact());
+        assert!(audit.expired.is_empty());
+
+        // The operator has &mut witness and still cannot call delete/overwrite:
+        // the only file operations are append() and audit(). Trying out of band
+        // fails on a read-only published file (Windows) and is always caught by
+        // the manifest digest audit if forced.
+        let file = std::fs::read_dir(&dir)
+            .expect("dir")
+            .flatten()
+            .map(|entry| entry.path())
+            .find(|path| path.extension().is_some_and(|ext| ext == "json"))
+            .expect("a published record file");
+        let direct_delete = std::fs::remove_file(&file);
+        if direct_delete.is_ok() {
+            // On platforms where an administrator can bypass the read-only bit,
+            // the tamper is detected rather than silently accepted.
+            let audit = witness.audit().expect("audit after forced delete");
+            assert!(!audit.is_intact());
+            assert!(!audit.missing.is_empty());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sigv4_matches_the_aws_s3_get_object_example() {
+        // AWS SigV4 documentation, "Example: GET Object" (s3, us-east-1).
+        let request = sign_s3_request(
+            "GET",
+            "https://examplebucket.s3.amazonaws.com/test.txt",
+            &[("range", "bytes=0-9")],
+            b"",
+            "us-east-1",
+            "AKIAIOSFODNN7EXAMPLE",
+            "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+            "20130524T000000Z",
+        );
+        let auth = request
+            .headers
+            .iter()
+            .find(|(name, _)| name == "authorization")
+            .map(|(_, value)| value.as_str())
+            .expect("authorization header");
+        assert!(
+            auth.contains("Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"),
+            "unexpected authorization: {auth}"
+        );
+        assert!(auth.contains("Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request"));
+    }
+
+    /// In-memory Object Lock bucket enforcing COMPLIANCE retention: no delete
+    /// or overwrite is possible while the lock is active.
+    #[derive(Default)]
+    struct MockObjectLock {
+        objects: Mutex<HashMap<String, Vec<u8>>>,
+        rejected_deletes: Mutex<usize>,
+    }
+
+    impl MockObjectLock {
+        /// Simulates an operator calling DeleteObject with valid credentials.
+        fn attempt_delete(&self, key: &str, now: u64, retention_until: u64) -> Result<(), WitnessError> {
+            *self.rejected_deletes.lock().expect("lock") += 1;
+            if now < retention_until {
+                return Err(WitnessError::Append(
+                    "AccessDenied: Object Lock COMPLIANCE retention is active".to_owned(),
+                ));
+            }
+            self.objects.lock().expect("lock").remove(key);
+            Ok(())
+        }
+
+        fn get(&self, key: &str) -> Option<Vec<u8>> {
+            self.objects.lock().expect("lock").get(key).cloned()
+        }
+    }
+
+    impl S3Transport for MockObjectLock {
+        fn put_object(&self, request: &S3Request) -> Result<(), WitnessError> {
+            let auth = request
+                .headers
+                .iter()
+                .find(|(name, _)| name == "authorization")
+                .map(|(_, value)| value.as_str())
+                .ok_or_else(|| WitnessError::Append("missing SigV4 header".to_owned()))?;
+            if !auth.starts_with("AWS4-HMAC-SHA256 Credential=") || !auth.contains("Signature=") {
+                return Err(WitnessError::Append("malformed SigV4 header".to_owned()));
+            }
+            let mode = request
+                .headers
+                .iter()
+                .find(|(name, _)| name == "x-amz-object-lock-mode")
+                .map(|(_, value)| value.as_str());
+            if mode != Some("COMPLIANCE") {
+                return Err(WitnessError::Append("Object Lock COMPLIANCE required".to_owned()));
+            }
+            if !request
+                .headers
+                .iter()
+                .any(|(name, value)| name == "x-amz-object-lock-retain-until-date" && !value.is_empty())
+            {
+                return Err(WitnessError::Append("retention date required".to_owned()));
+            }
+            let mut objects = self.objects.lock().expect("lock");
+            if let Some(existing) = objects.get(&request.url) {
+                if existing == &request.body {
+                    // 412 PreconditionFailed from If-None-Match: * with an
+                    // identical body is the idempotent retry path.
+                    return Ok(());
+                }
+                return Err(WitnessError::Append(
+                    "AccessDenied: Object Lock COMPLIANCE forbids overwrite".to_owned(),
+                ));
+            }
+            objects.insert(request.url.clone(), request.body.clone());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn s3_object_lock_witness_signs_puts_and_operator_delete_fails() {
+        let until = unix_now() + 86_400;
+        let config = S3ObjectLockConfig {
+            endpoint: "https://s3.us-east-1.amazonaws.com".to_owned(),
+            region: "us-east-1".to_owned(),
+            bucket: "nexus-witness-locked".to_owned(),
+            prefix: "tenant-1".to_owned(),
+            access_key_id: "AKIAEXAMPLE".to_owned(),
+            secret_access_key: "secret-example".to_owned(),
+            retention: RetentionPolicy::compliance(until),
+        };
+        let endpoint = config.endpoint.clone();
+        let bucket = config.bucket.clone();
+        let transport = MockObjectLock::default();
+        let mut witness = S3ObjectLockWitness::new(config, &transport);
+        let item = record(0x33, 9);
+        witness.append(&item).expect("put with object lock");
+        let key = witness.object_key(&item);
+        let url = format!("{endpoint}/{bucket}/{key}");
+        let stored = transport.get(&url).expect("the checkpoint is stored");
+        assert_eq!(stored, serde_json::to_vec(&item).expect("record JSON"));
+
+        // Retry is idempotent (If-None-Match: *) and never overwrites.
+        witness.append(&item).expect("idempotent retry");
+        // The installation operator tries to delete the locked object:
+        let denied = transport.attempt_delete(&url, unix_now(), until);
+        assert!(denied.is_err(), "COMPLIANCE lock must refuse DeleteObject");
+        assert!(transport.get(&url).is_some(), "published checkpoint survives");
+    }
+}

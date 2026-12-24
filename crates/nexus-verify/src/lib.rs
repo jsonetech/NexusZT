@@ -51,6 +51,7 @@
 #![deny(missing_docs)]
 
 pub mod bundle;
+pub mod checkpoint_note;
 pub mod der;
 pub mod keydir;
 pub mod redaction;
@@ -59,6 +60,11 @@ pub mod verdict;
 pub mod verify;
 
 pub use bundle::{Bundle, BundleError};
+pub use checkpoint_note::{
+    verify_bundle_with_quorum, verify_cosignatures, verify_note_quorum, CheckpointNote,
+    CosignatureEvidence, NoteBody, NoteError, QuorumFailure, QuorumVerdict, WitnessDirectory,
+    WitnessKey, CHECK_WITNESS_QUORUM, DEFAULT_QUORUM, NOTE_VERSION, ORIGIN_PREFIX,
+};
 pub use keydir::{KeyDirectory, KeyDirectoryError, KeyEntry};
 pub use redaction::{RedactionDescriptor, RedactionField, REDACTED_MARKER};
 pub use tsa::{message_imprint, MessageImprint, TsaError};
@@ -98,6 +104,8 @@ pub mod exit {
     pub const KEY_DIRECTORY: u8 = 15;
     /// The payload redaction check failed.
     pub const PAYLOAD_REDACTION: u8 = 16;
+    /// The offline witness quorum check failed (only when requested).
+    pub const WITNESS_QUORUM: u8 = 17;
 
     /// The exit code of the first failed check of `verdict`, or [`VALID`].
     #[must_use]
@@ -120,6 +128,7 @@ pub mod exit {
             super::verdict::CHECK_TSA_TOKEN => TSA_TOKEN,
             super::verdict::CHECK_KEY_DIRECTORY => KEY_DIRECTORY,
             super::verdict::CHECK_PAYLOAD_REDACTION => PAYLOAD_REDACTION,
+            super::verdict::CHECK_WITNESS_QUORUM => WITNESS_QUORUM,
             _ => USAGE,
         }
     }

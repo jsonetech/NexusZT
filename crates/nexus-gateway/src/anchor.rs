@@ -5,7 +5,9 @@
 //! verification primitives, this module owns the external publication.
 
 pub mod aggregator;
+pub mod checkpoint_note;
 pub mod double_signer;
+pub mod worm;
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
