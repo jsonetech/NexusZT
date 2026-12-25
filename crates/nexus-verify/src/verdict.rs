@@ -114,6 +114,20 @@ pub enum VerifyCode {
     RedactionPathMissing,
     /// The offline witness cosignature quorum failed (including split view).
     WitnessQuorumInvalid,
+    /// The TSA certificate chain does not reach a root in the verifier's policy.
+    TsaCertUntrusted,
+    /// The signer certificate lacks the critical `id-kp-timeStamping` EKU.
+    TsaEkuMissing,
+    /// A certificate in the signer chain is not valid at the token's genTime.
+    TsaCertExpired,
+    /// The CMS signature or signed attributes of the timestamp token do not verify.
+    TsaSignatureInvalid,
+    /// No token is present while the policy requires a timestamp.
+    TsaRequiredMissing,
+    /// The receipt key is not listed in the verifier's external issuer policy.
+    IssuerRequiredMissing,
+    /// The verifier's witness quorum requirement is not met.
+    WitnessQuorumUnmet,
 }
 
 impl VerifyCode {
@@ -141,6 +155,13 @@ impl VerifyCode {
             Self::RedactionHashMismatch => "redaction_hash_mismatch",
             Self::RedactionPathMissing => "redaction_path_missing",
             Self::WitnessQuorumInvalid => "witness_quorum_invalid",
+            Self::TsaCertUntrusted => "tsa_cert_untrusted",
+            Self::TsaEkuMissing => "tsa_eku_missing",
+            Self::TsaCertExpired => "tsa_cert_expired",
+            Self::TsaSignatureInvalid => "tsa_signature_invalid",
+            Self::TsaRequiredMissing => "tsa_required_missing",
+            Self::IssuerRequiredMissing => "issuer_required_missing",
+            Self::WitnessQuorumUnmet => "witness_quorum_unmet",
         }
     }
 }
@@ -153,7 +174,7 @@ pub struct CheckResult {
     pub id: &'static str,
     /// What the check decided.
     pub status: CheckStatus,
-    /// Typed failure code; only a failed check carries one.
+    /// Typed failure or untrusted-anchor code; a failed or untrusted check carries one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<VerifyCode>,
     /// One sentence: what was checked, or why it failed.
@@ -194,6 +215,20 @@ impl CheckResult {
         }
     }
 
+    /// A check that withheld trust because no verifier-chosen anchor matched.
+    ///
+    /// Not a failure: the bundle stays coherent, but the claim is not
+    /// established. The code names the missing trust anchor.
+    #[must_use]
+    pub fn untrusted(id: &'static str, code: VerifyCode, detail: impl Into<String>) -> Self {
+        Self {
+            id,
+            status: CheckStatus::NotChecked,
+            code: Some(code),
+            detail: detail.into(),
+        }
+    }
+
     /// A check whose optional evidence is absent.
     #[must_use]
     pub fn not_present(id: &'static str, detail: impl Into<String>) -> Self {
@@ -217,7 +252,40 @@ impl CheckResult {
     }
 }
 
+/// The trust level reached under a verifier-chosen policy (D0).
+///
+/// Timestamping and witness quorum are orthogonal to this level and are
+/// reported by [`Verdict::timestamped`] and [`Verdict::witnessed`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum VerdictLevel {
+    /// A core cryptographic or CMS check failed.
+    #[default]
+    Invalid,
+    /// Signature, chain and inclusion hold, but the issuer is not in the
+    /// verifier's policy.
+    Coherent,
+    /// The receipt key is listed in the verifier's external issuer policy.
+    IssuerTrusted,
+}
+
+impl VerdictLevel {
+    /// Stable uppercase label.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Invalid => "INVALID",
+            Self::Coherent => "COHERENT",
+            Self::IssuerTrusted => "ISSUER_TRUSTED",
+        }
+    }
+}
+
 /// The structured verdict of one bundle.
+///
+/// The three policy fields are absent in the legacy no-policy path so its
+/// JSON stays byte-identical to the committed conformance corpus; they are
+/// populated only by [`crate::verify_bundle_with_policy`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Verdict {
@@ -230,6 +298,15 @@ pub struct Verdict {
     pub proves: Vec<String>,
     /// What it does not establish, so a green verdict is never read as more.
     pub does_not_prove: Vec<String>,
+    /// Trust level reached under the verifier's policy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<VerdictLevel>,
+    /// Whether a trusted RFC 3161 timestamp chained to a policy root was verified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamped: Option<bool>,
+    /// Whether the verifier's distinct-operator witness quorum was verified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub witnessed: Option<bool>,
 }
 
 impl Verdict {
@@ -237,5 +314,28 @@ impl Verdict {
     #[must_use]
     pub fn check(&self, id: &str) -> Option<&CheckResult> {
         self.checks.iter().find(|check| check.id == id)
+    }
+
+    /// Whether a trusted timestamp was verified.
+    #[must_use]
+    pub fn is_timestamped(&self) -> bool {
+        self.timestamped.unwrap_or(false)
+    }
+
+    /// Whether the witness quorum was verified.
+    #[must_use]
+    pub fn is_witnessed(&self) -> bool {
+        self.witnessed.unwrap_or(false)
+    }
+
+    /// The reached trust level, or `Invalid` / `Coherent` inferred from `valid`
+    /// for a legacy verdict.
+    #[must_use]
+    pub fn reached_level(&self) -> VerdictLevel {
+        self.level.unwrap_or(if self.valid {
+            VerdictLevel::Coherent
+        } else {
+            VerdictLevel::Invalid
+        })
     }
 }

@@ -22,6 +22,18 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
+# D0: full RFC 3161 CMS/X.509 verification against a verifier-supplied policy.
+# The RustCrypto ASN.1 stack matches cms 0.2 / x509-cert 0.2 used by the gateway
+# and is alloc-only, unlike aws-lc-rs, so this crate still compiles to WASM.
+cms = { workspace = true }
+der = { workspace = true }
+spki = { workspace = true }
+x509-cert = { workspace = true }
+# `getrandom` (enabled by `std` on rsa/p256/p384) pulls a WASM-incompatible
+# OS entropy backend; verification needs only the public-key decoders.
+rsa = { version = "0.10", default-features = false, features = ["std", "encoding", "pkcs1v15"] }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "pkcs8"] }
+p384 = { version = "0.14", default-features = false, features = ["ecdsa", "pkcs8"] }
 
 [dev-dependencies]
 # Test-only: the corpus generator signs throwaway conformance receipts with a

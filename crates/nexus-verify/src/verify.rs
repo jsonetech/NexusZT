@@ -9,13 +9,15 @@ use nexus_acp::receipt::{
 use sha2::{Digest, Sha256};
 
 use crate::bundle::Bundle;
+use crate::checkpoint_note::{self, CosignatureEvidence, CHECK_WITNESS_QUORUM};
 use crate::keydir::KeyDirectory;
+use crate::policy::Policy;
 use crate::redaction::{marker_of, resolve_path, Redacted};
-use crate::tsa::{self, OID_SHA256};
+use crate::tsa::{self, TsaVerificationError, OID_SHA256};
 use crate::verdict::{
-    CheckResult, CheckStatus, Verdict, VerifyCode, CHECK_CHAIN_PREV_HASH, CHECK_CHECKPOINT_ROOT,
-    CHECK_KEY_DIRECTORY, CHECK_MERKLE_INCLUSION, CHECK_PAYLOAD_REDACTION, CHECK_RECEIPT_SIGNATURE,
-    CHECK_TSA_TOKEN,
+    CheckResult, CheckStatus, Verdict, VerdictLevel, VerifyCode, CHECK_CHAIN_PREV_HASH,
+    CHECK_CHECKPOINT_ROOT, CHECK_KEY_DIRECTORY, CHECK_MERKLE_INCLUSION, CHECK_PAYLOAD_REDACTION,
+    CHECK_RECEIPT_SIGNATURE, CHECK_TSA_TOKEN,
 };
 
 /// Decodes one 32-byte hex hash.
@@ -640,5 +642,380 @@ pub fn verify_bundle_with_keys(bundle: &Bundle, directory: Option<&KeyDirectory>
         checks,
         proves,
         does_not_prove,
+        level: None,
+        timestamped: None,
+        witnessed: None,
+    }
+}
+
+/// Core checks whose failure makes the bundle INVALID under any policy.
+const CORE_CHECK_IDS: [&str; 5] = [
+    CHECK_RECEIPT_SIGNATURE,
+    CHECK_CHAIN_PREV_HASH,
+    CHECK_MERKLE_INCLUSION,
+    CHECK_CHECKPOINT_ROOT,
+    CHECK_PAYLOAD_REDACTION,
+];
+
+/// The issuer check against anchors chosen by the verifier, never the bundle.
+///
+/// An unknown issuer keeps the bundle COHERENT and reports `unknown_issuer`;
+/// a key that claims a trusted `kid` while carrying a different key fails.
+fn policy_issuer_check(bundle: &Bundle, policy: &Policy) -> (CheckResult, bool) {
+    let Some(issuer) = policy.issuer(&bundle.receipt.kid) else {
+        return (
+            CheckResult::untrusted(
+                CHECK_KEY_DIRECTORY,
+                VerifyCode::UnknownIssuer,
+                format!(
+                    "unknown_issuer: key id {} is not in the verifier's external issuer policy",
+                    bundle.receipt.kid
+                ),
+            ),
+            false,
+        );
+    };
+    if issuer.public_key != bundle.receipt.public_key_hex {
+        return (
+            CheckResult::failed(
+                CHECK_KEY_DIRECTORY,
+                VerifyCode::KeyDirectoryMismatch,
+                format!(
+                    "the receipt claims key id {} but its key differs from the verifier's policy",
+                    bundle.receipt.kid
+                ),
+            ),
+            false,
+        );
+    }
+    (
+        CheckResult::ok(
+            CHECK_KEY_DIRECTORY,
+            format!(
+                "the receipt key {} is listed in the verifier's external issuer policy",
+                bundle.receipt.kid
+            ),
+        ),
+        true,
+    )
+}
+
+/// Full RFC 3161 CMS/X.509 verification against the policy's TSA roots.
+///
+/// `bundle.tsa_roots` is ignored: only verifier-chosen roots can establish a
+/// timestamp. An untrusted root withholds `timestamped` without invalidating
+/// the bundle; broken CMS evidence (imprint, EKU, validity, signature) fails.
+fn policy_tsa_check(
+    bundle: &Bundle,
+    root: &Result<[u8; 32], String>,
+    policy: &Policy,
+) -> (CheckResult, bool, Option<u64>) {
+    let Some(token_hex) = bundle.tsa_token.as_deref() else {
+        let mut check =
+            CheckResult::not_present(CHECK_TSA_TOKEN, "no timestamp token in the bundle");
+        if policy.require.timestamp {
+            check.code = Some(VerifyCode::TsaRequiredMissing);
+            check.detail.push_str("; the policy requires a timestamp");
+        }
+        return (check, false, None);
+    };
+    let root = match root {
+        Ok(root) => root,
+        Err(error) => {
+            return (
+                CheckResult::failed(
+                    CHECK_TSA_TOKEN,
+                    VerifyCode::CheckpointMalformed,
+                    format!("the checkpoint root is not readable: {error}"),
+                ),
+                false,
+                None,
+            )
+        }
+    };
+    let token = match decode_hex(token_hex) {
+        Ok(token) => token,
+        Err(error) => {
+            return (
+                CheckResult::failed(
+                    CHECK_TSA_TOKEN,
+                    VerifyCode::TsaMalformedToken,
+                    format!("the timestamp token is not hex: {error}"),
+                ),
+                false,
+                None,
+            )
+        }
+    };
+    let roots = policy.tsa_root_ders();
+    if roots.is_empty() {
+        return (
+            CheckResult::untrusted(
+                CHECK_TSA_TOKEN,
+                VerifyCode::TsaCertUntrusted,
+                "the verifier's policy lists no TSA roots",
+            ),
+            false,
+            None,
+        );
+    }
+    match tsa::verify_timestamp_token(&token, &roots, root) {
+        Ok(verified) => (
+            CheckResult::ok(
+                CHECK_TSA_TOKEN,
+                format!(
+                    "trusted TSA chain to a policy root; genTime {} covers the checkpoint root",
+                    verified.gen_time.as_secs()
+                ),
+            ),
+            true,
+            Some(verified.gen_time.as_secs()),
+        ),
+        Err(TsaVerificationError::UntrustedRoot(detail)) => (
+            CheckResult::untrusted(CHECK_TSA_TOKEN, VerifyCode::TsaCertUntrusted, detail),
+            false,
+            None,
+        ),
+        Err(TsaVerificationError::ImprintMismatch) => (
+            CheckResult::failed(
+                CHECK_TSA_TOKEN,
+                VerifyCode::TsaImprintMismatch,
+                "the token's message imprint does not cover the checkpoint root",
+            ),
+            false,
+            None,
+        ),
+        Err(TsaVerificationError::UnsupportedDigest) => (
+            CheckResult::failed(
+                CHECK_TSA_TOKEN,
+                VerifyCode::TsaUnsupportedDigest,
+                "the token's message imprint uses a digest this verifier does not know",
+            ),
+            false,
+            None,
+        ),
+        Err(TsaVerificationError::EkuMissing(detail)) => (
+            CheckResult::failed(CHECK_TSA_TOKEN, VerifyCode::TsaEkuMissing, detail),
+            false,
+            None,
+        ),
+        Err(TsaVerificationError::Expired(detail)) => (
+            CheckResult::failed(CHECK_TSA_TOKEN, VerifyCode::TsaCertExpired, detail),
+            false,
+            None,
+        ),
+        Err(TsaVerificationError::SignatureInvalid(detail)) => (
+            CheckResult::failed(CHECK_TSA_TOKEN, VerifyCode::TsaSignatureInvalid, detail),
+            false,
+            None,
+        ),
+        Err(TsaVerificationError::Der(detail) | TsaVerificationError::Malformed(detail)) => (
+            CheckResult::failed(CHECK_TSA_TOKEN, VerifyCode::TsaMalformedToken, detail),
+            false,
+            None,
+        ),
+        Err(TsaVerificationError::NoToken) => (
+            CheckResult::failed(
+                CHECK_TSA_TOKEN,
+                VerifyCode::TsaMalformedToken,
+                "the timestamp response carries no granted token",
+            ),
+            false,
+            None,
+        ),
+    }
+}
+
+/// Verifies one bundle under a verifier-chosen [`Policy`].
+///
+/// Both `bundle.keyDirectory` and `bundle.tsaRoots` are declared information
+/// only: issuers and TSA roots come exclusively from `policy`. Timestamping
+/// and witness quorum are evaluated independently and reported in
+/// [`Verdict::timestamped`] and [`Verdict::witnessed`].
+#[must_use]
+pub fn verify_bundle_with_policy(bundle: &Bundle, policy: &Policy) -> Verdict {
+    verify_bundle_with_policy_and_cosignatures(bundle, policy, &[])
+}
+
+/// Like [`verify_bundle_with_policy`], with offline witness cosignature
+/// evidence for the verifier's witness quorum.
+#[must_use]
+pub fn verify_bundle_with_policy_and_cosignatures(
+    bundle: &Bundle,
+    policy: &Policy,
+    evidence: &[CosignatureEvidence],
+) -> Verdict {
+    let root = decode_hash(&bundle.root);
+    let proof = bundle
+        .inclusion_proof
+        .iter()
+        .map(|hash| decode_hash(hash))
+        .collect::<Result<Vec<_>, _>>();
+    let leaf = leaf_of(&bundle.receipt);
+
+    let receipt_signature = match verify_receipt_strict(&bundle.receipt, None) {
+        Ok(()) => CheckResult::ok(
+            CHECK_RECEIPT_SIGNATURE,
+            "the Ed25519 signature matches the public key embedded in the receipt",
+        ),
+        Err(error) => CheckResult::failed(
+            CHECK_RECEIPT_SIGNATURE,
+            VerifyCode::ReceiptSignatureInvalid,
+            error.to_string(),
+        ),
+    };
+    let (key_directory, issuer_trusted) = policy_issuer_check(bundle, policy);
+    let (tsa_token, timestamped, gen_time) = policy_tsa_check(bundle, &root, policy);
+    let checks = vec![
+        receipt_signature,
+        chain_check(bundle),
+        inclusion_check(bundle, &leaf, &root, &proof),
+        checkpoint_check(bundle, &leaf, &root, &proof),
+        tsa_token,
+        key_directory,
+        redaction_check(bundle),
+    ];
+
+    let failed = |id: &str| {
+        checks
+            .iter()
+            .any(|check| check.id == id && check.status == CheckStatus::Failed)
+    };
+    let level = if CORE_CHECK_IDS.iter().any(|id| failed(id))
+        || failed(CHECK_TSA_TOKEN)
+        || failed(CHECK_KEY_DIRECTORY)
+    {
+        VerdictLevel::Invalid
+    } else if issuer_trusted {
+        VerdictLevel::IssuerTrusted
+    } else {
+        VerdictLevel::Coherent
+    };
+    let valid = level != VerdictLevel::Invalid;
+
+    let quorum = policy.require.witness_quorum;
+    let witnessed = if quorum > 0 && !policy.witnesses.is_empty() && !evidence.is_empty() {
+        match policy.witness_directory() {
+            Ok(directory) => {
+                let verdict = checkpoint_note::verify_bundle_with_quorum(
+                    bundle, &directory, evidence, quorum,
+                );
+                verdict
+                    .check(CHECK_WITNESS_QUORUM)
+                    .is_some_and(|check| check.status == CheckStatus::Ok)
+            }
+            Err(_) => false,
+        }
+    } else {
+        false
+    };
+
+    let status = |id: &str| {
+        checks
+            .iter()
+            .find(|check| check.id == id)
+            .map(|check| check.status)
+    };
+    let mut proves = Vec::new();
+    let mut does_not_prove =
+        vec!["That the attested fact is true: the signer asserts it.".to_owned()];
+    if status(CHECK_RECEIPT_SIGNATURE) == Some(CheckStatus::Ok) {
+        proves.push(
+            "The receipt is signed by the key it embeds: its hash, key id and signature agree."
+                .to_owned(),
+        );
+    }
+    if status(CHECK_MERKLE_INCLUSION) == Some(CheckStatus::Ok)
+        && status(CHECK_CHECKPOINT_ROOT) == Some(CheckStatus::Ok)
+    {
+        proves.push(
+            "The receipt is committed by the checkpoint: its leaf follows the inclusion proof to \
+             the checkpoint root."
+                .to_owned(),
+        );
+    }
+    if status(CHECK_CHAIN_PREV_HASH) == Some(CheckStatus::Ok) {
+        proves.push(
+            "The receipt follows the predecessor the bundle declares: its signed prevHash is that \
+             predecessor."
+                .to_owned(),
+        );
+    }
+    if issuer_trusted {
+        proves.push(
+            "The receipt's signing key is listed in the verifier's external issuer policy."
+                .to_owned(),
+        );
+    } else {
+        does_not_prove.push(
+            "Who the signing key belongs to: unknown_issuer; the key is not in the verifier's \
+             external issuer policy."
+                .to_owned(),
+        );
+    }
+    if timestamped {
+        proves.push(format!(
+            "A TSA whose certificate chain reaches a root in the verifier's policy stamped the \
+             checkpoint root at genTime {}.",
+            gen_time.unwrap_or_default()
+        ));
+    } else {
+        does_not_prove.push(
+            "When the checkpoint existed: no timestamp token chaining to a policy TSA root was \
+             verified."
+                .to_owned(),
+        );
+    }
+    if witnessed {
+        proves.push(format!(
+            "At least {quorum} distinct witness operators from the verifier's policy cosigned \
+             the checkpoint note."
+        ));
+    } else {
+        does_not_prove.push(format!(
+            "A witness quorum of {quorum} distinct operators from the verifier's policy: not \
+             established."
+        ));
+    }
+    if status(CHECK_CHAIN_PREV_HASH) == Some(CheckStatus::NotChecked) {
+        does_not_prove.push(
+            "That the receipt is the next one of its chain: the bundle carries no predecessor to \
+             compare."
+                .to_owned(),
+        );
+    }
+    if bundle.payload.is_some() {
+        does_not_prove.push(
+            "That the display payload is authentic: it is not covered by the receipt signature or \
+             the Merkle proof."
+                .to_owned(),
+        );
+    }
+    if bundle.redaction.is_some() {
+        does_not_prove.push(
+            "The original values of redacted fields: the producer replaced them with hash \
+             commitments this verifier cannot open."
+                .to_owned(),
+        );
+    }
+    if policy.require.issuer && !issuer_trusted {
+        does_not_prove
+            .push("The verifier's required issuer trust (ISSUER_TRUSTED) was not met.".to_owned());
+    }
+    if policy.require.timestamp && !timestamped {
+        does_not_prove.push("The verifier's required trusted timestamp was not met.".to_owned());
+    }
+    if quorum > 0 && !witnessed {
+        does_not_prove.push("The verifier's required witness quorum was not met.".to_owned());
+    }
+
+    Verdict {
+        valid,
+        checks,
+        proves,
+        does_not_prove,
+        level: Some(level),
+        timestamped: Some(timestamped),
+        witnessed: Some(witnessed),
     }
 }

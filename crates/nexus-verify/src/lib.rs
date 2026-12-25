@@ -33,12 +33,17 @@
 //!
 //! # Scope
 //!
-//! The verdict says what a green result proves and does not prove. It never
-//! proves that the attested fact is true (the signer asserts it), who the
-//! signing key belongs to beyond the bundle's own directory, or when the
-//! checkpoint existed unless a timestamp was verified. The TSA token check
-//! verifies the message imprint only: the token's CMS signature and
-//! certificate chain need the X.509 stack that lives in `nexus-gateway`.
+//! The legacy [`verify_bundle`] path says what a green result proves and does
+//! not prove. It never proves that the attested fact is true (the signer
+//! asserts it), who the signing key belongs to beyond the bundle's own
+//! directory, or when the checkpoint existed: its TSA check verifies only the
+//! message imprint.
+//!
+//! For verifier-chosen trust (D0), [`verify_bundle_with_policy`] ignores the
+//! bundle's own `keyDirectory` and `tsaRoots` and evaluates issuers, full
+//! CMS/X.509 TSA chains and witness quorums against an external [`Policy`],
+//! reporting a [`VerdictLevel`] plus independent `timestamped` and `witnessed`
+//! flags.
 //!
 //! # Portability
 //!
@@ -54,6 +59,7 @@ pub mod bundle;
 pub mod checkpoint_note;
 pub mod der;
 pub mod keydir;
+pub mod policy;
 pub mod redaction;
 pub mod tsa;
 pub mod verdict;
@@ -66,14 +72,21 @@ pub use checkpoint_note::{
     WitnessKey, CHECK_WITNESS_QUORUM, DEFAULT_QUORUM, NOTE_VERSION, ORIGIN_PREFIX,
 };
 pub use keydir::{KeyDirectory, KeyDirectoryError, KeyEntry};
+pub use policy::{Policy, PolicyError, PolicyIssuer, PolicyRequirements, PolicyWitness};
 pub use redaction::{RedactionDescriptor, RedactionField, REDACTED_MARKER};
-pub use tsa::{message_imprint, MessageImprint, TsaError};
-pub use verdict::{
-    CheckResult, CheckStatus, Verdict, VerifyCode, CHECK_CHAIN_PREV_HASH, CHECK_CHECKPOINT_ROOT,
-    CHECK_KEY_DIRECTORY, CHECK_MERKLE_INCLUSION, CHECK_PAYLOAD_REDACTION, CHECK_RECEIPT_SIGNATURE,
-    CHECK_TSA_TOKEN,
+pub use tsa::{
+    message_imprint, verify_timestamp_token, MessageImprint, TimestampVerification, TsaError,
+    TsaVerificationError,
 };
-pub use verify::{verify_bundle, verify_bundle_with_keys};
+pub use verdict::{
+    CheckResult, CheckStatus, Verdict, VerdictLevel, VerifyCode, CHECK_CHAIN_PREV_HASH,
+    CHECK_CHECKPOINT_ROOT, CHECK_KEY_DIRECTORY, CHECK_MERKLE_INCLUSION, CHECK_PAYLOAD_REDACTION,
+    CHECK_RECEIPT_SIGNATURE, CHECK_TSA_TOKEN,
+};
+pub use verify::{
+    verify_bundle, verify_bundle_with_keys, verify_bundle_with_policy,
+    verify_bundle_with_policy_and_cosignatures,
+};
 
 /// Exit codes of the `nexus-verify` binary.
 ///
@@ -106,6 +119,12 @@ pub mod exit {
     pub const PAYLOAD_REDACTION: u8 = 16;
     /// The offline witness quorum check failed (only when requested).
     pub const WITNESS_QUORUM: u8 = 17;
+    /// A policy requirement was unmet: issuer trust (`--policy` only).
+    pub const POLICY_ISSUER: u8 = 18;
+    /// A policy requirement was unmet: trusted timestamp (`--policy` only).
+    pub const POLICY_TIMESTAMP: u8 = 19;
+    /// A policy requirement was unmet: witness quorum (`--policy` only).
+    pub const POLICY_WITNESS: u8 = 20;
 
     /// The exit code of the first failed check of `verdict`, or [`VALID`].
     #[must_use]
