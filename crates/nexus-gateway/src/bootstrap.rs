@@ -23,8 +23,8 @@ use crate::anchor::TsaAnchor;
 use crate::response_cache::ResponseCache;
 use crate::tsa::provider::TsaProvider;
 use crate::AppState;
-use nexus_crypto::Ed25519ReceiptSigner;
 use nexus_crypto::ml_dsa::MlDsaSigner;
+use nexus_crypto::Ed25519ReceiptSigner;
 
 /// Model id used when `NEXUS_ZT_MODEL_ID` is unset.
 ///
@@ -212,15 +212,40 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
         Some(cache) => state.with_response_cache(cache),
         None => state,
     };
-    // TSA anchor: wired when NEXUS_ZT_TSA_URL is set. Fail-closed: if the URL
-    // is set but the TSA cannot be reached, anchor publication fails rather
-    // than silently degrading to operator-only.
-    let state = if let Ok(tsa_url) = std::env::var("NEXUS_ZT_TSA_URL") {
+    // TSA anchor: configured from `[tsa]` with explicit env var overrides
+    // (`NEXUS_ZT_TSA_URL`, `NEXUS_ZT_TSA_TIMEOUT_SECS`, `NEXUS_ZT_TSA_TRUSTED_ROOTS`).
+    // Fail-closed: invalid hex roots abort startup, and requests fail closed
+    // when no verified token is returned against those roots.
+    let tsa_url = std::env::var("NEXUS_ZT_TSA_URL")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .or_else(|| state.config.tsa.as_ref().and_then(|t| t.url.clone()));
+    let state = if let Some(tsa_url) = tsa_url {
         let timeout_secs: u64 = std::env::var("NEXUS_ZT_TSA_TIMEOUT_SECS")
             .ok()
             .and_then(|v| v.parse().ok())
+            .or_else(|| state.config.tsa.as_ref().map(|t| t.timeout_secs))
             .unwrap_or(5);
-        match TsaProvider::new(tsa_url, timeout_secs) {
+        let root_hex_values: Vec<String> = match std::env::var("NEXUS_ZT_TSA_TRUSTED_ROOTS") {
+            Ok(raw) if !raw.trim().is_empty() => raw
+                .split(',')
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+                .collect(),
+            _ => state
+                .config
+                .tsa
+                .as_ref()
+                .map(|t| t.trusted_roots.clone())
+                .unwrap_or_default(),
+        };
+        let mut trusted_roots_der = Vec::with_capacity(root_hex_values.len());
+        for root_hex in &root_hex_values {
+            let der = decode_hex_bytes(root_hex)
+                .with_context(|| "invalid hex in TSA trusted_roots configuration")?;
+            trusted_roots_der.push(der);
+        }
+        match TsaProvider::new(tsa_url, timeout_secs, trusted_roots_der) {
             Ok(provider) => {
                 let anchor = TsaAnchor::new(move |root: &[u8; 32]| provider.request(root));
                 state.with_tsa_anchor(Arc::new(anchor))
@@ -234,29 +259,46 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
         state
     };
     // DoubleSigner: wired when both ML-DSA-65 and Ed25519 seeds are configured.
-    // Enables post-quantum migration: checkpoints are signed with both
-    // algorithms, verifiers demand either via VerifyPolicy.
+    // Fail-closed: invalid seed hex aborts startup instead of degrading to zero keys.
     let state = if let (Ok(ed_seed_hex), Ok(ml_seed_hex)) = (
         std::env::var("NEXUS_ZT_ED25519_SEED"),
         std::env::var("NEXUS_ZT_ML_DSA_SEED"),
     ) {
-        let ed_seed: [u8; 32] = parse_hex32(&ed_seed_hex).unwrap_or([0u8; 32]);
-        let ml_seed: [u8; 32] = parse_hex32(&ml_seed_hex).unwrap_or([0u8; 32]);
-        match MlDsaSigner::from_seed(&ml_seed) {
-            Ok(ml_signer) => {
-                let ed_signer = Ed25519ReceiptSigner::from_bytes(&ed_seed);
-                let double_signer = DoubleSigner::new(ed_signer, ml_signer);
-                state.with_double_signer(Arc::new(double_signer))
-            }
-            Err(_) => {
-                tracing::warn!("double signer keys unavailable; double_signer=absent");
-                state
-            }
-        }
+        let ed_seed: [u8; 32] = parse_hex32(&ed_seed_hex).ok_or_else(|| {
+            anyhow::anyhow!("invalid NEXUS_ZT_ED25519_SEED (expected 64 hex chars)")
+        })?;
+        let ml_seed: [u8; 32] = parse_hex32(&ml_seed_hex).ok_or_else(|| {
+            anyhow::anyhow!("invalid NEXUS_ZT_ML_DSA_SEED (expected 64 hex chars)")
+        })?;
+        let ml_signer = MlDsaSigner::from_seed(&ml_seed)
+            .map_err(|err| anyhow::anyhow!("failed to build ML-DSA-65 signer from seed: {err}"))?;
+        let ed_signer = Ed25519ReceiptSigner::from_bytes(&ed_seed);
+        let double_signer = DoubleSigner::new(ed_signer, ml_signer);
+        state.with_double_signer(Arc::new(double_signer))
     } else {
         state
     };
     Ok(state)
+}
+
+/// Decode an even-length hex string into raw bytes.
+fn decode_hex_bytes(s: &str) -> anyhow::Result<Vec<u8>> {
+    let trimmed = s.trim();
+    if trimmed.is_empty() || !trimmed.len().is_multiple_of(2) {
+        anyhow::bail!("hex string must be non-empty and even length");
+    }
+    let bytes = trimmed.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    let nibble = |b: u8| match b {
+        b'0'..=b'9' => Ok(b - b'0'),
+        b'a'..=b'f' => Ok(b - b'a' + 10),
+        b'A'..=b'F' => Ok(b - b'A' + 10),
+        _ => Err(anyhow::anyhow!("invalid hex character")),
+    };
+    for i in (0..bytes.len()).step_by(2) {
+        out.push((nibble(bytes[i])? << 4) | nibble(bytes[i + 1])?);
+    }
+    Ok(out)
 }
 
 /// Parse a 64-character hex string into a 32-byte array.
@@ -266,7 +308,7 @@ fn parse_hex32(s: &str) -> Option<[u8; 32]> {
         return None;
     }
     let mut out = [0u8; 32];
-    for i in 0..32 {
+    for (i, slot) in out.iter_mut().enumerate() {
         let hi = s.as_bytes()[i * 2];
         let lo = s.as_bytes()[i * 2 + 1];
         let nibble = |b: u8| match b {
@@ -278,7 +320,7 @@ fn parse_hex32(s: &str) -> Option<[u8; 32]> {
         let (Some(hi), Some(lo)) = (nibble(hi), nibble(lo)) else {
             return None;
         };
-        out[i] = (hi << 4) | lo;
+        *slot = (hi << 4) | lo;
     }
     Some(out)
 }

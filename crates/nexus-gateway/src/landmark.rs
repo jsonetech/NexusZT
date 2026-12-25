@@ -84,11 +84,25 @@ pub enum Distribution {
     Latest(Landmark),
 }
 
+/// Snapshot of periodic landmark publication status.
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct LandmarkStatus {
+    /// Unix seconds when the last landmark was published.
+    pub last_published_at: Option<u64>,
+    /// Tree size of the last published landmark.
+    pub last_tree_size: Option<u64>,
+    /// Configured scheduler interval in seconds.
+    pub interval_secs: Option<u64>,
+    /// Per-target publication outcomes from the last scheduler tick.
+    pub targets: Vec<crate::anchor::transparency::TransparencyTargetStatus>,
+}
+
 /// Landmark distribution shared by the HTTP handlers.
 #[derive(Debug, Default)]
 pub struct LandmarkService {
     store: RwLock<LandmarkStore>,
     embedded: RwLock<Option<EmbeddedLandmark>>,
+    status: RwLock<LandmarkStatus>,
 }
 
 impl LandmarkService {
@@ -113,6 +127,55 @@ impl LandmarkService {
     /// Record a landmark; the newest per tree size wins.
     pub fn publish(&self, landmark: Landmark) {
         self.store_mut().insert(landmark);
+    }
+
+    /// Build, optionally double-sign (Ed25519 + ML-DSA-65), and store a landmark
+    /// for `checkpoint` at `signed_at`.
+    pub fn publish_signed(
+        &self,
+        checkpoint: &nexus_acp::spi::Checkpoint,
+        signed_at: u64,
+        double_signer: Option<&crate::anchor::double_signer::DoubleSigner>,
+    ) -> anyhow::Result<Landmark> {
+        let signatures = match double_signer {
+            Some(ds) => ds.sign(checkpoint, signed_at)?.signatures,
+            None => Vec::new(),
+        };
+        let landmark = Landmark {
+            tree_size: checkpoint.tree_size,
+            root: checkpoint.root,
+            fetched_at: signed_at,
+            signatures,
+        };
+        self.publish(landmark.clone());
+        Ok(landmark)
+    }
+
+    /// Record publication outcomes from a scheduler tick.
+    pub fn record_status(
+        &self,
+        published_at: u64,
+        tree_size: u64,
+        interval_secs: u64,
+        targets: Vec<crate::anchor::transparency::TransparencyTargetStatus>,
+    ) {
+        let mut status = self
+            .status
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        status.last_published_at = Some(published_at);
+        status.last_tree_size = Some(tree_size);
+        status.interval_secs = Some(interval_secs);
+        status.targets = targets;
+    }
+
+    /// Current publication status snapshot.
+    #[must_use]
+    pub fn status(&self) -> LandmarkStatus {
+        self.status
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     /// The newest landmark.

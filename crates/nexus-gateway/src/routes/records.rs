@@ -115,7 +115,8 @@ use crate::profile::loader::ProfileCatalog;
 use crate::profile::schema::{FieldType, PayloadSchema, SchemaField};
 use crate::routes::authn::too_many_requests;
 use crate::routes::receipts::{
-    append_attestation_scoped, append_error_response, parse_strict_body, AppendError,
+    append_attestation_scoped_with_double_signer, append_error_response, parse_strict_body,
+    AppendError,
 };
 use crate::state::AppState;
 use crate::tenant_scope::TenantScope;
@@ -543,12 +544,13 @@ async fn seal_typed(
             )
         }
     };
-    let mut response = append_attestation_scoped(
+    let mut response = append_attestation_scoped_with_double_signer(
         &scope,
         schema.kind_code,
         &payload,
         idempotency_key,
         decision_ref.as_ref(),
+        state.double_signer.as_deref(),
     )
     .map_err(|error| {
         let (status, Json(body)) = append_error_response(error);

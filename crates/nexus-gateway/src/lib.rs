@@ -9,6 +9,7 @@ pub mod bundle_verify;
 pub mod error;
 pub mod key_custody;
 pub mod landmark;
+pub mod landmark_scheduler;
 pub mod layout;
 pub mod lifecycle;
 pub mod logging;
@@ -247,6 +248,7 @@ pub fn build_router(state: AppState) -> Router {
         // them (legacy operator mode unchanged).
         .route("/v1/models", get(routes::models::handler))
         .route("/v1/landmarks/latest", get(routes::landmarks::latest))
+        .route("/v1/landmarks/status", get(routes::landmarks::status))
         .route(
             "/v1/landmarks/standalone",
             get(routes::landmarks::standalone),
@@ -255,6 +257,7 @@ pub fn build_router(state: AppState) -> Router {
             "/v1/landmarks/{tree_size}",
             get(routes::landmarks::by_tree_size),
         )
+        .route("/v1/anchor", post(routes::anchor::post_anchor))
         .route("/v1/acp/receipt", post(routes::receipts::post_receipt))
         .route("/v1/acp/receipts", get(routes::receipts::list_receipts))
         // Typed domain records: the body names a payload schema of the active
@@ -264,6 +267,14 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/v1/records/corrections",
             post(routes::records::post_correction),
+        )
+        .route(
+            "/v1/records/salted-commitment",
+            post(routes::salted::create_commitment),
+        )
+        .route(
+            "/v1/records/verify-commitment",
+            post(routes::salted::verify_commitment),
         )
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.

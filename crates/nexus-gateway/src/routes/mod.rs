@@ -3,6 +3,7 @@
 pub mod acp_hub;
 pub mod admin;
 pub mod admin_authn;
+pub mod anchor;
 pub mod api_keys;
 pub mod authn;
 pub mod chat;
@@ -16,6 +17,7 @@ pub mod profile;
 pub mod ready;
 pub mod receipts;
 pub mod records;
+pub mod salted;
 pub mod ui;
 pub mod ui_layout;
 pub mod verify;

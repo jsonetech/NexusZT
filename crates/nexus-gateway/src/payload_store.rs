@@ -159,6 +159,15 @@ impl SharedPayloadStore {
     ) -> Result<(), PayloadError> {
         lock_unpoisoned(&self.inner).store(receipt_id, salt, canonical)
     }
+
+    /// [`PayloadStore::store_salted_commitment`] on the shared connection.
+    pub fn store_salted_commitment(
+        &self,
+        commitment: &nexus_acp::salted_commitment::SaltedCommitment,
+        receipt_id: Option<&str>,
+    ) -> Result<(), PayloadError> {
+        lock_unpoisoned(&self.inner).store_salted_commitment(commitment, receipt_id)
+    }
 }
 
 /// The shared sidecar of `scope`, opened on first use in this process.
@@ -209,6 +218,13 @@ impl PayloadStore {
                 dek_id        TEXT NOT NULL,
                 created_at_ms INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS salted_commitments (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                salt_hex       TEXT NOT NULL,
+                commitment_hex TEXT NOT NULL,
+                receipt_id     TEXT,
+                created_at_ms  INTEGER NOT NULL
+            );
             "#,
         )?;
         Ok(Self {
@@ -217,6 +233,28 @@ impl PayloadStore {
             scope: scope.label().to_owned(),
             dek_id,
         })
+    }
+
+    /// Persists a salted evidence commitment for subsequent audit lookup.
+    pub fn store_salted_commitment(
+        &self,
+        commitment: &nexus_acp::salted_commitment::SaltedCommitment,
+        receipt_id: Option<&str>,
+    ) -> Result<(), PayloadError> {
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64;
+        self.conn.execute(
+            "INSERT INTO salted_commitments (salt_hex, commitment_hex, receipt_id, created_at_ms) VALUES (?1, ?2, ?3, ?4)",
+            params![
+                nexus_acp::encode_hex(&commitment.salt),
+                nexus_acp::encode_hex(&commitment.commitment),
+                receipt_id,
+                now_ms,
+            ],
+        )?;
+        Ok(())
     }
 
     /// Seals `canonical` (with `salt`) under the tenant data key, bound to

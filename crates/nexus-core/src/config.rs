@@ -124,6 +124,51 @@ pub struct Config {
     pub budget: BudgetConfig,
     /// ACP anchoring settings.
     pub acp: Option<AcpConfig>,
+    /// RFC 3161 TSA verification and endpoint settings.
+    pub tsa: Option<TsaConfig>,
+    /// Optional external transparency repository publishers for landmarks.
+    pub transparency: Option<TransparencyConfig>,
+}
+
+/// RFC 3161 Time-Stamp Authority settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TsaConfig {
+    /// HTTPS URL of the RFC 3161 Time-Stamp Authority.
+    pub url: Option<String>,
+    /// Request timeout in seconds.
+    pub timeout_secs: u64,
+    /// DER-encoded trusted X.509 root certificates as hex strings.
+    pub trusted_roots: Vec<String>,
+    /// Require verified TSA tokens before publishing checkpoints.
+    pub require_verified: bool,
+}
+
+impl Default for TsaConfig {
+    fn default() -> Self {
+        Self {
+            url: None,
+            timeout_secs: 5,
+            trusted_roots: Vec::new(),
+            require_verified: true,
+        }
+    }
+}
+
+/// Optional external transparency repository targets for signed landmarks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct TransparencyConfig {
+    /// GitHub Releases target (full release upload URL + bearer token env var name).
+    pub github_release_url: Option<String>,
+    /// Environment variable holding the GitHub API bearer token.
+    pub github_token_env: Option<String>,
+    /// CT-style HTTP transparency log endpoint URL.
+    pub ct_log_url: Option<String>,
+    /// S3/R2/IPFS HTTP endpoint URL for immutable landmark storage.
+    pub object_store_url: Option<String>,
+    /// Environment variable holding an optional bearer token for the object store.
+    pub object_store_token_env: Option<String>,
 }
 
 /// ACP (Agent Client Protocol) settings.

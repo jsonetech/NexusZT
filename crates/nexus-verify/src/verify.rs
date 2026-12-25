@@ -528,10 +528,34 @@ pub fn verify_bundle_with_keys(bundle: &Bundle, directory: Option<&KeyDirectory>
     // The verdict order is the check order (verdict::CHECK_IDS).
     let checks = vec![
         match verify_receipt_strict(&bundle.receipt, None) {
-            Ok(()) => CheckResult::ok(
-                CHECK_RECEIPT_SIGNATURE,
-                "the Ed25519 signature matches the public key embedded in the receipt",
-            ),
+            Ok(()) => {
+                let has_mldsa = bundle
+                    .receipt
+                    .signature_slots
+                    .as_deref()
+                    .unwrap_or(&[])
+                    .iter()
+                    .any(|slot| {
+                        matches!(
+                            slot.algorithm(),
+                            Ok(nexus_acp::verify_policy::AlgorithmId::MlDsa44
+                                | nexus_acp::verify_policy::AlgorithmId::MlDsa65
+                                | nexus_acp::verify_policy::AlgorithmId::MlDsa87)
+                        )
+                    });
+                if has_mldsa {
+                    CheckResult::failed(
+                        CHECK_RECEIPT_SIGNATURE,
+                        VerifyCode::ReceiptSignatureInvalid,
+                        "receipt carries an ML-DSA signature slot, which is unavailable in the pure verifier (MlDsaUnavailable)",
+                    )
+                } else {
+                    CheckResult::ok(
+                        CHECK_RECEIPT_SIGNATURE,
+                        "the Ed25519 signature matches the public key embedded in the receipt",
+                    )
+                }
+            }
             Err(error) => CheckResult::failed(
                 CHECK_RECEIPT_SIGNATURE,
                 VerifyCode::ReceiptSignatureInvalid,

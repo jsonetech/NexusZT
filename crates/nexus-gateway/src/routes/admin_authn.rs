@@ -220,7 +220,10 @@ pub async fn revoke_user_sessions(
 /// fingerprint's prefix by a second formula. `fingerprint` is the full
 /// SHA-256 hex digest of the raw public key. The key is created on the tenant's
 /// first seal, so before that this answers 404 `no_signing_key`.
-pub async fn tenant_keys(Extension(context): Extension<AuthContext>) -> Response {
+pub async fn tenant_keys(
+    State(state): State<AppState>,
+    Extension(context): Extension<AuthContext>,
+) -> Response {
     let state_dir = match nexus_acp::hub::try_default_state_dir() {
         Ok(dir) => dir,
         Err(error) => {
@@ -242,7 +245,18 @@ pub async fn tenant_keys(Extension(context): Extension<AuthContext>) -> Response
         }
     };
     match tenant_keys_json(scope.directory(), "tenant") {
-        Ok(Some(body)) => (StatusCode::OK, Json(body)).into_response(),
+        Ok(Some(mut body)) => {
+            let double_signer_active = state.double_signer.is_some();
+            let algorithms: Vec<&str> = match state.double_signer.as_deref() {
+                Some(ds) => ds.signing_algorithms().to_vec(),
+                None => vec!["ed25519"],
+            };
+            if let Some(obj) = body.as_object_mut() {
+                obj.insert("doubleSignerActive".to_owned(), json!(double_signer_active));
+                obj.insert("signingAlgorithms".to_owned(), json!(algorithms));
+            }
+            (StatusCode::OK, Json(body)).into_response()
+        }
         // No key has been created yet: the first seal creates it.
         Ok(None) => (
             StatusCode::NOT_FOUND,

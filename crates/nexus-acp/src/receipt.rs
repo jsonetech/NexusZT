@@ -294,6 +294,10 @@ pub struct SignedReceipt {
     pub kid: String,
     /// Pinned algorithm (`"Ed25519"`).
     pub alg: String,
+    /// Optional additional algorithm signature slots (e.g. Ed25519 + ML-DSA-65
+    /// when `DoubleSigner` is active). Omitted from JSON when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature_slots: Option<Vec<crate::verify_policy::SignatureSlot>>,
 }
 
 /// Computes the 16-char lowercase hex `kid` (`SHA-256(pubkey)[0..8]`).
@@ -917,6 +921,7 @@ pub fn sign_with_spi(
         public_key_hex: encode_hex(&pk),
         kid: signer.kid(),
         alg: "Ed25519".to_owned(),
+        signature_slots: None,
     })
 }
 

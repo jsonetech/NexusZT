@@ -105,6 +105,9 @@ pub enum BundleError {
     /// A leaf could not be computed.
     #[error("cannot compute a Merkle leaf: {0}")]
     Leaf(String),
+    /// Required TSA anchoring failed closed.
+    #[error("TSA checkpoint anchoring failed closed: {0}")]
+    AnchorFailed(String),
 }
 
 /// One exported bundle: the receipt and the facts a verifier can decide from
@@ -203,7 +206,7 @@ impl ReceiptSelection {
 /// the Merkle tree commits to every leaf, so an unreadable line makes the
 /// leaf sequence ambiguous (the same refusal [`nexus_acp::ReceiptStore::recover_chains_anchored`]
 /// makes for torn lines).
-fn read_receipts(log_path: &Path) -> Result<Vec<SignedReceipt>, BundleError> {
+pub(crate) fn read_receipts(log_path: &Path) -> Result<Vec<SignedReceipt>, BundleError> {
     let file = std::fs::File::open(log_path)?;
     let mut receipts = Vec::new();
     for (number, line) in BufReader::new(file).lines().enumerate() {
@@ -223,7 +226,7 @@ fn read_receipts(log_path: &Path) -> Result<Vec<SignedReceipt>, BundleError> {
 }
 
 /// The canonical Merkle leaf of `signed`.
-fn leaf_canonical(signed: &SignedReceipt) -> Result<Vec<u8>, BundleError> {
+pub(crate) fn leaf_canonical(signed: &SignedReceipt) -> Result<Vec<u8>, BundleError> {
     let record =
         serde_json::to_value(signed).map_err(|error| BundleError::Leaf(error.to_string()))?;
     canonical_strict(&record).map_err(|error| BundleError::Leaf(error.to_string()))
@@ -331,6 +334,44 @@ pub fn export_bundle(
         checkpoint_note,
         anchor_error,
     })
+}
+
+/// Exports a bundle and fails closed if `tsa_anchor` is supplied and cannot
+/// produce a verified anchor receipt matching the computed checkpoint.
+///
+/// # Errors
+///
+/// Returns [`BundleError`] on any export error, or [`BundleError::AnchorFailed`]
+/// when `tsa_anchor` fails or answers a different checkpoint.
+pub fn export_bundle_with_tsa(
+    log_path: &Path,
+    log_id: &str,
+    selection: &ReceiptSelection,
+    anchor: Option<&mut dyn CheckpointPublisher>,
+    tsa_anchor: Option<&dyn nexus_acp::spi::Anchor>,
+) -> Result<BundleExport, BundleError> {
+    let mut export = export_bundle(log_path, log_id, selection, anchor)?;
+    if let Some(tsa) = tsa_anchor {
+        match tsa.publish(&export.checkpoint) {
+            Ok(receipt) if receipt.checkpoint == export.checkpoint => {
+                export.tsa_token = Some(receipt.token);
+                export.anchor_error = None;
+            }
+            Ok(receipt) => {
+                crate::anchor::record_anchor_pending();
+                return Err(BundleError::AnchorFailed(format!(
+                    "the TSA answered a different checkpoint ({} leaves, root {})",
+                    receipt.checkpoint.tree_size,
+                    nexus_acp::encode_hex(&receipt.checkpoint.root)
+                )));
+            }
+            Err(err) => {
+                crate::anchor::record_anchor_pending();
+                return Err(BundleError::AnchorFailed(err.to_string()));
+            }
+        }
+    }
+    Ok(export)
 }
 
 impl BundleExport {

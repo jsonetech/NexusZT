@@ -254,6 +254,24 @@ pub(crate) fn append_attestation_scoped(
     idempotency_key: Option<&str>,
     decision_ref: Option<&DecisionRef>,
 ) -> Result<Value, AppendError> {
+    append_attestation_scoped_with_double_signer(
+        scope,
+        kind_code,
+        payload,
+        idempotency_key,
+        decision_ref,
+        None,
+    )
+}
+
+pub(crate) fn append_attestation_scoped_with_double_signer(
+    scope: &TenantScope,
+    kind_code: u32,
+    payload: &Value,
+    idempotency_key: Option<&str>,
+    decision_ref: Option<&DecisionRef>,
+    double_signer: Option<&crate::anchor::double_signer::DoubleSigner>,
+) -> Result<Value, AppendError> {
     let kind = ReceiptKind::from_code(kind_code).map_err(AppendError::UnknownKind)?;
     match kind {
         ReceiptKind::Decision
@@ -293,6 +311,7 @@ pub(crate) fn append_attestation_scoped(
                 &commitment,
                 position,
                 decision_ref,
+                double_signer,
             )?;
             // Inside the serialized section: if the payload cannot be
             // retained, the seal fails before the receipt is appended.
@@ -325,6 +344,7 @@ fn build_attestation(
     commitment: &str,
     position: &SealPosition<'_>,
     decision_ref: Option<&DecisionRef>,
+    double_signer: Option<&crate::anchor::double_signer::DoubleSigner>,
 ) -> Result<(SignedReceipt, Value), AppendError> {
     let ts = now_rfc3339();
     let kid = signer.kid();
@@ -368,14 +388,33 @@ fn build_attestation(
             })
         }),
     });
-    let signed =
+    let mut signed =
         sign_with_spi(signer, receipt).map_err(|error| AppendError::Append(error.to_string()))?;
+    let signing_algorithms: Vec<&str> = if let Some(ds) = double_signer {
+        let digest_bytes = nexus_acp::receipt::decode_hex(&signed.payload_sha256)
+            .map_err(|error| AppendError::Append(error.to_string()))?;
+        let digest: [u8; 32] = digest_bytes
+            .try_into()
+            .map_err(|_| AppendError::Append("payload_sha256 is not 32 bytes".to_owned()))?;
+        let now_unix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let slots = ds
+            .sign_digest(&digest, now_unix)
+            .map_err(|error| AppendError::Signer(format!("double signer failed: {error}")))?;
+        signed.signature_slots = Some(slots);
+        ds.signing_algorithms().to_vec()
+    } else {
+        vec!["ed25519"]
+    };
     let tree_size = position.line_count + 1;
     let response = json!({
         "receiptId": signed.payload_sha256,
         "leafIndex": position.line_count,
         "treeSize": tree_size,
         "signature": signed.signature_hex,
+        "signingAlgorithms": signing_algorithms,
         "prevHash": position.prev_hash,
         "kid": signed.kid,
         "kind": kind.code(),

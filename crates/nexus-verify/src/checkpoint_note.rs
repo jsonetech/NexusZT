@@ -34,7 +34,7 @@
 //!   `cosignature/v1\ntime <seconds>\n` plus the canonical body text. Its
 //!   payload is `key_id[4] ‖ timestamp[8] BE ‖ signature[64]`.
 //! * An ML-DSA-44 cosignature (type `0x06`) uses its own structure:
-//!   `key_id[4] ‖ timestamp[8] BE ‖ signature[114]`. The 1312-byte public key
+//!   `key_id[4] ‖ timestamp[8] BE ‖ signature[2420]`. The 1312-byte public key
 //!   is not in the note; the verifier's witness directory supplies it.
 //!
 //! The key id is `SHA-256(name ‖ 0x0A ‖ type ‖ public_key)[:4]`, where `name`
@@ -518,7 +518,7 @@ impl MlDsa44PublicKey {
 }
 
 /// ML-DSA-44 cosignature (type `0x06`) payload: the 4-byte key id, the 8-byte
-/// big-endian cosignature time, and the 114-byte FIPS 204 signature.
+/// big-endian cosignature time, and the 2420-byte FIPS 204 signature.
 ///
 /// The 1312-byte public key is not part of the note; the witness directory
 /// supplies it. The pure verifier cannot verify FIPS 204 without `aws-lc-rs`
@@ -532,12 +532,13 @@ pub struct MlDsa44Cosignature {
     pub key_id: [u8; 4],
     /// Cosignature time in Unix seconds (8-byte big-endian in the note).
     pub timestamp: u64,
-    /// 114-byte ML-DSA-44 signature (hex in JSON).
-    #[serde(with = "hex114")]
-    pub signature: [u8; 114],
+    /// 2420-byte ML-DSA-44 signature (hex in JSON).
+    #[serde(with = "hex2420")]
+    pub signature: [u8; 2420],
 }
 
 /// A signature attached to a note, with its type-specific structure.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Cosignature {
@@ -639,7 +640,7 @@ impl CosignatureEvidence {
         body: NoteBody,
         public_key: &[u8; 1312],
         timestamp: u64,
-        signature: [u8; 114],
+        signature: [u8; 2420],
     ) -> Self {
         let witness_id = witness_id.into();
         let key_id = key_id(&witness_id, SignatureType::MlDsa44Cosignature, public_key);
@@ -1021,7 +1022,7 @@ impl CheckpointNote {
                     bytes
                 }
                 Cosignature::MlDsa44(cosignature) => {
-                    let mut bytes = Vec::with_capacity(4 + 8 + 114);
+                    let mut bytes = Vec::with_capacity(4 + 8 + 2420);
                     bytes.extend_from_slice(&cosignature.key_id);
                     bytes.extend_from_slice(&cosignature.timestamp.to_be_bytes());
                     bytes.extend_from_slice(&cosignature.signature);
@@ -1180,12 +1181,12 @@ impl CheckpointNote {
                     });
                     continue;
                 }
-                if payload.len() == 126 {
-                    // ML-DSA-44 cosignature: key_id[4] ‖ time[8] BE ‖ signature[114].
+                if payload.len() == 2432 {
+                    // ML-DSA-44 cosignature: key_id[4] ‖ time[8] BE ‖ signature[2420].
                     let mut key_id = [0u8; 4];
                     key_id.copy_from_slice(&payload[..4]);
                     let timestamp = u64::from_be_bytes(payload[4..12].try_into().expect("8 bytes"));
-                    let mut signature = [0u8; 114];
+                    let mut signature = [0u8; 2420];
                     signature.copy_from_slice(&payload[12..]);
                     cosignatures.push(CosignatureEvidence {
                         witness_id: witness_id.to_owned(),
@@ -1199,7 +1200,7 @@ impl CheckpointNote {
                     continue;
                 }
                 return Err(NoteError::Malformed(format!(
-                    "signature payload for {witness_id:?} is {} bytes, expected 68, 76 or 126",
+                    "signature payload for {witness_id:?} is {} bytes, expected 68, 76 or 2432",
                     payload.len()
                 )));
             }
@@ -1759,7 +1760,7 @@ pub trait MlDsa44Verifier: Send + Sync {
         body: &NoteBody,
         timestamp: u64,
         public_key: &[u8; 1312],
-        signature: &[u8; 114],
+        signature: &[u8; 2420],
     ) -> bool;
 }
 
@@ -1787,7 +1788,7 @@ macro_rules! hex_bytes {
 hex_bytes!(hex32, 32, [u8; 32]);
 hex_bytes!(hex4, 4, [u8; 4]);
 hex_bytes!(hex64, 64, [u8; 64]);
-hex_bytes!(hex114, 114, [u8; 114]);
+hex_bytes!(hex2420, 2420, [u8; 2420]);
 hex_bytes!(hex1312, 1312, [u8; 1312]);
 
 #[cfg(test)]
@@ -2211,7 +2212,7 @@ mod tests {
                 _body: &NoteBody,
                 _timestamp: u64,
                 _public_key: &[u8; 1312],
-                _signature: &[u8; 114],
+                _signature: &[u8; 2420],
             ) -> bool {
                 true
             }
@@ -2225,7 +2226,7 @@ mod tests {
                 _body: &NoteBody,
                 _timestamp: u64,
                 _public_key: &[u8; 1312],
-                _signature: &[u8; 114],
+                _signature: &[u8; 2420],
             ) -> bool {
                 false
             }
@@ -2252,7 +2253,7 @@ mod tests {
             body.clone(),
             &ml_dsa_key,
             1_700_000_000,
-            [0x11u8; 114],
+            [0x11u8; 2420],
         );
         let note = CheckpointNote {
             version: NOTE_VERSION,

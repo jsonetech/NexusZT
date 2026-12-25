@@ -282,7 +282,7 @@ fn an_em_dash_cosignature_for_ml_dsa44_has_its_own_structure() {
     let mut payload = Vec::new();
     payload.extend_from_slice(&key_id);
     payload.extend_from_slice(&timestamp.to_be_bytes());
-    payload.extend_from_slice(&[0x11u8; 114]);
+    payload.extend_from_slice(&[0x11u8; 2420]);
     let text = format!(
         "{}\n\n— w-mldsa {}\n",
         body.canonical_text(),
@@ -306,7 +306,7 @@ fn an_em_dash_cosignature_for_ml_dsa44_has_its_own_structure() {
             _body: &NoteBody,
             _timestamp: u64,
             _public_key: &[u8; 1312],
-            _signature: &[u8; 114],
+            _signature: &[u8; 2420],
         ) -> bool {
             true
         }
