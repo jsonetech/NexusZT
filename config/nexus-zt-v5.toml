@@ -140,3 +140,19 @@ timeout_secs = 120
 # in a way a second attempt can cure: a network error, or an upstream 408, 425,
 # 429, 500, 502, 503 or 504. Never for a rejected key or a bad request.
 retry_max_attempts = 3
+
+# Optional RFC 3161 Time-Stamp Authority for external checkpoint anchoring.
+# Overridden by NEXUS_ZT_TSA_URL / NEXUS_ZT_TSA_TIMEOUT_SECS / NEXUS_ZT_TSA_TRUSTED_ROOTS.
+# [tsa]
+# url = "https://freetsa.org/tsr"
+# timeout_secs = 5
+# trusted_roots = ["<DER-encoded X.509 root cert as hex>"]
+# require_verified = true
+
+# Optional external transparency repositories for periodic signed MTC landmarks.
+# [transparency]
+# github_release_url = "https://uploads.github.com/repos/<owner>/<repo>/releases/<id>/assets?name=landmark.json"
+# github_token_env = "NEXUS_ZT_GITHUB_TOKEN"
+# ct_log_url = "https://ct-log.example.com/landmarks"
+# object_store_url = "https://storage.example.com/landmarks/latest.json"
+# object_store_token_env = "NEXUS_ZT_OBJECT_STORE_TOKEN"

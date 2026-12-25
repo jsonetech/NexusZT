@@ -26,6 +26,7 @@ export const REQUIRED_WASM_EXPORTS = Object.freeze([
   "wasm_alloc",
   "wasm_dealloc",
   "wasm_verify_bundle_json",
+  "wasm_verify_with_policy_note_json",
   "wasm_result_ptr",
   "wasm_result_len",
 ]);
@@ -55,6 +56,8 @@ const CHECK_TEXT = Object.freeze({
   tsa_token: ["verify.check.tsa", "Timestamp (TSA)"],
   key_directory: ["verify.check.key_directory", "Key directory"],
   payload_redaction: ["verify.check.redaction", "Selective redaction"],
+  pq_signature: ["verify.check.pq_signature", "Post-quantum signature (ML-DSA)"],
+  witness_quorum: ["verify.check.witness_quorum", "Witness quorum (D2)"],
 });
 
 /** Written form of each check status (never colour alone, §15). */
@@ -357,22 +360,47 @@ export function createPublicVerifier(options = {}) {
     if (file) void load(file);
   });
 
-  /** Reads an optional file; empty text when there is none or it cannot be read. */
-  async function readOptional(file) {
-    if (!file) return "";
+  /** Reads an optional file, surfacing read failures instead of silently dropping them. */
+  async function readOptional(file, label) {
+    if (!file) return { text: "", error: null };
     try {
-      return await readFile(file);
+      return { text: await readFile(file), error: null };
     } catch {
-      return "";
+      return {
+        text: "",
+        error: `${label} ${text("verify.file_unreadable", "could not be read.")}`,
+      };
     }
   }
 
+  let optionalNotice = "";
+  const optionalNoticeEl = element(document, "p", "nx-field__help");
+  optionalNoticeEl.hidden = true;
+  optionalNoticeEl.setAttribute("role", "status");
+  optionalHost.append(optionalNoticeEl);
+
+  function updateOptionalNotice(message) {
+    optionalNotice = message || "";
+    optionalNoticeEl.textContent = optionalNotice;
+    optionalNoticeEl.hidden = !optionalNotice;
+  }
+
   policyInput.addEventListener("change", async () => {
-    policyText = await readOptional(policyInput.files?.[0]);
+    const result = await readOptional(policyInput.files?.[0], text("verify.policy_label", "Trust policy JSON"));
+    policyText = result.text;
+    if (result.error) updateOptionalNotice(result.error);
+    else if ((policyText !== "") !== (noteText !== "")) {
+      updateOptionalNotice(text("verify.optional_pair_hint", "Attach both Trust policy JSON and Checkpoint note to enable policy and witness quorum verification."));
+    } else updateOptionalNotice("");
     if (lastBundle) void verify(lastBundle);
   });
   noteInput.addEventListener("change", async () => {
-    noteText = await readOptional(noteInput.files?.[0]);
+    const result = await readOptional(noteInput.files?.[0], text("verify.note_label", "Checkpoint note"));
+    noteText = result.text;
+    if (result.error) updateOptionalNotice(result.error);
+    else if ((policyText !== "") !== (noteText !== "")) {
+      updateOptionalNotice(text("verify.optional_pair_hint", "Attach both Trust policy JSON and Checkpoint note to enable policy and witness quorum verification."));
+    } else updateOptionalNotice("");
     if (lastBundle) void verify(lastBundle);
   });
   dropZone.addEventListener("dragover", (event) => {
@@ -601,9 +629,10 @@ export function createPublicVerifier(options = {}) {
   /** The verdict: Seal `lg`, the checks one by one, the proof limits. */
   function renderVerdict(verdict) {
     resultHost.replaceChildren();
-    // The embedded key proves consistency, not who issued the receipt: a
-    // passing bundle is `unknown_issuer`, never the green `verified`.
-    const sealState = verdict.valid ? "unknown_issuer" : "invalid";
+    // When a trust policy verified the issuer key, report `verified`; otherwise
+    // an embedded key only proves consistency (`unknown_issuer`).
+    const issuerTrusted = verdict.level === "issuer_trusted" || verdict.issuerTrusted === true;
+    const sealState = !verdict.valid ? "invalid" : issuerTrusted ? "verified" : "unknown_issuer";
     const sealText = text(`state.${sealState}`, SEAL_TEXT[sealState]);
     const passed = verdict.checks.filter((check) => check.status === "ok").length;
     const seal = createSeal(

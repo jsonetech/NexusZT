@@ -147,10 +147,10 @@ const SPRITE_KEYCAP_CARBON: &[u8] = include_bytes!(
     "../../../../ui/assets/aistudio/Tecla_mec_nica_de_fibra_de_carbono_a7a0eea8.png"
 );
 
-/// What a browser may do with the Control Center, besides loading it. It is never put in a frame,
-/// has no `<base>` and uses no plugins, so these directives cannot change how it loads; they only
-/// close those doors. (A `script-src` policy is not set: the page has inline `onclick` handlers.)
-const CONTENT_SECURITY_POLICY: &str = "frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
+/// What a browser may do with the Control Center, besides loading it. All inline
+/// `onclick` handlers have been removed, so `script-src 'self'` is enforced.
+const CONTENT_SECURITY_POLICY: &str =
+    "script-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
 
 /// A `200` for one of the files embedded in the binary. The body is the static itself, not a copy.
 fn asset_response(content_type: &'static str, body: &'static [u8]) -> Response {

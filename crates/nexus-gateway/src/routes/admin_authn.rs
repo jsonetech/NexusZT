@@ -254,6 +254,15 @@ pub async fn tenant_keys(
             if let Some(obj) = body.as_object_mut() {
                 obj.insert("doubleSignerActive".to_owned(), json!(double_signer_active));
                 obj.insert("signingAlgorithms".to_owned(), json!(algorithms));
+                if let Some(ds) = state.double_signer.as_deref() {
+                    obj.insert(
+                        "mlDsa65".to_owned(),
+                        json!({
+                            "keyId": nexus_acp::encode_hex(&ds.ml_dsa_key_id()),
+                            "publicKey": nexus_acp::encode_hex(&ds.ml_dsa_public_key_bytes()),
+                        }),
+                    );
+                }
             }
             (StatusCode::OK, Json(body)).into_response()
         }

@@ -29,8 +29,24 @@ export function renderAdminKey(elements, body = {}) {
   }
   const pre = elements.publicKey;
   if (pre) {
-    pre.hidden = !body.publicKey;
-    pre.textContent = body.publicKey ? `publicKey (hex)\n${body.publicKey}` : "";
+    const parts = [];
+    if (body.publicKey) {
+      parts.push(`publicKey (hex)\n${body.publicKey}`);
+    }
+    if (typeof body.doubleSignerActive === "boolean") {
+      const algs = Array.isArray(body.signingAlgorithms) && body.signingAlgorithms.length > 0
+        ? body.signingAlgorithms.join(", ")
+        : "ed25519";
+      parts.push(`signingAlgorithms: ${algs} (doubleSignerActive=${body.doubleSignerActive})`);
+    }
+    if (body.mlDsa65?.keyId || body.mlDsa65?.publicKey) {
+      parts.push(`mlDsa65.keyId: ${body.mlDsa65.keyId || "--"}`);
+      if (body.mlDsa65.publicKey) {
+        parts.push(`mlDsa65.publicKey (hex)\n${body.mlDsa65.publicKey}`);
+      }
+    }
+    pre.hidden = parts.length === 0;
+    pre.textContent = parts.join("\n\n");
   }
 }
 

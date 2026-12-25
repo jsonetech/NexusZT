@@ -1,4 +1,7 @@
-//! `POST /v1/anchor` - force checkpoint anchoring to the configured RFC 3161 TSA.
+//! `POST /v1/anchor` and `GET /v1/anchor/status` - force checkpoint anchoring
+//! to the configured RFC 3161 TSA and inspect the most recent outcome.
+
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::extract::{Extension, State};
 use axum::http::StatusCode;
@@ -12,8 +15,39 @@ use serde_json::json;
 
 use crate::authn::context::AuthContext;
 use crate::bundle::{leaf_canonical, read_receipts};
+use crate::state::AnchorStatusSnapshot;
 use crate::tenant_scope::TenantScope;
 use crate::AppState;
+
+fn now_unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+fn store_snapshot(state: &AppState, snapshot: AnchorStatusSnapshot) {
+    let mut slot = state
+        .last_anchor
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    *slot = Some(snapshot);
+}
+
+/// `GET /v1/anchor/status` - returns TSA configuration state, pending failure
+/// counter, and the most recent `POST /v1/anchor` outcome.
+pub async fn anchor_status(State(state): State<AppState>) -> Json<Value> {
+    let last_anchor = state
+        .last_anchor
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    Json(json!({
+        "tsaConfigured": state.tsa_anchor.is_some(),
+        "anchorPendingTotal": crate::anchor::anchor_pending_total(),
+        "lastAnchor": last_anchor,
+    }))
+}
 
 /// Forces publication of the caller tenant's current checkpoint to the
 /// configured RFC 3161 TSA anchor.
@@ -91,44 +125,96 @@ pub async fn post_anchor(
         tree_size: leaves.len() as u64,
         root: merkle_root(&leaves),
     };
+    let attempted_at = now_unix_secs();
 
     let result = tokio::task::spawn_blocking(move || tsa_anchor.publish(&checkpoint)).await;
     match result {
         Ok(Ok(receipt)) => {
             if receipt.checkpoint != checkpoint {
                 crate::anchor::record_anchor_pending();
+                store_snapshot(
+                    &state,
+                    AnchorStatusSnapshot {
+                        ok: false,
+                        anchored_at: attempted_at,
+                        tree_size: Some(checkpoint.tree_size),
+                        root_hex: Some(encode_hex(&checkpoint.root)),
+                        tsa_token_hex: None,
+                        error: Some("checkpoint_mismatch".to_owned()),
+                    },
+                );
                 return (
                     StatusCode::BAD_GATEWAY,
                     Json(json!({ "error": "checkpoint_mismatch" })),
                 )
                     .into_response();
             }
+            let root_hex = encode_hex(&receipt.checkpoint.root);
+            let tsa_token_hex = encode_hex(&receipt.token);
+            store_snapshot(
+                &state,
+                AnchorStatusSnapshot {
+                    ok: true,
+                    anchored_at: attempted_at,
+                    tree_size: Some(receipt.checkpoint.tree_size),
+                    root_hex: Some(root_hex.clone()),
+                    tsa_token_hex: Some(tsa_token_hex.clone()),
+                    error: None,
+                },
+            );
             (
                 StatusCode::OK,
                 Json(json!({
                     "tree_size": receipt.checkpoint.tree_size,
-                    "root_hex": encode_hex(&receipt.checkpoint.root),
-                    "tsa_token_hex": encode_hex(&receipt.token),
+                    "root_hex": root_hex,
+                    "tsa_token_hex": tsa_token_hex,
+                    "anchored_at": attempted_at,
                     "verified": true,
                 })),
             )
                 .into_response()
         }
         Ok(Err(err)) => {
+            let detail = err.to_string();
             crate::anchor::record_anchor_pending();
+            store_snapshot(
+                &state,
+                AnchorStatusSnapshot {
+                    ok: false,
+                    anchored_at: attempted_at,
+                    tree_size: Some(checkpoint.tree_size),
+                    root_hex: Some(encode_hex(&checkpoint.root)),
+                    tsa_token_hex: None,
+                    error: Some(detail.clone()),
+                },
+            );
             (
                 StatusCode::BAD_GATEWAY,
-                Json(json!({ "error": "tsa_anchor_failed", "detail": err.to_string() })),
+                Json(json!({ "error": "tsa_anchor_failed", "detail": detail })),
             )
                 .into_response()
         }
         Err(err) => {
+            let detail = err.to_string();
             crate::anchor::record_anchor_pending();
+            store_snapshot(
+                &state,
+                AnchorStatusSnapshot {
+                    ok: false,
+                    anchored_at: attempted_at,
+                    tree_size: Some(checkpoint.tree_size),
+                    root_hex: Some(encode_hex(&checkpoint.root)),
+                    tsa_token_hex: None,
+                    error: Some(detail.clone()),
+                },
+            );
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({ "error": "anchor_task_failed", "detail": err.to_string() })),
+                Json(json!({ "error": "anchor_task_failed", "detail": detail })),
             )
                 .into_response()
         }
     }
 }
+
+use serde_json::Value;

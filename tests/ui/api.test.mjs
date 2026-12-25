@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { METRICS, clearSession, createApiKey, createInvitation, createRecordBatch, encodeBase64Utf8, exportUiLayout, getTenantKeys, getUiLayout, gwRequest, importUiLayout, listApiKeys, listReceipts, loadSession, loadSettings, parsePrometheusMetrics, resetUiLayout, revokeApiKey, saveSession, saveSettings, saveUiLayout, sealReceipt } from "../../ui/api.js";
+import { METRICS, anchorCheckpoint, clearSession, createApiKey, createInvitation, createRecordBatch, createSaltedCommitment, encodeBase64Utf8, exportUiLayout, getAnchorStatus, getLandmarkStatus, getTenantKeys, getUiLayout, gwRequest, importUiLayout, listApiKeys, listReceipts, listSaltedCommitments, loadSession, loadSettings, parsePrometheusMetrics, resetUiLayout, revokeApiKey, saveSession, saveSettings, saveUiLayout, sealReceipt, verifySaltedCommitment } from "../../ui/api.js";
 import { installBrowser, reply } from "./browser.mjs";
 
 // ---------------------------------------------------------------- settings
@@ -310,4 +310,40 @@ test("encodeBase64Utf8 encodes the UTF-8 bytes, not the UTF-16 code units", () =
   for (const text of ["héllo ✓", "日本語", "emoji 🙂 text", "line\nbreak"]) {
     assert.equal(encodeBase64Utf8(text), Buffer.from(text, "utf8").toString("base64"), text);
   }
+});
+
+// ---------------------------------------------------------------- trust, anchor, salted & landmark helpers
+
+test("anchor, salted commitment, and landmark status helpers call their gateway routes", async () => {
+  const seen = [];
+  installBrowser({
+    respond: async (url, init) => {
+      seen.push([String(url), init?.method ?? "GET", init?.body ?? null]);
+      return reply({ ok: true });
+    },
+  });
+  await anchorCheckpoint();
+  await getAnchorStatus();
+  await createSaltedCommitment("my-secret", "ab".repeat(32), "cd".repeat(32));
+  await verifySaltedCommitment({ salt: "ab".repeat(32), commitment: "ef".repeat(32) }, "my-secret");
+  await listSaltedCommitments({ receiptId: "cd".repeat(32), limit: 10 });
+  await getLandmarkStatus();
+
+  assert.equal(seen[0][0].endsWith("/v1/anchor"), true);
+  assert.equal(seen[0][1], "POST");
+  assert.equal(seen[1][0].endsWith("/v1/anchor/status"), true);
+  assert.equal(seen[1][1], "GET");
+  assert.equal(seen[2][0].endsWith("/v1/records/salted-commitment"), true);
+  assert.equal(seen[2][1], "POST");
+  assert.deepEqual(JSON.parse(seen[2][2]), {
+    secret: "my-secret",
+    salt_hex: "ab".repeat(32),
+    receipt_id: "cd".repeat(32),
+  });
+  assert.equal(seen[3][0].endsWith("/v1/records/verify-commitment"), true);
+  assert.equal(seen[3][1], "POST");
+  assert.equal(seen[4][0].endsWith(`/v1/records/salted-commitments?receipt_id=${"cd".repeat(32)}&limit=10`), true);
+  assert.equal(seen[4][1], "GET");
+  assert.equal(seen[5][0].endsWith("/v1/landmarks/status"), true);
+  assert.equal(seen[5][1], "GET");
 });

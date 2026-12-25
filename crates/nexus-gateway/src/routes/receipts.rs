@@ -629,6 +629,39 @@ pub async fn post_receipt(
 /// can name: there is no tenant parameter, so one tenant cannot ask for
 /// another's log. The payloads are not in the log (only their commitments
 /// are), so this read cannot disclose one.
+/// Derives normalized signing algorithm labels and compact signature slot
+/// metadata from a [`SignedReceipt`] for list/audit HTTP responses.
+pub(crate) fn signature_metadata(signed: &SignedReceipt) -> (Vec<&'static str>, Vec<Value>) {
+    let Some(slots) = signed.signature_slots.as_deref() else {
+        return (vec!["ed25519"], Vec::new());
+    };
+    if slots.is_empty() {
+        return (vec!["ed25519"], Vec::new());
+    }
+    let mut algs = Vec::with_capacity(slots.len());
+    let mut meta = Vec::with_capacity(slots.len());
+    for slot in slots {
+        let label = match slot.algorithm() {
+            Ok(nexus_acp::verify_policy::AlgorithmId::Ed25519) => "ed25519",
+            Ok(nexus_acp::verify_policy::AlgorithmId::MlDsa44) => "ml-dsa-44",
+            Ok(nexus_acp::verify_policy::AlgorithmId::MlDsa65) => "ml-dsa-65",
+            Ok(nexus_acp::verify_policy::AlgorithmId::MlDsa87) => "ml-dsa-87",
+            Err(_) => "unknown",
+        };
+        if !algs.contains(&label) {
+            algs.push(label);
+        }
+        meta.push(json!({
+            "alg": label,
+            "algCode": slot.alg,
+            "keyId": nexus_acp::encode_hex(&slot.key_id),
+            "signedAt": slot.signed_at,
+            "byteLen": slot.bytes.len(),
+        }));
+    }
+    (algs, meta)
+}
+
 pub async fn list_receipts(
     Extension(context): Extension<AuthContext>,
 ) -> (StatusCode, Json<Value>) {
@@ -665,12 +698,16 @@ pub async fn list_receipts(
                             Some(format!("the signing key cannot be read: {problem}"))
                         }
                     };
+                    let (signing_algorithms, signature_slots) = signature_metadata(&signed);
                     json!({
                         "valid": consistency.is_ok() && signed_by_trusted,
                         "selfConsistent": consistency.is_ok(),
                         "signedByTrustedKey": signed_by_trusted,
                         "error": error,
                         "kid": signed.kid,
+                        "alg": signed.alg,
+                        "signingAlgorithms": signing_algorithms,
+                        "signatureSlots": signature_slots,
                         "payloadSha256": signed.payload_sha256,
                         "receipt": signed.receipt,
                     })

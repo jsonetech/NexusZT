@@ -6,7 +6,7 @@
 //! `&mut self` and the guard must be held across an `.await` in a `Send`
 //! handler future.
 
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use crate::anchor::double_signer::DoubleSigner;
 use crate::authn::store::AuthStore;
@@ -103,6 +103,8 @@ pub struct AppState {
     /// Optional TSA anchor for external checkpoint anchoring (RFC 3161).
     /// When `None`, checkpoints are published locally only (no TSA).
     pub tsa_anchor: Option<Arc<dyn Anchor>>,
+    /// Most recent `POST /v1/anchor` outcome for UI status inspection.
+    pub last_anchor: Arc<RwLock<Option<AnchorStatusSnapshot>>>,
     /// Optional double-signer for checkpoint post-quantum migration.
     /// When `Some`, checkpoints are signed with both Ed25519 and ML-DSA-65.
     pub double_signer: Option<Arc<DoubleSigner>>,
@@ -120,6 +122,24 @@ impl std::fmt::Debug for AppState {
             .field("provider", &self.provider.is_some())
             .finish()
     }
+}
+
+/// Snapshot of the most recent manual TSA anchoring attempt.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnchorStatusSnapshot {
+    /// Whether the TSA anchor succeeded and verified.
+    pub ok: bool,
+    /// Unix timestamp in seconds when the anchor was attempted.
+    pub anchored_at: u64,
+    /// Tree size covered by the checkpoint.
+    pub tree_size: Option<u64>,
+    /// Hex-encoded Merkle root of the checkpoint.
+    pub root_hex: Option<String>,
+    /// Hex-encoded DER RFC 3161 timestamp token when verified.
+    pub tsa_token_hex: Option<String>,
+    /// Error detail when the attempt failed closed.
+    pub error: Option<String>,
 }
 
 impl AppState {
@@ -168,6 +188,7 @@ impl AppState {
             verify_limiter: Arc::new(VerifyRateLimiter::default()),
             batch_limiter: Arc::new(VerifyRateLimiter::for_batches()),
             tsa_anchor: None,
+            last_anchor: Arc::new(RwLock::new(None)),
             double_signer: None,
             compliance_maps,
         }

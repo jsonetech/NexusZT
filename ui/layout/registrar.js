@@ -958,10 +958,9 @@ export function createRegistrar(options = {}) {
     let response;
     try {
       response = await call();
-    } catch (error) {
+    } catch {
       busy = false;
       restoreButton(label);
-      const reason = error instanceof Error ? error.message : String(error);
       await enqueue({
         schemaId: schema.id,
         kindCode: kindCode(),
@@ -988,11 +987,15 @@ export function createRegistrar(options = {}) {
         });
         return response;
       }
+      const signingAlgorithms = Array.isArray(response.json?.signingAlgorithms)
+        ? response.json.signingAlgorithms.map((a) => String(a))
+        : ["ed25519"];
       lastSealed = {
         hash: receiptId,
         at: new Date().toISOString(),
         schemaId: schema.id,
         kindCode: kindCode(),
+        signingAlgorithms,
         payload,
       };
       paintSeal({ state: "sealed", verdict: text("state.sealed", SEAL_TEXT.sealed), hash: abbreviateHash(receiptId) }, "lg");
@@ -1113,6 +1116,9 @@ export function createRegistrar(options = {}) {
     };
     rowOf(text("result.schema", "Schema"), entry.schemaId, true);
     rowOf(text("result.kind", "Kind code"), String(entry.kindCode));
+    if (Array.isArray(entry.signingAlgorithms) && entry.signingAlgorithms.length > 0) {
+      rowOf(text("result.algorithms", "Signing algorithms"), entry.signingAlgorithms.join(" + "), true);
+    }
     rowOf(text("result.hash", "Full hash"), groupHash(entry.hash), true);
     rowOf(text("result.payload", "Payload"), JSON.stringify(entry.payload));
     details.append(list);
@@ -1329,6 +1335,145 @@ export function createRegistrar(options = {}) {
       }
     }
   }
+
+  // ------------------------------------------------------------- salted commitments
+
+  function buildSaltedCommitmentsPanel() {
+    if (typeof api.createSaltedCommitment !== "function" && typeof api.verifySaltedCommitment !== "function") {
+      return null;
+    }
+    const panel = element(document, "section", "nx-panel nx-registrar__salted");
+    panel.dataset.testid = "salted-commitments-panel";
+    const head = element(document, "div", "nx-panel__head");
+    head.append(element(document, "h2", "nx-panel__title", text("salted.title", "Salted evidence commitments")));
+
+    const body = element(document, "div", "nx-registrar__salted-body");
+    const makeInput = (id, labelText, placeholder = "") => {
+      const f = element(document, "div", "nx-field");
+      const l = element(document, "label", "nx-field__label", labelText);
+      l.setAttribute("for", id);
+      const box = element(document, "div", "nx-field__box");
+      const input = document.createElement("input");
+      input.id = id;
+      input.type = "text";
+      input.placeholder = placeholder;
+      box.append(input);
+      f.append(l, box);
+      return { field: f, input };
+    };
+
+    const secretField = makeInput("nx-salted-secret", text("salted.secret", "Evidence secret"), "secret or digest");
+    const saltField = makeInput("nx-salted-salt", text("salted.salt", "Salt (64 hex chars)"), "auto-generated if blank");
+    const receiptIdField = makeInput("nx-salted-receipt", text("salted.receipt_id", "Receipt id (optional)"), "64 hex chars");
+    const commitmentField = makeInput("nx-salted-commitment", text("salted.commitment", "Commitment hex (for verify)"), "64 hex chars");
+    const statusLine = element(document, "p", "nx-field__help", "");
+    statusLine.setAttribute("role", "status");
+    const listHost = element(document, "div", "nx-registrar__salted-list");
+
+    const actionsRow = element(document, "div", "nx-registrar__actions-row");
+    const genSalt = () => {
+      const bytes = new Uint8Array(32);
+      globalThis.crypto?.getRandomValues?.(bytes);
+      return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    };
+    const commitBtn = stateButton(
+      text("salted.create", "Create commitment"),
+      async () => {
+        const secret = secretField.input.value;
+        if (!secret) {
+          statusLine.textContent = text("salted.need_secret", "Enter the evidence secret first.");
+          return;
+        }
+        const saltHex = saltField.input.value.trim() || genSalt();
+        saltField.input.value = saltHex;
+        const receiptId = receiptIdField.input.value.trim() || undefined;
+        try {
+          const res = await api.createSaltedCommitment(secret, saltHex, receiptId);
+          if (res?.ok && res.json) {
+            commitmentField.input.value = String(res.json.commitment ?? "");
+            statusLine.textContent = `${text("salted.created", "Commitment persisted")}: ${abbreviateHash(String(res.json.commitment ?? ""))}`;
+            void loadCommitments();
+          } else {
+            statusLine.textContent = res?.status ? `HTTP ${res.status}: ${res.json?.detail ?? res.text ?? ""}` : text("net.offline", "Offline");
+          }
+        } catch {
+          statusLine.textContent = text("net.offline", "Offline");
+        }
+      },
+      "primary",
+    );
+    const verifyBtn = stateButton(
+      text("salted.verify", "Verify commitment"),
+      async () => {
+        const secret = secretField.input.value;
+        const salt = saltField.input.value.trim();
+        const commitment = commitmentField.input.value.trim();
+        if (!secret || !salt || !commitment) {
+          statusLine.textContent = text("salted.need_verify_fields", "Enter secret, salt hex, and commitment hex to verify.");
+          return;
+        }
+        try {
+          const res = await api.verifySaltedCommitment({ salt, commitment }, secret);
+          if (res?.ok && res.json) {
+            statusLine.textContent = res.json.verified
+              ? text("salted.verified_ok", "Verified: secret opens this commitment.")
+              : text("salted.verified_fail", "Mismatch: secret does not open this commitment.");
+          } else {
+            statusLine.textContent = res?.status ? `HTTP ${res.status}: ${res.text ?? ""}` : text("net.offline", "Offline");
+          }
+        } catch {
+          statusLine.textContent = text("net.offline", "Offline");
+        }
+      },
+    );
+    const refreshBtn = stateButton(text("salted.refresh", "Refresh list"), () => void loadCommitments());
+    actionsRow.append(commitBtn, verifyBtn, refreshBtn);
+
+    async function loadCommitments() {
+      if (typeof api.listSaltedCommitments !== "function") return;
+      listHost.replaceChildren();
+      let res;
+      try {
+        res = await api.listSaltedCommitments({ limit: 20 });
+      } catch {
+        listHost.append(element(document, "p", "nx-field__help", text("net.offline", "Offline")));
+        return;
+      }
+      if (!res?.ok) {
+        listHost.append(element(document, "p", "nx-field__help", `HTTP ${res?.status ?? 0}`));
+        return;
+      }
+      const rows = Array.isArray(res.json?.commitments) ? res.json.commitments : [];
+      if (rows.length === 0) {
+        listHost.append(element(document, "p", "nx-field__help", text("salted.empty", "No salted commitments stored yet.")));
+        return;
+      }
+      for (const item of rows) {
+        const line = element(document, "div", "nx-registrar__salted-row");
+        const meta = element(
+          document,
+          "span",
+          "nx-hash__text",
+          `${abbreviateHash(String(item.commitmentHex ?? ""))} · salt ${abbreviateHash(String(item.saltHex ?? ""))}${item.receiptId ? ` · rcpt ${abbreviateHash(String(item.receiptId))}` : ""}`,
+        );
+        const loadBtn = stateButton(text("salted.load", "Load"), () => {
+          saltField.input.value = String(item.saltHex ?? "");
+          commitmentField.input.value = String(item.commitmentHex ?? "");
+          receiptIdField.input.value = String(item.receiptId ?? "");
+        });
+        line.append(meta, loadBtn);
+        listHost.append(line);
+      }
+    }
+
+    body.append(secretField.field, saltField.field, receiptIdField.field, commitmentField.field, actionsRow, statusLine, listHost);
+    panel.append(head, body);
+    root.append(panel);
+    void loadCommitments();
+    return { panel, loadCommitments };
+  }
+
+  buildSaltedCommitmentsPanel();
 
   // ------------------------------------------------------------- the wiring
 

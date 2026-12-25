@@ -550,7 +550,11 @@ export function createHistory(options = {}) {
     addField(text("history.detail.rule", "Rule"), row.rule);
     addField(text("history.detail.session", "Session"), row.session);
     addField(text("history.detail.kid", "Key id"), row.kid);
-    addField(text("history.detail.algorithm", "Algorithm"), row.alg);
+    const algSummary =
+      Array.isArray(row.signingAlgorithms) && row.signingAlgorithms.length > 0
+        ? row.signingAlgorithms.join(" + ")
+        : row.alg;
+    addField(text("history.detail.algorithm", "Algorithms"), algSummary);
     addField(text("history.detail.signature", "Signature"), row.signature, { hash: true });
     addField(text("history.detail.public_key", "Public key"), row.publicKey, { hash: true });
     addField(text("history.detail.self", "Self-consistent"), yes(row.selfConsistent));

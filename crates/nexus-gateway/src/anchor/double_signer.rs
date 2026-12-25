@@ -80,6 +80,30 @@ impl DoubleSigner {
         &["ed25519", "ml-dsa-65"]
     }
 
+    /// SHA-256 key identifier of the ML-DSA-65 signing key.
+    #[must_use]
+    pub fn ml_dsa_key_id(&self) -> [u8; 32] {
+        self.ml_dsa.key_id()
+    }
+
+    /// Raw ML-DSA-65 public key bytes.
+    #[must_use]
+    pub fn ml_dsa_public_key_bytes(&self) -> Vec<u8> {
+        self.ml_dsa.public_key_bytes()
+    }
+
+    /// SHA-256 key identifier of the Ed25519 signing key.
+    #[must_use]
+    pub fn ed25519_key_id(&self) -> [u8; 32] {
+        Sha256::digest(self.ed25519.public_key_bytes()).into()
+    }
+
+    /// Raw Ed25519 public key bytes.
+    #[must_use]
+    pub fn ed25519_public_key_bytes(&self) -> [u8; 32] {
+        self.ed25519.public_key_bytes()
+    }
+
     /// Check that every slot of `signed` verifies against this signer's keys.
     pub fn verify(&self, signed: &CheckpointV2) -> Result<()> {
         let message = signed.signing_message();

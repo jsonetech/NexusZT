@@ -577,3 +577,30 @@ test("createToday mounts through the document it is given", () => {
     restore();
   }
 });
+
+test("formatWhen treats Unix seconds as seconds instead of 1970 milliseconds", async () => {
+  const { formatWhen } = await import("../../ui/layout/today.js");
+  const unixSecs = 1_735_689_600; // 2025-01-01T00:00:00Z
+  const formatted = formatWhen(unixSecs);
+  assert.ok(formatted, "Unix seconds timestamp formats");
+  assert.match(formatted.date, /2025|2024/, "year is 2024/2025, not 1970");
+  assert.equal(formatWhen(null), null);
+});
+
+test("S2 Hoy treats HTTP 503 on /v1/landmarks/latest as empty (no landmark published yet)", async () => {
+  const { mounted, cleanup } = await mountHome({
+    api: {
+      gwRequest: async (path) =>
+        path === "/v1/landmarks/latest"
+          ? { ok: false, status: 503, json: { error: "no_landmark" }, text: "" }
+          : { ok: true, status: 200, json: {}, text: "" },
+    },
+  });
+  try {
+    await mounted.getToday().refresh();
+    const anchor = mounted.getToday().figures.get("anchor");
+    assert.match(anchor.period.textContent, /no landmark published yet/i);
+  } finally {
+    cleanup();
+  }
+});

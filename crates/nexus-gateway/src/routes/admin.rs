@@ -158,6 +158,17 @@ pub async fn overview_handler(State(state): State<AppState>) -> Json<Value> {
         .agent
         .as_ref()
         .map(|a| format!("{:?}", a.context_manager));
+    let last_anchor = state
+        .last_anchor
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    let double_signer_active = state.double_signer.is_some();
+    let signing_algorithms: Vec<&str> = match state.double_signer.as_deref() {
+        Some(ds) => ds.signing_algorithms().to_vec(),
+        None => vec!["ed25519"],
+    };
+    let landmark_status = crate::landmark::service().status();
     Json(json!({
         "version": env!("CARGO_PKG_VERSION"),
         "ready": {
@@ -191,6 +202,14 @@ pub async fn overview_handler(State(state): State<AppState>) -> Json<Value> {
             "count": recent.len(),
             "rate_per_second": state.arbiter.error_rate_per_second(),
             "recent_errors": recent,
+        },
+        "trust": {
+            "tsaConfigured": state.tsa_anchor.is_some(),
+            "anchorPendingTotal": crate::anchor::anchor_pending_total(),
+            "lastAnchor": last_anchor,
+            "doubleSignerActive": double_signer_active,
+            "signingAlgorithms": signing_algorithms,
+            "landmarks": landmark_status,
         }
     }))
 }
@@ -290,6 +309,8 @@ pub async fn acp_receipts_handler() -> Json<Value> {
                 .into_iter()
                 .map(|signed| {
                     let judgement = judge_receipt(&signed, &trusted);
+                    let (signing_algorithms, signature_slots) =
+                        crate::routes::receipts::signature_metadata(&signed);
                     json!({
                         "valid": judgement.valid,
                         "selfConsistent": judgement.self_consistent,
@@ -297,6 +318,8 @@ pub async fn acp_receipts_handler() -> Json<Value> {
                         "error": judgement.error,
                         "kid": signed.kid,
                         "alg": signed.alg,
+                        "signingAlgorithms": signing_algorithms,
+                        "signatureSlots": signature_slots,
                         "payloadSha256": signed.payload_sha256,
                         "publicKeyHex": signed.public_key_hex,
                         "signatureHex": signed.signature_hex,

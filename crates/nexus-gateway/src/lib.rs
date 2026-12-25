@@ -258,6 +258,7 @@ pub fn build_router(state: AppState) -> Router {
             get(routes::landmarks::by_tree_size),
         )
         .route("/v1/anchor", post(routes::anchor::post_anchor))
+        .route("/v1/anchor/status", get(routes::anchor::anchor_status))
         .route("/v1/acp/receipt", post(routes::receipts::post_receipt))
         .route("/v1/acp/receipts", get(routes::receipts::list_receipts))
         // Typed domain records: the body names a payload schema of the active
@@ -275,6 +276,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/v1/records/verify-commitment",
             post(routes::salted::verify_commitment),
+        )
+        .route(
+            "/v1/records/salted-commitments",
+            get(routes::salted::list_commitments),
         )
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.
