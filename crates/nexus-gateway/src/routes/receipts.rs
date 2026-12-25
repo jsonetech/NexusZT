@@ -231,9 +231,36 @@ pub fn append_attestation_for_tenant(
     payload: &Value,
     idempotency_key: Option<&str>,
 ) -> Result<Value, AppendError> {
+    append_attestation_for_tenant_with_double_signer(
+        state_dir,
+        tenant_id,
+        kind_code,
+        payload,
+        idempotency_key,
+        None,
+    )
+}
+
+/// Same as [`append_attestation_for_tenant`], optionally attaching an
+/// ML-DSA-65 signature slot when `double_signer` is configured.
+pub(crate) fn append_attestation_for_tenant_with_double_signer(
+    state_dir: &Path,
+    tenant_id: Option<&str>,
+    kind_code: u32,
+    payload: &Value,
+    idempotency_key: Option<&str>,
+    double_signer: Option<&crate::anchor::double_signer::DoubleSigner>,
+) -> Result<Value, AppendError> {
     let scope = TenantScope::from_optional(state_dir, tenant_id)
         .map_err(|error| AppendError::Tenant(error.to_string()))?;
-    append_attestation_scoped(&scope, kind_code, payload, idempotency_key, None)
+    append_attestation_scoped_with_double_signer(
+        &scope,
+        kind_code,
+        payload,
+        idempotency_key,
+        None,
+        double_signer,
+    )
 }
 
 /// Seal one attestation into `scope`'s log: validate, commit to the payload,
@@ -596,14 +623,18 @@ pub async fn post_receipt(
         .as_ref()
         .map(|Extension(context)| context.tenant_id.as_str());
     // Compliance validation: reject kinds not trusted for any configured regulation.
-    let kind = ReceiptKind::from_code(request.kind_code)
-        .map_err(|_| {
-            (
+    let kind = match ReceiptKind::from_code(request.kind_code) {
+        Ok(kind) => kind,
+        Err(_) => {
+            return (
                 StatusCode::BAD_REQUEST,
-                Json(json!({ "error": "invalid_kind", "detail": format!("unknown kind code {}", request.kind_code) })),
-            )
-        })
-        .unwrap();
+                Json(json!({
+                    "error": "invalid_kind",
+                    "detail": format!("unknown kind code {}", request.kind_code),
+                })),
+            );
+        }
+    };
     if !state.compliance_maps.is_empty() && compliance_verify(kind, &state.compliance_maps).is_err()
     {
         return (
@@ -611,12 +642,13 @@ pub async fn post_receipt(
             Json(json!({ "error": "kind_not_trusted_for_compliance" })),
         );
     }
-    match append_attestation_for_tenant(
+    match append_attestation_for_tenant_with_double_signer(
         &hub::default_state_dir(),
         tenant,
         request.kind_code,
         &request.payload,
         request.idempotency_key.as_deref(),
+        state.double_signer.as_deref(),
     ) {
         Ok(response) => (StatusCode::OK, Json(response)),
         Err(error) => append_error_response(error),
@@ -1215,5 +1247,41 @@ mod tests {
         .expect("tenant key")
         .expect("created");
         assert_ne!(tenant_key, legacy_key_before);
+    }
+
+    #[tokio::test]
+    async fn post_receipt_unknown_kind_returns_bad_request_without_panic() {
+        let state = AppState::new(nexus_core::config::Config::default());
+        let body = Bytes::from_static(br#"{"kind_code":99999,"payload":{}}"#);
+        let (status, Json(json)) = post_receipt(State(state), None, body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(json["error"], "invalid_kind");
+    }
+
+    #[test]
+    fn append_attestation_with_double_signer_attaches_both_slots() {
+        let dir = scratch("double-signer-receipt");
+        let ed = nexus_crypto::Ed25519ReceiptSigner::from_bytes(&[7u8; 32]);
+        let ml = nexus_crypto::ml_dsa::MlDsaSigner::from_seed(&[8u8; 32]).expect("ml-dsa signer");
+        let ds = crate::anchor::double_signer::DoubleSigner::new(ed, ml);
+        let response = append_attestation_for_tenant_with_double_signer(
+            &dir,
+            Some("pq-tenant"),
+            ReceiptKind::Decision.code(),
+            &json!({"ok": true}),
+            None,
+            Some(&ds),
+        )
+        .expect("dual-signed receipt");
+        let scope = TenantScope::for_tenant(&dir, "pq-tenant").expect("scope");
+        let stored = ReceiptStore::new(scope.log_path())
+            .read_recent(1)
+            .expect("read receipt");
+        assert_eq!(stored.len(), 1);
+        let (algs, slots) = signature_metadata(&stored[0]);
+        assert!(algs.contains(&"ed25519"), "algs: {algs:?}");
+        assert!(algs.contains(&"ml-dsa-65"), "algs: {algs:?}");
+        assert_eq!(slots.len(), 2);
+        assert_eq!(response["treeSize"], 1);
     }
 }

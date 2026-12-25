@@ -12,7 +12,7 @@
 # inclusion proof. Without a configured TSA, a throwaway demo TSA stamps the
 # root so the bundle still exercises the whole chain of evidence.
 #
-# Usage: make-bundle.sh [output-dir]   (default: a fresh temporary directory)
+# Usage: make-bundle.sh [output-dir] [--allow-dev-self-signed-tsa]   (default: a fresh temporary directory)
 #
 # Environment:
 #   NEXUS_BUNDLE_LOG        receipt log to read (default: the ACP receipt log)
@@ -22,6 +22,7 @@
 #   NEXUS_BUNDLE_STATE_DIR  ACP state directory (default: from the environment)
 #   NEXUS_TSA_URL           anchor the checkpoint with this TSA
 #   NEXUS_TSA_ROOTS         trusted TSA roots (PEM); required with NEXUS_TSA_URL
+#   NEXUS_ALLOW_DEV_TSA=1   opt in to a throwaway local self-signed TSA when NEXUS_TSA_URL is unset
 #   NEXUS_BUNDLE_BIN        prebuilt nexus-bundle binary (default: cargo build)
 #
 # Paths are read by the native exporter: on Windows (Git Bash) give it native
@@ -29,7 +30,21 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
-out="${1:-$(mktemp -d)}"
+allow_dev_tsa="${NEXUS_ALLOW_DEV_TSA:-0}"
+out=""
+for arg in "$@"; do
+    case "$arg" in
+        --allow-dev-self-signed-tsa) allow_dev_tsa="1" ;;
+        *)
+            if [ -n "$out" ]; then
+                echo "ERROR: unexpected argument '$arg'" >&2
+                exit 2
+            fi
+            out="$arg"
+            ;;
+    esac
+done
+out="${out:-$(mktemp -d)}"
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 # The exporter is a native program: hand it a native path on Windows.
@@ -54,10 +69,13 @@ fi
 anchor_status=0
 "$bin" "${args[@]}" || anchor_status=$?
 
-# Without a TSA, the demo TSA stamps the checkpoint root so the bundle shows
-# the complete evidence chain. It is a local root generated per bundle: it
-# proves the token machinery, not that an external authority existed.
+# Fail closed unless a real TSA is configured or dev self-signed TSA is opted in.
 if [ "$anchor_status" -eq 0 ] && [ -z "${NEXUS_TSA_URL:-}" ] && ! compgen -G "$out/token-*.tsr" >/dev/null; then
+    if [ "$allow_dev_tsa" != "1" ]; then
+        echo "ERROR: NEXUS_TSA_URL is unset; refusing to mint a self-signed TSA root. Set NEXUS_TSA_URL + NEXUS_TSA_ROOTS or pass --allow-dev-self-signed-tsa (NON-PRODUCTION)." >&2
+        exit 1
+    fi
+    echo "WARNING: NON-PRODUCTION — generating a throwaway local self-signed TSA root" >&2
     work="$(mktemp -d)"
     trap 'rm -rf "$work"' EXIT
     # openssl is a native program: paths embedded in its config file are never

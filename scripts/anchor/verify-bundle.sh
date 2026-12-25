@@ -168,13 +168,10 @@ if [ -f checkpoint.note ]; then
         || fail "checkpoint.note root differs from root.bin"
     head -n 3 checkpoint.note > "$work/note.body"
 
-    # Reconstruct the D2 cosignature message the gateway signs: timestamp is
-    # hardcoded to 0 in the adapter, so the message is deterministic.
-    printf 'cosignature/v1\ntime 0\n%s\n%s\n%s\n' "$note_origin" "$note_size" "$note_root" > "$work/cosig_message.bin"
-
     cosignatures=0
     verified=0
     log_signatures=0
+    seen_witnesses=" "
     while IFS= read -r line; do
         [ -n "$line" ] || continue
         # Strip the signature-line prefix: "-- " (legacy) or "— " (D2 em-dash).
@@ -194,9 +191,7 @@ if [ -f checkpoint.note ]; then
         case "$payload_len" in
             68)
                 # D2 log signature (type 0x01): key_id[4] ‖ signature[64];
-                # the line must name the note origin. The per-log checkpoint
-                # key is not distributed as a witness key, so this is a
-                # structural check only here.
+                # the line must name the note origin. Never counted as a witness.
                 [ "$id" = "$note_origin" ] \
                     || fail "checkpoint.note log signature must name the note origin"
                 log_signatures=$((log_signatures + 1))
@@ -204,6 +199,10 @@ if [ -f checkpoint.note ]; then
             64)
                 # Legacy Ed25519 witness cosignature: raw 64-byte signature
                 # over the canonical note body.
+                case "$seen_witnesses" in
+                    *" $id "*) continue ;;
+                esac
+                seen_witnesses="${seen_witnesses}${id} "
                 cosignatures=$((cosignatures + 1))
                 cp "$work/sigpayload.bin" "$work/cosig.bin"
                 keyfile="witness-keys/$id.hex"
@@ -221,15 +220,27 @@ if [ -f checkpoint.note ]; then
                 ;;
             76)
                 # D2 Ed25519 witness cosignature (type 0x04): key_id[4] ‖
-                # timestamp[8] ‖ signature[64]. The signature is the last 64
-                # bytes; verify it over the D2 cosignature message
-                # (cosignature/v1\ntime 0\n<origin>\n<size>\n<root>).
+                # timestamp[8] BE ‖ signature[64]. Reconstruct the exact C2SP
+                # cosignature message from the embedded timestamp and check key_id.
+                case "$seen_witnesses" in
+                    *" $id "*) continue ;;
+                esac
+                seen_witnesses="${seen_witnesses}${id} "
                 cosignatures=$((cosignatures + 1))
+                got_kid=$(dd if="$work/sigpayload.bin" bs=1 count=4 2>/dev/null | xxd -p | tr -d ' \r\n')
+                ts_hex=$(dd if="$work/sigpayload.bin" bs=1 skip=4 count=8 2>/dev/null | xxd -p | tr -d ' \r\n')
+                [ ${#got_kid} -eq 8 ] && [ ${#ts_hex} -eq 16 ] \
+                    || fail "checkpoint.note cosignature of $id is truncated"
+                ts_dec=$((16#$ts_hex))
+                printf 'cosignature/v1\ntime %s\n%s\n%s\n%s\n' "$ts_dec" "$note_origin" "$note_size" "$note_root" > "$work/cosig_message.bin"
                 tail -c 64 "$work/sigpayload.bin" > "$work/cosig.bin"
                 keyfile="witness-keys/$id.hex"
                 if [ -f "$keyfile" ]; then
                     key_hex=$(tr -d '\r\n' < "$keyfile")
                     [ ${#key_hex} -eq 64 ] || fail "witness-keys/$id.hex is not 32 bytes of hex"
+                    expected_kid=$( { printf '%s\n\004' "$id"; printf '%s' "$key_hex" | xxd -r -p; } | openssl dgst -sha256 -binary | head -c 4 | xxd -p | tr -d ' \r\n' )
+                    [ "$got_kid" = "$expected_kid" ] \
+                        || fail "cosignature key_id of $id does not match witness-keys/$id.hex"
                     { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; printf '%s' "$key_hex" | xxd -r -p; } > "$work/witness.der"
                     openssl pkey -pubin -inform DER -in "$work/witness.der" -out "$work/witness.pem" 2>/dev/null \
                         || fail "witness-keys/$id.hex is not an Ed25519 public key"
@@ -239,10 +250,15 @@ if [ -f checkpoint.note ]; then
                     verified=$((verified + 1))
                 fi
                 ;;
-            114)
-                # D2 ML-DSA-44 cosignature (type 0x06): offline EdDSA-style
-                # verification is not available here; record its presence.
-                cosignatures=$((cosignatures + 1))
+            2432)
+                # D2 ML-DSA-44 cosignature (type 0x06): key_id[4] ‖ timestamp[8] ‖ sig[2420].
+                # OpenSSL CLI EdDSA verifier cannot verify FIPS 204 ML-DSA-44 here;
+                # record presence only (use ZeroTrust verify-d2 for cryptographic verification).
+                case "$seen_witnesses" in
+                    *" $id "*) continue ;;
+                esac
+                seen_witnesses="${seen_witnesses}${id} "
+                echo "INFO: ML-DSA-44 cosignature present for $id (2432 bytes; verify mathematically with ZeroTrust verify-d2)"
                 ;;
             *)
                 fail "checkpoint.note cosignature of $id has an unsupported payload length $payload_len"

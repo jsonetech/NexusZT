@@ -183,6 +183,7 @@ fn the_bundle_scripts_export_a_real_receipt_and_refuse_tampering() {
             ("NEXUS_BUNDLE_LOG", &log_native),
             ("NEXUS_BUNDLE_INDEX", "2"),
             ("NEXUS_BUNDLE_BIN", &bin),
+            ("NEXUS_ALLOW_DEV_TSA", "1"),
         ],
     );
     assert!(made, "make-bundle.sh failed:\n{output}");
