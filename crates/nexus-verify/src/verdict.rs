@@ -19,6 +19,9 @@ pub const CHECK_KEY_DIRECTORY: &str = "key_directory";
 pub const CHECK_PAYLOAD_REDACTION: &str = "payload_redaction";
 /// Check id: the offline distinct-operator witness quorum (additive F5 check).
 pub use crate::checkpoint_note::CHECK_WITNESS_QUORUM;
+/// Check id: optional post-quantum (ML-DSA) signature slot (additive check,
+/// emitted only when a receipt carries ML-DSA signature slots).
+pub const CHECK_PQ_SIGNATURE: &str = "pq_signature";
 
 /// Every check id, in verdict order.
 pub const CHECK_IDS: [&str; 7] = [
@@ -128,6 +131,8 @@ pub enum VerifyCode {
     IssuerRequiredMissing,
     /// The verifier's witness quorum requirement is not met.
     WitnessQuorumUnmet,
+    /// A post-quantum ML-DSA signature slot is present but unavailable in this verifier.
+    MlDsaUnavailable,
 }
 
 impl VerifyCode {
@@ -162,6 +167,7 @@ impl VerifyCode {
             Self::TsaRequiredMissing => "tsa_required_missing",
             Self::IssuerRequiredMissing => "issuer_required_missing",
             Self::WitnessQuorumUnmet => "witness_quorum_unmet",
+            Self::MlDsaUnavailable => "ml_dsa_unavailable",
         }
     }
 }

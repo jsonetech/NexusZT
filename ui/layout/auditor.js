@@ -41,6 +41,8 @@ const CHECK_TEXT = Object.freeze({
   merkle_inclusion: ["verify.check.inclusion", "Included in the tree"],
   checkpoint_root: ["verify.check.root", "Checkpoint root"],
   tsa_token: ["verify.check.tsa", "Timestamp (TSA)"],
+  pq_signature: ["verify.check.pq_signature", "Post-quantum signature (ML-DSA)"],
+  witness_quorum: ["verify.check.witness_quorum", "Witness quorum (D2)"],
 });
 
 /** Written form of each check status (never colour alone, §15). */

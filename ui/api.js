@@ -303,3 +303,45 @@ export async function exportUiLayout(breakpoint) {
 export async function importUiLayout(layout) {
   return gwRequest("/v1/ui/layout/import", { method: "PUT", body: JSON.stringify(layout) });
 }
+
+/** Forces publication of the current checkpoint to the configured RFC 3161 TSA. */
+export async function anchorCheckpoint() {
+  return gwRequest("/v1/anchor", { method: "POST" });
+}
+
+/** Returns TSA configuration state, pending counter, and last manual anchor outcome. */
+export async function getAnchorStatus() {
+  return gwRequest("/v1/anchor/status");
+}
+
+/** Creates and persists a salted SHA-256(salt || secret) evidence commitment. */
+export async function createSaltedCommitment(secret, saltHex, receiptId) {
+  const body = { secret, salt_hex: saltHex };
+  if (receiptId) body.receipt_id = receiptId;
+  return gwRequest("/v1/records/salted-commitment", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+/** Verifies in constant time that `secret` opens `commitment`. */
+export async function verifySaltedCommitment(commitment, secret) {
+  return gwRequest("/v1/records/verify-commitment", {
+    method: "POST",
+    body: JSON.stringify({ commitment, secret }),
+  });
+}
+
+/** Lists persisted salted commitments for the caller's tenant, newest first. */
+export async function listSaltedCommitments({ receiptId, limit } = {}) {
+  const params = new URLSearchParams();
+  if (receiptId) params.set("receipt_id", receiptId);
+  if (limit !== undefined) params.set("limit", String(limit));
+  const query = params.toString();
+  return gwRequest("/v1/records/salted-commitments" + (query ? `?${query}` : ""));
+}
+
+/** Returns periodic MTC landmark scheduler state and transparency target outcomes. */
+export async function getLandmarkStatus() {
+  return gwRequest("/v1/landmarks/status");
+}

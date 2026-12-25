@@ -47,6 +47,14 @@ pub(crate) fn record_anchor_pending() {
     }
 }
 
+/// Reads the current value of `anchor_pending_total` (0 when not registered).
+#[must_use]
+pub fn anchor_pending_total() -> u64 {
+    ANCHOR_PENDING_TOTAL
+        .get()
+        .map_or(0, |counter| counter.get())
+}
+
 /// Anchors checkpoints with an RFC 3161 TSA and fails closed.
 ///
 /// The provider parses and signs a timestamp request (transport lives with the

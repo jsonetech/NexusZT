@@ -1,8 +1,9 @@
 //! HTTP endpoints for salted evidence commitments:
 //! - `POST /v1/records/salted-commitment`
 //! - `POST /v1/records/verify-commitment`
+//! - `GET  /v1/records/salted-commitments`
 
-use axum::extract::Extension;
+use axum::extract::{Extension, Query};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -103,6 +104,76 @@ pub async fn create_commitment(
     }
 
     (StatusCode::OK, Json(commitment)).into_response()
+}
+
+/// Query parameters for `GET /v1/records/salted-commitments`.
+#[derive(Debug, Default, Deserialize)]
+pub struct ListSaltedCommitmentsQuery {
+    /// Optional receipt ID filter.
+    #[serde(default)]
+    pub receipt_id: Option<String>,
+    /// Maximum number of rows to return (default 50, max 200).
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
+/// `GET /v1/records/salted-commitments`: lists persisted salted commitments
+/// for the caller's tenant, newest first.
+pub async fn list_commitments(
+    Extension(context): Extension<AuthContext>,
+    Query(query): Query<ListSaltedCommitmentsQuery>,
+) -> Response {
+    let state_dir = match hub::try_default_state_dir() {
+        Ok(dir) => dir,
+        Err(err) => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({ "error": "state_dir_unavailable", "detail": err.to_string() })),
+            )
+                .into_response();
+        }
+    };
+    let scope = match TenantScope::for_tenant(&state_dir, &context.tenant_id) {
+        Ok(scope) => scope,
+        Err(err) => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({ "error": "tenant_scope_unavailable", "detail": err.to_string() })),
+            )
+                .into_response();
+        }
+    };
+    let store = match shared(&scope) {
+        Ok(store) => store,
+        Err(err) => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({ "error": "payload_store_unavailable", "detail": err.to_string() })),
+            )
+                .into_response();
+        }
+    };
+    let filter = query
+        .receipt_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let limit = query.limit.unwrap_or(50);
+    match store.list_salted_commitments(filter, limit) {
+        Ok(commitments) => (
+            StatusCode::OK,
+            Json(json!({
+                "count": commitments.len(),
+                "commitments": commitments,
+            })),
+        )
+            .into_response(),
+        Err(err) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "error": "commitment_list_failed", "detail": err.to_string() })),
+        )
+            .into_response(),
+    }
 }
 
 /// `POST /v1/records/verify-commitment`: verifies in constant time that

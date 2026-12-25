@@ -245,6 +245,9 @@ async fn serve_gateway(
     let addr = bootstrap::bind_address(&config);
     let state = bootstrap::build_state(config)?;
 
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let scheduler = bootstrap::start_landmark_scheduler(&state, shutdown_rx);
+
     let app = build_app(state)?;
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
@@ -254,14 +257,19 @@ async fn serve_gateway(
     // Bound and about to serve: only now is the service running.
     let _ = events.send(Event::Ready);
 
-    axum::serve(
+    let served = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
-    .with_graceful_shutdown(async {
+    .with_graceful_shutdown(async move {
         let _ = stop.await;
+        let _ = shutdown_tx.send(true);
     })
     .await
-    .context("serving gateway")?;
+    .context("serving gateway");
+    if let Some(handle) = scheduler {
+        let _ = handle.await;
+    }
+    served?;
     Ok(())
 }

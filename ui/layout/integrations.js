@@ -565,17 +565,209 @@ export function createIntegrations(options = {}) {
     const keyKid = keyField(text("admin.keys.kid", "Key id (kid)"), "nx-integrations-kid");
     const keyFingerprint = keyField(text("admin.keys.fingerprint", "Fingerprint (SHA-256)"), "nx-integrations-fingerprint");
     const keyScope = keyField(text("admin.keys.scope", "Scope"), "nx-integrations-scope");
+    const keyAlgorithms = keyField(text("admin.keys.algorithms", "Signing algorithms"), "nx-integrations-algorithms");
+    const keyMlDsaId = keyField(text("admin.keys.mldsa_id", "ML-DSA-65 key id"), "nx-integrations-mldsa-id");
     const publicKey = element(document, "pre", "nx-code");
     publicKey.hidden = true;
     const accessState = element(document, "div", "nx-state-host");
     body.append(accessState, keyList, publicKey);
 
-    // The invitation form is an Owner's write control: it is not built at all
-    // for another role, so no hidden control can be found and enabled later.
+    // The invitation form and API key management are Owner write controls:
+    // they are not built at all for another role.
     const invite = isOwner ? buildInviteForm(body) : null;
+    const apiKeys = isOwner && typeof api.listApiKeys === "function" ? buildApiKeysSection(body) : null;
 
     panel.append(panelHead, body);
-    return { root: panel, stateHost: accessState, keyKid, keyFingerprint, keyScope, publicKey, invite };
+    return {
+      root: panel,
+      stateHost: accessState,
+      keyKid,
+      keyFingerprint,
+      keyScope,
+      keyAlgorithms,
+      keyMlDsaId,
+      publicKey,
+      invite,
+      apiKeys,
+    };
+  }
+
+  function buildApiKeysSection(host) {
+    const block = element(document, "section", "nx-integrations__invite");
+    block.dataset.testid = "api-keys-panel";
+    block.append(element(document, "h3", "nx-integrations__subtitle", text("integrations.api_keys.title", "API keys")));
+    const nameField = element(document, "div", "nx-field");
+    const nameLabel = element(document, "label", "nx-field__label", text("integrations.api_keys.name", "Key name"));
+    nameLabel.setAttribute("for", "nx-apikey-name");
+    const nameBox = element(document, "div", "nx-field__box");
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.id = "nx-apikey-name";
+    nameInput.dataset.action = "api-key-name";
+    nameBox.append(nameInput);
+    nameField.append(nameLabel, nameBox);
+    const createBtn = actionButton("create-api-key", text("integrations.api_keys.create", "Create API key"), "primary", () => void createKey());
+    const statusHost = element(document, "div", "nx-state-host");
+    const listHost = element(document, "div", "nx-integrations__apikey-list");
+    block.append(nameField, createBtn, statusHost, listHost);
+    host.append(block);
+    return { block, nameInput, statusHost, listHost };
+  }
+
+  async function loadApiKeys() {
+    if (!access.apiKeys || typeof api.listApiKeys !== "function") return;
+    const res = await call(api.listApiKeys);
+    if (destroyed) return;
+    const listHost = access.apiKeys.listHost;
+    listHost.replaceChildren();
+    if (!res?.ok) {
+      access.apiKeys.statusHost.textContent = res?.status ? `HTTP ${res.status}` : text("integrations.offline", "Offline");
+      return;
+    }
+    const keys = Array.isArray(res.json?.keys) ? res.json.keys : Array.isArray(res.json) ? res.json : [];
+    if (keys.length === 0) {
+      listHost.append(element(document, "p", "nx-field__help", text("integrations.api_keys.empty", "No API keys created yet.")));
+      return;
+    }
+    for (const item of keys) {
+      const row = element(document, "div", "nx-integrations__row");
+      const meta = element(document, "span", "nx-data", `${String(item.name ?? item.id ?? "key")} · ${item.revoked ? "revoked" : "active"}`);
+      row.append(meta);
+      if (!item.revoked && typeof api.revokeApiKey === "function" && item.id) {
+        const revokeBtn = actionButton("revoke-api-key", text("integrations.api_keys.revoke", "Revoke"), "secondary", () => void revokeKey(item.id));
+        row.append(revokeBtn);
+      }
+      listHost.append(row);
+    }
+  }
+
+  async function createKey() {
+    if (!access.apiKeys || typeof api.createApiKey !== "function") return;
+    const name = access.apiKeys.nameInput.value.trim();
+    if (!name) {
+      access.apiKeys.statusHost.textContent = text("integrations.api_keys.need_name", "Enter a name for the API key.");
+      return;
+    }
+    const res = await call(api.createApiKey, name);
+    if (destroyed) return;
+    if (!res?.ok) {
+      access.apiKeys.statusHost.textContent = res?.status ? `HTTP ${res.status}: ${res.text ?? ""}` : text("integrations.offline", "Offline");
+      return;
+    }
+    access.apiKeys.nameInput.value = "";
+    const token = String(res.json?.token ?? res.json?.apiKey ?? "");
+    access.apiKeys.statusHost.replaceChildren();
+    if (token) {
+      const code = element(document, "pre", "nx-code", token);
+      const copy = actionButton("copy-api-key", text("integrations.invite.copy", "Copy token"), "secondary", () => void copyText(token, copy, vocab));
+      access.apiKeys.statusHost.append(element(document, "p", "nx-field__help", text("integrations.api_keys.once", "Copy this token now; it is shown only once.")), code, copy);
+    }
+    void loadApiKeys();
+  }
+
+  async function revokeKey(id) {
+    if (!access.apiKeys || typeof api.revokeApiKey !== "function") return;
+    const res = await call(api.revokeApiKey, id);
+    if (destroyed) return;
+    if (!res?.ok) {
+      access.apiKeys.statusHost.textContent = res?.status ? `HTTP ${res.status}` : text("integrations.offline", "Offline");
+      return;
+    }
+    void loadApiKeys();
+  }
+
+  // ------------------------------------------------------------- trust & anchoring
+
+  const trust = buildTrustPanel();
+
+  function buildTrustPanel() {
+    const panel = element(document, "section", "nx-panel nx-integrations__panel");
+    panel.dataset.testid = "integrations-trust-anchoring";
+    const panelHead = element(document, "div", "nx-panel__head");
+    panelHead.append(element(document, "h2", "nx-panel__title", text("integrations.trust.title", "Trust, TSA anchoring & landmarks")));
+    const body = element(document, "div", "nx-integrations__body");
+    const dl = element(document, "dl", "nx-session");
+    const field = (label, id) => {
+      const w = element(document, "div", null);
+      w.append(element(document, "dt", null, label));
+      const dd = element(document, "dd", "nx-data", "—");
+      dd.id = id;
+      w.append(dd);
+      dl.append(w);
+      return dd;
+    };
+    const tsaState = field(text("integrations.trust.tsa", "TSA RFC 3161"), "nx-trust-tsa");
+    const pendingCount = field(text("integrations.trust.pending", "Anchor failures (pending)"), "nx-trust-pending");
+    const lastAnchor = field(text("integrations.trust.last_anchor", "Last manual anchor"), "nx-trust-last-anchor");
+    const landmarkSummary = field(text("integrations.trust.landmarks", "Latest landmark"), "nx-trust-landmark");
+    const targetsHost = element(document, "div", "nx-integrations__targets");
+    const actionStatus = element(document, "p", "nx-field__help", "");
+    actionStatus.setAttribute("role", "status");
+    const actionsRow = element(document, "div", "nx-integrations__invite-row");
+    const refreshBtn = actionButton("refresh-trust", text("integrations.retry", "Refresh"), "secondary", () => void loadTrust());
+    actionsRow.append(refreshBtn);
+    if (isOwner || role === "Operator") {
+      const anchorBtn = actionButton("anchor-now", text("integrations.trust.anchor_now", "Anchor checkpoint now"), "primary", () => void triggerAnchor());
+      actionsRow.append(anchorBtn);
+    }
+    body.append(dl, targetsHost, actionsRow, actionStatus);
+    panel.append(panelHead, body);
+    return { root: panel, tsaState, pendingCount, lastAnchor, landmarkSummary, targetsHost, actionStatus };
+  }
+
+  async function loadTrust() {
+    const [anchorRes, lmRes] = await Promise.all([
+      typeof api.getAnchorStatus === "function" ? call(api.getAnchorStatus) : callGateway("/v1/anchor/status"),
+      typeof api.getLandmarkStatus === "function" ? call(api.getLandmarkStatus) : callGateway("/v1/landmarks/status"),
+    ]);
+    if (destroyed) return;
+    if (anchorRes?.ok && anchorRes.json) {
+      const a = anchorRes.json;
+      trust.tsaState.textContent = a.tsaConfigured ? text("integrations.trust.configured", "Configured") : text("integrations.trust.not_configured", "Not configured");
+      trust.pendingCount.textContent = String(a.anchorPendingTotal ?? 0);
+      if (a.lastAnchor) {
+        const when = a.lastAnchor.anchoredAt ? new Date(a.lastAnchor.anchoredAt * 1000).toLocaleString() : "";
+        trust.lastAnchor.textContent = a.lastAnchor.ok
+          ? `OK · tree ${a.lastAnchor.treeSize ?? "—"} · ${when}`
+          : `FAILED · ${a.lastAnchor.error ?? "error"} · ${when}`;
+      } else {
+        trust.lastAnchor.textContent = text("integrations.trust.none", "None yet");
+      }
+    }
+    if (lmRes?.ok && lmRes.json) {
+      const lm = lmRes.json;
+      const when = lm.last_published_at ? new Date(lm.last_published_at * 1000).toLocaleString() : "";
+      trust.landmarkSummary.textContent = lm.last_tree_size !== null && lm.last_tree_size !== undefined
+        ? `tree ${lm.last_tree_size} · every ${lm.interval_secs ?? "—"}s · ${when}`
+        : text("integrations.trust.no_landmark", "No landmark published yet");
+      trust.targetsHost.replaceChildren();
+      const targets = Array.isArray(lm.targets) ? lm.targets : [];
+      for (const target of targets) {
+        const badge = element(document, "span", "nx-badge", `${target.target}: ${target.ok ? "ok" : target.detail || "error"}`);
+        badge.dataset.tone = target.ok ? "ok" : "danger";
+        trust.targetsHost.append(badge);
+      }
+    }
+  }
+
+  async function triggerAnchor() {
+    trust.actionStatus.textContent = text("integrations.trust.anchoring", "Anchoring checkpoint to TSA...");
+    const res = typeof api.anchorCheckpoint === "function"
+      ? await call(api.anchorCheckpoint)
+      : await callGateway("/v1/anchor", { method: "POST" });
+    if (destroyed) return;
+    if (res?.ok && res.json) {
+      trust.actionStatus.textContent = `Verified · tree ${res.json.tree_size} · root ${String(res.json.root_hex ?? "").slice(0, 12)}…`;
+    } else if (res?.status === 503) {
+      trust.actionStatus.textContent = text("integrations.trust.unavailable", "TSA not configured (HTTP 503).");
+    } else if (res?.status === 404) {
+      trust.actionStatus.textContent = text("integrations.trust.empty_log", "No receipts to anchor yet (HTTP 404).");
+    } else {
+      trust.actionStatus.textContent = res?.status
+        ? `Anchor failed (HTTP ${res.status}): ${res.json?.detail ?? res.text ?? ""}`
+        : text("integrations.offline", "Offline");
+    }
+    void loadTrust();
   }
 
   function buildInviteForm(host) {
@@ -671,8 +863,24 @@ export function createIntegrations(options = {}) {
     access.keyKid.textContent = key?.kid || "—";
     access.keyFingerprint.textContent = key?.fingerprint || "—";
     access.keyScope.textContent = key?.scope || "—";
-    access.publicKey.hidden = !key?.publicKey;
-    access.publicKey.textContent = key?.publicKey ? `${text("admin.keys.public", "publicKey (hex)")}\n${key.publicKey}` : "";
+    const algs = Array.isArray(key?.signingAlgorithms) && key.signingAlgorithms.length > 0
+      ? key.signingAlgorithms.join(" + ")
+      : key
+        ? "ed25519"
+        : "—";
+    access.keyAlgorithms.textContent = key
+      ? `${algs}${key.doubleSignerActive ? " (double signer active)" : ""}`
+      : "—";
+    access.keyMlDsaId.textContent = key?.mlDsa65?.keyId || "—";
+    const parts = [];
+    if (key?.publicKey) {
+      parts.push(`${text("admin.keys.public", "publicKey (Ed25519 hex)")}\n${key.publicKey}`);
+    }
+    if (key?.mlDsa65?.publicKey) {
+      parts.push(`mlDsa65.publicKey (hex)\n${key.mlDsa65.publicKey}`);
+    }
+    access.publicKey.hidden = parts.length === 0;
+    access.publicKey.textContent = parts.join("\n\n");
   }
 
   function paintAccessState(state, { code = "" } = {}) {
@@ -831,24 +1039,26 @@ export function createIntegrations(options = {}) {
     if (active && !wasActive) {
       void loadHub();
       void loadAccess();
+      void loadApiKeys();
+      void loadTrust();
     }
   }
 
-  /** Re-loads the ACP Hub and the API access panels. */
+  /** Re-loads the ACP Hub, API access, API keys, and trust/anchoring panels. */
   async function refresh() {
     if (destroyed) return null;
-    await Promise.all([loadHub(), loadAccess()]);
+    await Promise.all([loadHub(), loadAccess(), loadApiKeys(), loadTrust()]);
     return lastMcp;
   }
 
-  root.append(head, mcp.root, hubPanel.root, access.root);
+  root.append(head, mcp.root, hubPanel.root, access.root, trust.root);
 
   return {
     element: root,
     refresh,
     setActive,
     /** The mounted panels, for the shell and the tests. */
-    panels: { mcp, hub: hubPanel, access },
+    panels: { mcp, hub: hubPanel, access, trust },
     /** The last answers, for the shell and the tests. */
     lastMcp: () => lastMcp,
     lastKey: () => lastKey,

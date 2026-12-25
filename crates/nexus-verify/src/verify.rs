@@ -513,6 +513,32 @@ pub fn verify_bundle(bundle: &Bundle) -> Verdict {
     verify_bundle_with_keys(bundle, bundle.key_directory.as_ref())
 }
 
+/// Returns true when `receipt` carries any post-quantum ML-DSA signature slot.
+fn receipt_has_mldsa_slot(receipt: &SignedReceipt) -> bool {
+    receipt
+        .signature_slots
+        .as_deref()
+        .unwrap_or(&[])
+        .iter()
+        .any(|slot| {
+            matches!(
+                slot.algorithm(),
+                Ok(nexus_acp::verify_policy::AlgorithmId::MlDsa44
+                    | nexus_acp::verify_policy::AlgorithmId::MlDsa65
+                    | nexus_acp::verify_policy::AlgorithmId::MlDsa87)
+            )
+        })
+}
+
+fn pq_unavailable_check() -> CheckResult {
+    CheckResult {
+        id: crate::verdict::CHECK_PQ_SIGNATURE,
+        status: CheckStatus::NotChecked,
+        code: Some(VerifyCode::MlDsaUnavailable),
+        detail: "receipt carries an ML-DSA post-quantum signature slot; this pure verifier checks Ed25519 only".to_owned(),
+    }
+}
+
 /// Verifies one bundle against `directory` (the CLI's `--keys` file, which
 /// overrides the bundle's own directory when given).
 #[must_use]
@@ -526,36 +552,13 @@ pub fn verify_bundle_with_keys(bundle: &Bundle, directory: Option<&KeyDirectory>
     let leaf = leaf_of(&bundle.receipt);
 
     // The verdict order is the check order (verdict::CHECK_IDS).
-    let checks = vec![
+    let has_mldsa = receipt_has_mldsa_slot(&bundle.receipt);
+    let mut checks = vec![
         match verify_receipt_strict(&bundle.receipt, None) {
-            Ok(()) => {
-                let has_mldsa = bundle
-                    .receipt
-                    .signature_slots
-                    .as_deref()
-                    .unwrap_or(&[])
-                    .iter()
-                    .any(|slot| {
-                        matches!(
-                            slot.algorithm(),
-                            Ok(nexus_acp::verify_policy::AlgorithmId::MlDsa44
-                                | nexus_acp::verify_policy::AlgorithmId::MlDsa65
-                                | nexus_acp::verify_policy::AlgorithmId::MlDsa87)
-                        )
-                    });
-                if has_mldsa {
-                    CheckResult::failed(
-                        CHECK_RECEIPT_SIGNATURE,
-                        VerifyCode::ReceiptSignatureInvalid,
-                        "receipt carries an ML-DSA signature slot, which is unavailable in the pure verifier (MlDsaUnavailable)",
-                    )
-                } else {
-                    CheckResult::ok(
-                        CHECK_RECEIPT_SIGNATURE,
-                        "the Ed25519 signature matches the public key embedded in the receipt",
-                    )
-                }
-            }
+            Ok(()) => CheckResult::ok(
+                CHECK_RECEIPT_SIGNATURE,
+                "the Ed25519 signature matches the public key embedded in the receipt",
+            ),
             Err(error) => CheckResult::failed(
                 CHECK_RECEIPT_SIGNATURE,
                 VerifyCode::ReceiptSignatureInvalid,
@@ -569,6 +572,9 @@ pub fn verify_bundle_with_keys(bundle: &Bundle, directory: Option<&KeyDirectory>
         key_directory_check(bundle, directory),
         redaction_check(bundle),
     ];
+    if has_mldsa {
+        checks.push(pq_unavailable_check());
+    }
 
     let status = |id: &str| {
         checks
@@ -586,6 +592,12 @@ pub fn verify_bundle_with_keys(bundle: &Bundle, directory: Option<&KeyDirectory>
     if status(CHECK_RECEIPT_SIGNATURE) == Some(CheckStatus::Ok) {
         proves.push(
             "The receipt is signed by the key it embeds: its hash, key id and signature agree."
+                .to_owned(),
+        );
+    }
+    if has_mldsa {
+        does_not_prove.push(
+            "That the ML-DSA post-quantum signature slot is valid: this pure verifier checks Ed25519 only (MlDsaUnavailable)."
                 .to_owned(),
         );
     }
@@ -898,7 +910,8 @@ pub fn verify_bundle_with_policy_and_cosignatures(
     };
     let (key_directory, issuer_trusted) = policy_issuer_check(bundle, policy);
     let (tsa_token, timestamped, gen_time) = policy_tsa_check(bundle, &root, policy);
-    let checks = vec![
+    let has_mldsa = receipt_has_mldsa_slot(&bundle.receipt);
+    let mut checks = vec![
         receipt_signature,
         chain_check(bundle),
         inclusion_check(bundle, &leaf, &root, &proof),
@@ -907,6 +920,9 @@ pub fn verify_bundle_with_policy_and_cosignatures(
         key_directory,
         redaction_check(bundle),
     ];
+    if has_mldsa {
+        checks.push(pq_unavailable_check());
+    }
 
     let failed = |id: &str| {
         checks
@@ -960,6 +976,12 @@ pub fn verify_bundle_with_policy_and_cosignatures(
     if status(CHECK_RECEIPT_SIGNATURE) == Some(CheckStatus::Ok) {
         proves.push(
             "The receipt is signed by the key it embeds: its hash, key id and signature agree."
+                .to_owned(),
+        );
+    }
+    if has_mldsa {
+        does_not_prove.push(
+            "That the ML-DSA post-quantum signature slot is valid: this pure verifier checks Ed25519 only (MlDsaUnavailable)."
                 .to_owned(),
         );
     }

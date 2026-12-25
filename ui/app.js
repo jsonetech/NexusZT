@@ -425,13 +425,40 @@ async function refreshAll() {
       $("m-cache-size").textContent = String(arb?.cache_size ?? "--");
       $("m-crypto-flags").textContent = `FIPS:${ov.config?.fips_enabled} PQC:${ov.config?.pqc_enabled}`;
       $("m-resp-cache").textContent = `${ov.response_cache_entries ?? 0} entries`;
+      if (ov.trust) {
+        if ($("m-tsa-status")) {
+          $("m-tsa-status").textContent = ov.trust.tsaConfigured ? "configured" : "not configured";
+        }
+        if ($("m-signing-algs")) {
+          const algs = Array.isArray(ov.trust.signingAlgorithms) ? ov.trust.signingAlgorithms.join(" + ") : "ed25519";
+          $("m-signing-algs").textContent = ov.trust.doubleSignerActive ? `${algs} (dual)` : algs;
+        }
+        if ($("m-landmark-status")) {
+          const lm = ov.trust.landmarks;
+          $("m-landmark-status").textContent =
+            lm && lm.last_tree_size !== null && lm.last_tree_size !== undefined
+              ? `tree ${lm.last_tree_size}`
+              : "none yet";
+        }
+        if ($("m-anchor-pending") && typeof ov.trust.anchorPendingTotal === "number") {
+          $("m-anchor-pending").textContent = String(ov.trust.anchorPendingTotal);
+        }
+      }
 
       const errs = errors.ok && errors.json ? errors.json : (ov.errors || { count: 0, recent_errors: [] });
       setPill($("err-rate-badge"), `${errs.count} errors`, errs.count > 0 ? "warn" : "ok");
       $("recent-errors-pre").textContent = errs.recent_errors?.length ? JSON.stringify(errs.recent_errors, null, 2) : "No errors recorded.";
       if ($("auth-banner")) $("auth-banner").hidden = true;
     } else {
-      setPill($("ready-pill"), `Auth: ${overview.status}`, "warn");
+      const label =
+        overview.status === 401
+          ? "Auth required (401)"
+          : overview.status === 403
+            ? "Forbidden (403)"
+            : overview.status >= 500
+              ? `Gateway error (${overview.status})`
+              : `HTTP ${overview.status || "offline"}`;
+      setPill($("ready-pill"), label, "warn");
       if ($("auth-banner")) $("auth-banner").hidden = overview.status !== 401;
     }
 
@@ -1597,19 +1624,41 @@ function wireEvents() {
 
   $("acp-review-refresh-btn")?.addEventListener("click", refreshReviewQueue);
 
+  $("hero-open-acp-btn")?.addEventListener("click", () => {
+    document.querySelector('[data-view="acp-hub"]')?.click();
+  });
+
   $("acp-verify-btn")?.addEventListener("click", async () => {
     const pre = $("acp-verify-out");
-    const raw = prompt("Signed receipt JSON to verify:");
-    if (!raw) return;
-    let signed;
+    if (pre) pre.textContent = "Fetching and verifying latest stored receipt...";
     try {
-      signed = JSON.parse(raw);
-    } catch {
-      if (pre) pre.textContent = "Invalid JSON: paste one signed receipt object.";
-      return;
+      const listRes = await gwRequest("/admin/acp/receipts");
+      if (!listRes?.ok) {
+        if (pre) pre.textContent = `HTTP ${listRes?.status ?? 0}: ${listRes?.text ?? "could not load receipts"}`;
+        return;
+      }
+      const items = Array.isArray(listRes.json?.receipts) ? listRes.json.receipts : [];
+      if (items.length === 0) {
+        if (pre) pre.textContent = "No stored receipts found in the log yet.";
+        return;
+      }
+      const latest = items[0];
+      const verifyBody = {
+        receipt: latest.receipt,
+        payloadSha256: latest.payloadSha256,
+        signatureHex: latest.signatureHex,
+        publicKeyHex: latest.publicKeyHex,
+        kid: latest.kid,
+        alg: latest.alg,
+      };
+      const res = await gwRequest("/admin/acp/receipts/verify", {
+        method: "POST",
+        body: JSON.stringify(verifyBody),
+      });
+      if (pre) pre.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
+    } catch (error) {
+      if (pre) pre.textContent = `Verification failed: ${error instanceof Error ? error.message : String(error)}`;
     }
-    const res = await gwRequest("/admin/acp/receipts/verify", { method: "POST", body: JSON.stringify(signed) });
-    if (pre) pre.textContent = res.json ? JSON.stringify(res.json, null, 2) : `HTTP ${res.status}: ${res.text}`;
   });
 
   document.querySelectorAll(".nav-btn").forEach((btn) => {

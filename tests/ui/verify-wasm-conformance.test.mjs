@@ -105,3 +105,8 @@ test("WASM: verification of the full conformance corpus is under 5 s", async () 
   );
   assert.ok(elapsedMs < 5000, `verification took ${elapsedMs.toFixed(1)} ms, budget is 5000 ms`);
 });
+
+test("verify.js REQUIRED_WASM_EXPORTS matches the conformance test exports", async () => {
+  const { REQUIRED_WASM_EXPORTS } = await import("../../ui/layout/verify.js");
+  assert.deepEqual([...REQUIRED_WASM_EXPORTS], REQUIRED_EXPORTS);
+});

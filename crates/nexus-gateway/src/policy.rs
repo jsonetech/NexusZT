@@ -202,6 +202,7 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     tenant_legacy("/v1/landmarks/standalone", ANY_ROLE),
     tenant_legacy("/v1/landmarks/{tree_size}", ANY_ROLE),
     tenant_legacy("/v1/anchor", SEAL_ROLES),
+    tenant_legacy("/v1/anchor/status", ANY_ROLE),
     machine(tenant_legacy("/v1/acp/receipt", SEAL_ROLES)),
     // Typed records: the tenant's active profile decides the schema, so the
     // request needs a session identity (the static token names no tenant).
@@ -210,6 +211,7 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     machine(tenant("/v1/records/corrections", SEAL_ROLES)),
     machine(tenant("/v1/records/salted-commitment", SEAL_ROLES)),
     machine(tenant("/v1/records/verify-commitment", ANY_ROLE)),
+    machine(tenant("/v1/records/salted-commitments", ANY_ROLE)),
     machine(tenant("/v1/records/batch", SEAL_ROLES)),
     tenant_legacy("/v1/chat/completions", ANY_ROLE),
     tenant_legacy("/v1/mcp", ANY_ROLE),

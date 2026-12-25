@@ -37,10 +37,12 @@ function element(document, tag, className, text) {
   return node;
 }
 
-/** Local date and time of one timestamp, or null when it is missing or invalid (§14). */
+/** Local date and time of one timestamp (ISO string, Unix ms, or Unix seconds), or null when invalid (§14). */
 export function formatWhen(ts) {
-  if (!ts) return null;
-  const date = new Date(ts);
+  if (ts === null || ts === undefined || ts === "") return null;
+  const numeric = typeof ts === "number" ? ts : /^\d+$/.test(String(ts)) ? Number(ts) : null;
+  const value = numeric !== null && Number.isFinite(numeric) && numeric > 0 && numeric < 1e12 ? numeric * 1000 : ts;
+  const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
   return {
     date: new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date),
@@ -313,7 +315,7 @@ export function createToday(options = {}) {
     if (destroyed) return null;
     if (!response?.ok) {
       const state =
-        response?.status === 404
+        response?.status === 404 || response?.status === 503
           ? "empty"
           : response?.status === 403
             ? "forbidden"

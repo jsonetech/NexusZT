@@ -138,6 +138,22 @@ fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// A persisted salted commitment row returned for audit inspection.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaltedCommitmentRecord {
+    /// Monotonic SQLite row id.
+    pub id: i64,
+    /// Lowercase hex 32-byte salt.
+    pub salt_hex: String,
+    /// Lowercase hex 32-byte SHA-256(salt || secret) commitment.
+    pub commitment_hex: String,
+    /// Optional linked receipt id.
+    pub receipt_id: Option<String>,
+    /// Creation timestamp in Unix milliseconds.
+    pub created_at_ms: i64,
+}
+
 /// A process-wide handle to one payload sidecar: clones share one SQLite
 /// connection behind a mutex.
 #[derive(Clone)]
@@ -167,6 +183,15 @@ impl SharedPayloadStore {
         receipt_id: Option<&str>,
     ) -> Result<(), PayloadError> {
         lock_unpoisoned(&self.inner).store_salted_commitment(commitment, receipt_id)
+    }
+
+    /// [`PayloadStore::list_salted_commitments`] on the shared connection.
+    pub fn list_salted_commitments(
+        &self,
+        receipt_id: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<SaltedCommitmentRecord>, PayloadError> {
+        lock_unpoisoned(&self.inner).list_salted_commitments(receipt_id, limit)
     }
 }
 
@@ -255,6 +280,45 @@ impl PayloadStore {
             ],
         )?;
         Ok(())
+    }
+
+    /// Lists persisted salted commitments newest-first, optionally filtered by `receipt_id`.
+    pub fn list_salted_commitments(
+        &self,
+        receipt_id: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<SaltedCommitmentRecord>, PayloadError> {
+        let clamped = limit.clamp(1, 200) as i64;
+        let map_row = |row: &rusqlite::Row<'_>| -> rusqlite::Result<SaltedCommitmentRecord> {
+            Ok(SaltedCommitmentRecord {
+                id: row.get(0)?,
+                salt_hex: row.get(1)?,
+                commitment_hex: row.get(2)?,
+                receipt_id: row.get(3)?,
+                created_at_ms: row.get(4)?,
+            })
+        };
+        let mut records = Vec::new();
+        if let Some(rid) = receipt_id {
+            let mut stmt = self.conn.prepare(
+                "SELECT id, salt_hex, commitment_hex, receipt_id, created_at_ms \
+                 FROM salted_commitments WHERE receipt_id = ?1 ORDER BY id DESC LIMIT ?2",
+            )?;
+            let rows = stmt.query_map(params![rid, clamped], map_row)?;
+            for row in rows {
+                records.push(row?);
+            }
+        } else {
+            let mut stmt = self.conn.prepare(
+                "SELECT id, salt_hex, commitment_hex, receipt_id, created_at_ms \
+                 FROM salted_commitments ORDER BY id DESC LIMIT ?1",
+            )?;
+            let rows = stmt.query_map(params![clamped], map_row)?;
+            for row in rows {
+                records.push(row?);
+            }
+        }
+        Ok(records)
     }
 
     /// Seals `canonical` (with `salt`) under the tenant data key, bound to

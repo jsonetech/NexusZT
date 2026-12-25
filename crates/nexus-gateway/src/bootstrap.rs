@@ -281,6 +281,50 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
     Ok(state)
 }
 
+/// Start the periodic MTC landmark scheduler when anchoring or transparency
+/// repositories are configured.
+///
+/// Shares one startup helper across both the console binary (`main.rs`) and
+/// the Windows service (`service.rs`).
+#[must_use]
+pub fn start_landmark_scheduler(
+    state: &AppState,
+    shutdown: tokio::sync::watch::Receiver<bool>,
+) -> Option<tokio::task::JoinHandle<()>> {
+    let anchor_cfg = state.config.acp.as_ref().map(|a| &a.anchor);
+    let anchor_enabled = anchor_cfg.is_some_and(|a| a.enabled);
+    let timeout_secs = anchor_cfg.map_or(10, |a| a.timeout_secs.max(1));
+    let interval_secs = anchor_cfg.map_or(60, |a| a.checkpoint_interval_secs.max(1));
+    let publishers = state
+        .config
+        .transparency
+        .as_ref()
+        .map(|cfg| {
+            crate::anchor::transparency::build_publishers(
+                cfg,
+                std::time::Duration::from_secs(timeout_secs),
+            )
+        })
+        .unwrap_or_default();
+
+    if !anchor_enabled && publishers.is_empty() {
+        return None;
+    }
+
+    tracing::info!(
+        interval_secs,
+        publishers = publishers.len(),
+        double_signer = state.double_signer.is_some(),
+        "starting periodic landmark scheduler"
+    );
+    Some(crate::landmark_scheduler::spawn_scheduler(
+        interval_secs,
+        state.double_signer.clone(),
+        Arc::new(publishers),
+        shutdown,
+    ))
+}
+
 /// Decode an even-length hex string into raw bytes.
 fn decode_hex_bytes(s: &str) -> anyhow::Result<Vec<u8>> {
     let trimmed = s.trim();

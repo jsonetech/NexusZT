@@ -70,6 +70,12 @@ export function receiptRow(entry, index = 0) {
     prevHash: String(receipt.prevHash ?? ""),
     kid: String(entry?.kid ?? receipt.kid ?? ""),
     alg: String(entry?.alg ?? receipt.alg ?? ""),
+    signingAlgorithms: Array.isArray(entry?.signingAlgorithms)
+      ? entry.signingAlgorithms.map((a) => String(a))
+      : entry?.alg || receipt.alg
+        ? [String(entry?.alg ?? receipt.alg).toLowerCase()]
+        : [],
+    signatureSlots: Array.isArray(entry?.signatureSlots) ? entry.signatureSlots : [],
     signature: String(entry?.signatureHex ?? ""),
     publicKey: String(entry?.publicKeyHex ?? ""),
     valid: entry?.valid === true,
