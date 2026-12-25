@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NexusZT Trust Policy v1",
+  "description": "Verifier-chosen trust policy for evidence bundle verification (nexuszt-evidence/1).",
+  "type": "object",
+  "required": ["policyVersion", "issuers", "tsaRoots"],
+  "properties": {
+    "policyVersion": {"type": "integer", "const": 1, "description": "Must be 1."},
+    "issuers": {
+      "type": "array",
+      "description": "Trusted signing-key issuers. Trust comes exclusively from this list.",
+      "items": {
+        "type": "object",
+        "required": ["kid", "publicKey"],
+        "properties": {
+          "kid": {"type": "string", "pattern": "^[0-9a-f]{16}$"},
+          "publicKey": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        }
+      }
+    },
+    "tsaRoots": {
+      "type": "array",
+      "description": "Trusted TSA root certificates (DER hex). Trust comes exclusively from this list.",
+      "items": {"type": "string"}
+    },
+    "witnesses": {
+      "type": "array",
+      "description": "Verifier-chosen witnesses for quorum validation.",
+      "items": {
+        "type": "object",
+        "required": ["name", "operator", "vkey"],
+        "properties": {
+          "name": {"type": "string"},
+          "operator": {"type": "string"},
+          "vkey": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Ed25519 verification key, lowercase hex."}
+        }
+      }
+    },
+    "require": {
+      "type": "object",
+      "properties": {
+        "issuer": {"type": "boolean"},
+        "timestamp": {"type": "boolean"},
+        "witnessQuorum": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

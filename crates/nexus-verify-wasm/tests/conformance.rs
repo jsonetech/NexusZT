@@ -107,7 +107,7 @@ fn every_vector_is_byte_identical_between_library_and_wasm_binding() {
     let text = std::fs::read_to_string(corpus_path()).expect("read corpus");
     let corpus: Corpus = serde_json::from_str(&text).expect("parse corpus");
     assert_eq!(corpus.format, "nexus-verify-conformance/1");
-    assert_eq!(corpus.vectors.len(), 38, "the full committed corpus");
+    assert_eq!(corpus.vectors.len(), 59, "the full committed corpus");
 
     let expected_text = std::fs::read_to_string(expected_path()).expect("read expectation file");
     let expected: BTreeMap<String, String> =

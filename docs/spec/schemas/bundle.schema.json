@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NexusZT Evidence Bundle v1",
+  "description": "Self-contained verifiable evidence bundle for one receipt log entry (nexuszt-evidence/1).",
+  "type": "object",
+  "required": ["receipt", "leafIndex", "treeSize", "root", "inclusionProof"],
+  "properties": {
+    "receipt": {
+      "type": "object",
+      "description": "The signed receipt, canonical-serializable.",
+      "required": ["kind", "payloadSha256", "signature", "kid", "publicKeyHex", "alg"],
+      "properties": {
+        "kind": {"type": "integer", "description": "Receipt kind (e.g. 7 = DomainAttestation)."},
+        "payloadSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Lowercase hex SHA-256 of canonical receipt bytes."},
+        "signature": {"type": "string", "pattern": "^[0-9a-f]{128}$", "description": "Lowercase hex Ed25519 signature."},
+        "kid": {"type": "string", "pattern": "^[0-9a-f]{16}$", "description": "Lowercase hex first 8 bytes of SHA-256(public key)."},
+        "publicKeyHex": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Lowercase hex 32-byte Ed25519 public key."},
+        "alg": {"type": "string", "const": "Ed25519"}
+      },
+      "additionalProperties": true
+    },
+    "leafIndex": {"type": "integer", "minimum": 0, "description": "Position of the receipt in the Merkle tree."},
+    "treeSize": {"type": "integer", "minimum": 1, "description": "Total number of leaves in the Merkle tree."},
+    "root": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Merkle root hash, lowercase hex."},
+    "inclusionProof": {
+      "type": "array",
+      "description": "Sibling hashes bottom to top, lowercase hex.",
+      "items": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+    },
+    "expectedPrevHash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "tsaToken": {"type": "string", "description": "Base64-encoded TSA timestamp token over root.bin."},
+    "tsaRoots": {
+      "type": "array",
+      "description": "Declared trusted TSA roots (DER hex) — never trusted without a policy.",
+      "items": {"type": "string"}
+    },
+    "keyDirectory": {
+      "type": "array",
+      "description": "Declared trusted signing keys — never trusted without a policy.",
+      "items": {
+        "type": "object",
+        "required": ["kid", "publicKey"],
+        "properties": {
+          "kid": {"type": "string", "pattern": "^[0-9a-f]{16}$"},
+          "publicKey": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        }
+      }
+    },
+    "payload": {"type": "object"},
+    "redaction": {"type": "object"}
+  },
+  "additionalProperties": false
+}

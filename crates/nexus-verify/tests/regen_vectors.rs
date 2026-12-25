@@ -24,9 +24,10 @@ use ed25519_dalek::{Signer as _, SigningKey};
 use nexus_acp::merkle::{inclusion_proof, leaf_hash, merkle_root};
 use nexus_acp::policy::Decision;
 use nexus_acp::receipt::{
-    build_v1_1, build_v1_2, compute_kid, decode_hex, encode_hex, sha256_hex, sign_with_spi,
-    DecidedBy, ReceiptBuildInput, ReceiptKind, ReceiptV12BuildInput, SignedReceipt,
-    GENESIS_PREV_HASH,
+    build_v1_1, build_v1_2, canonical_strict, canonical_strict_str, compute_kid, decode_hex,
+    domain_separated_bytes, encode_hex, sha256_hex, sign_with_spi, DecidedBy, ReceiptBuildInput,
+    ReceiptError, ReceiptKind, ReceiptV12BuildInput, SignedReceipt, GENESIS_PREV_HASH,
+    MAX_CANONICAL_DEPTH,
 };
 use nexus_acp::spi::{ReceiptSigner, SignError, TurnCounters};
 use nexus_acp::Verdict;
@@ -168,6 +169,54 @@ fn single_bundle(signed: SignedReceipt, expected_prev_hash: Option<String>) -> B
     }
 }
 
+/// Nested single-element arrays wrapping the integer `1`, for depth tests.
+fn nested_arrays(count: usize) -> Value {
+    let mut value = json!(1);
+    for _ in 0..count {
+        value = json!([value]);
+    }
+    value
+}
+
+/// Re-signs a copy of `signed` after `edit` changes its receipt payload and
+/// wraps it in a single-leaf bundle.
+///
+/// When the envelope itself exceeds `MAX_CANONICAL_DEPTH`, the leaf cannot be
+/// canonicalized: the bundle carries placeholder tree data so the verifier
+/// reports the depth failure in its inclusion and checkpoint checks.
+fn edited_bundle<F>(signed: &SignedReceipt, edit: F) -> Bundle
+where
+    F: FnOnce(&mut Value),
+{
+    let signer = signer(SEED);
+    let mut edited = signed.clone();
+    edit(&mut edited.receipt);
+    let bytes = domain_separated_bytes(&edited.receipt).expect("canonical receipt");
+    edited.signature_hex = encode_hex(&signer.sign(&bytes).expect("sign"));
+    edited.payload_sha256 =
+        sha256_hex(&canonical_strict(&edited.receipt).expect("payload canonical"));
+    let prev_hash = edited.receipt["prevHash"]
+        .as_str()
+        .expect("prevHash")
+        .to_owned();
+    let root = leaf_hash(&serde_json::to_value(&edited).expect("envelope"))
+        .map(|leaf| encode_hex(&merkle_root(&[leaf])))
+        .unwrap_or_else(|_| "00".repeat(32));
+    Bundle {
+        receipt: edited,
+        leaf_index: 0,
+        tree_size: 1,
+        root,
+        inclusion_proof: Vec::new(),
+        expected_prev_hash: Some(prev_hash),
+        tsa_token: None,
+        tsa_roots: Vec::new(),
+        key_directory: None,
+        payload: None,
+        redaction: None,
+    }
+}
+
 /// The directory entry of one signer's key.
 fn entry(signer: &SeedSigner, label: &str) -> KeyEntry {
     let public = signer.public_key_bytes();
@@ -244,7 +293,7 @@ struct Vector {
     class: &'static str,
     description: &'static str,
     bundle: Option<Bundle>,
-    raw: Option<&'static str>,
+    raw: Option<String>,
     expected: Expected,
 }
 
@@ -271,14 +320,14 @@ fn raw_vector(
     name: &'static str,
     class: &'static str,
     description: &'static str,
-    raw: &'static str,
+    raw: impl Into<String>,
 ) -> Vector {
     Vector {
         name,
         class,
         description,
         bundle: None,
-        raw: Some(raw),
+        raw: Some(raw.into()),
         expected: expect_malformed(),
     }
 }
@@ -854,7 +903,201 @@ fn all_vectors() -> Vec<Vector> {
         ),
     ));
 
+    // ---- tree shapes and boundary indices (D1)
+    for (name, count, index) in [
+        ("tree_1_index_0", 1, 0),
+        ("tree_2_index_0", 2, 0),
+        ("tree_2_index_1", 2, 1),
+        ("tree_3_index_0", 3, 0),
+        ("tree_3_index_1", 3, 1),
+        ("tree_3_index_2", 3, 2),
+        ("tree_7_index_0", 7, 0),
+        ("tree_7_index_6", 7, 6),
+        ("tree_8_index_0", 8, 0),
+        ("tree_8_index_7", 8, 7),
+    ] {
+        vectors.push(vector(
+            name,
+            "tree_shape",
+            "RFC 9162 tree shape with a valid inclusion proof at a boundary index.",
+            bundle(count, index),
+            expect(true, BASE),
+        ));
+    }
+    let mut index_at_size = base.clone();
+    index_at_size.leaf_index = CHAIN as u64;
+    vectors.push(vector(
+        "leaf_index_equals_tree_size",
+        "boundary_index",
+        "The declared leaf index equals treeSize: no such leaf exists in the tree.",
+        index_at_size,
+        expect(
+            false,
+            with(&[(2, CheckStatus::Failed), (3, CheckStatus::Failed)]),
+        ),
+    ));
+    let mut index_past_size = base.clone();
+    index_past_size.leaf_index = CHAIN as u64 + 1;
+    vectors.push(vector(
+        "leaf_index_past_tree_size",
+        "boundary_index",
+        "The declared leaf index is beyond treeSize: the proof walk cannot start.",
+        index_past_size,
+        expect(
+            false,
+            with(&[(2, CheckStatus::Failed), (3, CheckStatus::Failed)]),
+        ),
+    ));
+    let mut size_zero = base.clone();
+    size_zero.tree_size = 0;
+    vectors.push(vector(
+        "tree_size_zero",
+        "boundary_index",
+        "treeSize is zero: no checkpoint commits to any leaf.",
+        size_zero,
+        expect(
+            false,
+            with(&[(2, CheckStatus::Failed), (3, CheckStatus::Failed)]),
+        ),
+    ));
+
+    // ---- canonical strict boundaries and Unicode (D1)
+    // The corpus itself is parsed as a JSON Value with serde_json's 128-level
+    // recursion limit and adds six wrapper levels above the receipt payload,
+    // so the deepest representable corpus vector is 120 nested arrays. The
+    // exact MAX_CANONICAL_DEPTH=128 / 129 boundary is asserted directly against
+    // canonical_strict_str in `canonical_strict_raw_rules_are_deterministic`.
+    vectors.push(vector(
+        "canonical_deep_nesting_ok",
+        "canonical",
+        "Deep non-float nesting (120 nested arrays) signs and hashes canonically.",
+        edited_bundle(&base.receipt, |payload| {
+            payload["deep"] = nested_arrays(120);
+        }),
+        expect(true, BASE),
+    ));
+    let deep_raw = format!(
+        r#"{{"receipt":{{"receipt":{{"v":"1.2","deep":{}1{}}},"payloadSha256":"00","signatureHex":"00","publicKeyHex":"00","kid":"00","alg":"Ed25519"}},"leafIndex":0,"treeSize":1,"root":"00","inclusionProof":[]}}"#,
+        "[".repeat(127),
+        "]".repeat(127),
+    );
+    vectors.push(raw_vector(
+        "raw_canonical_depth_129_rejected",
+        "canonical",
+        "Raw bundle whose receipt reaches canonical depth 129 of the envelope (MAX_CANONICAL_DEPTH is 128): parsed input is refused.",
+        deep_raw,
+    ));
+    vectors.push(vector(
+        "valid_unicode_escaping",
+        "canonical",
+        "Non-ASCII UTF-8 keys and values, quotes, backslashes and control characters canonicalize verbatim/escaped.",
+        edited_bundle(&base.receipt, |payload| {
+            payload["-clé"] = json!("café \"Ω\" 中文\n\t\u{0001} \\");
+        }),
+        expect(true, BASE),
+    ));
+    vectors.push(raw_vector(
+        "raw_duplicate_bundle_key",
+        "canonical",
+        "A raw bundle JSON text repeats the leafIndex key: duplicate keys are rejected.",
+        r#"{"receipt": "nope", "leafIndex": 0, "leafIndex": 1, "treeSize": 1, "root": "00", "inclusionProof": []}"#,
+    ));
+    vectors.push(raw_vector(
+        "raw_unescaped_control_char",
+        "canonical",
+        "A raw JSON string carries an unescaped control character: the parser refuses it.",
+        "{\"root\": \"a\nb\"}",
+    ));
+
+    // ---- unknown algorithm and version (D1 evolution rules)
+    let mut unknown_envelope_alg = base.clone();
+    unknown_envelope_alg.receipt.alg = "Ed25519ph".to_owned();
+    vectors.push(vector(
+        "unknown_envelope_alg",
+        "unknown_algorithm",
+        "The envelope declares an algorithm other than Ed25519: the verifier rejects it.",
+        unknown_envelope_alg,
+        expect(
+            false,
+            with(&[
+                (0, CheckStatus::Failed),
+                (2, CheckStatus::Failed),
+                (3, CheckStatus::Failed),
+            ]),
+        ),
+    ));
+    vectors.push(vector(
+        "unknown_receipt_alg",
+        "unknown_algorithm",
+        "The signed receipt declares an algorithm other than Ed25519, even with a valid Ed25519 signature over its canonical bytes.",
+        edited_bundle(&base.receipt, |payload| {
+            payload["alg"] = json!("ML-DSA-65");
+        }),
+        expect(false, with(&[(0, CheckStatus::Failed)])),
+    ));
+    // Sign the v1.2 canonical bytes, then declare an unknown version: the
+    // verifier refuses to select a domain for "1.3".
+    let mut unknown_version = base.receipt.clone();
+    unknown_version.receipt["v"] = json!("1.3");
+    let v1_2_bytes = domain_separated_bytes(&base.receipt.receipt).expect("v1.2 domain bytes");
+    unknown_version.signature_hex = encode_hex(&main.sign(&v1_2_bytes).expect("sign"));
+    vectors.push(vector(
+        "unknown_receipt_version",
+        "unknown_version",
+        "The signed receipt declares an unknown version: the verifier refuses to select a signing domain.",
+        single_bundle(
+            unknown_version,
+            Some(base.receipt.receipt["prevHash"].as_str().expect("prevHash").to_owned()),
+        ),
+        expect(false, with(&[(0, CheckStatus::Failed)])),
+    ));
+
     vectors
+}
+
+#[test]
+fn canonical_strict_raw_rules_are_deterministic() {
+    assert_eq!(
+        canonical_strict_str(r#"{"b": 1, "a": [2, {"d": 3, "c": 4}]}"#).expect("canonical"),
+        br#"{"a":[2,{"c":4,"d":3}],"b":1}"#
+    );
+    assert!(matches!(
+        canonical_strict_str(r#"{"a": 1, "a": 2}"#).unwrap_err(),
+        ReceiptError::DuplicateKey(key) if key == "a"
+    ));
+    assert!(matches!(
+        canonical_strict(&json!({"a": 1.5})).unwrap_err(),
+        ReceiptError::FloatForbidden
+    ));
+    // at_limit: 126 nested arrays — within the 128 limit of canonical_strict.
+    // Built programmatically to bypass serde_json's own parse depth limit,
+    // which would reject 127+ arrays before canonical_strict can check them.
+    let at_limit: Value = {
+        let mut v = json!(1);
+        for _ in 0..126 {
+            v = json!([v]);
+        }
+        v
+    };
+    assert!(canonical_strict(&at_limit).is_ok());
+    // past_limit: 129 nested arrays — past the 128 limit.
+    let past_limit: Value = {
+        let mut v = json!(1);
+        for _ in 0..129 {
+            v = json!([v]);
+        }
+        v
+    };
+    assert!(matches!(
+        canonical_strict(&past_limit).unwrap_err(),
+        ReceiptError::NestingTooDeep { limit } if limit == MAX_CANONICAL_DEPTH
+    ));
+    let escaped =
+        canonical_strict_str(r#"{"-clé": "café \"Ω\" 中文\n\t\u0001 \\"}"#).expect("escaping");
+    assert_eq!(
+        escaped,
+        "{\"-clé\":\"café \\\"Ω\\\" 中文\\n\\t\\u0001 \\\\\"}".as_bytes()
+    );
 }
 
 #[test]
@@ -884,7 +1127,7 @@ fn regenerate_the_conformance_corpus() {
             }
             (None, None) => {
                 assert!(
-                    Bundle::from_json(vector.raw.expect("raw vector")).is_err(),
+                    Bundle::from_json(&vector.raw.clone().expect("raw vector")).is_err(),
                     "{}: must not parse",
                     vector.name
                 );
@@ -908,7 +1151,7 @@ fn regenerate_the_conformance_corpus() {
                 serde_json::to_value(bundle).expect("bundle"),
             );
         }
-        if let Some(raw) = vector.raw {
+        if let Some(raw) = &vector.raw {
             object.insert("raw".to_owned(), json!(raw));
         }
         let checks: BTreeMap<String, String> = vector

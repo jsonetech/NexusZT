@@ -2576,6 +2576,1473 @@
           "tsa_token": "not_present"
         }
       }
+    },
+    {
+      "name": "tree_1_index_0",
+      "class": "tree_shape",
+      "description": "RFC 9162 tree shape with a valid inclusion proof at a boundary index.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.2",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "Ed25519",
+            "sessionId": "conformance",
+            "toolCallId": "call-0",
+            "seq": 0,
+            "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "8782bd00d40df880b54dadc2f63359462ee89d1ac503d4fc8279515d37d42474",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only"
+          },
+          "payloadSha256": "b52da65fbc93ebc14a09449ae5eab22025c032afb39fb04527894cd203d3afa0",
+          "signatureHex": "c0f7270a2c0d6ae59ae7396f29befb7b97dba1cfa2d88a6abaea3b939e4a77bc18fdc664f9590a05fc2b4d57106f390d9902824797b7a6fa6b1e361b1a9e2207",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519"
+        },
+        "leafIndex": 0,
+        "treeSize": 1,
+        "root": "3bc669cf46e0de67e1ce18c4105b3734472dee416728177a061b4a2e053c4118",
+        "inclusionProof": [],
+        "expectedPrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": true,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "ok",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "ok",
+          "payload_redaction": "not_present",
+          "receipt_signature": "ok",
+          "tsa_token": "not_present"
+        }
+      }
+    },
+    {
+      "name": "tree_2_index_0",
+      "class": "tree_shape",
+      "description": "RFC 9162 tree shape with a valid inclusion proof at a boundary index.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.2",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "Ed25519",
+            "sessionId": "conformance",
+            "toolCallId": "call-0",
+            "seq": 0,
+            "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "8782bd00d40df880b54dadc2f63359462ee89d1ac503d4fc8279515d37d42474",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only"
+          },
+          "payloadSha256": "b52da65fbc93ebc14a09449ae5eab22025c032afb39fb04527894cd203d3afa0",
+          "signatureHex": "c0f7270a2c0d6ae59ae7396f29befb7b97dba1cfa2d88a6abaea3b939e4a77bc18fdc664f9590a05fc2b4d57106f390d9902824797b7a6fa6b1e361b1a9e2207",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519"
+        },
+        "leafIndex": 0,
+        "treeSize": 2,
+        "root": "32f8594d5f47a4d2a4831043d8e2fb0997d3c88a1809f3ffd6f6b60c0fb28850",
+        "inclusionProof": [
+          "049f858d28ec0109aa7ff340127922a9de1741b670e03b57d894d36f17371d9e"
+        ],
+        "expectedPrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": true,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "ok",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "ok",
+          "payload_redaction": "not_present",
+          "receipt_signature": "ok",
+          "tsa_token": "not_present"
+        }
+      }
+    },
+    {
+      "name": "tree_2_index_1",
+      "class": "tree_shape",
+      "description": "RFC 9162 tree shape with a valid inclusion proof at a boundary index.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.2",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "Ed25519",
+            "sessionId": "conformance",
+            "toolCallId": "call-1",
+            "seq": 1,
+            "prevHash": "b52da65fbc93ebc14a09449ae5eab22025c032afb39fb04527894cd203d3afa0",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "d39890756811436e87fd432b84c4ccf1400a6f9e26129316434a2d73a00d2bc3",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only"
+          },
+          "payloadSha256": "9e7de45944d65ede18d755dcde163473ac4c2e091c60f741a42d7b6aef10b33f",
+          "signatureHex": "9fbe425eb84e6aae22b23057f454386efdfe490333d05b1f25f36f7857561f23f3e875cf1bcbd4deb0f8c2065323ad17b7ec4b1ae0da480ff2b0ac75f4769002",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519"
+        },
+        "leafIndex": 1,
+        "treeSize": 2,
+        "root": "32f8594d5f47a4d2a4831043d8e2fb0997d3c88a1809f3ffd6f6b60c0fb28850",
+        "inclusionProof": [
+          "3bc669cf46e0de67e1ce18c4105b3734472dee416728177a061b4a2e053c4118"
+        ],
+        "expectedPrevHash": "b52da65fbc93ebc14a09449ae5eab22025c032afb39fb04527894cd203d3afa0",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": true,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "ok",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "ok",
+          "payload_redaction": "not_present",
+          "receipt_signature": "ok",
+          "tsa_token": "not_present"
+        }
+      }
+    },
+    {
+      "name": "tree_3_index_0",
+      "class": "tree_shape",
+      "description": "RFC 9162 tree shape with a valid inclusion proof at a boundary index.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.2",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "Ed25519",
+            "sessionId": "conformance",
+            "toolCallId": "call-0",
+            "seq": 0,
+            "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "8782bd00d40df880b54dadc2f63359462ee89d1ac503d4fc8279515d37d42474",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only"
+          },
+          "payloadSha256": "b52da65fbc93ebc14a09449ae5eab22025c032afb39fb04527894cd203d3afa0",
+          "signatureHex": "c0f7270a2c0d6ae59ae7396f29befb7b97dba1cfa2d88a6abaea3b939e4a77bc18fdc664f9590a05fc2b4d57106f390d9902824797b7a6fa6b1e361b1a9e2207",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519"
+        },
+        "leafIndex": 0,
+        "treeSize": 3,
+        "root": "a51a44c4c04c60c2c5951eb953f6b6f608646f53c8b5ed7c600d52ff980c140a",
+        "inclusionProof": [
+          "049f858d28ec0109aa7ff340127922a9de1741b670e03b57d894d36f17371d9e",
+          "71000e706997821b82360ffaa6046bf17a2a188e914bade2c30f8dece822ace3"
+        ],
+        "expectedPrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": true,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "ok",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "ok",
+          "payload_redaction": "not_present",
+          "receipt_signature": "ok",
+          "tsa_token": "not_present"
+        }
+      }
+    },
+    {
+      "name": "tree_3_index_1",
+      "class": "tree_shape",
+      "description": "RFC 9162 tree shape with a valid inclusion proof at a boundary index.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.2",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "Ed25519",
+            "sessionId": "conformance",
+            "toolCallId": "call-1",
+            "seq": 1,
+            "prevHash": "b52da65fbc93ebc14a09449ae5eab22025c032afb39fb04527894cd203d3afa0",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "d39890756811436e87fd432b84c4ccf1400a6f9e26129316434a2d73a00d2bc3",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only"
+          },
+          "payloadSha256": "9e7de45944d65ede18d755dcde163473ac4c2e091c60f741a42d7b6aef10b33f",
+          "signatureHex": "9fbe425eb84e6aae22b23057f454386efdfe490333d05b1f25f36f7857561f23f3e875cf1bcbd4deb0f8c2065323ad17b7ec4b1ae0da480ff2b0ac75f4769002",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519"
+        },
+        "leafIndex": 1,
+        "treeSize": 3,
+        "root": "a51a44c4c04c60c2c5951eb953f6b6f608646f53c8b5ed7c600d52ff980c140a",
+        "inclusionProof": [
+          "3bc669cf46e0de67e1ce18c4105b3734472dee416728177a061b4a2e053c4118",
+          "71000e706997821b82360ffaa6046bf17a2a188e914bade2c30f8dece822ace3"
+        ],
+        "expectedPrevHash": "b52da65fbc93ebc14a09449ae5eab22025c032afb39fb04527894cd203d3afa0",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": true,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "ok",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "ok",
+          "payload_redaction": "not_present",
+          "receipt_signature": "ok",
+          "tsa_token": "not_present"
+        }
+      }
+    },
+    {
+      "name": "tree_3_index_2",
+      "class": "tree_shape",
+      "description": "RFC 9162 tree shape with a valid inclusion proof at a boundary index.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.2",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "Ed25519",
+            "sessionId": "conformance",
+            "toolCallId": "call-2",
+            "seq": 2,
+            "prevHash": "9e7de45944d65ede18d755dcde163473ac4c2e091c60f741a42d7b6aef10b33f",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "28ab149390edcb4fe2ac398d6c764271150b2afae6b58337e8ec3f3bd131202b",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only"
+          },
+          "payloadSha256": "2cc04f523b151bec9535f58492441e28157c4d27bb41212db04617cab914cfbd",
+          "signatureHex": "925502fb6073124fb3a89164545aaf61dbaa664827a595998efeed19ebb541a7f12c61fa1a01cf49e189d26289e8fa5602d47a8d27fa2d0621046d0f2c9bdd0f",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519"
+        },
+        "leafIndex": 2,
+        "treeSize": 3,
+        "root": "a51a44c4c04c60c2c5951eb953f6b6f608646f53c8b5ed7c600d52ff980c140a",
+        "inclusionProof": [
+          "32f8594d5f47a4d2a4831043d8e2fb0997d3c88a1809f3ffd6f6b60c0fb28850"
+        ],
+        "expectedPrevHash": "9e7de45944d65ede18d755dcde163473ac4c2e091c60f741a42d7b6aef10b33f",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": true,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "ok",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "ok",
+          "payload_redaction": "not_present",
+          "receipt_signature": "ok",
+          "tsa_token": "not_present"
+        }
+      }
+    },
+    {
+      "name": "tree_7_index_0",
+      "class": "tree_shape",
+      "description": "RFC 9162 tree shape with a valid inclusion proof at a boundary index.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.2",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "Ed25519",
+            "sessionId": "conformance",
+            "toolCallId": "call-0",
+            "seq": 0,
+            "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "8782bd00d40df880b54dadc2f63359462ee89d1ac503d4fc8279515d37d42474",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only"
+          },
+          "payloadSha256": "b52da65fbc93ebc14a09449ae5eab22025c032afb39fb04527894cd203d3afa0",
+          "signatureHex": "c0f7270a2c0d6ae59ae7396f29befb7b97dba1cfa2d88a6abaea3b939e4a77bc18fdc664f9590a05fc2b4d57106f390d9902824797b7a6fa6b1e361b1a9e2207",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519"
+        },
+        "leafIndex": 0,
+        "treeSize": 7,
+        "root": "098882530738899ece9eb487dfc4362e861b08880c21de5929d9c716bfb73422",
+        "inclusionProof": [
+          "049f858d28ec0109aa7ff340127922a9de1741b670e03b57d894d36f17371d9e",
+          "286ef92f67620a9a5da4dd999c2487d6b5ef18e214d6bb12c6312ba290227468",
+          "63473b1fb28f307132d16fd6044a866d1bd48af65705c5826ffc3200de5d44b8"
+        ],
+        "expectedPrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": true,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "ok",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "ok",
+          "payload_redaction": "not_present",
+          "receipt_signature": "ok",
+          "tsa_token": "not_present"
+        }
+      }
+    },
+    {
+      "name": "tree_7_index_6",
+      "class": "tree_shape",
+      "description": "RFC 9162 tree shape with a valid inclusion proof at a boundary index.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.2",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "Ed25519",
+            "sessionId": "conformance",
+            "toolCallId": "call-6",
+            "seq": 6,
+            "prevHash": "8ac37af9e838d7d348d72e7f4c6d3e09c2b5937e2846f22f6aa75647a6131149",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "36906d56f8a34527b2392d8ce6978742391421de1003b180f0d992bb614dc6be",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only"
+          },
+          "payloadSha256": "fd58ffc484b3aa4f8fceaf7a70153a8b1d16549be3d2226494335b2d0f3232fb",
+          "signatureHex": "c56852dd666cfb97fd88bfe40b50dbe2fc4735f84b72b395d2aaf74483ea777d829ba5776f4644d0fc789210af54493af4151833b447e1ec150c6e20758d5f06",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519"
+        },
+        "leafIndex": 6,
+        "treeSize": 7,
+        "root": "098882530738899ece9eb487dfc4362e861b08880c21de5929d9c716bfb73422",
+        "inclusionProof": [
+          "124c4d55ec0ef70961a80eeedba5f67bdc38cd747dd085de82f0e8c2e3be1199",
+          "7a1bbdad461e33013ab4e5c9deb09126cf5b22202d7cc7e8af1e3d5f2d52f31a"
+        ],
+        "expectedPrevHash": "8ac37af9e838d7d348d72e7f4c6d3e09c2b5937e2846f22f6aa75647a6131149",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": true,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "ok",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "ok",
+          "payload_redaction": "not_present",
+          "receipt_signature": "ok",
+          "tsa_token": "not_present"
+        }
+      }
+    },
+    {
+      "name": "tree_8_index_0",
+      "class": "tree_shape",
+      "description": "RFC 9162 tree shape with a valid inclusion proof at a boundary index.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.2",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "Ed25519",
+            "sessionId": "conformance",
+            "toolCallId": "call-0",
+            "seq": 0,
+            "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "8782bd00d40df880b54dadc2f63359462ee89d1ac503d4fc8279515d37d42474",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only"
+          },
+          "payloadSha256": "b52da65fbc93ebc14a09449ae5eab22025c032afb39fb04527894cd203d3afa0",
+          "signatureHex": "c0f7270a2c0d6ae59ae7396f29befb7b97dba1cfa2d88a6abaea3b939e4a77bc18fdc664f9590a05fc2b4d57106f390d9902824797b7a6fa6b1e361b1a9e2207",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519"
+        },
+        "leafIndex": 0,
+        "treeSize": 8,
+        "root": "f0aff71108973fd9783b33d7a4e51158633123e2edd718979e1b8640f603f8d6",
+        "inclusionProof": [
+          "049f858d28ec0109aa7ff340127922a9de1741b670e03b57d894d36f17371d9e",
+          "286ef92f67620a9a5da4dd999c2487d6b5ef18e214d6bb12c6312ba290227468",
+          "932a3d58597b5000be9e75fe2567f79b01973a65ac9f3ccbf92a7ea0ea5b99bd"
+        ],
+        "expectedPrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": true,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "ok",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "ok",
+          "payload_redaction": "not_present",
+          "receipt_signature": "ok",
+          "tsa_token": "not_present"
+        }
+      }
+    },
+    {
+      "name": "tree_8_index_7",
+      "class": "tree_shape",
+      "description": "RFC 9162 tree shape with a valid inclusion proof at a boundary index.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.2",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "Ed25519",
+            "sessionId": "conformance",
+            "toolCallId": "call-7",
+            "seq": 7,
+            "prevHash": "fd58ffc484b3aa4f8fceaf7a70153a8b1d16549be3d2226494335b2d0f3232fb",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "6b6183a8972083e8217c8aff4886e6cb4b20203091f313fb0614b23eb10f85ca",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only"
+          },
+          "payloadSha256": "17dadfccf09523be25a8855802df07006bbdebb9537ce8d07ca6afe2f274f5e9",
+          "signatureHex": "84ca00c55b987937ef4071ea0e48a287c9ab31e0be1bc4c91205610c81a3fedab9a061808028e827a090e9a417d4e9fb1bd3fe2f43da826decef30b0df99a00d",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519"
+        },
+        "leafIndex": 7,
+        "treeSize": 8,
+        "root": "f0aff71108973fd9783b33d7a4e51158633123e2edd718979e1b8640f603f8d6",
+        "inclusionProof": [
+          "bcd9c17cfe41505b3d837219bd7bcc133b0747e9c13250ff8eab892783fbeacf",
+          "124c4d55ec0ef70961a80eeedba5f67bdc38cd747dd085de82f0e8c2e3be1199",
+          "7a1bbdad461e33013ab4e5c9deb09126cf5b22202d7cc7e8af1e3d5f2d52f31a"
+        ],
+        "expectedPrevHash": "fd58ffc484b3aa4f8fceaf7a70153a8b1d16549be3d2226494335b2d0f3232fb",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": true,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "ok",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "ok",
+          "payload_redaction": "not_present",
+          "receipt_signature": "ok",
+          "tsa_token": "not_present"
+        }
+      }
+    },
+    {
+      "name": "leaf_index_equals_tree_size",
+      "class": "boundary_index",
+      "description": "The declared leaf index equals treeSize: no such leaf exists in the tree.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.2",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "Ed25519",
+            "sessionId": "conformance",
+            "toolCallId": "call-4",
+            "seq": 4,
+            "prevHash": "45b4fcdc4617fd135f1131f65d333715e9ae4cec8c189a9139c89285ac265a15",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "9d772e9170200d7aecd7c8b34c8f44ea93fecbfd2da11c83f9bd65dd636cfedd",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only"
+          },
+          "payloadSha256": "031f342790f2365d076ba8b1b6c2407d33d78a69f8fd8efd3e297373354773a6",
+          "signatureHex": "5b3ca12785f795266440e614bf3d24211d91f08b676adf8f199fdd2d052ac68174e4285507e7868a814630cf4eb821784a80c32e3199a2b356316cd10849960c",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519"
+        },
+        "leafIndex": 8,
+        "treeSize": 8,
+        "root": "f0aff71108973fd9783b33d7a4e51158633123e2edd718979e1b8640f603f8d6",
+        "inclusionProof": [
+          "5b34dc23050c02dee69e9e67490769f0ce905749c3e3fc2ecc5de54571cfb58b",
+          "8fe87ed0e63295b5ef1461e687ec63fee564e4aeb7a7b5cf92432534eb0e19c4",
+          "7a1bbdad461e33013ab4e5c9deb09126cf5b22202d7cc7e8af1e3d5f2d52f31a"
+        ],
+        "expectedPrevHash": "45b4fcdc4617fd135f1131f65d333715e9ae4cec8c189a9139c89285ac265a15",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": false,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "failed",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "failed",
+          "payload_redaction": "not_present",
+          "receipt_signature": "ok",
+          "tsa_token": "not_present"
+        }
+      }
+    },
+    {
+      "name": "leaf_index_past_tree_size",
+      "class": "boundary_index",
+      "description": "The declared leaf index is beyond treeSize: the proof walk cannot start.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.2",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "Ed25519",
+            "sessionId": "conformance",
+            "toolCallId": "call-4",
+            "seq": 4,
+            "prevHash": "45b4fcdc4617fd135f1131f65d333715e9ae4cec8c189a9139c89285ac265a15",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "9d772e9170200d7aecd7c8b34c8f44ea93fecbfd2da11c83f9bd65dd636cfedd",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only"
+          },
+          "payloadSha256": "031f342790f2365d076ba8b1b6c2407d33d78a69f8fd8efd3e297373354773a6",
+          "signatureHex": "5b3ca12785f795266440e614bf3d24211d91f08b676adf8f199fdd2d052ac68174e4285507e7868a814630cf4eb821784a80c32e3199a2b356316cd10849960c",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519"
+        },
+        "leafIndex": 9,
+        "treeSize": 8,
+        "root": "f0aff71108973fd9783b33d7a4e51158633123e2edd718979e1b8640f603f8d6",
+        "inclusionProof": [
+          "5b34dc23050c02dee69e9e67490769f0ce905749c3e3fc2ecc5de54571cfb58b",
+          "8fe87ed0e63295b5ef1461e687ec63fee564e4aeb7a7b5cf92432534eb0e19c4",
+          "7a1bbdad461e33013ab4e5c9deb09126cf5b22202d7cc7e8af1e3d5f2d52f31a"
+        ],
+        "expectedPrevHash": "45b4fcdc4617fd135f1131f65d333715e9ae4cec8c189a9139c89285ac265a15",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": false,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "failed",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "failed",
+          "payload_redaction": "not_present",
+          "receipt_signature": "ok",
+          "tsa_token": "not_present"
+        }
+      }
+    },
+    {
+      "name": "tree_size_zero",
+      "class": "boundary_index",
+      "description": "treeSize is zero: no checkpoint commits to any leaf.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.2",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "Ed25519",
+            "sessionId": "conformance",
+            "toolCallId": "call-4",
+            "seq": 4,
+            "prevHash": "45b4fcdc4617fd135f1131f65d333715e9ae4cec8c189a9139c89285ac265a15",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "9d772e9170200d7aecd7c8b34c8f44ea93fecbfd2da11c83f9bd65dd636cfedd",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only"
+          },
+          "payloadSha256": "031f342790f2365d076ba8b1b6c2407d33d78a69f8fd8efd3e297373354773a6",
+          "signatureHex": "5b3ca12785f795266440e614bf3d24211d91f08b676adf8f199fdd2d052ac68174e4285507e7868a814630cf4eb821784a80c32e3199a2b356316cd10849960c",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519"
+        },
+        "leafIndex": 4,
+        "treeSize": 0,
+        "root": "f0aff71108973fd9783b33d7a4e51158633123e2edd718979e1b8640f603f8d6",
+        "inclusionProof": [
+          "5b34dc23050c02dee69e9e67490769f0ce905749c3e3fc2ecc5de54571cfb58b",
+          "8fe87ed0e63295b5ef1461e687ec63fee564e4aeb7a7b5cf92432534eb0e19c4",
+          "7a1bbdad461e33013ab4e5c9deb09126cf5b22202d7cc7e8af1e3d5f2d52f31a"
+        ],
+        "expectedPrevHash": "45b4fcdc4617fd135f1131f65d333715e9ae4cec8c189a9139c89285ac265a15",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": false,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "failed",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "failed",
+          "payload_redaction": "not_present",
+          "receipt_signature": "ok",
+          "tsa_token": "not_present"
+        }
+      }
+    },
+    {
+      "name": "canonical_deep_nesting_ok",
+      "class": "canonical",
+      "description": "Deep non-float nesting (120 nested arrays) signs and hashes canonically.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.2",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "Ed25519",
+            "sessionId": "conformance",
+            "toolCallId": "call-4",
+            "seq": 4,
+            "prevHash": "45b4fcdc4617fd135f1131f65d333715e9ae4cec8c189a9139c89285ac265a15",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "9d772e9170200d7aecd7c8b34c8f44ea93fecbfd2da11c83f9bd65dd636cfedd",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only",
+            "deep": [
+              [
+                [
+                  [
+                    [
+                      [
+                        [
+                          [
+                            [
+                              [
+                                [
+                                  [
+                                    [
+                                      [
+                                        [
+                                          [
+                                            [
+                                              [
+                                                [
+                                                  [
+                                                    [
+                                                      [
+                                                        [
+                                                          [
+                                                            [
+                                                              [
+                                                                [
+                                                                  [
+                                                                    [
+                                                                      [
+                                                                        [
+                                                                          [
+                                                                            [
+                                                                              [
+                                                                                [
+                                                                                  [
+                                                                                    [
+                                                                                      [
+                                                                                        [
+                                                                                          [
+                                                                                            [
+                                                                                              [
+                                                                                                [
+                                                                                                  [
+                                                                                                    [
+                                                                                                      [
+                                                                                                        [
+                                                                                                          [
+                                                                                                            [
+                                                                                                              [
+                                                                                                                [
+                                                                                                                  [
+                                                                                                                    [
+                                                                                                                      [
+                                                                                                                        [
+                                                                                                                          [
+                                                                                                                            [
+                                                                                                                              [
+                                                                                                                                [
+                                                                                                                                  [
+                                                                                                                                    [
+                                                                                                                                      [
+                                                                                                                                        [
+                                                                                                                                          [
+                                                                                                                                            [
+                                                                                                                                              [
+                                                                                                                                                [
+                                                                                                                                                  [
+                                                                                                                                                    [
+                                                                                                                                                      [
+                                                                                                                                                        [
+                                                                                                                                                          [
+                                                                                                                                                            [
+                                                                                                                                                              [
+                                                                                                                                                                [
+                                                                                                                                                                  [
+                                                                                                                                                                    [
+                                                                                                                                                                      [
+                                                                                                                                                                        [
+                                                                                                                                                                          [
+                                                                                                                                                                            [
+                                                                                                                                                                              [
+                                                                                                                                                                                [
+                                                                                                                                                                                  [
+                                                                                                                                                                                    [
+                                                                                                                                                                                      [
+                                                                                                                                                                                        [
+                                                                                                                                                                                          [
+                                                                                                                                                                                            [
+                                                                                                                                                                                              [
+                                                                                                                                                                                                [
+                                                                                                                                                                                                  [
+                                                                                                                                                                                                    [
+                                                                                                                                                                                                      [
+                                                                                                                                                                                                        [
+                                                                                                                                                                                                          [
+                                                                                                                                                                                                            [
+                                                                                                                                                                                                              [
+                                                                                                                                                                                                                [
+                                                                                                                                                                                                                  [
+                                                                                                                                                                                                                    [
+                                                                                                                                                                                                                      [
+                                                                                                                                                                                                                        [
+                                                                                                                                                                                                                          [
+                                                                                                                                                                                                                            [
+                                                                                                                                                                                                                              [
+                                                                                                                                                                                                                                [
+                                                                                                                                                                                                                                  [
+                                                                                                                                                                                                                                    [
+                                                                                                                                                                                                                                      [
+                                                                                                                                                                                                                                        [
+                                                                                                                                                                                                                                          [
+                                                                                                                                                                                                                                            [
+                                                                                                                                                                                                                                              [
+                                                                                                                                                                                                                                                [
+                                                                                                                                                                                                                                                  [
+                                                                                                                                                                                                                                                    [
+                                                                                                                                                                                                                                                      [
+                                                                                                                                                                                                                                                        [
+                                                                                                                                                                                                                                                          [
+                                                                                                                                                                                                                                                            1
+                                                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                                                        ]
+                                                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                                                    ]
+                                                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                                                ]
+                                                                                                                                                                                                                                              ]
+                                                                                                                                                                                                                                            ]
+                                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                                        ]
+                                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                                    ]
+                                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                                ]
+                                                                                                                                                                                                                              ]
+                                                                                                                                                                                                                            ]
+                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                        ]
+                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                    ]
+                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                ]
+                                                                                                                                                                                                              ]
+                                                                                                                                                                                                            ]
+                                                                                                                                                                                                          ]
+                                                                                                                                                                                                        ]
+                                                                                                                                                                                                      ]
+                                                                                                                                                                                                    ]
+                                                                                                                                                                                                  ]
+                                                                                                                                                                                                ]
+                                                                                                                                                                                              ]
+                                                                                                                                                                                            ]
+                                                                                                                                                                                          ]
+                                                                                                                                                                                        ]
+                                                                                                                                                                                      ]
+                                                                                                                                                                                    ]
+                                                                                                                                                                                  ]
+                                                                                                                                                                                ]
+                                                                                                                                                                              ]
+                                                                                                                                                                            ]
+                                                                                                                                                                          ]
+                                                                                                                                                                        ]
+                                                                                                                                                                      ]
+                                                                                                                                                                    ]
+                                                                                                                                                                  ]
+                                                                                                                                                                ]
+                                                                                                                                                              ]
+                                                                                                                                                            ]
+                                                                                                                                                          ]
+                                                                                                                                                        ]
+                                                                                                                                                      ]
+                                                                                                                                                    ]
+                                                                                                                                                  ]
+                                                                                                                                                ]
+                                                                                                                                              ]
+                                                                                                                                            ]
+                                                                                                                                          ]
+                                                                                                                                        ]
+                                                                                                                                      ]
+                                                                                                                                    ]
+                                                                                                                                  ]
+                                                                                                                                ]
+                                                                                                                              ]
+                                                                                                                            ]
+                                                                                                                          ]
+                                                                                                                        ]
+                                                                                                                      ]
+                                                                                                                    ]
+                                                                                                                  ]
+                                                                                                                ]
+                                                                                                              ]
+                                                                                                            ]
+                                                                                                          ]
+                                                                                                        ]
+                                                                                                      ]
+                                                                                                    ]
+                                                                                                  ]
+                                                                                                ]
+                                                                                              ]
+                                                                                            ]
+                                                                                          ]
+                                                                                        ]
+                                                                                      ]
+                                                                                    ]
+                                                                                  ]
+                                                                                ]
+                                                                              ]
+                                                                            ]
+                                                                          ]
+                                                                        ]
+                                                                      ]
+                                                                    ]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          },
+          "payloadSha256": "d7fd003ed77f744b6c01df9f11c4093b0c6249cd74d019155f2b4e4a330413d1",
+          "signatureHex": "b26eca590b1087f075741d84353184d9f4a75b67b48ca67cbb7f78522705f7887233c4dd53e5bf5ee8495be6d8b997caf6cb784b5dccbb9f4542cc49dc9da405",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519"
+        },
+        "leafIndex": 0,
+        "treeSize": 1,
+        "root": "4f51dbc55eeaaa58f0bde5b7c2f6a060e76ce2a151405ab319ba7366213076d9",
+        "inclusionProof": [],
+        "expectedPrevHash": "45b4fcdc4617fd135f1131f65d333715e9ae4cec8c189a9139c89285ac265a15",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": true,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "ok",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "ok",
+          "payload_redaction": "not_present",
+          "receipt_signature": "ok",
+          "tsa_token": "not_present"
+        }
+      }
+    },
+    {
+      "name": "raw_canonical_depth_129_rejected",
+      "class": "canonical",
+      "description": "Raw bundle whose receipt reaches canonical depth 129 of the envelope (MAX_CANONICAL_DEPTH is 128): parsed input is refused.",
+      "raw": "{\"receipt\":{\"receipt\":{\"v\":\"1.2\",\"deep\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]},\"payloadSha256\":\"00\",\"signatureHex\":\"00\",\"publicKeyHex\":\"00\",\"kid\":\"00\",\"alg\":\"Ed25519\"},\"leafIndex\":0,\"treeSize\":1,\"root\":\"00\",\"inclusionProof\":[]}",
+      "expected": {
+        "valid": false,
+        "checks": {}
+      }
+    },
+    {
+      "name": "valid_unicode_escaping",
+      "class": "canonical",
+      "description": "Non-ASCII UTF-8 keys and values, quotes, backslashes and control characters canonicalize verbatim/escaped.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.2",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "Ed25519",
+            "sessionId": "conformance",
+            "toolCallId": "call-4",
+            "seq": 4,
+            "prevHash": "45b4fcdc4617fd135f1131f65d333715e9ae4cec8c189a9139c89285ac265a15",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "9d772e9170200d7aecd7c8b34c8f44ea93fecbfd2da11c83f9bd65dd636cfedd",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only",
+            "-clé": "café \"Ω\" 中文\n\t\u0001 \\"
+          },
+          "payloadSha256": "2e0cfaaeef3db61010e720838fff82efaa1ef62a3bde540b509b9fa86112ed97",
+          "signatureHex": "a1e674dd1958ab12ce1737696f1cbc9a9c946f64cb5db9163255a22cd4e00bafd01f7fd99f1e8c8b1a4e63120343c8065d340397d75aa0d1e1b5c9b5bac25f01",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519"
+        },
+        "leafIndex": 0,
+        "treeSize": 1,
+        "root": "64f992b467993b73704079c56c0849a6a7568a1f7aeeea9bd5f5761dcedd4a45",
+        "inclusionProof": [],
+        "expectedPrevHash": "45b4fcdc4617fd135f1131f65d333715e9ae4cec8c189a9139c89285ac265a15",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": true,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "ok",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "ok",
+          "payload_redaction": "not_present",
+          "receipt_signature": "ok",
+          "tsa_token": "not_present"
+        }
+      }
+    },
+    {
+      "name": "raw_duplicate_bundle_key",
+      "class": "canonical",
+      "description": "A raw bundle JSON text repeats the leafIndex key: duplicate keys are rejected.",
+      "raw": "{\"receipt\": \"nope\", \"leafIndex\": 0, \"leafIndex\": 1, \"treeSize\": 1, \"root\": \"00\", \"inclusionProof\": []}",
+      "expected": {
+        "valid": false,
+        "checks": {}
+      }
+    },
+    {
+      "name": "raw_unescaped_control_char",
+      "class": "canonical",
+      "description": "A raw JSON string carries an unescaped control character: the parser refuses it.",
+      "raw": "{\"root\": \"a\nb\"}",
+      "expected": {
+        "valid": false,
+        "checks": {}
+      }
+    },
+    {
+      "name": "unknown_envelope_alg",
+      "class": "unknown_algorithm",
+      "description": "The envelope declares an algorithm other than Ed25519: the verifier rejects it.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.2",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "Ed25519",
+            "sessionId": "conformance",
+            "toolCallId": "call-4",
+            "seq": 4,
+            "prevHash": "45b4fcdc4617fd135f1131f65d333715e9ae4cec8c189a9139c89285ac265a15",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "9d772e9170200d7aecd7c8b34c8f44ea93fecbfd2da11c83f9bd65dd636cfedd",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only"
+          },
+          "payloadSha256": "031f342790f2365d076ba8b1b6c2407d33d78a69f8fd8efd3e297373354773a6",
+          "signatureHex": "5b3ca12785f795266440e614bf3d24211d91f08b676adf8f199fdd2d052ac68174e4285507e7868a814630cf4eb821784a80c32e3199a2b356316cd10849960c",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519ph"
+        },
+        "leafIndex": 4,
+        "treeSize": 8,
+        "root": "f0aff71108973fd9783b33d7a4e51158633123e2edd718979e1b8640f603f8d6",
+        "inclusionProof": [
+          "5b34dc23050c02dee69e9e67490769f0ce905749c3e3fc2ecc5de54571cfb58b",
+          "8fe87ed0e63295b5ef1461e687ec63fee564e4aeb7a7b5cf92432534eb0e19c4",
+          "7a1bbdad461e33013ab4e5c9deb09126cf5b22202d7cc7e8af1e3d5f2d52f31a"
+        ],
+        "expectedPrevHash": "45b4fcdc4617fd135f1131f65d333715e9ae4cec8c189a9139c89285ac265a15",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": false,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "failed",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "failed",
+          "payload_redaction": "not_present",
+          "receipt_signature": "failed",
+          "tsa_token": "not_present"
+        }
+      }
+    },
+    {
+      "name": "unknown_receipt_alg",
+      "class": "unknown_algorithm",
+      "description": "The signed receipt declares an algorithm other than Ed25519, even with a valid Ed25519 signature over its canonical bytes.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.2",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "ML-DSA-65",
+            "sessionId": "conformance",
+            "toolCallId": "call-4",
+            "seq": 4,
+            "prevHash": "45b4fcdc4617fd135f1131f65d333715e9ae4cec8c189a9139c89285ac265a15",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "9d772e9170200d7aecd7c8b34c8f44ea93fecbfd2da11c83f9bd65dd636cfedd",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only"
+          },
+          "payloadSha256": "c4bea9f0e1d4a34256b81bde4e60dbbfec136eb19bd04e62a07ee4275d5897e7",
+          "signatureHex": "29a5dc0f4b73b5015fe2a896f2ccd31591e3ce91d6ead633623d2dcf8ea44d8150391ea12c2868092fd5b6045dcbfef49413b0cd8c8f2d440ddab6ca143d880c",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519"
+        },
+        "leafIndex": 0,
+        "treeSize": 1,
+        "root": "0155ea4b24727e2eac3ad02b0f456737d0adbbd5f2f4cbc201bfc0c28def4ede",
+        "inclusionProof": [],
+        "expectedPrevHash": "45b4fcdc4617fd135f1131f65d333715e9ae4cec8c189a9139c89285ac265a15",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": false,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "ok",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "ok",
+          "payload_redaction": "not_present",
+          "receipt_signature": "failed",
+          "tsa_token": "not_present"
+        }
+      }
+    },
+    {
+      "name": "unknown_receipt_version",
+      "class": "unknown_version",
+      "description": "The signed receipt declares an unknown version: the verifier refuses to select a signing domain.",
+      "bundle": {
+        "receipt": {
+          "receipt": {
+            "v": "1.3",
+            "kind": "decision",
+            "ts": "2026-12-22T00:00:00Z",
+            "kid": "3097e2dee2cb4a34",
+            "alg": "Ed25519",
+            "sessionId": "conformance",
+            "toolCallId": "call-4",
+            "seq": 4,
+            "prevHash": "45b4fcdc4617fd135f1131f65d333715e9ae4cec8c189a9139c89285ac265a15",
+            "toolKind": "conformance",
+            "policyHash": "conformance",
+            "requestHash": "9d772e9170200d7aecd7c8b34c8f44ea93fecbfd2da11c83f9bd65dd636cfedd",
+            "policyVerdict": "allow",
+            "ruleId": "K1.allow",
+            "decidedBy": "protocol",
+            "finalOutcome": {
+              "kindCode": 1
+            },
+            "optionId": null,
+            "decisionRef": null,
+            "budgetUsed": {
+              "toolCalls": 0,
+              "execute": 0
+            },
+            "breakerOpen": false,
+            "redaction": "hash-only"
+          },
+          "payloadSha256": "031f342790f2365d076ba8b1b6c2407d33d78a69f8fd8efd3e297373354773a6",
+          "signatureHex": "5b3ca12785f795266440e614bf3d24211d91f08b676adf8f199fdd2d052ac68174e4285507e7868a814630cf4eb821784a80c32e3199a2b356316cd10849960c",
+          "publicKeyHex": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+          "kid": "3097e2dee2cb4a34",
+          "alg": "Ed25519"
+        },
+        "leafIndex": 0,
+        "treeSize": 1,
+        "root": "0136a60eba35b56c68eb5893110bf2257eeaaf32aecbd6f9152f003e9adf9ea4",
+        "inclusionProof": [],
+        "expectedPrevHash": "45b4fcdc4617fd135f1131f65d333715e9ae4cec8c189a9139c89285ac265a15",
+        "tsaToken": null,
+        "tsaRoots": [],
+        "keyDirectory": null,
+        "payload": null,
+        "redaction": null
+      },
+      "expected": {
+        "valid": false,
+        "checks": {
+          "chain_prev_hash": "ok",
+          "checkpoint_root": "ok",
+          "key_directory": "not_checked",
+          "merkle_inclusion": "ok",
+          "payload_redaction": "not_present",
+          "receipt_signature": "failed",
+          "tsa_token": "not_present"
+        }
+      }
     }
   ]
 }
