@@ -15,6 +15,7 @@ pub mod merkle;
 pub mod mtc_leaf;
 pub mod policy;
 pub mod receipt;
+pub mod salted_commitment;
 pub mod spi;
 pub mod verify_policy;
 

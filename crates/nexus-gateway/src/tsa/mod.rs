@@ -7,6 +7,7 @@
 //! added separately.
 
 pub mod ocsp;
+pub mod provider;
 pub mod transport;
 pub mod tst;
 pub mod verify;

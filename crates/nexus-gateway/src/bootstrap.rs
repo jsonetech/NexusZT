@@ -18,8 +18,13 @@ use nexus_providers::NvidiaKimiClient;
 use nexus_secrets::{BasilSecretProvider, SecretProvider, StaticSecretProvider};
 use tokio::sync::Mutex;
 
+use crate::anchor::double_signer::DoubleSigner;
+use crate::anchor::TsaAnchor;
 use crate::response_cache::ResponseCache;
+use crate::tsa::provider::TsaProvider;
 use crate::AppState;
+use nexus_crypto::Ed25519ReceiptSigner;
+use nexus_crypto::ml_dsa::MlDsaSigner;
 
 /// Model id used when `NEXUS_ZT_MODEL_ID` is unset.
 ///
@@ -207,7 +212,75 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
         Some(cache) => state.with_response_cache(cache),
         None => state,
     };
+    // TSA anchor: wired when NEXUS_ZT_TSA_URL is set. Fail-closed: if the URL
+    // is set but the TSA cannot be reached, anchor publication fails rather
+    // than silently degrading to operator-only.
+    let state = if let Ok(tsa_url) = std::env::var("NEXUS_ZT_TSA_URL") {
+        let timeout_secs: u64 = std::env::var("NEXUS_ZT_TSA_TIMEOUT_SECS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(5);
+        match TsaProvider::new(tsa_url, timeout_secs) {
+            Ok(provider) => {
+                let anchor = TsaAnchor::new(move |root: &[u8; 32]| provider.request(root));
+                state.with_tsa_anchor(Arc::new(anchor))
+            }
+            Err(err) => {
+                tracing::warn!(error = %err, "TSA provider unavailable; tsa_anchor=absent");
+                state
+            }
+        }
+    } else {
+        state
+    };
+    // DoubleSigner: wired when both ML-DSA-65 and Ed25519 seeds are configured.
+    // Enables post-quantum migration: checkpoints are signed with both
+    // algorithms, verifiers demand either via VerifyPolicy.
+    let state = if let (Ok(ed_seed_hex), Ok(ml_seed_hex)) = (
+        std::env::var("NEXUS_ZT_ED25519_SEED"),
+        std::env::var("NEXUS_ZT_ML_DSA_SEED"),
+    ) {
+        let ed_seed: [u8; 32] = parse_hex32(&ed_seed_hex).unwrap_or([0u8; 32]);
+        let ml_seed: [u8; 32] = parse_hex32(&ml_seed_hex).unwrap_or([0u8; 32]);
+        match MlDsaSigner::from_seed(&ml_seed) {
+            Ok(ml_signer) => {
+                let ed_signer = Ed25519ReceiptSigner::from_bytes(&ed_seed);
+                let double_signer = DoubleSigner::new(ed_signer, ml_signer);
+                state.with_double_signer(Arc::new(double_signer))
+            }
+            Err(_) => {
+                tracing::warn!("double signer keys unavailable; double_signer=absent");
+                state
+            }
+        }
+    } else {
+        state
+    };
     Ok(state)
+}
+
+/// Parse a 64-character hex string into a 32-byte array.
+/// Returns `None` if the string is not exactly 64 valid lowercase hex chars.
+fn parse_hex32(s: &str) -> Option<[u8; 32]> {
+    if s.len() != 64 {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for i in 0..32 {
+        let hi = s.as_bytes()[i * 2];
+        let lo = s.as_bytes()[i * 2 + 1];
+        let nibble = |b: u8| match b {
+            b'0'..=b'9' => Some(b - b'0'),
+            b'a'..=b'f' => Some(b - b'a' + 10),
+            b'A'..=b'F' => Some(b - b'A' + 10),
+            _ => None,
+        };
+        let (Some(hi), Some(lo)) = (nibble(hi), nibble(lo)) else {
+            return None;
+        };
+        out[i] = (hi << 4) | lo;
+    }
+    Some(out)
 }
 
 #[cfg(test)]

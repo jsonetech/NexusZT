@@ -8,10 +8,12 @@
 
 use std::sync::Arc;
 
+use crate::anchor::double_signer::DoubleSigner;
 use crate::authn::store::AuthStore;
 use crate::rate_limit::VerifyRateLimiter;
 use crate::response_cache::ResponseCache;
 use crate::session_queue::SessionQueueManager;
+use nexus_acp::spi::Anchor;
 use nexus_agent::{BudgetGuard, NexusAgent};
 use nexus_auth::SessionStore;
 use nexus_context::{CacheMetrics, FormatArbiter};
@@ -98,6 +100,12 @@ pub struct AppState {
     pub verify_limiter: Arc<VerifyRateLimiter>,
     /// Per-tenant rate limit of the batch seal (`POST /v1/records/batch`).
     pub batch_limiter: Arc<VerifyRateLimiter>,
+    /// Optional TSA anchor for external checkpoint anchoring (RFC 3161).
+    /// When `None`, checkpoints are published locally only (no TSA).
+    pub tsa_anchor: Option<Arc<dyn Anchor>>,
+    /// Optional double-signer for checkpoint post-quantum migration.
+    /// When `Some`, checkpoints are signed with both Ed25519 and ML-DSA-65.
+    pub double_signer: Option<Arc<DoubleSigner>>,
     /// Compliance maps: regulation ID -> set of trusted receipt kinds.
     pub compliance_maps: Vec<nexus_acp::receipt::ComplianceMap>,
 }
@@ -159,6 +167,8 @@ impl AppState {
             response_cache: None,
             verify_limiter: Arc::new(VerifyRateLimiter::default()),
             batch_limiter: Arc::new(VerifyRateLimiter::for_batches()),
+            tsa_anchor: None,
+            double_signer: None,
             compliance_maps,
         }
     }
@@ -168,6 +178,26 @@ impl AppState {
     #[must_use]
     pub fn with_batch_limiter(mut self, limiter: Arc<VerifyRateLimiter>) -> Self {
         self.batch_limiter = limiter;
+        self
+    }
+
+    /// Attach the TSA anchor for external checkpoint anchoring.
+    ///
+    /// When set, checkpoints are published to the configured RFC 3161 TSA
+    /// and fail closed if no valid token is granted.
+    #[must_use]
+    pub fn with_tsa_anchor(mut self, anchor: Arc<dyn Anchor>) -> Self {
+        self.tsa_anchor = Some(anchor);
+        self
+    }
+
+    /// Attach the double-signer for checkpoint post-quantum migration.
+    ///
+    /// When set, checkpoints are signed with both Ed25519 and ML-DSA-65,
+    /// enabling verifiers to demand either algorithm through `VerifyPolicy`.
+    #[must_use]
+    pub fn with_double_signer(mut self, signer: Arc<DoubleSigner>) -> Self {
+        self.double_signer = Some(signer);
         self
     }
 
