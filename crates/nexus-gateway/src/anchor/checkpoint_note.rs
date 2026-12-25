@@ -210,6 +210,17 @@ impl WitnessCosigner for HttpWitnessCosigner {
         &self.endpoint
     }
 
+    #[tracing::instrument(
+        name = "d2.witness_cosign",
+        skip_all,
+        fields(
+            witness_id = %self.witness_id,
+            operator_id = %self.operator_id,
+            tree_size = body.tree_size,
+            origin = %body.origin,
+            outcome = tracing::field::Empty,
+        )
+    )]
     fn cosign(&self, body: &NoteBody, timestamp: u64) -> Result<([u8; 4], [u8; 64]), String> {
         let payload = serde_json::json!({
             "origin": body.origin,
@@ -222,8 +233,12 @@ impl WitnessCosigner for HttpWitnessCosigner {
             .post(&self.endpoint)
             .json(&payload)
             .send()
-            .map_err(|err| format!("witness {} HTTP request failed: {err}", self.witness_id))?;
+            .map_err(|err| {
+                tracing::Span::current().record("outcome", "transport_error");
+                format!("witness {} HTTP request failed: {err}", self.witness_id)
+            })?;
         if !resp.status().is_success() {
+            tracing::Span::current().record("outcome", "http_error");
             return Err(format!(
                 "witness {} returned HTTP {}",
                 self.witness_id,
@@ -253,7 +268,11 @@ impl WitnessCosigner for HttpWitnessCosigner {
         }
         let message = nexus_verify::checkpoint_note::cosignature_message(timestamp, body);
         nexus_crypto::verify_ed25519_receipt(&self.public_key, message.as_bytes(), &signature)
-            .map_err(|_| format!("witness {} returned invalid signature", self.witness_id))?;
+            .map_err(|_| {
+                tracing::Span::current().record("outcome", "invalid_signature");
+                format!("witness {} returned invalid signature", self.witness_id)
+            })?;
+        tracing::Span::current().record("outcome", "ok");
         Ok((key_id, signature))
     }
 }
@@ -362,6 +381,17 @@ impl QuorumCheckpointPublisher {
         self.publish_at(log_id, checkpoint, timestamp)
     }
 
+    #[tracing::instrument(
+        name = "d2.quorum_publish",
+        skip_all,
+        fields(
+            log_id = %log_id,
+            tree_size = checkpoint.tree_size,
+            origin = tracing::field::Empty,
+            cosigs_verified = tracing::field::Empty,
+            quorum_needed = self.min_quorum,
+        )
+    )]
     pub fn publish_at(
         &mut self,
         log_id: &str,
@@ -371,6 +401,7 @@ impl QuorumCheckpointPublisher {
         let body = NoteBody::new_opaque_from_log(log_id, checkpoint.tree_size, checkpoint.root)
             .map_err(|e| QuorumError::InvalidLogId(e.to_string()))?;
         let origin = body.origin.clone();
+        tracing::Span::current().record("origin", tracing::field::display(&origin));
         let seen_key = (origin.clone(), body.tree_size);
         if let Some(&previous) = self.seen.get(&seen_key) {
             if previous != body.root {
@@ -435,7 +466,15 @@ impl QuorumCheckpointPublisher {
                 Err(_) => continue,
             }
         }
+        tracing::Span::current().record("cosigs_verified", operators.len());
         if operators.len() < self.min_quorum {
+            tracing::warn!(
+                origin = %origin,
+                tree_size = body.tree_size,
+                got = operators.len(),
+                need = self.min_quorum,
+                "D2 witness quorum not reached"
+            );
             return Err(QuorumError::InsufficientQuorum {
                 got: operators.len(),
                 need: self.min_quorum,

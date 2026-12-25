@@ -502,6 +502,7 @@ async fn seal_typed(
         }
     }
     let schema = active_schema(state, &context.tenant_id, schema_id).await?;
+    tracing::Span::current().record("tenant_id", tracing::field::display(&context.tenant_id));
     let normalized =
         validate_fields(&schema, &fields).map_err(|errors| invalid_fields(schema_id, errors))?;
     let state_dir = hub::default_state_dir();
@@ -556,6 +557,9 @@ async fn seal_typed(
         let (status, Json(body)) = append_error_response(error);
         (status, body)
     })?;
+    if let Some(receipt_id) = response.get("receiptId").and_then(Value::as_str) {
+        tracing::Span::current().record("receipt_id", tracing::field::display(receipt_id));
+    }
     response["schemaId"] = json!(schema_id);
     response["payload"] = payload;
     Ok(response)

@@ -293,6 +293,7 @@ impl Ledger {
                         "the stored idempotent response is not valid JSON: {err}"
                     ))
                 })?;
+                tracing::Span::current().record("replayed", true);
                 return Ok(SealOutcome {
                     response,
                     replayed: true,
@@ -334,6 +335,10 @@ impl Ledger {
         };
         let (signed, response) = build(&position)?;
         let receipt_id = signed.payload_sha256.clone();
+        let current = tracing::Span::current();
+        current.record("receipt_id", tracing::field::display(&receipt_id));
+        current.record("seq", head.next_seq);
+        current.record("replayed", false);
         let response_json = serde_json::to_string(&response).map_err(|err| {
             AppendError::Ledger(format!("cannot serialize the seal response: {err}"))
         })?;
@@ -412,6 +417,17 @@ impl Ledger {
 /// `idempotency_key`, so a replay with the same key and the same request
 /// returns the stored response while a different request under the same key is
 /// refused ([`AppendError::IdempotencyConflict`]).
+#[tracing::instrument(
+    name = "receipt.seal_serialized",
+    skip_all,
+    fields(
+        session = %session,
+        idempotent = idempotency_key.is_some(),
+        receipt_id = tracing::field::Empty,
+        seq = tracing::field::Empty,
+        replayed = tracing::field::Empty,
+    )
+)]
 pub(crate) fn seal_serialized<F>(
     log_path: &Path,
     session: &str,

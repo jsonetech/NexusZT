@@ -1,0 +1,7 @@
+# Prevent holding tracing span guards across `.await` points in Tokio tasks,
+# which can corrupt parent/child span trees when tasks migrate across threads.
+# Recommended by tracing 0.1.45 release notes.
+await-holding-invalid-types = [
+    { path = "tracing::span::Entered", reason = "Use `span.instrument(future)` or `#[tracing::instrument]` instead of holding a span guard across `.await`." },
+    { path = "tracing::span::EnteredSpan", reason = "Use `span.instrument(future)` or `#[tracing::instrument]` instead of holding a span guard across `.await`." },
+]

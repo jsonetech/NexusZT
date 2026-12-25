@@ -59,6 +59,11 @@ impl TransparencyPublisher for GitHubReleasePublisher {
         "github_releases"
     }
 
+    #[tracing::instrument(
+        name = "transparency.publish",
+        skip_all,
+        fields(target = "github_releases", tree_size = landmark.tree_size, outcome = tracing::field::Empty)
+    )]
     fn publish_landmark(&self, landmark: &Landmark) -> Result<String, String> {
         let body = serde_json::to_vec(landmark).map_err(|err| err.to_string())?;
         let resp = self
@@ -69,10 +74,15 @@ impl TransparencyPublisher for GitHubReleasePublisher {
             .header("User-Agent", "NexusZT-LandmarkPublisher/1.0")
             .body(body)
             .send()
-            .map_err(|err| err.to_string())?;
+            .map_err(|err| {
+                tracing::Span::current().record("outcome", "transport_error");
+                err.to_string()
+            })?;
         if !resp.status().is_success() {
+            tracing::Span::current().record("outcome", "http_error");
             return Err(format!("GitHub Releases returned HTTP {}", resp.status()));
         }
+        tracing::Span::current().record("outcome", "ok");
         Ok(format!("HTTP {}", resp.status()))
     }
 }
@@ -99,16 +109,26 @@ impl TransparencyPublisher for HttpTransparencyLogPublisher {
         "ct_log"
     }
 
+    #[tracing::instrument(
+        name = "transparency.publish",
+        skip_all,
+        fields(target = "ct_log", tree_size = landmark.tree_size, outcome = tracing::field::Empty)
+    )]
     fn publish_landmark(&self, landmark: &Landmark) -> Result<String, String> {
         let resp = self
             .client
             .post(&self.url)
             .json(landmark)
             .send()
-            .map_err(|err| err.to_string())?;
+            .map_err(|err| {
+                tracing::Span::current().record("outcome", "transport_error");
+                err.to_string()
+            })?;
         if !resp.status().is_success() {
+            tracing::Span::current().record("outcome", "http_error");
             return Err(format!("transparency log returned HTTP {}", resp.status()));
         }
+        tracing::Span::current().record("outcome", "ok");
         Ok(format!("HTTP {}", resp.status()))
     }
 }
@@ -181,6 +201,11 @@ impl TransparencyPublisher for ObjectStorePublisher {
         "object_store"
     }
 
+    #[tracing::instrument(
+        name = "transparency.publish",
+        skip_all,
+        fields(target = "object_store", tree_size = landmark.tree_size, outcome = tracing::field::Empty)
+    )]
     fn publish_landmark(&self, landmark: &Landmark) -> Result<String, String> {
         let body = serde_json::to_vec(landmark).map_err(|err| err.to_string())?;
         let mut req = self
@@ -211,10 +236,15 @@ impl TransparencyPublisher for ObjectStorePublisher {
         } else if let Some(token) = &self.bearer_token {
             req = req.bearer_auth(token);
         }
-        let resp = req.send().map_err(|err| err.to_string())?;
+        let resp = req.send().map_err(|err| {
+            tracing::Span::current().record("outcome", "transport_error");
+            err.to_string()
+        })?;
         if !resp.status().is_success() {
+            tracing::Span::current().record("outcome", "http_error");
             return Err(format!("object store returned HTTP {}", resp.status()));
         }
+        tracing::Span::current().record("outcome", "ok");
         Ok(format!("HTTP {}", resp.status()))
     }
 }

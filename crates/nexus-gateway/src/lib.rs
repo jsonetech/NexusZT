@@ -323,7 +323,31 @@ pub fn build_router(state: AppState) -> Router {
         )
         .merge(protected)
         .layer(cors)
-        .layer(TraceLayer::new_for_http())
+        .layer(
+            TraceLayer::new_for_http().make_span_with(|req: &axum::http::Request<_>| {
+                let request_id = req
+                    .headers()
+                    .get("x-request-id")
+                    .and_then(|v| v.to_str().ok())
+                    .filter(|v| !v.is_empty() && v.len() <= 128 && v.is_ascii())
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| {
+                        let mut bytes = [0u8; 16];
+                        let _ = getrandom::fill(&mut bytes);
+                        nexus_acp::encode_hex(&bytes)
+                    });
+                tracing::info_span!(
+                    "http.request",
+                    method = %req.method(),
+                    path = %req.uri().path(),
+                    request_id = %request_id,
+                    tenant_id = tracing::field::Empty,
+                    receipt_id = tracing::field::Empty,
+                    tree_size = tracing::field::Empty,
+                    origin = tracing::field::Empty,
+                )
+            }),
+        )
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(state.config.gateway.request_timeout_secs),
