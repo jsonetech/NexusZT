@@ -304,7 +304,13 @@ pub(crate) fn append_attestation_scoped_with_double_signer(
         ReceiptKind::Decision
         | ReceiptKind::AuditGap
         | ReceiptKind::VerifiedCook
-        | ReceiptKind::DomainAttestation => {}
+        | ReceiptKind::DomainAttestation
+        | ReceiptKind::InventoryEntry
+        | ReceiptKind::ProtocolEvent
+        | ReceiptKind::HumanOversight
+        | ReceiptKind::TestReport
+        | ReceiptKind::ChangeEnvelope
+        | ReceiptKind::RetentionSeal => {}
         other => return Err(AppendError::NotAttestable(other)),
     }
     // Compliance validation: reject kinds not trusted for any configured regulation.

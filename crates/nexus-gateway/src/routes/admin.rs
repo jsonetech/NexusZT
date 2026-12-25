@@ -553,10 +553,33 @@ pub async fn acp_posture_handler() -> Json<Value> {
     )
 }
 
-/// `GET /admin/acp/review/queue` — returns pending `EvidenceView` items without agent recommendations.
+/// `GET /admin/acp/review/queue` — legacy alias returning durable pending
+/// `EvidenceView` items without agent recommendations.
 pub async fn acp_review_queue_handler() -> Json<Value> {
+    use crate::evidence::{EvidenceStore, OversightState};
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let items: Vec<Value> = crate::routes::evidence::open_legacy_evidence()
+        .and_then(|(_, store)| store.list_oversight(Some(OversightState::Pending), now))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|item| {
+            json!({
+                "id": item.interrupt_id,
+                "systemId": item.system_id,
+                "correlationId": item.correlation_id,
+                "toolKind": item.tool_kind,
+                "targetRel": item.target_rel,
+                "paramsHashHex": item.params_hash_hex,
+                "dissent": item.dissent,
+                "expiresAtUnix": item.expires_at_unix,
+            })
+        })
+        .collect();
     Json(json!({
-        "items": [],
+        "items": items,
         "antiAnchoring": true,
     }))
 }
@@ -567,26 +590,39 @@ pub struct ReviewAckBody {
     pub reviewer_note: String,
 }
 
-/// `POST /admin/acp/review/ack` — records reviewer observation before revealing `RecommendationView`.
+/// `POST /admin/acp/review/ack` — legacy alias recording reviewer observation
+/// in the durable queue before revealing `RecommendationView`.
 pub async fn acp_review_ack_handler(Json(body): Json<ReviewAckBody>) -> Json<Value> {
+    use crate::evidence::{EvidenceStore, OversightState};
+    let Ok((_, store)) = crate::routes::evidence::open_legacy_evidence() else {
+        return Json(json!({ "acknowledged": false, "error": "evidence_store_unavailable" }));
+    };
+    let Ok(Some(mut item)) = store.get_oversight(&body.id) else {
+        return Json(json!({ "acknowledged": false, "error": "interrupt_not_found" }));
+    };
     let ev = nx_assurance::review::EvidenceView {
-        tool_kind: "execute".into(),
-        target_rel: body.id.clone(),
+        tool_kind: item.tool_kind.clone(),
+        target_rel: item.target_rel.clone(),
         params_hash: [0u8; 32],
-        dissent: None,
+        dissent: item.dissent.clone(),
     };
     let rec = nx_assurance::review::RecommendationView {
-        policy_verdict: "ask".into(),
-        rule_id: "P0.human_review".into(),
-        agent_rationale: None,
+        policy_verdict: item.policy_verdict.clone(),
+        rule_id: item.rule_id.clone(),
+        agent_rationale: item.agent_rationale.clone(),
     };
     match ev.acknowledge(&body.reviewer_note, rec) {
-        Ok((_witness, view)) => Json(json!({
-            "acknowledged": true,
-            "id": body.id,
-            "policyVerdict": view.policy_verdict,
-            "ruleId": view.rule_id,
-        })),
+        Ok((_witness, view)) => {
+            item.state = OversightState::Acknowledged;
+            item.reviewer_note = Some(body.reviewer_note.trim().to_owned());
+            let _ = store.update_oversight(&item);
+            Json(json!({
+                "acknowledged": true,
+                "id": body.id,
+                "policyVerdict": view.policy_verdict,
+                "ruleId": view.rule_id,
+            }))
+        }
         Err(err) => Json(json!({
             "acknowledged": false,
             "error": err,
@@ -600,13 +636,34 @@ pub struct ReviewDecideBody {
     pub choice: nx_assurance::review::ReviewChoice,
 }
 
-/// `POST /admin/acp/review/decide` — submits forced-choice `ReviewChoice` and verifies MOR 5th criterion.
+/// `POST /admin/acp/review/decide` — legacy alias enforcing anti-anchoring and
+/// updating the durable queue.
 pub async fn acp_review_decide_handler(Json(body): Json<ReviewDecideBody>) -> Json<Value> {
+    use crate::evidence::{EvidenceStore, OversightState};
     let allowed = matches!(
         body.choice,
         nx_assurance::review::ReviewChoice::Approve { .. }
     );
     let mor_honored = nx_assurance::review::verify_fifth_mor_criterion(&body.choice, allowed);
+    let Ok((_, store)) = crate::routes::evidence::open_legacy_evidence() else {
+        return Json(
+            json!({ "id": body.id, "recorded": false, "error": "evidence_store_unavailable" }),
+        );
+    };
+    let Ok(Some(mut item)) = store.get_oversight(&body.id) else {
+        return Json(json!({ "id": body.id, "recorded": false, "error": "interrupt_not_found" }));
+    };
+    if item.state != OversightState::Acknowledged {
+        return Json(json!({ "id": body.id, "recorded": false, "error": "ack_required" }));
+    }
+    item.state = OversightState::Resolved;
+    item.decided_at_unix = Some(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs(),
+    );
+    let _ = store.update_oversight(&item);
     Json(json!({
         "id": body.id,
         "recorded": true,
