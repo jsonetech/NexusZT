@@ -261,6 +261,9 @@ impl PayloadStore {
     }
 
     /// Persists a salted evidence commitment for subsequent audit lookup.
+    ///
+    /// The salt is encrypted at rest under the tenant's ChaCha20-Poly1305 data
+    /// key (bound to the tenant label and `commitment_hex` as AAD).
     pub fn store_salted_commitment(
         &self,
         commitment: &nexus_acp::salted_commitment::SaltedCommitment,
@@ -270,11 +273,17 @@ impl PayloadStore {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as i64;
+        let commitment_hex = nexus_acp::encode_hex(&commitment.commitment);
+        let salt_hex_plain = nexus_acp::encode_hex(&commitment.salt);
+        let encrypted_salt = self.cipher.encrypt(
+            salt_hex_plain.as_bytes(),
+            &[&self.scope, "salted_commitment", &commitment_hex],
+        )?;
         self.conn.execute(
             "INSERT INTO salted_commitments (salt_hex, commitment_hex, receipt_id, created_at_ms) VALUES (?1, ?2, ?3, ?4)",
             params![
-                nexus_acp::encode_hex(&commitment.salt),
-                nexus_acp::encode_hex(&commitment.commitment),
+                encrypted_salt,
+                commitment_hex,
                 receipt_id,
                 now_ms,
             ],
@@ -283,6 +292,8 @@ impl PayloadStore {
     }
 
     /// Lists persisted salted commitments newest-first, optionally filtered by `receipt_id`.
+    /// Decrypts salts stored with the tenant cipher; keeps read compatibility
+    /// with legacy plaintext 64-hex rows.
     pub fn list_salted_commitments(
         &self,
         receipt_id: Option<&str>,
@@ -316,6 +327,21 @@ impl PayloadStore {
             let rows = stmt.query_map(params![clamped], map_row)?;
             for row in rows {
                 records.push(row?);
+            }
+        }
+        for record in &mut records {
+            let is_legacy_hex = record.salt_hex.len() == 64
+                && record.salt_hex.bytes().all(|b| b.is_ascii_hexdigit());
+            if !is_legacy_hex {
+                let bytes = self.cipher.decrypt(
+                    &record.salt_hex,
+                    &[&self.scope, "salted_commitment", &record.commitment_hex],
+                )?;
+                record.salt_hex = String::from_utf8(bytes.to_vec()).map_err(|_| {
+                    PayloadError::Crypto(AuthError::Decryption(
+                        "decrypted salted commitment salt is not UTF-8".to_owned(),
+                    ))
+                })?;
             }
         }
         Ok(records)

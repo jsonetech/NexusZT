@@ -259,11 +259,11 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
         state
     };
     // DoubleSigner: wired when both ML-DSA-65 and Ed25519 seeds are configured.
-    // Fail-closed: invalid seed hex aborts startup instead of degrading to zero keys.
-    let state = if let (Ok(ed_seed_hex), Ok(ml_seed_hex)) = (
-        std::env::var("NEXUS_ZT_ED25519_SEED"),
-        std::env::var("NEXUS_ZT_ML_DSA_SEED"),
-    ) {
+    // Prefers `<NAME>_FILE` (secret mount) over plain `<NAME>` env vars and
+    // fails closed on invalid seed hex.
+    let ed_seed_hex = load_seed_hex("NEXUS_ZT_ED25519_SEED")?;
+    let ml_seed_hex = load_seed_hex("NEXUS_ZT_ML_DSA_SEED")?;
+    let state = if let (Some(ed_seed_hex), Some(ml_seed_hex)) = (ed_seed_hex, ml_seed_hex) {
         let ed_seed: [u8; 32] = parse_hex32(&ed_seed_hex).ok_or_else(|| {
             anyhow::anyhow!("invalid NEXUS_ZT_ED25519_SEED (expected 64 hex chars)")
         })?;
@@ -279,6 +279,25 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
         state
     };
     Ok(state)
+}
+
+/// Loads a hex seed from `<name>_FILE` (preferred secret-file mount) or falls
+/// back to `<name>` env var with an explicit startup warning.
+fn load_seed_hex(name: &str) -> anyhow::Result<Option<String>> {
+    let file_var = format!("{name}_FILE");
+    if let Ok(path) = std::env::var(&file_var) {
+        let content = std::fs::read_to_string(&path)
+            .map_err(|err| anyhow::anyhow!("failed to read {file_var} ({path}): {err}"))?;
+        return Ok(Some(content.trim().to_owned()));
+    }
+    if let Ok(val) = std::env::var(name) {
+        tracing::warn!(
+            env = name,
+            "loading signing seed from plaintext env var; prefer {file_var} secret mount or KMS/HSM in production"
+        );
+        return Ok(Some(val.trim().to_owned()));
+    }
+    Ok(None)
 }
 
 /// Start the periodic MTC landmark scheduler when anchoring or transparency
