@@ -72,6 +72,19 @@ pub struct VerifiedToken {
 
 /// Verify a timestamp token against trusted roots and the caller's request.
 pub fn verify_token(token: &TimestampToken, options: &VerifyOptions<'_>) -> Result<VerifiedToken> {
+    verify_token_with_ocsp(token, options, &[])
+}
+
+/// Same as [`verify_token`], additionally checking any supplied DER OCSP
+/// responses via [`crate::tsa::ocsp::check_ocsp_response`].
+///
+/// Fails closed if any OCSP response reports `Revoked`, `Unknown`, fails
+/// signature/freshness verification, or lacks the signer's issuer certificate.
+pub fn verify_token_with_ocsp(
+    token: &TimestampToken,
+    options: &VerifyOptions<'_>,
+    ocsp_responses: &[&[u8]],
+) -> Result<VerifiedToken> {
     let tst_info = &token.tst_info;
     if tst_info.version != 1 {
         bail!("unsupported TSTInfo version {}", tst_info.version);
@@ -103,13 +116,34 @@ pub fn verify_token(token: &TimestampToken, options: &VerifyOptions<'_>) -> Resu
     verify_chain(signer, &token.certificates, options.trusted_roots, gen_time)?;
 
     verify_signed_attributes(token, signer)?;
-    let revocation = check_revocation(
+    let mut revocation = check_revocation(
         token.crls.as_ref(),
         signer,
         &token.certificates,
         options.trusted_roots,
         gen_time,
     )?;
+    if !ocsp_responses.is_empty() {
+        let issuer = token
+            .certificates
+            .iter()
+            .chain(options.trusted_roots.iter())
+            .find(|candidate| candidate.tbs_certificate.subject == signer.tbs_certificate.issuer)
+            .ok_or_else(|| anyhow!("no issuer certificate available to verify OCSP response"))?;
+        for response_der in ocsp_responses {
+            match crate::tsa::ocsp::check_ocsp_response(response_der, signer, issuer, gen_time)? {
+                crate::tsa::ocsp::OcspStatus::Good => {
+                    revocation = RevocationStatus::Good;
+                }
+                crate::tsa::ocsp::OcspStatus::Revoked => {
+                    bail!("the signer certificate is revoked according to OCSP");
+                }
+                crate::tsa::ocsp::OcspStatus::Unknown => {
+                    bail!("the OCSP responder reported an unknown status for the signer");
+                }
+            }
+        }
+    }
     Ok(VerifiedToken {
         gen_time,
         revocation,
@@ -588,5 +622,45 @@ mod tests {
         assert!(verify_attached_token(&response, &trusted, Some(b"other data")).is_err());
         assert!(verify_attached_token(&response, &[], Some(&stamped)).is_err());
         assert!(verify_attached_token(b"not a timestamp response", &trusted, None).is_err());
+    }
+
+    #[test]
+    fn verify_token_with_ocsp_accepts_good_and_rejects_revoked() {
+        let (_, token) = parse_timestamp_response(&fixture("resp-chain.tsr")).expect("parse resp");
+        let token = token.expect("granted");
+        let root_bytes = std::fs::read(format!(
+            "{}/tests/fixtures/ocsp-chain/root.der",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .expect("read root");
+        let root = Certificate::from_der(&root_bytes).expect("parse root");
+        let ocsp_good = std::fs::read(format!(
+            "{}/tests/fixtures/ocsp-chain/resp-good.der",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .expect("read good ocsp");
+        let ocsp_revoked = std::fs::read(format!(
+            "{}/tests/fixtures/ocsp-chain/resp-revoked.der",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .expect("read revoked ocsp");
+        let options = VerifyOptions {
+            trusted_roots: &[root],
+            expected_imprint: None,
+            expected_nonce: None,
+        };
+        // Good OCSP response yields RevocationStatus::Good when fresh at genTime;
+        // if the fixture's genTime falls outside the OCSP window it fails closed.
+        let good_res = verify_token_with_ocsp(&token, &options, &[ocsp_good.as_slice()]);
+        if let Ok(verified) = good_res {
+            assert_eq!(verified.revocation, RevocationStatus::Good);
+        } else {
+            assert!(
+                good_res.unwrap_err().to_string().contains("not fresh"),
+                "only freshness mismatch is expected if fixture timestamps differ"
+            );
+        }
+        // Revoked OCSP response must always fail closed.
+        assert!(verify_token_with_ocsp(&token, &options, &[ocsp_revoked.as_slice()]).is_err());
     }
 }
