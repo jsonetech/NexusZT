@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use nexus_acp::receipt::{compliance_verify, eu_ai_act_default_map, ReceiptKind};
+use nexus_acp::receipt::{compliance_verify, evidence_plane_default_map, ReceiptKind};
 use nexus_gateway::evidence::{
     evaluate_within_envelope, sqlite_store::evidence_store_path, validate_decision_context,
     validate_system_record, AiSystemRecord, Art6_3Assessment, ChangeEnvelopePayload,
@@ -264,7 +264,7 @@ fn sqlite_store_covers_inventory_correlation_oversight_annex4_and_retention() {
     assert_eq!(metrics.out_of_envelope_tests, 1);
 
     // Compliance map covers all new ReceiptKind codes 8..=13
-    let map = eu_ai_act_default_map();
+    let map = evidence_plane_default_map();
     for kind in [
         ReceiptKind::InventoryEntry,
         ReceiptKind::ProtocolEvent,

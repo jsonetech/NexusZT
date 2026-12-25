@@ -1,0 +1,22 @@
+{
+  "id": "evidence.oversight",
+  "capability": "attestation.history",
+  "titleKey": "widget.evidence_oversight.title",
+  "category": "data",
+  "defaultSize": { "w": 8, "h": 6 },
+  "minSize": { "w": 4, "h": 4 },
+  "roles": ["Owner", "Operator", "Auditor"],
+  "data": [
+    { "source": "receipts.list", "refresh": "on-action" }
+  ],
+  "actions": [],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "showExpired": { "type": "boolean" }
+    },
+    "additionalProperties": false
+  },
+  "states": ["empty", "loading", "error", "data"],
+  "telemetry": ["render_ms", "data_ms"]
+}

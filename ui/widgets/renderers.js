@@ -18,6 +18,10 @@ import { mount as mountAdminUsers } from "./admin.users/render.js";
 import { mount as mountAnchorStatus } from "./anchor.status/render.js";
 import { mount as mountAuditExport } from "./audit.export/render.js";
 import { mount as mountCaptureQuick } from "./capture.quick/render.js";
+import { mount as mountEvidenceAnnex4 } from "./evidence.annex4/render.js";
+import { mount as mountEvidenceInventory } from "./evidence.inventory/render.js";
+import { mount as mountEvidenceOversight } from "./evidence.oversight/render.js";
+import { mount as mountEvidenceTimeline } from "./evidence.timeline/render.js";
 import { mount as mountExportButton } from "./export.button/render.js";
 import { mount as mountHistoryTable } from "./history.table/render.js";
 import { mount as mountHistoryTimeline } from "./history.timeline/render.js";
@@ -63,11 +67,22 @@ export function createProfileRenderers() {
   ]);
 }
 
+/** The Evidence Plane widgets (EU AI Act Art. 6(3), 12, 14, Annex IV 2(f)/2(g)). */
+export function createEvidenceRenderers() {
+  return new Map([
+    ["evidence.inventory", mountEvidenceInventory],
+    ["evidence.oversight", mountEvidenceOversight],
+    ["evidence.timeline", mountEvidenceTimeline],
+    ["evidence.annex4", mountEvidenceAnnex4],
+  ]);
+}
+
 /** Every renderer this build ships; what the application wires. */
 export function createAllRenderers() {
   return new Map([
     ...createWidgetRenderers(),
     ...createS2Renderers(),
     ...createProfileRenderers(),
+    ...createEvidenceRenderers(),
   ]);
 }

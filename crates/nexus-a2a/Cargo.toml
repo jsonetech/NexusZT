@@ -1,0 +1,17 @@
+[package]
+name = "nexus-a2a"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Optional A2A v1 adapter for NexusZT Evidence Plane (feature-gated, never linked into nexus-sentinel)"
+
+[dependencies]
+a2a = { package = "a2a-lf", version = "0.4.4" }
+a2a-server = { package = "a2a-server-lf", version = "0.6.1", default-features = false }
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+tower = { workspace = true, features = ["util"] }

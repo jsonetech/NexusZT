@@ -10,7 +10,8 @@ use rmcp::service::{Peer, RoleClient};
 use serde_json::{json, Value};
 
 /// Every tool the verifier must advertise.
-pub const EXPECTED_TOOLS: [&str; 4] = [
+pub const EXPECTED_TOOLS: [&str; 5] = [
+    "get_evidence_correlation_check",
     "verify_attestation",
     "verify_checkpoint",
     "verify_consistency",

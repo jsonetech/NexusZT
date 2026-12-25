@@ -96,6 +96,14 @@ const WIDGETS_AUDIT_EXPORT_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/audit.export/render.js");
 const WIDGETS_CAPTURE_QUICK_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/capture.quick/render.js");
+const WIDGETS_EVIDENCE_ANNEX4_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/evidence.annex4/render.js");
+const WIDGETS_EVIDENCE_INVENTORY_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/evidence.inventory/render.js");
+const WIDGETS_EVIDENCE_OVERSIGHT_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/evidence.oversight/render.js");
+const WIDGETS_EVIDENCE_TIMELINE_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/evidence.timeline/render.js");
 const WIDGETS_EXPORT_BUTTON_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/export.button/render.js");
 const WIDGETS_HISTORY_TABLE_RENDER_JS: &str =
@@ -426,6 +434,22 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
         "widgets/capture.quick/render.js" => asset_response(
             "application/javascript; charset=utf-8",
             WIDGETS_CAPTURE_QUICK_RENDER_JS.as_bytes(),
+        ),
+        "widgets/evidence.annex4/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_EVIDENCE_ANNEX4_RENDER_JS.as_bytes(),
+        ),
+        "widgets/evidence.inventory/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_EVIDENCE_INVENTORY_RENDER_JS.as_bytes(),
+        ),
+        "widgets/evidence.oversight/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_EVIDENCE_OVERSIGHT_RENDER_JS.as_bytes(),
+        ),
+        "widgets/evidence.timeline/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_EVIDENCE_TIMELINE_RENDER_JS.as_bytes(),
         ),
         "widgets/export.button/render.js" => asset_response(
             "application/javascript; charset=utf-8",

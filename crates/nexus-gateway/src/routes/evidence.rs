@@ -12,7 +12,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use nexus_acp::hub;
-use nexus_acp::receipt::{eu_ai_act_default_map, ReceiptKind};
+use nexus_acp::receipt::{evidence_plane_default_map, ReceiptKind};
 use nx_assurance::review::{
     verify_fifth_mor_criterion, EvidenceView, RecommendationView, ReviewChoice,
 };
@@ -1088,7 +1088,7 @@ pub async fn export_evidence_pack(
         Ok(v) => v,
         Err(resp) => return resp,
     };
-    let compliance_map = eu_ai_act_default_map();
+    let compliance_map = evidence_plane_default_map();
     let manifest: EvidencePackManifest = EvidencePackManifest {
         schema_version: "1.0".to_owned(),
         system,

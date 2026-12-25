@@ -1,0 +1,22 @@
+{
+  "id": "evidence.inventory",
+  "capability": "attestation.history",
+  "titleKey": "widget.evidence_inventory.title",
+  "category": "data",
+  "defaultSize": { "w": 8, "h": 5 },
+  "minSize": { "w": 4, "h": 3 },
+  "roles": ["Owner", "Operator", "Verifier", "Auditor"],
+  "data": [
+    { "source": "receipts.list", "refresh": "on-mount" }
+  ],
+  "actions": [],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "riskTier": { "type": "string" }
+    },
+    "additionalProperties": false
+  },
+  "states": ["empty", "loading", "error", "data"],
+  "telemetry": ["render_ms", "data_ms"]
+}
