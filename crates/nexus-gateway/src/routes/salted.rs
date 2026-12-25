@@ -95,7 +95,31 @@ pub async fn create_commitment(
                 .into_response();
         }
     };
-    if let Err(err) = store.store_salted_commitment(&commitment, req.receipt_id.as_deref()) {
+    let receipt_id = req
+        .receipt_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if let Some(rid) = receipt_id {
+        let receipts = match crate::bundle::read_receipts(scope.log_path()) {
+            Ok(receipts) => receipts,
+            Err(err) => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Json(json!({ "error": "receipt_log_unavailable", "detail": err.to_string() })),
+                )
+                    .into_response();
+            }
+        };
+        if !receipts.iter().any(|r| r.payload_sha256 == rid) {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(json!({ "error": "receipt_not_found", "detail": format!("unknown receipt_id '{rid}'") })),
+            )
+                .into_response();
+        }
+    }
+    if let Err(err) = store.store_salted_commitment(&commitment, receipt_id) {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(json!({ "error": "commitment_persist_failed", "detail": err.to_string() })),

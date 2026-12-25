@@ -152,6 +152,112 @@ impl WitnessCosigner for LocalWitnessCosigner {
     }
 }
 
+/// Remote HTTP witness cosigner that posts checkpoint note bodies to an
+/// external operator endpoint and cryptographically verifies both `key_id` and
+/// Ed25519 signature over `cosignature/v1\ntime <timestamp>\n` before trusting
+/// the response.
+pub struct HttpWitnessCosigner {
+    witness_id: String,
+    operator_id: String,
+    endpoint: String,
+    public_key: [u8; 32],
+    client: reqwest::blocking::Client,
+}
+
+impl HttpWitnessCosigner {
+    /// Creates a remote witness cosigner pinned to `public_key`.
+    pub fn new(
+        witness_id: impl Into<String>,
+        operator_id: impl Into<String>,
+        endpoint: impl Into<String>,
+        public_key: [u8; 32],
+        timeout: std::time::Duration,
+    ) -> Result<Self, String> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(timeout)
+            .build()
+            .map_err(|err| err.to_string())?;
+        Ok(Self {
+            witness_id: witness_id.into(),
+            operator_id: operator_id.into(),
+            endpoint: endpoint.into(),
+            public_key,
+            client,
+        })
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct WitnessCosignResponse {
+    key_id_hex: String,
+    signature_hex: String,
+}
+
+impl WitnessCosigner for HttpWitnessCosigner {
+    fn witness_id(&self) -> &str {
+        &self.witness_id
+    }
+
+    fn operator_id(&self) -> &str {
+        &self.operator_id
+    }
+
+    fn public_key(&self) -> [u8; 32] {
+        self.public_key
+    }
+
+    fn endpoint(&self) -> &str {
+        &self.endpoint
+    }
+
+    fn cosign(&self, body: &NoteBody, timestamp: u64) -> Result<([u8; 4], [u8; 64]), String> {
+        let payload = serde_json::json!({
+            "origin": body.origin,
+            "tree_size": body.tree_size,
+            "root_b64": b64_encode(&body.root),
+            "timestamp": timestamp,
+        });
+        let resp = self
+            .client
+            .post(&self.endpoint)
+            .json(&payload)
+            .send()
+            .map_err(|err| format!("witness {} HTTP request failed: {err}", self.witness_id))?;
+        if !resp.status().is_success() {
+            return Err(format!(
+                "witness {} returned HTTP {}",
+                self.witness_id,
+                resp.status()
+            ));
+        }
+        let parsed: WitnessCosignResponse = resp
+            .json()
+            .map_err(|err| format!("witness {} invalid JSON: {err}", self.witness_id))?;
+        let kid_vec = nexus_acp::decode_hex(&parsed.key_id_hex)
+            .map_err(|_| format!("witness {} returned invalid key_id_hex", self.witness_id))?;
+        let key_id: [u8; 4] = kid_vec
+            .try_into()
+            .map_err(|_| format!("witness {} key_id must be 4 bytes", self.witness_id))?;
+        let sig_vec = nexus_acp::decode_hex(&parsed.signature_hex)
+            .map_err(|_| format!("witness {} returned invalid signature_hex", self.witness_id))?;
+        let signature: [u8; 64] = sig_vec
+            .try_into()
+            .map_err(|_| format!("witness {} signature must be 64 bytes", self.witness_id))?;
+        let expected_kid = nexus_verify::checkpoint_note::key_id(
+            &self.witness_id,
+            SignatureType::Ed25519Cosignature,
+            &self.public_key,
+        );
+        if key_id != expected_kid {
+            return Err(format!("witness {} key_id mismatch", self.witness_id));
+        }
+        let message = nexus_verify::checkpoint_note::cosignature_message(timestamp, body);
+        nexus_crypto::verify_ed25519_receipt(&self.public_key, message.as_bytes(), &signature)
+            .map_err(|_| format!("witness {} returned invalid signature", self.witness_id))?;
+        Ok((key_id, signature))
+    }
+}
+
 /// Publisher requiring a distinct-operator cosignature quorum before accepting
 /// a checkpoint note, with split-view detection and a per-log checkpoint key
 /// that signs the note (type `0x01`).
@@ -162,6 +268,7 @@ pub struct QuorumCheckpointPublisher {
     seen: BTreeMap<(String, u64), [u8; 32]>,
     published: BTreeMap<(String, u64, [u8; 32]), nexus_verify::checkpoint_note::CheckpointNote>,
     last_note: Option<String>,
+    ops_store_path: Option<std::path::PathBuf>,
 }
 impl QuorumCheckpointPublisher {
     pub fn new(
@@ -216,7 +323,15 @@ impl QuorumCheckpointPublisher {
             seen: BTreeMap::new(),
             published: BTreeMap::new(),
             last_note: None,
+            ops_store_path: None,
         })
+    }
+
+    /// Enables durable split-view detection backed by `OpsStore`.
+    #[must_use]
+    pub fn with_ops_store(mut self, path: std::path::PathBuf) -> Self {
+        self.ops_store_path = Some(path);
+        self
     }
 
     pub fn three_witnesses(witnesses: [Arc<dyn WitnessCosigner>; 3]) -> Result<Self, QuorumError> {
@@ -269,6 +384,17 @@ impl QuorumCheckpointPublisher {
                     ),
                 });
             }
+        }
+        if let Some(store_path) = &self.ops_store_path {
+            let store =
+                crate::ops_store::OpsStore::open(store_path).map_err(QuorumError::Config)?;
+            store
+                .record_seen_root(&origin, body.tree_size, &encode_hex(&body.root))
+                .map_err(|detail| QuorumError::SplitView {
+                    log_id: log_id.to_owned(),
+                    tree_size: body.tree_size,
+                    detail,
+                })?;
         }
         let note_key = (origin.clone(), body.tree_size, body.root);
         if let Some(note) = self.published.get(&note_key) {
@@ -432,5 +558,83 @@ mod tests {
             assert_eq!(c.signature.timestamp(), ts);
         }
         assert!(publisher.last_note.is_some());
+    }
+
+    #[test]
+    fn http_witness_cosigner_verifies_remote_signature_and_rejects_bad_sig() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::thread;
+
+        let seed = [0x55u8; 32];
+        let signer = Ed25519ReceiptSigner::from_bytes(&seed);
+        let pubkey = signer.public_key_bytes();
+        let body = NoteBody::new_opaque_from_log("remote-log", 10, [0x77; 32]).expect("body");
+        let ts = 1_735_140_555u64;
+        let msg = nexus_verify::checkpoint_note::cosignature_message(ts, &body);
+        let sig = signer.sign(msg.as_bytes());
+        let kid = nexus_verify::checkpoint_note::key_id(
+            "w-remote",
+            SignatureType::Ed25519Cosignature,
+            &pubkey,
+        );
+        let ok_json = serde_json::json!({
+            "key_id_hex": encode_hex(&kid),
+            "signature_hex": encode_hex(&sig),
+        })
+        .to_string();
+
+        let spawn_witness = |resp_body: String| {
+            let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+            let url = format!(
+                "http://127.0.0.1:{}/cosign",
+                listener.local_addr().unwrap().port()
+            );
+            let h = thread::spawn(move || {
+                let (mut stream, _) = listener.accept().expect("accept");
+                let mut buf = vec![0u8; 4096];
+                let _ = stream.read(&mut buf);
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    resp_body.len(),
+                    resp_body
+                );
+                let _ = stream.write_all(resp.as_bytes());
+            });
+            (url, h)
+        };
+
+        let (ok_url, h1) = spawn_witness(ok_json);
+        let cosigner = HttpWitnessCosigner::new(
+            "w-remote",
+            "org-remote",
+            ok_url,
+            pubkey,
+            std::time::Duration::from_secs(3),
+        )
+        .expect("cosigner");
+        let (got_kid, got_sig) = cosigner.cosign(&body, ts).expect("remote cosign ok");
+        assert_eq!(got_kid, kid);
+        assert_eq!(got_sig, sig);
+        let _ = h1.join();
+
+        let mut bad_sig = sig;
+        bad_sig[0] ^= 0xFF;
+        let bad_json = serde_json::json!({
+            "key_id_hex": encode_hex(&kid),
+            "signature_hex": encode_hex(&bad_sig),
+        })
+        .to_string();
+        let (bad_url, h2) = spawn_witness(bad_json);
+        let bad_cosigner = HttpWitnessCosigner::new(
+            "w-remote",
+            "org-remote",
+            bad_url,
+            pubkey,
+            std::time::Duration::from_secs(3),
+        )
+        .expect("bad cosigner");
+        assert!(bad_cosigner.cosign(&body, ts).is_err());
+        let _ = h2.join();
     }
 }

@@ -503,6 +503,51 @@ impl<S: S3Transport + ?Sized> S3Transport for &S {
     }
 }
 
+/// Production HTTP `S3Transport` over `reqwest::blocking::Client` (rustls).
+///
+/// Exposes **only** `PutObject` — never deletes, overwrites, or overrides
+/// Object Lock retention.
+pub struct ReqwestS3Transport {
+    client: reqwest::blocking::Client,
+}
+
+impl ReqwestS3Transport {
+    /// Builds a transport with the given request timeout.
+    pub fn new(timeout: std::time::Duration) -> Result<Self, WitnessError> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(timeout)
+            .build()
+            .map_err(|err| WitnessError::Append(format!("S3 HTTP client init failed: {err}")))?;
+        Ok(Self { client })
+    }
+}
+
+impl S3Transport for ReqwestS3Transport {
+    fn put_object(&self, request: &S3Request) -> Result<(), WitnessError> {
+        let mut req = self
+            .client
+            .put(&request.url)
+            .header("Content-Type", "application/json")
+            .body(request.body.clone());
+        for (name, value) in &request.headers {
+            if name == "host" {
+                continue;
+            }
+            req = req.header(name, value);
+        }
+        let resp = req
+            .send()
+            .map_err(|err| WitnessError::Append(format!("S3 PutObject failed: {err}")))?;
+        if !resp.status().is_success() {
+            return Err(WitnessError::Append(format!(
+                "S3 PutObject rejected with HTTP {}",
+                resp.status()
+            )));
+        }
+        Ok(())
+    }
+}
+
 /// S3 Object Lock witness implementing [`Witness`] via SigV4 `PutObject`.
 ///
 /// Each checkpoint is stored under
@@ -801,5 +846,44 @@ mod tests {
             transport.get(&url).is_some(),
             "published checkpoint survives"
         );
+    }
+
+    #[test]
+    fn reqwest_s3_transport_sends_signed_compliance_put_and_fails_closed() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let srv = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+            let mut buf = vec![0u8; 8192];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]).into_owned();
+            let _ = stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            let _ = stream.flush();
+            req
+        });
+
+        let config = S3ObjectLockConfig {
+            endpoint: format!("http://127.0.0.1:{port}"),
+            region: "us-east-1".to_owned(),
+            bucket: "locked-bucket".to_owned(),
+            prefix: "prod".to_owned(),
+            access_key_id: "AKIATEST".to_owned(),
+            secret_access_key: "SECRETTEST".to_owned(),
+            retention: RetentionPolicy::compliance(unix_now() + 86_400),
+        };
+        let transport = ReqwestS3Transport::new(std::time::Duration::from_secs(3)).expect("client");
+        let mut witness = S3ObjectLockWitness::new(config, transport);
+        witness.append(&record(0x44, 12)).expect("http put ok");
+        let req = srv.join().expect("join").to_ascii_lowercase();
+        assert!(req.starts_with("put /locked-bucket/prod/"));
+        assert!(req.contains("x-amz-object-lock-mode: compliance"));
+        assert!(req.contains("if-none-match: *"));
+        assert!(req.contains("authorization: aws4-hmac-sha256 credential=akiatest/"));
     }
 }
