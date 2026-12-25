@@ -1,0 +1,117 @@
+@startuml complete-architecture
+!include _theme.puml
+title NEXUS-ZT Complete Architecture (27 Workspace Members + Tauri Shell)
+
+top to bottom direction
+
+package "Workspace Root (Cargo.toml)" {
+  component "xtask\n(arch gate + ACP TCK runner)" as xtask #FFF3E0
+  component "apps/nexus-desktop\n(Tauri 2 shell, separate workspace)" as desktop #E0F2FE
+}
+
+package "Invariant Layer (Portable / Pure)" #F1F8E9 {
+  component "nexus-acp\n<<dependency-free>> <<Apache-2.0>>\nPolicy engine, RFC 9162 Merkle log,\nAnchor SPI, VerifyPolicy, MTC landmarks,\nSaltedCommitment (constant-time)" as acp
+  component "nx-assurance\n<<no_std>>\nE/I/A/K tiers, kill switch, quorum,\nCUSUM/EWMA detectors" as assurance
+  component "nx-crypto-ct\n<<no_std>> <<forbid(unsafe)>>\nct_eq, SecretKeyBytes (zeroizing)" as crypto_ct
+  component "libs/nx-receipt-format\n<<isolated>>\nCanonical v1.1 / v1.2 receipt schema" as receipt_fmt
+}
+
+package "Mechanism & Custody Layers" #FFF8E1 {
+  component "nx-platform\nSingle platform crate\n(OS adapters: E/I/A/K probes)" as platform
+  component "nx-runtime\nPosture reconciliation\n(probe vs declared)" as runtime
+  component "nx-signer-service\nK2 custody boundary\n(IPC + ACL, denies LocalSystem)" as signer_svc
+}
+
+package "ACP, Verification & WASM" #EDE7F6 {
+  component "nexus-acp-wire\n<<Apache-2.0>>\nPolicyGate + editor/agent proxy" as acp_wire
+  component "nexus-acp-nexus\n<<Apache-2.0>>\nFileReceiptSink, lease/fencing,\nSQLite correlation store" as acp_nexus
+  component "nexus-acp-ffi\nC ABI (bounded unsafe)\nNative local verifier" as acp_ffi
+  component "nexus-verify\nPure offline verifier\nD2 C2SP notes (0x04/0x06 2432B),\npq_signature (MlDsaUnavailable)" as verify
+  component "nexus-verify-wasm\nZero-import WASM\n(ui/wasm/nexus_verify_wasm.wasm)" as verify_wasm
+  component "nexus-context\nTOON 53-pattern engine\nFormatArbiter + PromptPreprocessor" as context
+  component "nexus-context-wasm\nZero-import WASM\n(ui/wasm/nexus_context_wasm.wasm)" as context_wasm
+}
+
+package "Shared Gateway Services" #E3F2FD {
+  component "nexus-core\nTOML Config::load + [tsa] + [transparency]" as core
+  component "nexus-crypto\naws-lc-rs, Ed25519, ML-DSA-65" as crypto
+  component "nexus-auth\nEncrypted SQLite sessions" as auth
+  component "nexus-durable\nSQLite DurableBackend" as durable
+  component "nexus-agent\nStrands loop + BudgetGuard" as agent
+  component "nexus-providers\nNvidiaKimiClient" as providers
+  component "nexus-secrets\nSecretProvider + Basil gRPC" as secrets
+  component "nexus-network\nWireGuard/Shadowsocks validation" as network
+  component "nexus-browser\nChromium/Firefox lib (unwired)" as browser
+  component "nexus-mcp\nRead-only MCP server" as mcp
+}
+
+package "Binaries & Embedded UI" #E8F5E9 {
+  component "nexus-sentinel\n<<P2-09: no net/secrets/browser>>\n--setup | acp | acp-agent |\nposture | verify" as sentinel #C8E6C9
+  component "nexus-gateway\nAxum HTTP + Windows Service\nTsaAnchor (verify_attached_token),\nDoubleSigner (Ed25519 + ML-DSA-65),\nLandmarkScheduler + transparency.rs,\nSaltedCommitments SQLite + HTTP,\nEmbedded ui/ (script-src 'self')" as gateway #FFF3E0
+}
+
+cloud "External Trust & Verifiers" {
+  component "RFC 3161 TSA" as tsa
+  component "Transparency Repos\n(GitHub Releases / CT Log / S3-R2)" as trans
+  component "ZeroTrust (Go 1.27)\ncrypto/mldsa (ML-DSA-44 2420B)" as zerotrust
+}
+
+desktop ..> gateway : manages process\n(serves ../../ui)
+acp_wire --> acp
+acp_nexus --> acp
+acp_nexus --> acp_wire
+acp_ffi --> acp
+verify --> acp
+verify_wasm --> verify
+context_wasm --> context
+
+platform --> assurance
+runtime --> assurance
+runtime --> platform
+runtime --> acp
+runtime --> acp_wire
+signer_svc --> assurance
+signer_svc --> crypto_ct
+
+agent --> core
+agent --> acp
+agent --> secrets
+auth --> core
+durable --> core
+network --> core
+secrets --> core
+browser --> core
+
+sentinel --> acp
+sentinel --> acp_wire
+sentinel --> acp_nexus
+sentinel --> runtime
+sentinel --> receipt_fmt
+
+gateway --> sentinel : run_* subcommands
+gateway --> core
+gateway --> crypto
+gateway --> auth
+gateway --> durable
+gateway --> agent
+gateway --> providers
+gateway --> secrets
+gateway --> network
+gateway --> context
+gateway --> mcp
+gateway --> verify
+gateway --> acp
+gateway --> acp_wire
+gateway --> acp_nexus
+gateway --> runtime
+
+gateway --> tsa : POST /v1/anchor\n(fail-closed)
+gateway --> trans : periodic landmark\npublication
+gateway ..> zerotrust : D2/C2SP checkpoint.note\n(offline interop)
+
+xtask ..> acp : assert_no_deps
+xtask ..> assurance : assert_no_std
+xtask ..> crypto_ct : assert_no_std + BINSEC
+xtask ..> receipt_fmt : assert_libs_isolated
+xtask ..> sentinel : assert_sentinel_binary_linkage
+@enduml

@@ -1,0 +1,98 @@
+@startuml crate-dependencies
+!include _theme.puml
+title NEXUS-ZT Workspace Crate Dependency Graph (Acyclic)
+
+left to right direction
+
+package "No Internal Deps (Roots)" #F1F8E9 {
+  [nexus-acp\n<<dependency-free>>] as acp
+  [nx-assurance\n<<no_std>>] as assurance
+  [nx-crypto-ct\n<<no_std>>] as crypto_ct
+  [libs/nx-receipt-format\n<<isolated>>] as receipt_fmt
+  [nexus-core] as core
+  [nexus-crypto] as crypto
+  [nexus-context] as context
+  [nexus-providers] as providers
+  [nexus-mcp] as mcp
+}
+
+package "Adapters & Mechanisms" #EDE7F6 {
+  [nexus-acp-wire] as acp_wire
+  [nexus-acp-nexus] as acp_nexus
+  [nexus-acp-ffi] as acp_ffi
+  [nexus-verify] as verify
+  [nexus-verify-wasm] as verify_wasm
+  [nexus-context-wasm] as context_wasm
+  [nx-platform] as platform
+  [nx-runtime] as runtime
+  [nx-signer-service] as signer_svc
+  [nexus-auth] as auth
+  [nexus-durable] as durable
+  [nexus-secrets] as secrets
+  [nexus-network] as network
+  [nexus-browser] as browser
+  [nexus-agent] as agent
+}
+
+package "Binaries & Gates" #FFF3E0 {
+  [nexus-sentinel] as sentinel #C8E6C9
+  [nexus-gateway] as gateway #FFE0B2
+  [xtask] as xtask
+}
+
+acp_wire --> acp
+acp_nexus --> acp
+acp_nexus --> acp_wire
+acp_nexus --> crypto
+acp_ffi --> acp
+verify --> acp
+verify_wasm --> verify
+context_wasm --> context
+
+platform --> assurance
+runtime --> assurance
+runtime --> platform
+runtime --> acp
+runtime --> acp_wire
+signer_svc --> assurance
+signer_svc --> crypto_ct
+
+auth --> core
+durable --> core
+secrets --> core
+network --> core
+browser --> core
+agent --> core
+agent --> acp
+agent --> secrets
+
+sentinel --> acp
+sentinel --> acp_wire
+sentinel --> acp_nexus
+sentinel --> runtime
+sentinel --> receipt_fmt
+
+gateway --> sentinel
+gateway --> acp
+gateway --> acp_wire
+gateway --> acp_nexus
+gateway --> agent
+gateway --> auth
+gateway --> context
+gateway --> core
+gateway --> crypto
+gateway --> durable
+gateway --> network
+gateway --> providers
+gateway --> secrets
+gateway --> mcp
+gateway --> verify
+gateway --> runtime
+gateway --> assurance
+
+note bottom of sentinel
+  P2-09 Gate (xtask arch):
+  transitive closure must NOT contain
+  nexus-browser, nexus-network, or nexus-secrets.
+end note
+@enduml

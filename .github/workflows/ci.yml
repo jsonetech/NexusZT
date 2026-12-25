@@ -253,12 +253,12 @@ jobs:
         shell: bash
         run: bash scripts/docs/check-docs-sync.sh
 
-      # SVG bytes depend on the Graphviz version, so this compares each .dot
-      # against render-manifest.txt (written by render-diagrams.sh) instead of
-      # re-rendering: a diagram edited without regenerating its SVG fails here.
-      - name: Check diagrams match their rendered SVGs
+      # Diagrams are text-only PlantUML sources in docs/diagrams/*.puml (zero
+      # committed SVGs). Validate structure, includes, and absence of stale
+      # DOT/SVG files; run plantuml -checkonly when installed.
+      - name: Check PlantUML diagram sources
         shell: bash
-        run: bash scripts/docs/render-diagrams.sh --check
+        run: bash scripts/docs/check-diagrams.sh
 
       # The FFI header is written by hand and must stay usable: compiling the C
       # test that includes it is the drift check (no cbindgen needed).

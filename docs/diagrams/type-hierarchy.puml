@@ -1,0 +1,157 @@
+@startuml type-hierarchy
+!include _theme.puml
+title NEXUS-ZT Core Type Hierarchy (Receipts, Crypto Agility, Anchoring, Assurance)
+
+package "Receipts & Crypto Agility (nexus-acp)" #E8F5E9 {
+  class SignedReceipt {
+    +receipt: Value
+    +payload_sha256: String
+    +signature_hex: String
+    +public_key_hex: String
+    +kid: String
+    +alg: String
+    +signature_slots: Option<Vec<SignatureSlot>>
+  }
+  class SignatureSlot {
+    +alg: u32
+    +key_id: [u8; 32]
+    +signed_at: u64
+    +bytes: Vec<u8>
+    +algorithm(): Result<AlgorithmId>
+  }
+  enum AlgorithmId {
+    Ed25519
+    MlDsa44
+    MlDsa65
+    MlDsa87
+  }
+  class CheckpointV2 {
+    +tree_size: u64
+    +root: [u8; 32]
+    +signatures: Vec<SignatureSlot>
+    +signing_message(): Vec<u8>
+  }
+  class VerifyPolicy {
+    +version: u32
+    +trusted_algs: Vec<AlgorithmId>
+    +min_signatures: usize
+  }
+  class SaltedCommitment {
+    +salt: [u8; 32]
+    +commitment: [u8; 32]
+    +new(salt, secret): Self
+    +verify(secret): bool <<constant-time>>
+  }
+  class Landmark {
+    +tree_size: u64
+    +root: [u8; 32]
+    +fetched_at: u64
+    +signatures: Vec<SignatureSlot>
+  }
+}
+
+package "Gateway Anchor & State (nexus-gateway)" #FFF3E0 {
+  class DoubleSigner {
+    -ed25519: Ed25519ReceiptSigner
+    -ml_dsa: MlDsaSigner
+    +sign(checkpoint, signed_at): CheckpointV2
+    +sign_digest(digest, signed_at): Vec<SignatureSlot>
+    +ml_dsa_key_id(): [u8; 32]
+    +ml_dsa_public_key_bytes(): Vec<u8>
+    +signing_algorithms(): &'static [&'static str]
+  }
+  class AnchorStatusSnapshot {
+    +ok: bool
+    +anchored_at: u64
+    +tree_size: Option<u64>
+    +root_hex: Option<String>
+    +tsa_token_hex: Option<String>
+    +error: Option<String>
+  }
+  class SaltedCommitmentRecord {
+    +id: i64
+    +salt_hex: String
+    +commitment_hex: String
+    +receipt_id: Option<String>
+    +created_at_ms: i64
+  }
+  class LandmarkStatus {
+    +last_published_at: Option<u64>
+    +last_tree_size: Option<u64>
+    +interval_secs: Option<u64>
+    +targets: Vec<TransparencyTargetStatus>
+  }
+}
+
+package "Pure Verifier (nexus-verify)" #EDE7F6 {
+  class MlDsa44Cosignature {
+    +key_id: [u8; 4]
+    +timestamp: u64
+    +signature: [u8; 2420]
+  }
+  enum Cosignature {
+    Ed25519 { key_id, timestamp, signature[64] }
+    MlDsa44(MlDsa44Cosignature)
+  }
+  enum CheckStatus {
+    Ok
+    Failed
+    NotChecked
+    NotPresent
+    Redacted
+  }
+  enum VerifyCode {
+    ReceiptSignatureInvalid
+    WitnessQuorumInvalid
+    TsaCertUntrusted
+    TsaSignatureInvalid
+    MlDsaUnavailable
+  }
+  class CheckResult {
+    +id: &'static str
+    +status: CheckStatus
+    +code: Option<VerifyCode>
+    +detail: String
+  }
+}
+
+package "Assurance SPI (nx-assurance <<no_std>>)" #E3F2FD {
+  enum Tier {
+    T0 = 0
+    T1 = 1
+    T2 = 2
+    T3 = 3
+  }
+  class Posture {
+    +enforce: Tier
+    +isolation: Tier
+    +attest: Tier
+    +custody: Tier
+  }
+  enum KillLevel {
+    Operational = 0
+    Throttled = 1
+    PassThrough = 2
+    Quarantined = 3
+  }
+  class SignedOverride {
+    +signature: [u8; 64]
+    +reason: String
+    +target: KillLevel
+    +signer_id: [u8; 32]
+  }
+}
+
+SignedReceipt "1" *-- "0..*" SignatureSlot
+CheckpointV2 "1" *-- "0..*" SignatureSlot
+Landmark "1" *-- "0..*" SignatureSlot
+SignatureSlot --> AlgorithmId
+VerifyPolicy --> AlgorithmId
+DoubleSigner ..> CheckpointV2 : produces
+DoubleSigner ..> SignatureSlot : signs digest
+Cosignature *-- MlDsa44Cosignature
+CheckResult --> CheckStatus
+CheckResult --> VerifyCode
+Posture *-- Tier
+SignedOverride --> KillLevel
+@enduml

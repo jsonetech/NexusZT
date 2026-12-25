@@ -20,16 +20,10 @@ This diagram shows the high-level architecture of the NEXUS-ZT workspace.
 **Custody (K)**:
 * `nx-signer-service` — K2 custody, IpcChannel + ACL, setup_acl / verify_platform, sign_for_peer
 
-## DOT Source
+## Diagram (PlantUML)
 
-The diagram source is at `docs/diagrams/workspace-architecture.dot`.
+Source: `docs/diagrams/workspace-architecture.puml`
 
-Render with:
-
-```bash
-dot -Tsvg docs/diagrams/workspace-architecture.dot -o workspace-architecture.svg
+```plantuml
+{{#include ../../../docs/diagrams/workspace-architecture.puml}}
 ```
-
-## Diagram
-
-![Workspace Architecture](./images/workspace-architecture.svg)

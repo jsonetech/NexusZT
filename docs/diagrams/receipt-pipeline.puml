@@ -1,0 +1,33 @@
+@startuml receipt-pipeline
+!include _theme.puml
+title Receipt Sealing Pipeline — Validate, Commit, Dual-Sign, Persist, Verify
+
+actor "Tenant / API Key" as client
+participant "nexus-gateway\n/v1/acp/receipt | /v1/records" as gw
+participant "nexus-acp\ncanonical_strict +\nSaltedCommitment" as acp
+database "PayloadStore\n(SQLite ChaCha20-Poly1305)" as db
+participant "DoubleSigner\n(Ed25519 + ML-DSA-65)" as ds
+database "JSONL Ledger\n(seal_serialized)" as log
+participant "GET /v1/acp/receipts\n& nexus-verify" as ver
+
+client -> gw : POST payload + kind_code + idempotency_key
+gw -> acp : canonical_strict(payload)\n(reject floats / dup keys)
+alt non-canonical
+  acp --> gw : 400 PayloadNotCanonical
+  gw --> client : HTTP 400 (fail-closed)
+end
+
+gw -> acp : compute HMAC/SaltedCommitment\n(constant-time verify)
+gw -> log : seal_serialized (mutex + SQLite idempotency)
+gw -> gw : sign_with_spi (Ed25519 tenant key)
+opt DoubleSigner active
+  gw -> ds : sign_digest(payload_sha256, now)
+  ds --> gw : signature_slots [Ed25519, ML-DSA-65]
+end
+gw -> db : store encrypted payload + salt\n(fail seal if write fails)
+gw -> log : append_line_durably(SignedReceipt)
+gw --> client : 200 {receiptId, leafIndex, treeSize,\nsignature, signingAlgorithms}
+
+client -> ver : GET /v1/acp/receipts
+ver --> client : receipts + signingAlgorithms\n+ signatureSlots metadata
+@enduml

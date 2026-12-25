@@ -1,0 +1,36 @@
+@startuml packaging-split
+!include _theme.puml
+title Packaging Split — nexus-gateway vs nexus-sentinel vs apps/nexus-desktop
+
+package "nexus-gateway (Network / Dashboard Binary)" #FFF3E0 {
+  component "main.rs / service.rs\nAxum HTTP + Windows Service\nlandmark_scheduler::spawn_scheduler" as gw
+  component "nexus-network\n(validation only)" as net
+  component "nexus-secrets\n(Static / Basil gRPC)" as sec
+  component "ui/ (embedded, script-src 'self')\n+ WASM modules" as ui
+}
+
+package "nexus-sentinel (ACP / Enforcement Binary)" #C8E6C9 {
+  component "main.rs\n--setup | acp | acp-agent |\nposture [--interactive] | verify" as sent
+  component "nexus-acp-wire\nPolicyGate + proxy" as wire
+  component "nexus-acp-nexus\nReceiptSink + lease" as nexus
+}
+
+package "apps/nexus-desktop (Separate Cargo Workspace)" #E0F2FE {
+  component "Tauri 2 shell (WebView2)\nfrontendDist: ../../ui\nstart_gateway / stop_gateway" as tauri
+}
+
+package "Architecture Gate P2-09 (xtask arch)" #E3F2FD {
+  component "assert_sentinel_binary_linkage()\ntransitive_closure(nexus-sentinel)\nmust NOT include:\n- nexus-browser\n- nexus-network\n- nexus-secrets" as gate
+}
+
+tauri ..> gw : launches process
+gw --> sent : calls run_*
+gw --> net
+gw --> sec
+gw --> ui
+sent --> wire
+sent --> nexus
+gate ..> sent : enforces clean closure
+gate ..> net : forbidden in sentinel
+gate ..> sec : forbidden in sentinel
+@enduml

@@ -1,0 +1,28 @@
+@startuml verification-pipeline
+!include _theme.puml
+title Verification Pipeline — Architecture, Formal Proofs, WASM, UI & CI Gates
+
+|Static & Arch Gates|
+start
+:cargo fmt --all --check\n+ apps/nexus-desktop fmt;
+:cargo clippy --workspace\n--all-targets --locked -D warnings;
+:cargo run -p xtask -- arch\n(acyclic, P2-09 Sentinel linkage,\ndependency-free nexus-acp,\nno_std nx-crypto-ct/nx-assurance,\nBINSEC eligibility);
+
+|Formal & Fuzz|
+:Kani proofs (WSL2)\n- kill monotonicity (6 checks)\n- posture reconciliation (5 checks);
+:Proptest suites\n(canonical_fuzz, tsa_fuzz, CUSUM, EWMA);
+
+|Protocol & Vectors|
+:Frozen ACP vectors\nverify_acp_vectors.py (18/18);
+:xtask tck\nLanes A (direct), B (conductor),\nC (proxy) — diff B->C regressions;
+
+|WASM & Frontend|
+:node scripts/ci/check_wasm_abi.mjs;
+:node --test tests/ui/*.test.mjs\n(479 tests, 59 WASM conformance vectors,\nREQUIRED_WASM_EXPORTS parity);
+
+|Docs & Supply Chain|
+:bash scripts/docs/check-diagrams.sh\n(PlantUML structure + optional -checkonly);
+:bash scripts/docs/check-docs-sync.sh --all\n(links, SUMMARY.md, AGENTS.md drift);
+:cargo deny check bans sources licenses;
+stop
+@enduml

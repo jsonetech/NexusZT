@@ -1,0 +1,31 @@
+@startuml kill-switch-pipeline
+!include _theme.puml
+title Kill Switch — Monotonic Escalation & Signed Override (nx-assurance::kill)
+
+[*] --> L0_Operational
+L0_Operational : Allow permitted\n(permits_allow() == true)
+L1_Throttled : Pass-through only
+L2_PassThrough : TOON disabled\n(POST /admin/arbiter/toggle)
+L3_Quarantined : Isolated
+L4_Freeze : IsolationPort.freeze\n(I0 unavailable -> record)
+
+L0_Operational --> L1_Throttled : escalate(L1)
+L1_Throttled --> L2_PassThrough : escalate(L2)
+L2_PassThrough --> L3_Quarantined : escalate(L3)
+L3_Quarantined --> L4_Freeze : escalate(L4)
+
+L4_Freeze --> L0_Operational : deescalate(SignedOverride)\nEd25519 verify_strict required
+L3_Quarantined --> L0_Operational : deescalate(SignedOverride)
+L2_PassThrough --> L0_Operational : deescalate(SignedOverride)
+L1_Throttled --> L0_Operational : deescalate(SignedOverride)
+
+note right of L2_PassThrough
+  SignedOverride domain:
+  "nexus-assurance/kill-override/v1\0"
+  + current u8 + target u8 + reason + signer_id
+  Rejects empty sig, empty reason,
+  forged sig, or target >= current.
+  Emits K0.mode_transition receipt.
+  Verified by Kani (6 checks, 0 failures).
+end note
+@enduml

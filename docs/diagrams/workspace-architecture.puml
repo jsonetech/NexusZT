@@ -1,0 +1,40 @@
+@startuml workspace-architecture
+!include _theme.puml
+title Workspace Architecture — Layers, Custody, Binaries & Offline Verification
+
+left to right direction
+
+package "Invariant Layer" #F1F8E9 {
+  [nexus-acp\n<<dependency-free>>\nMerkle RFC 9162, Anchor SPI,\nVerifyPolicy, SaltedCommitment] as acp
+  [nx-assurance\n<<no_std>>\nE/I/A/K tiers, kill, quorum] as ass
+  [nx-crypto-ct\n<<no_std>>\nct_eq, SecretKeyBytes] as ct
+  [libs/nx-receipt-format\n<<isolated>>\nv1.1 / v1.2 schema] as fmt
+}
+
+package "Mechanism Layer" #FFF3E0 {
+  [nx-platform\nOS adapters (single crate)] as plat
+  [nx-runtime\nprobe vs declared] as rt
+}
+
+package "Custody (K2)" #FCE4EC {
+  [nx-signer-service\nIPC + ACL, no LocalSystem] as k2
+}
+
+package "Binaries & Browser WASM" #E3F2FD {
+  [nexus-sentinel\nP2-09 clean binary] as sent #C8E6C9
+  [nexus-gateway\nAxum, TSA, DoubleSigner,\nLandmarkScheduler, UI] as gw #FFE0B2
+  [nexus-verify-wasm\nZero-import browser verifier\n(2420B ML-DSA-44, pq_signature)] as wasm
+}
+
+sent --> fmt
+sent --> rt
+rt --> acp
+rt --> plat
+plat --> ass
+rt --> ass
+k2 --> ass
+k2 --> ct
+gw --> rt
+gw --> sent : run_*
+gw --> wasm : embeds ui/wasm/
+@enduml

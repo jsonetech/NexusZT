@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-0462fa63.js";
+            window.path_to_searchindex_js = "../searchindex-7bb78dba.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-f4a08095.js"></script>
@@ -197,13 +197,49 @@
 <ul>
 <li><code>nx-signer-service</code> — K2 custody, IpcChannel + ACL, setup_acl / verify_platform, sign_for_peer</li>
 </ul>
-<h2 id="dot-source"><a class="header" href="#dot-source">DOT Source</a></h2>
-<p>The diagram source is at <code>docs/diagrams/workspace-architecture.dot</code>.</p>
-<p>Render with:</p>
-<pre><code class="language-bash">dot -Tsvg docs/diagrams/workspace-architecture.dot -o workspace-architecture.svg
+<h2 id="diagram-plantuml"><a class="header" href="#diagram-plantuml">Diagram (PlantUML)</a></h2>
+<p>Source: <code>docs/diagrams/workspace-architecture.puml</code></p>
+<pre><code class="language-plantuml">@startuml workspace-architecture
+!include _theme.puml
+title Workspace Architecture — Layers, Custody, Binaries &amp; Offline Verification
+
+left to right direction
+
+package "Invariant Layer" #F1F8E9 {
+  [nexus-acp\n&lt;&lt;dependency-free&gt;&gt;\nMerkle RFC 9162, Anchor SPI,\nVerifyPolicy, SaltedCommitment] as acp
+  [nx-assurance\n&lt;&lt;no_std&gt;&gt;\nE/I/A/K tiers, kill, quorum] as ass
+  [nx-crypto-ct\n&lt;&lt;no_std&gt;&gt;\nct_eq, SecretKeyBytes] as ct
+  [libs/nx-receipt-format\n&lt;&lt;isolated&gt;&gt;\nv1.1 / v1.2 schema] as fmt
+}
+
+package "Mechanism Layer" #FFF3E0 {
+  [nx-platform\nOS adapters (single crate)] as plat
+  [nx-runtime\nprobe vs declared] as rt
+}
+
+package "Custody (K2)" #FCE4EC {
+  [nx-signer-service\nIPC + ACL, no LocalSystem] as k2
+}
+
+package "Binaries &amp; Browser WASM" #E3F2FD {
+  [nexus-sentinel\nP2-09 clean binary] as sent #C8E6C9
+  [nexus-gateway\nAxum, TSA, DoubleSigner,\nLandmarkScheduler, UI] as gw #FFE0B2
+  [nexus-verify-wasm\nZero-import browser verifier\n(2420B ML-DSA-44, pq_signature)] as wasm
+}
+
+sent --&gt; fmt
+sent --&gt; rt
+rt --&gt; acp
+rt --&gt; plat
+plat --&gt; ass
+rt --&gt; ass
+k2 --&gt; ass
+k2 --&gt; ct
+gw --&gt; rt
+gw --&gt; sent : run_*
+gw --&gt; wasm : embeds ui/wasm/
+@enduml
 </code></pre>
-<h2 id="diagram"><a class="header" href="#diagram">Diagram</a></h2>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="./images/workspace-architecture.svg" alt="Workspace Architecture"><span class="img-wrapper"><img src="./images/workspace-architecture.svg" alt="Workspace Architecture"></span></label></p>
 
                     </main>
 

@@ -1,0 +1,29 @@
+@startuml odd-workflow
+!include _theme.puml
+title ODD Workflow — Organic Driven Development
+
+start
+:1. Authorize\n(read-only vs mutation);
+:2. Explore\n(code + requirements);
+:3. Resolve uncertainty\n(research / ask user);
+:4. Classify\n(substantial vs small);
+:5. Track before first write\n(odd/tasks/<feature>.md + engram mirror);
+
+if (Implementation route?) then (Direct inline)
+  :1-3 files, mechanical;
+elseif (Delegated direct) then (Delegated)
+  :4+ files read or 2+ files write;
+else (Optional SDD)
+  :Explicit request or accepted proposal;
+endif
+
+:6. Implement task by task;
+:Functional checks per task;
+if (strict_tdd?) then (yes)
+  :TDD: RED -> GREEN -> REFACTOR;
+endif
+:RDD: gentle-ai review assess;
+:Work-unit commit\n(Conventional Commit, no Co-Authored-By);
+:7. Close (verified outcome + commit hash);
+stop
+@enduml
