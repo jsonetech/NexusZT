@@ -54,6 +54,32 @@ impl DoubleSigner {
         })
     }
 
+    /// Sign a 32-byte digest once per algorithm (Ed25519 + ML-DSA-65),
+    /// returning the signature slots to attach to a receipt.
+    pub fn sign_digest(&self, digest: &[u8; 32], signed_at: u64) -> Result<Vec<SignatureSlot>> {
+        let ed25519_key_id: [u8; 32] = Sha256::digest(self.ed25519.public_key_bytes()).into();
+        Ok(vec![
+            SignatureSlot {
+                alg: AlgorithmId::Ed25519.code(),
+                key_id: ed25519_key_id,
+                signed_at,
+                bytes: self.ed25519.sign(digest).to_vec(),
+            },
+            SignatureSlot {
+                alg: AlgorithmId::MlDsa65.code(),
+                key_id: self.ml_dsa.key_id(),
+                signed_at,
+                bytes: self.ml_dsa.sign(digest)?,
+            },
+        ])
+    }
+
+    /// Algorithms actively produced by this double signer.
+    #[must_use]
+    pub const fn signing_algorithms(&self) -> &'static [&'static str] {
+        &["ed25519", "ml-dsa-65"]
+    }
+
     /// Check that every slot of `signed` verifies against this signer's keys.
     pub fn verify(&self, signed: &CheckpointV2) -> Result<()> {
         let message = signed.signing_message();

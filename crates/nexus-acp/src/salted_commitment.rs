@@ -48,10 +48,10 @@ fn hex_decode(hex: &str) -> Result<[u8; 32], String> {
         return Err(format!("expected 64 hex chars, got {}", hex.len()));
     }
     let mut out = [0u8; 32];
-    for i in 0..32 {
+    for (i, slot) in out.iter_mut().enumerate() {
         let hi = hex_digit(hex.as_bytes()[i * 2])?;
         let lo = hex_digit(hex.as_bytes()[i * 2 + 1])?;
-        out[i] = (hi << 4) | lo;
+        *slot = (hi << 4) | lo;
     }
     Ok(out)
 }
@@ -74,24 +74,31 @@ impl SaltedCommitment {
     #[must_use]
     pub fn new(salt: [u8; 32], secret: &[u8]) -> Self {
         let mut hasher = Sha256::new();
-        hasher.update(&salt);
+        hasher.update(salt);
         hasher.update(secret);
         let commitment = hasher.finalize();
         let mut commitment_arr = [0u8; 32];
         commitment_arr.copy_from_slice(&commitment);
-        Self { salt, commitment: commitment_arr }
+        Self {
+            salt,
+            commitment: commitment_arr,
+        }
     }
 
-    /// Verify that `secret` opens this commitment.
+    /// Verify that `secret` opens this commitment in constant time.
     ///
     /// Returns `true` if `H(salt || secret) == commitment`.
     #[must_use]
     pub fn verify(&self, secret: &[u8]) -> bool {
         let mut hasher = Sha256::new();
-        hasher.update(&self.salt);
+        hasher.update(self.salt);
         hasher.update(secret);
         let computed = hasher.finalize();
-        computed.as_slice() == self.commitment.as_slice()
+        let mut diff = 0u8;
+        for (a, b) in computed.as_slice().iter().zip(self.commitment.iter()) {
+            diff |= a ^ b;
+        }
+        diff == 0
     }
 }
 

@@ -7,6 +7,7 @@
 pub mod aggregator;
 pub mod checkpoint_note;
 pub mod double_signer;
+pub mod transparency;
 pub mod worm;
 
 use std::path::PathBuf;

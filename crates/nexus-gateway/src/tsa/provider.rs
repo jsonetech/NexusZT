@@ -13,6 +13,7 @@ use anyhow::Context as _;
 
 use crate::tsa::transport::request_token_response;
 use crate::tsa::tst::TimeStampReq;
+use crate::tsa::verify::{verify_attached_token, RevocationStatus};
 use nexus_acp::anchor::TsaResponse;
 
 /// Configuration for a TSA provider.
@@ -22,6 +23,8 @@ pub struct TsaConfig {
     pub url: String,
     /// Request timeout in seconds.
     pub timeout_secs: u64,
+    /// DER-encoded trusted X.509 root certificates used to verify TSA tokens.
+    pub trusted_roots_der: Vec<Vec<u8>>,
 }
 
 /// A TSA provider that requests RFC 3161 timestamp tokens over HTTP.
@@ -36,49 +39,74 @@ pub struct TsaConfig {
 pub struct TsaProvider {
     url: String,
     timeout: Duration,
+    trusted_roots_der: Vec<Vec<u8>>,
     runtime: tokio::runtime::Runtime,
 }
 
 impl TsaProvider {
-    /// Creates a provider for `url` with the given timeout in seconds.
+    /// Creates a provider for `url` with the given timeout in seconds and
+    /// DER-encoded trusted X.509 root certificates.
     ///
     /// # Errors
     ///
-    /// Returns an error if the tokio runtime or the HTTP client cannot be built.
-    pub fn new(url: String, timeout_secs: u64) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+    /// Returns an error if the tokio runtime cannot be built.
+    pub fn new(
+        url: String,
+        timeout_secs: u64,
+        trusted_roots_der: Vec<Vec<u8>>,
+    ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let runtime = tokio::runtime::Runtime::new().context("tokio runtime for TSA provider")?;
         Ok(Self {
             url,
             timeout: Duration::from_secs(timeout_secs),
+            trusted_roots_der,
             runtime,
         })
     }
 
-    /// Requests a timestamp token for `root` and returns a [`TsaResponse`].
-    ///
-    /// Builds the timestamp request over the SHA-256 digest of `root`, drives
-    /// the async transport on the embedded runtime, and converts a granted
-    /// token into a [`TsaResponse`]. Fails closed on any error.
+    /// Requests a timestamp token for `root`, verifies it against the
+    /// configured trusted X.509 roots via CMS/RFC 3161 verification, and
+    /// returns a [`TsaResponse`] reflecting the real verification result.
+    /// Fails closed on any transport, format, imprint, chain, or signature error.
     pub fn request(&self, root: &[u8; 32]) -> Result<TsaResponse, &'static str> {
+        if self.trusted_roots_der.is_empty() {
+            return Err("no TSA trusted roots configured");
+        }
         let request = self.build_request(root);
 
-        let result = self
-            .runtime
-            .block_on(request_token_response(&self.url, &request, self.timeout));
+        let result =
+            self.runtime
+                .block_on(request_token_response(&self.url, &request, self.timeout));
 
         match result {
-            Ok((_, Some(_token), Some(token_der))) => Ok(TsaResponse {
-                status_granted: true,
-                message_imprint: *root,
-                cert_valid_now: true,
-                cert_not_revoked: true,
-                signature_valid: true,
-                token_bytes: token_der,
-            }),
+            Ok((_, Some(_token), Some(token_der))) => {
+                let verified = self.verify_token_der(&token_der, root)?;
+                Ok(TsaResponse {
+                    status_granted: true,
+                    message_imprint: *root,
+                    cert_valid_now: true,
+                    cert_not_revoked: matches!(verified.revocation, RevocationStatus::Good),
+                    signature_valid: true,
+                    token_bytes: token_der,
+                })
+            }
             Ok((_, None, _)) => Err("the TSA did not grant a token"),
             Ok((_, Some(_), None)) => Err("the TSA token has no DER encoding"),
             Err(_) => Err("the TSA request failed"),
         }
+    }
+
+    /// Verifies a raw DER `TimeStampResp` against the configured trusted roots
+    /// and expected checkpoint root bytes.
+    pub fn verify_token_der(
+        &self,
+        token_der: &[u8],
+        root: &[u8; 32],
+    ) -> Result<crate::tsa::verify::VerifiedToken, &'static str> {
+        verify_attached_token(token_der, &self.trusted_roots_der, Some(root)).map_err(|err| {
+            tracing::warn!(error = %err, "TSA token verification failed closed");
+            "TSA token verification failed"
+        })
     }
 
     /// Builds an RFC 3161 `TimeStampReq` over the SHA-256 digest of `root`.
@@ -107,22 +135,46 @@ impl TsaProvider {
 }
 
 #[cfg(test)]
+fn sha256_digest(input: &[u8]) -> Vec<u8> {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(input).to_vec()
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn provider_builds_request_with_sha256_imprint() {
-        let provider = TsaProvider::new("http://localhost:12345/tsa".to_owned(), 5).unwrap();
+        let provider =
+            TsaProvider::new("http://localhost:12345/tsa".to_owned(), 5, Vec::new()).unwrap();
         let root = [42u8; 32];
         let req = provider.build_request(&root);
         assert_eq!(req.version, 1);
-        assert_eq!(req.message_imprint.hashed_message.as_ref(), &sha256_digest(&root));
+        assert_eq!(
+            req.message_imprint.hashed_message.as_ref(),
+            &sha256_digest(&root)
+        );
         assert!(req.cert_req);
     }
-}
 
-#[allow(dead_code)]
-fn sha256_digest(input: &[u8]) -> Vec<u8> {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(input).to_vec()
+    #[test]
+    fn provider_fails_closed_without_trusted_roots() {
+        let provider =
+            TsaProvider::new("http://localhost:12345/tsa".to_owned(), 1, Vec::new()).unwrap();
+        let err = provider.request(&[7u8; 32]).unwrap_err();
+        assert_eq!(err, "no TSA trusted roots configured");
+    }
+
+    #[test]
+    fn provider_rejects_invalid_token_der() {
+        let provider = TsaProvider::new(
+            "http://localhost:12345/tsa".to_owned(),
+            1,
+            vec![vec![0x30, 0x00]],
+        )
+        .unwrap();
+        let err = provider.verify_token_der(&[0xde, 0xad, 0xbe, 0xef], &[9u8; 32]);
+        assert!(err.is_err());
+    }
 }

@@ -23,6 +23,12 @@ pub struct Announcement {
     pub class: Option<String>,
 }
 
+/// `GET /v1/landmarks/status` - reports the last landmark publication and
+/// per-target transparency repository outcomes.
+pub async fn status() -> Json<Value> {
+    Json(json!(service().status()))
+}
+
 fn hex(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
