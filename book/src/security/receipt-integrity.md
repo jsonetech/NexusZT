@@ -88,9 +88,63 @@ The `[acp.anchor]` configuration section types the anchor settings: `enabled`, `
 
 ## External Evidence Bundle
 
-`scripts/anchor/make-bundle.sh` writes a self-contained evidence bundle: one receipt, its Merkle inclusion proof, the checkpoint (`tree_size`, root and leaf index), the root bytes, an RFC 3161 token over the root, the trusted roots and the signer certificate. `scripts/anchor/verify-bundle.sh` needs nothing but `openssl`, `sha256sum` and `xxd` - no repository and no private key: it recomputes the leaf from the receipt, walks the proof (RFC 9162 §2.1.3) back to the checkpoint root without the other receipts, and then verifies the token covers that root. A tampered receipt, proof or root fails with the same divergence `recover_chains_anchored` reports as a `ChainFork`.
+`scripts/anchor/make-bundle.sh` writes a self-contained evidence bundle: one receipt, its Merkle inclusion proof, the checkpoint (`tree_size`, root and leaf index), the root bytes, an RFC 3161 token over the root, the trusted roots and the signer certificate, plus optionally a D2 C2SP checkpoint note (`checkpoint.note`) and witness keys (`witness-keys/*.hex`). `scripts/anchor/verify-bundle.sh` needs nothing but `openssl`, `sha256sum` and `xxd` - no repository and no private key: it recomputes the leaf from the receipt, walks the proof (RFC 9162 §2.1.3) back to the checkpoint root without the other receipts, verifies the TSA token covers that root, and then verifies the D2 checkpoint note if present: opaque origin `nexus-zt.log/<hex>`, canonical body lines, blank separator, em-dash U+2014 signature lines, `key_id = SHA-256(name||0x0A||type||pubkey)[:4]`, signature types 0x01 (log) / 0x04 (Ed25519 cosignature) / 0x06 (ML-DSA-44 cosignature), per-log checkpoint key (`LogVkey`) distinct from the receipt key, legacy `nexus-zt.tlog/v1/` reader (parses, not witnessed), and 2-of-3 distinct-operator witness quorum with split-view detection that fails closed. A tampered receipt, proof or root fails with the same divergence `recover_chains_anchored` reports as a `ChainFork`.
 
-S8 (the public verifier screen) verifies the same bundle **locally in the browser** with `ui/wasm/nexus_verify_wasm.wasm`, built from `crates/nexus-verify-wasm` around the pure `nexus-verify` crate: no account and no POST of the bundle (the only request is the static GET of the WASM module). Key directories and selective-redaction descriptors travel in the same bundle JSON, and the seven-check Verdict JSON is byte-identical to the Rust library and CLI across the 38 conformance vectors. If the module cannot be loaded, S8 fails closed with a written message instead of falling back to a server call.
+S8 (the public verifier screen) verifies the same bundle **locally in the browser** with `ui/wasm/nexus_verify_wasm.wasm`, built from `crates/nexus-verify-wasm` around the pure `nexus-verify` crate: no account and no POST of the bundle (the only request is the static GET of the WASM module). Key directories and selective-redaction descriptors travel in the same bundle JSON, and the seven-check Verdict JSON is byte-identical to the Rust library and CLI across the conformance vectors. If the module cannot be loaded, S8 fails closed with a written message instead of falling back to a server call.
+
+## D2 C2SP Checkpoint Notes (`checkpoint.note`)
+
+A D2 checkpoint note is a human-readable, offline-verifiable text file that binds a checkpoint root to a witness quorum. It implements BLUEPRINT v3.0 sections 2 and 8. The pure module lives in `crates/nexus-verify/src/checkpoint_note.rs` (27 lib tests + 8 quorum tests); the gateway adapter lives in `crates/nexus-gateway/src/anchor/checkpoint_note.rs`.
+
+### Format
+
+```
+nexus-zt.log/<64 hex>
+<tree_size>
+<root_b64>
+
+— <origin> <base64(68 bytes)>
+— <witness_id> <base64(64 bytes)>
+```
+
+| Element | Specification |
+|---------|---------------|
+| Origin | `nexus-zt.log/` + exactly 64 lowercase hex characters (`[0-9a-f]`). Distinct from the receipt signing key. |
+| Body line 2 | `tree_size` — decimal u64, no leading zeros except `0`. |
+| Body line 3 | `root_b64` — RFC 4648 base64 with `=` padding, decodes to 32 raw bytes. Must match `root.bin` byte for byte. |
+| Separator | One blank line before any signature lines. Required when at least one signature follows. |
+| Signature line | `— <witness_id> <base64_payload>`, prefix is em-dash U+2014 + ASCII space. |
+
+### Signature payload classification (by decoded length)
+
+| Length | Type | Structure | Verified offline? |
+|--------|------|-----------|-------------------|
+| 68 bytes | 0x01 Log signature | `key_id[0:4] || signature[4:68]` | No — validates `witness_id == origin` only; per-log checkpoint key not distributed as a witness key |
+| 64 bytes | 0x04 Ed25519 cosignature | `signature[0:64]` (pure) | Yes — against the canonical body with `witness-keys/<witness_id>.hex` |
+| 114 bytes | 0x06 ML-DSA-44 cosignature | `key_id[0:4] || timestamp[8] || signature[102]` | No — presence counted only |
+
+### key_id derivation
+
+```
+key_id = SHA-256(name || 0x0A || type || public_key)[0:4]
+```
+
+- `name`: ASCII `witness_id` or `origin`.
+- `0x0A`: literal newline byte separator.
+- `type`: `0x01` (log), `0x04` (Ed25519 cosignature), `0x06` (ML-DSA-44 cosignature).
+- `public_key`: 32 bytes for Ed25519.
+
+### Quorum rules
+
+- `cosignatures >= 2`: at least 2 cosignatures present.
+- `verified >= 2`: at least 2 Ed25519 (type 0x04) cosignatures verified cryptographically.
+- Witness IDs must be distinct; duplicates count once.
+- ML-DSA-44 and log signatures count toward `cosignatures` but **not** toward `verified`.
+- Split-view detection: if any verified cosignature binds to a canonical body different from the note's declared body, the check fails closed.
+
+### Legacy format
+
+`nexus-zt.tlog/v1/<log_id>` parses but is **not witnessed** (`LegacyNotWitnessed`). Legacy lines use `-- ` prefix and bare 64-byte signatures, no blank separator.
 
 ## See Also
 

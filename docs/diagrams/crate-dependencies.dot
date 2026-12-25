@@ -27,6 +27,8 @@ digraph CrateDependencies {
   nexus_network [label="nexus-network\n→ base64, gotatun\n→ shadowsocks-rust\n→ thiserror", fillcolor="#e8f5e9", fontsize=10];
   nexus_secrets [label="nexus-secrets\n→ async-trait\n→ basil-proto\n→ hyper-util, tonic\n→ tokio, tower\n→ thiserror", fillcolor="#e8f5e9", fontsize=10];
   nexus_providers [label="nexus-providers\n→ reqwest, serde\n→ serde_json\n→ thiserror, tokio", fillcolor="#e8f5e9", fontsize=10];
+  nexus_verify [label="nexus-verify\n→ ed25519-dalek\n→ serde, serde_json\n→ sha2, thiserror\n(D2 checkpoint_note: pure, no I/O)", fillcolor="#e8f5e9", fontsize=10];
+  nexus_verify_wasm [label="nexus-verify-wasm\n→ nexus-verify\n→ wasm-bindgen\n(C-ABI for browser)", fillcolor="#e8f5e9", fontsize=10];
 
   nx_assurance [label="nx-assurance\n→ ed25519-dalek\n→ serde, sha2\n→ thiserror\n(dev: proptest)\n(#![no_std], alloc)", fillcolor="#c8e6c9", fontsize=10];
   nx_crypto_ct [label="nx-crypto-ct\n→ zeroize\n(#![no_std],\n#![forbid(unsafe_code)])", fillcolor="#c8e6c9", fontsize=10];
@@ -81,6 +83,8 @@ digraph CrateDependencies {
   nexus_gateway -> nexus_sentinel;
   nexus_gateway -> nx_assurance;
   nexus_gateway -> nx_runtime;
+  nexus_gateway -> nexus_verify [xlabel="D2 checkpoint adapter"];
+  nexus_verify -> nexus_verify_wasm [xlabel="WASM binding"];
 
   // Custody.
   nx_signer_service -> nx_assurance;

@@ -175,6 +175,8 @@ root.bin               raw 32-byte Merkle root
 token-1.tsr            optional TSA timestamp token
 roots.pem              optional trusted TSA roots (PEM)
 signer.pem             optional TSA signer certificate (untrusted)
+checkpoint.note        optional D2 C2SP checkpoint note with witness quorum (see section 11)
+witness-keys/          optional directory with <witness_id>.hex (64 hex = 32-byte Ed25519 public key) per witness
 ```
 
 ---
@@ -305,3 +307,65 @@ Regeneration: `cargo test -p nexus-verify --test regen_vectors -- --ignored` (SE
 - Legacy `verify_bundle` (no policy) behavior is unchanged: 7 core checks, `valid` only.
 - New D0/D1 path (`verify_bundle_with_policy`) adds levels, `timestamped`, `witnessed`, and policy evaluation.
 - `nexus-verify` CLI retains `--bundle`, `--keys`, `--json`; adds `--policy <file>`.
+
+## 11. D2 C2SP Checkpoint Notes (`checkpoint.note`)
+
+### 11.1 Purpose
+
+A D2 checkpoint note is a human-readable, offline-verifiable text file that binds a checkpoint root to a witness quorum. It implements BLUEPRINT v3.0 sections 2 and 8. The pure module lives in `crates/nexus-verify/src/checkpoint_note.rs` (27 lib tests + 8 quorum tests); the gateway adapter lives in `crates/nexus-gateway/src/anchor/checkpoint_note.rs`.
+
+### 11.2 Format
+
+```
+nexus-zt.log/<64 hex>
+<tree_size>
+<root_b64>
+
+— <origin> <base64(68 bytes)>
+— <witness_id> <base64(64 bytes)>
+```
+
+| Element | Specification |
+|---------|---------------|
+| Origin | `nexus-zt.log/` + exactly 64 lowercase hex characters (`[0-9a-f]`). Distinct from the receipt signing key. |
+| Body line 2 | `tree_size` — decimal u64, no leading zeros except `0`. |
+| Body line 3 | `root_b64` — RFC 4648 base64 with `=` padding, decodes to 32 raw bytes. Must match `root.bin` byte for byte. |
+| Separator | One blank line before any signature lines. Required when at least one signature follows. |
+| Signature line | `— <witness_id> <base64_payload>`, prefix is em-dash U+2014 + ASCII space. |
+
+### 11.3 Signature payload classification (by decoded length)
+
+| Length | Type | Structure | Verified offline? |
+|--------|------|-----------|-------------------|
+| 68 bytes | 0x01 Log signature | `key_id[0:4] || signature[4:68]` | No — validates `witness_id == origin` only; per-log checkpoint key not distributed as a witness key |
+| 64 bytes | 0x04 Ed25519 cosignature | `signature[0:64]` (pure) | Yes — against the canonical body with `witness-keys/<witness_id>.hex` |
+| 114 bytes | 0x06 ML-DSA-44 cosignature | `key_id[0:4] || timestamp[8] || signature[102]` | No — presence counted only |
+
+### 11.4 key_id derivation
+
+```
+key_id = SHA-256(name || 0x0A || type || public_key)[0:4]
+```
+
+- `name`: ASCII `witness_id` or `origin`.
+- `0x0A`: literal newline byte separator.
+- `type`: `0x01` (log), `0x04` (Ed25519 cosignature), `0x06` (ML-DSA-44 cosignature).
+- `public_key`: 32 bytes for Ed25519.
+
+### 11.5 Quorum rules
+
+- `cosignatures >= 2`: at least 2 cosignatures present.
+- `verified >= 2`: at least 2 Ed25519 (type 0x04) cosignatures verified cryptographically.
+- Witness IDs must be distinct; duplicates count once.
+- ML-DSA-44 and log signatures count toward `cosignatures` but **not** toward `verified`.
+- Split-view detection: if any verified cosignature binds to a canonical body different from the note's declared body, the check fails closed.
+
+### 11.6 Legacy format
+
+`nexus-zt.tlog/v1/<log_id>` parses but is **not witnessed** (`LegacyNotWitnessed`). Legacy lines use `-- ` prefix and bare 64-byte signatures, no blank separator.
+
+### 11.7 Verdict interaction
+
+- `witnessed = true` requires `cosignatures >= 2` AND `verified >= 2` with distinct witness IDs.
+- A bundle can be `ISSUER_TRUSTED` without being `witnessed`.
+- `level = INVALID` if any core check fails, regardless of `witnessed`.

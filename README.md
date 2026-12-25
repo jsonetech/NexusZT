@@ -54,7 +54,7 @@ The root workspace has 27 members (25 crates plus `libs/nx-receipt-format` and `
 | [`nexus-gateway`](crates/nexus-gateway) | Axum HTTP server, bearer auth middleware, `tower-resilience` (retry, circuit breaker, time limiter), Windows Service support, the ACP Hub and receipt endpoints, the embedded Control Center (`ui/`), operational routes, and the `--setup`, `acp`, `acp-agent`, `posture` and `verify` subcommands (the ACP ones delegate to `nexus-sentinel`). |
 | [`nexus-context`](crates/nexus-context) | Zero-copy iterative FSM `Document` parser, `ToonBuilder`, `FormatArbiter` (JSON/YAML/TOON), `PromptPreprocessor` (fenced JSON & YAML), `TokenSavingsEstimator`, and `toon-lab` 53-pattern benchmark harness. |
 | [`nexus-context-wasm`](crates/nexus-context-wasm) | C-ABI (`wasm_*`) around `FormatArbiter`, compiled to `ui/wasm/nexus_context_wasm.wasm` so the dashboard converts JSON/YAML to TOON in the browser. The module is committed; `scripts/build-wasm.sh` rebuilds it. |
-| [`nexus-verify`](crates/nexus-verify) | Pure offline verifier of self-contained anchor evidence bundles: receipt signature, chain link, RFC 9162 inclusion, checkpoint root, TSA message imprint, key directory and selective redaction, with a stable structured Verdict JSON shared by the library and CLI. |
+| [`nexus-verify`](crates/nexus-verify) | Pure offline verifier of self-contained anchor evidence bundles: receipt signature, chain link, RFC 9162 inclusion, checkpoint root, TSA message imprint, key directory and selective redaction, with a stable structured Verdict JSON shared by the library and CLI. Also implements the pure I/O-free D2 C2SP checkpoint note module (`nexus_verify::checkpoint_note`): opaque log origin `nexus-zt.log/<hex>`, em-dash U+2014 signature lines with blank separator, `key_id = SHA-256(name||0x0A||type||pubkey)[:4]`, signature types 0x01 (log) / 0x04 (Ed25519 cosignature) / 0x06 (ML-DSA-44 cosignature), per-log checkpoint key (`LogVkey`) distinct from the receipt key, legacy `nexus-zt.tlog/v1/` reader (parses, not witnessed), and 2-of-3 distinct-operator witness quorum with split-view detection that fails closed. |
 | [`nexus-verify-wasm`](crates/nexus-verify-wasm) | Zero-import C-ABI (`wasm_*`) around `nexus-verify`, compiled to `ui/wasm/nexus_verify_wasm.wasm` so S8 verifies bundles locally in the browser without sending them to the gateway. |
 | [`nexus-agent`](crates/nexus-agent) | Strands 0.1.0 agent loop, context strategies (`summarize`, `offload`, `emergency-truncate`), `SessionInjector`, `SessionTools`, and per-user `BudgetGuard`. |
 | [`nexus-auth`](crates/nexus-auth) | Encrypted SQLite session store (`rusqlite` bundled + `ChaCha20-Poly1305`) with OS keyring or file master-key resolution and lazy TTL eviction. |
@@ -247,6 +247,36 @@ just docs-build
 - The Rust toolchain is pinned in `rust-toolchain.toml`; bump it deliberately rather than tracking `stable`. Third-party actions are pinned to commit SHAs.
 
 ---
+
+## D2 C2SP Checkpoints
+
+NexusZT implements D2 (C2SP-compatible checkpoints) per BLUEPRINT v3.0 sections 2 and 8. A checkpoint note is a text file with an opaque log origin, canonical body lines, a blank separator, and em-dash U+2014 signature lines:
+
+```
+nexus-zt.log/<64 hex>
+<tree_size>
+<root_b64>
+
+— <origin> <base64(68 bytes)>
+— <witness_id> <base64(64 bytes)>
+```
+
+- **Origin:** `nexus-zt.log/` followed by exactly 64 lowercase hex characters (SHA-256 of the log ID). Distinct from the receipt signing key.
+- **Body:** three canonical lines — origin, tree_size (decimal u64), root base64 (RFC 4648 with padding).
+- **Separator:** one blank line before any signature lines.
+- **Signature lines:** `— <witness_id> <base64_payload>` starting with em-dash U+2014. Payload decoded and classified by length:
+  - **68 bytes** (type 0x01, log signature): `key_id[0:4] || signature[4:68]`. Validates `witness_id == origin`; not verified cryptographically offline (per-log checkpoint key is not distributed as a witness key).
+  - **64 bytes** (type 0x04, Ed25519 cosignature): pure Ed25519 signature. Verified against the canonical body with the witness public key from `witness-keys/<witness_id>.hex`.
+  - **114 bytes** (type 0x06, ML-DSA-44 cosignature): `key_id[0:4] || timestamp[8] || signature[102]`. Presence counted only; no offline verification.
+- **key_id:** `SHA-256(name || 0x0A || type || public_key)[0:4]`.
+- **Quorum:** 2-of-3 distinct operators. At least 2 cosignatures present (`cosignatures >= 2`) and at least 2 Ed25519 cosignatures verified (`verified >= 2`), from distinct `witness_id`s. Split-view detection fails closed.
+- **Legacy:** `nexus-zt.tlog/v1/` parses but is not witnessed (`LegacyNotWitnessed`).
+
+The pure module lives in `crates/nexus-verify/src/checkpoint_note.rs` (27 lib tests + 8 quorum tests). The gateway adapter lives in `crates/nexus-gateway/src/anchor/checkpoint_note.rs` and re-exports `nexus_verify::checkpoint_note` types rather than duplicating them. The offline bundle verifier is `scripts/anchor/verify-bundle.sh`, updated for D2. Integration tests are in `crates/nexus-gateway/tests/f5_trust_anchoring.rs` (8/8 pass).
+
+All checks green: `cargo test -p nexus-gateway 8/8`, `cargo test -p nexus-verify`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo fmt --all -- --config newline_style=Windows --check`, `node scripts/ci/check_wasm_abi.mjs`, `cargo deny check bans sources licenses`. Merged via PR #93 (commit `7cb7036`) to `main` (`9f48d59`).
+
+The untracked commercial Spanish specification `docs/commercial/NexusZT-especificación-descentralizar-confianza.md` is excluded from commits.
 
 ## License
 

@@ -67,9 +67,10 @@ digraph ACPCommunication {
     fontsize=13;
 
     merkle [label="merkle.rs\nleaf = SHA-256(0x00 || canonical)\nnode = SHA-256(0x01 || l || r)\ninclusion_proof()\nconsistency_proof()", fontsize=10];
-    checkpoint [label="Checkpoint\n{tree_size, root}", fontsize=10];
+    checkpoint [label="Checkpoint\n{tree_size, root}\n+ D2 note:\nnexus-zt.log/<hex>", fontsize=10];
+    d2_note [label="D2 C2SP note\n(checkpoint.note)\nem-dash U+2014 sig lines\nquorum 2-of-3\nexport-checkpoint-note", fontsize=10];
     anchor_port [label="trait Anchor (spi.rs)\npublish(&Checkpoint)\n-> AnchorReceipt\n(fail-closed)", fontsize=10];
-    anchor_impls [label="nexus-gateway impls\nTsaAnchor (RFC 3161)\nFileCheckpointAnchor", fontsize=10];
+    anchor_impls [label="nexus-gateway impls\nTsaAnchor (RFC 3161)\nFileCheckpointAnchor\nQuorumCheckpointPublisher", fontsize=10];
   }
 
   agent -> proxy [xlabel="stdio JSON-RPC 2.0"];
@@ -85,6 +86,8 @@ digraph ACPCommunication {
 
   store -> merkle [xlabel="leaf hashes"];
   store -> checkpoint [xlabel="prefix verification"];
+  checkpoint -> d2_note [xlabel="binds root + size"];
+  d2_note -> anchor_port [xlabel="witness quorum"];
   checkpoint -> anchor_port [xlabel="publish"];
   anchor_impls -> anchor_port [xlabel="implements\n(gateway depends on acp)"];
 }

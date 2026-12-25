@@ -5,6 +5,42 @@ published checkpoint in a `Witness`. A witness on the operator's own disk is
 useful for debugging but it is **not a third party**: whoever holds the
 checkpoint signing key also holds the disk.
 
+## D2 C2SP Witness Quorum (2-of-3 distinct operators)
+
+NexusZT implements D2 checkpoint notes (`checkpoint.note`) with a 2-of-3
+distinct-operator witness quorum, enforced by the pure module
+`crates/nexus-verify/src/checkpoint_note.rs` and the gateway adapter
+`crates/nexus-gateway/src/anchor/checkpoint_note.rs`.
+
+### Quorum rules
+
+- **`cosignatures >= 2`**: at least 2 cosignatures present on the note.
+- **`verified >= 2`**: at least 2 Ed25519 (type 0x04) cosignatures verified cryptographically against the canonical note body, each from a distinct `witness_id`.
+- ML-DSA-44 (type 0x06) and log signatures (type 0x01) count toward `cosignatures` but **not** toward `verified`.
+- Split-view detection: if any verified cosignature binds to a canonical body different from the note's declared body (origin/tree_size/root), the check fails closed.
+- Legacy `nexus-zt.tlog/v1/` origins parse but are **not witnessed** (`LegacyNotWitnessed`).
+
+### Format
+
+```
+nexus-zt.log/<64 hex>
+<tree_size>
+<root_b64>
+
+— <origin> <base64(68 bytes)>
+— <witness_id> <base64(64 bytes)>
+```
+
+- **Origin:** `nexus-zt.log/` + exactly 64 lowercase hex characters. Distinct from the receipt signing key (per-log checkpoint key, `LogVkey`).
+- **Body:** three canonical lines — origin, tree_size (decimal u64), root base64 (RFC 4648 with padding).
+- **Separator:** one blank line before any signature lines.
+- **Signature line:** `— <witness_id> <base64_payload>`, prefix is em-dash U+2014 + ASCII space.
+- **key_id:** `SHA-256(name || 0x0A || type || public_key)[0:4]`.
+
+### Offline verification
+
+`scripts/anchor/verify-bundle.sh` verifies a D2 checkpoint note offline: it checks the origin, tree_size, and root binding against `checkpoint.json` and `root.bin`, then verifies each Ed25519 cosignature against the canonical body using `witness-keys/<witness_id>.hex` (64 hex = 32-byte Ed25519 public key). Integration tests are in `crates/nexus-gateway/tests/f5_trust_anchoring.rs`.
+
 ## What makes a witness real
 
 A witness is a third party only when the operator cannot rewrite or delete

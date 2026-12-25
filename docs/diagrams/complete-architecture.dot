@@ -53,6 +53,8 @@ digraph CompleteArchitecture {
     nexus_browser [label="nexus-browser\n(browser automation)", fontsize=11];
     nexus_context [label="nexus-context\n(context management)", fontsize=11];
     nexus_context_wasm [label="nexus-context-wasm\n(context WASM)", fontsize=11];
+    nexus_verify [label="nexus-verify\n(pure evidence verifier\nD2 C2SP checkpoint notes)", fontsize=11];
+    nexus_verify_wasm [label="nexus-verify-wasm\n(browser WASM verifier)", fontsize=11];
 
     nx_assurance [label="nx-assurance\n(tiers, kill, quorum,\nmeasurement, #![no_std])", style="filled,bold", fillcolor="#c8e6c9", fontsize=11];
     nx_crypto_ct [label="nx-crypto-ct\n(const-time crypto,\n#![no_std], forbid(unsafe))", style="filled,bold", fillcolor="#c8e6c9", fontsize=11];
@@ -116,6 +118,8 @@ digraph CompleteArchitecture {
   nexus_gateway -> nexus_providers [xlabel="uses"];
   nexus_gateway -> nexus_acp [xlabel="links ACP crates"];
   nexus_gateway -> nx_runtime [xlabel="links"];
+  nexus_gateway -> nexus_verify [xlabel="D2 checkpoint adapter"];
+  nexus_verify -> nexus_verify_wasm [xlabel="WASM binding"];
 
   nx_platform -> nx_assurance [xlabel="implements tier ports"];
   nx_runtime -> nx_assurance [xlabel="consumes tiers"];

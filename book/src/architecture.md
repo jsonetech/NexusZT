@@ -32,6 +32,7 @@ NexusZT/
 │   ├── nx-platform/       OS-specific E/I/A/K adapters (single platform crate)
 │   ├── nx-runtime/        probe_runtime_posture, reconcile_posture
 │   ├── nx-signer-service/ Custody service (IPC + ACL)
+│   ├── nexus-verify/ Pure offline verifier + D2 C2SP checkpoint notes
 │   └── ...
 ├── libs/nx-receipt-format/ Receipt schema (Posture, SessionEnd, ...)
 ├── xtask/                  Architecture gates + TCK runner

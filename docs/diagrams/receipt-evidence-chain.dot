@@ -29,7 +29,8 @@ digraph ReceiptEvidenceChain {
 
     leaves [label="leaves\nSHA-256(0x00 || canonical_strict(record))\nfloats/duplicate keys rejected", fontsize=10];
     nodes [label="nodes\nSHA-256(0x01 || left || right)\nmerkle_root()\ninclusion_proof(seq)\nconsistency_proof(old, new)", fontsize=10];
-    checkpoint [label="Checkpoint\n{tree_size, root}", fontsize=10];
+    checkpoint [label="Checkpoint\n{tree_size, root}\n+ D2 note:\nexport-checkpoint-note", fontsize=10];
+    d2_note [label="D2 C2SP note\n(checkpoint.note)\nem-dash U+2014 sig lines\nquorum 2-of-3 distinct ops\nsplit-view fails closed", fontsize=10];
   }
 
   subgraph cluster_close {
@@ -73,6 +74,7 @@ digraph ReceiptEvidenceChain {
   receipt_k -> leaves [xlabel="every receipt line"];
   leaves -> nodes [xlabel="build tree"];
   nodes -> checkpoint [xlabel="tree head"];
+  checkpoint -> d2_note [xlabel="binds root + size"];
   session_end -> checkpoint [xlabel="anchor field carries\nthe anchored root"];
   checkpoint -> anchor_port [xlabel="publish"];
   anchor_port -> tsa_anchor [xlabel="impl"];

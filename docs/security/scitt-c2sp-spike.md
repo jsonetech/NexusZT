@@ -6,7 +6,8 @@ BLUEPRINT v3.0 §2 corrects the v2.0 on two points: SCITT (RFC 9943
 architecture, RFC 9942 COSE receipts) exists and belongs to F8, and the bundle
 format must be decided before it is fixed; a custom witness protocol is
 replaced by C2SP `tlog-witness` and `tlog-cosignature`. This spike makes that
-decision.
+decision. **D2 C2SP checkpoints are implemented** (PR #93, commit `7cb7036`,
+merged to `main` `9f48d59`).
 
 ## What we have today
 
@@ -14,8 +15,31 @@ decision.
 | --- | --- | --- |
 | Receipt | JSON v1.2 `SignedReceipt` (`receipt`, `payloadSha256`, `signatureHex`, `publicKeyHex`, `kid`, `alg`) | Ed25519 over `nexus-acp/receipt/v1.2\0` + canonical receipt |
 | Log | RFC 9162 Merkle tree over `canonical_strict(SignedReceipt)` leaves, one JSONL file per tenant | chain `prevHash`, one tenant key |
-| Checkpoint | `{ tree_size, root }` (`nexus_acp::spi::Checkpoint`); `CheckpointV2` adds Ed25519 + ML-DSA-65 slots (`verify_policy`) | nothing in the bundle today |
-| Bundle | canonical receipt + envelope + canonical leaf + inclusion proof + root + optional RFC 3161 token over `root` | receipt key (Ed25519), TSA (over root only) |
+| Checkpoint | `{ tree_size, root }` (`nexus_acp::spi::Checkpoint`); `CheckpointV2` adds Ed25519 + ML-DSA-65 slots (`verify_policy`) | nothing in the bundle today; D2 checkpoint note (`checkpoint.note`) adds witness-signed checkpoint |
+| Bundle | canonical receipt + envelope + canonical leaf + inclusion proof + root + optional RFC 3161 token over `root` + optional D2 checkpoint note (`checkpoint.note`) | receipt key (Ed25519), TSA (over root only), witness quorum (Ed25519 cosignatures over note) |
+
+## D2 C2SP Checkpoints (implemented)
+
+The pure module `crates/nexus-verify/src/checkpoint_note.rs` implements the D2
+format: opaque log origin `nexus-zt.log/<hex>`, canonical body lines
+(origin/tree_size/root_b64), blank separator, em-dash U+2014 signature lines,
+`key_id = SHA-256(name||0x0A||type||pubkey)[:4]`, signature types 0x01 (log)
+/ 0x04 (Ed25519 cosignature) / 0x06 (ML-DSA-44 cosignature), per-log checkpoint
+key (`LogVkey`) distinct from the receipt key, legacy `nexus-zt.tlog/v1/`
+reader (parses, not witnessed), and 2-of-3 distinct-operator witness quorum
+with split-view detection that fails closed.
+
+The gateway adapter `crates/nexus-gateway/src/anchor/checkpoint_note.rs`
+re-exports `nexus_verify::checkpoint_note` types rather than duplicating them,
+and implements `QuorumCheckpointPublisher` plus `CheckpointPublisher`.
+
+The offline bundle verifier `scripts/anchor/verify-bundle.sh` is updated for
+D2: it checks the note's origin, tree_size, and root against `checkpoint.json`
+and `root.bin`, then verifies each Ed25519 cosignature against the canonical
+body using `witness-keys/<witness_id>.hex`.
+
+Integration tests are in `crates/nexus-gateway/tests/f5_trust_anchoring.rs`
+(8/8 pass) and `crates/nexus-verify/tests/checkpoint_quorum.rs`.
 
 Gap H11 noted the last row: `tree_size` and `leaf_index` are not signed - the
 TSA stamps only the root, and the proof walk is what binds the size and index.
