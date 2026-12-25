@@ -140,6 +140,7 @@ impl AppState {
             config.routing.coalesce_in_flight,
         ));
         let budget = Arc::new(BudgetGuard::from_config(&config.budget));
+        let compliance_maps = config.gateway.compliance_maps.clone();
         let authn = open_authn_store(&config);
         Self {
             config,
@@ -158,7 +159,7 @@ impl AppState {
             response_cache: None,
             verify_limiter: Arc::new(VerifyRateLimiter::default()),
             batch_limiter: Arc::new(VerifyRateLimiter::for_batches()),
-            compliance_maps: Vec::new(),
+            compliance_maps,
         }
     }
 
