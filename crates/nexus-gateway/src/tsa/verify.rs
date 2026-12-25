@@ -103,7 +103,13 @@ pub fn verify_token(token: &TimestampToken, options: &VerifyOptions<'_>) -> Resu
     verify_chain(signer, &token.certificates, options.trusted_roots, gen_time)?;
 
     verify_signed_attributes(token, signer)?;
-    let revocation = check_revocation(token.crls.as_ref(), signer, gen_time)?;
+    let revocation = check_revocation(
+        token.crls.as_ref(),
+        signer,
+        &token.certificates,
+        options.trusted_roots,
+        gen_time,
+    )?;
     Ok(VerifiedToken {
         gen_time,
         revocation,
@@ -121,6 +127,17 @@ pub fn verify_attached_token(
     token_der: &[u8],
     trusted_roots_der: &[Vec<u8>],
     expected_imprint: Option<&[u8]>,
+) -> Result<VerifiedToken> {
+    verify_attached_token_with_nonce(token_der, trusted_roots_der, expected_imprint, None)
+}
+
+/// Same as [`verify_attached_token`], additionally enforcing that the token
+/// echoes `expected_nonce` (anti-replay protection).
+pub fn verify_attached_token_with_nonce(
+    token_der: &[u8],
+    trusted_roots_der: &[Vec<u8>],
+    expected_imprint: Option<&[u8]>,
+    expected_nonce: Option<&Int>,
 ) -> Result<VerifiedToken> {
     let (status, token) = crate::tsa::tst::parse_timestamp_response(token_der)?;
     if status != 0 && status != 1 {
@@ -145,7 +162,7 @@ pub fn verify_attached_token(
         &VerifyOptions {
             trusted_roots: &roots,
             expected_imprint: None,
-            expected_nonce: None,
+            expected_nonce,
         },
     )
 }
@@ -392,6 +409,8 @@ fn verify_signed_attributes(token: &TimestampToken, signer: &Certificate) -> Res
 fn check_revocation(
     crls: Option<&RevocationInfoChoices>,
     signer: &Certificate,
+    certificates: &[Certificate],
+    trusted_roots: &[Certificate],
     gen_time: Duration,
 ) -> Result<RevocationStatus> {
     let Some(choices) = crls else {
@@ -406,6 +425,27 @@ fn check_revocation(
         if list.issuer != signer.tbs_certificate.issuer {
             continue;
         }
+        // Cryptographically verify the CRL signature against its issuing CA
+        // certificate before trusting freshness or revocation entries.
+        let issuer = certificates
+            .iter()
+            .chain(trusted_roots.iter())
+            .find(|candidate| candidate.tbs_certificate.subject == list.issuer)
+            .ok_or_else(|| anyhow!("no issuer certificate available to verify the CRL"))?;
+        let issuer_key = issuer
+            .tbs_certificate
+            .subject_public_key_info
+            .subject_public_key
+            .raw_bytes();
+        let algorithm = certificate_algorithm(crl.signature_algorithm.oid)?;
+        verify_signature(
+            issuer_key,
+            algorithm,
+            &list.to_der()?,
+            crl.signature.raw_bytes(),
+        )
+        .map_err(|_| anyhow!("the CRL signature does not verify against its issuer"))?;
+
         let this_update = time_to_duration(&list.this_update);
         let next_update = list.next_update.as_ref().map(time_to_duration);
         let fresh = gen_time >= this_update && next_update.is_none_or(|next| gen_time <= next);

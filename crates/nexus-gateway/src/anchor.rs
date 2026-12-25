@@ -20,6 +20,17 @@ use prometheus::IntCounter;
 
 /// Process-wide `anchor_pending_total` counter, registered once in the metrics registry.
 static ANCHOR_PENDING_TOTAL: OnceLock<IntCounter> = OnceLock::new();
+/// Persisted baseline loaded from `ops_store` on startup so totals survive restarts.
+static ANCHOR_PENDING_BASE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Seeds the persisted baseline value of `anchor_pending_total` after restart.
+pub(crate) fn seed_anchor_pending_base(persisted: u64) {
+    let current = ANCHOR_PENDING_TOTAL
+        .get()
+        .map_or(0, |counter| counter.get());
+    let base = persisted.saturating_sub(current);
+    ANCHOR_PENDING_BASE.fetch_max(base, std::sync::atomic::Ordering::Release);
+}
 
 /// Registers (once per process) and returns the `anchor_pending_total` counter.
 ///
@@ -40,19 +51,28 @@ pub fn anchor_pending_counter(registry: &prometheus::Registry) -> prometheus::Re
 }
 
 /// Counts one anchor publication that failed closed on the process-wide
-/// `anchor_pending_total` counter (a no-op when no registry registered it).
+/// `anchor_pending_total` counter and persists it to `ops_store`.
 pub(crate) fn record_anchor_pending() {
     if let Some(counter) = ANCHOR_PENDING_TOTAL.get() {
         counter.inc();
     }
+    if let Ok(dir) = nexus_acp::hub::try_default_state_dir() {
+        if let Ok(store) = crate::ops_store::OpsStore::open(&crate::ops_store::ops_store_path(&dir))
+        {
+            if let Err(err) = store.increment_anchor_pending() {
+                tracing::warn!(error = %err, "failed to persist anchor_pending_total");
+            }
+        }
+    }
 }
 
-/// Reads the current value of `anchor_pending_total` (0 when not registered).
+/// Reads the current persisted + in-process value of `anchor_pending_total`.
 #[must_use]
 pub fn anchor_pending_total() -> u64 {
-    ANCHOR_PENDING_TOTAL
-        .get()
-        .map_or(0, |counter| counter.get())
+    ANCHOR_PENDING_BASE.load(std::sync::atomic::Ordering::Acquire)
+        + ANCHOR_PENDING_TOTAL
+            .get()
+            .map_or(0, |counter| counter.get())
 }
 
 /// Anchors checkpoints with an RFC 3161 TSA and fails closed.

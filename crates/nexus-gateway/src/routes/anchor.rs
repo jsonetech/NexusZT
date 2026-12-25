@@ -27,6 +27,16 @@ fn now_unix_secs() -> u64 {
 }
 
 fn store_snapshot(state: &AppState, snapshot: AnchorStatusSnapshot) {
+    if let Ok(dir) = hub::try_default_state_dir() {
+        match crate::ops_store::OpsStore::open(&crate::ops_store::ops_store_path(&dir)) {
+            Ok(store) => {
+                if let Err(err) = store.save_anchor_status(&snapshot) {
+                    tracing::warn!(error = %err, "failed to persist anchor status snapshot");
+                }
+            }
+            Err(err) => tracing::warn!(error = %err, "failed to open ops store for anchor status"),
+        }
+    }
     let mut slot = state
         .last_anchor
         .write()

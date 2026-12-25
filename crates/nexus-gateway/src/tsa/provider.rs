@@ -13,7 +13,8 @@ use anyhow::Context as _;
 
 use crate::tsa::transport::request_token_response;
 use crate::tsa::tst::TimeStampReq;
-use crate::tsa::verify::{verify_attached_token, RevocationStatus};
+use crate::tsa::verify::{verify_attached_token_with_nonce, RevocationStatus};
+use der::asn1::Int;
 use nexus_acp::anchor::TsaResponse;
 
 /// Configuration for a TSA provider.
@@ -72,7 +73,8 @@ impl TsaProvider {
         if self.trusted_roots_der.is_empty() {
             return Err("no TSA trusted roots configured");
         }
-        let request = self.build_request(root);
+        let request = self.build_request(root)?;
+        let expected_nonce = request.nonce.clone();
 
         let result =
             self.runtime
@@ -80,7 +82,7 @@ impl TsaProvider {
 
         match result {
             Ok((_, Some(_token), Some(token_der))) => {
-                let verified = self.verify_token_der(&token_der, root)?;
+                let verified = self.verify_token_der(&token_der, root, expected_nonce.as_ref())?;
                 Ok(TsaResponse {
                     status_granted: true,
                     message_imprint: *root,
@@ -96,28 +98,43 @@ impl TsaProvider {
         }
     }
 
-    /// Verifies a raw DER `TimeStampResp` against the configured trusted roots
-    /// and expected checkpoint root bytes.
+    /// Verifies a raw DER `TimeStampResp` against the configured trusted roots,
+    /// expected checkpoint root bytes, and optional anti-replay nonce.
     pub fn verify_token_der(
         &self,
         token_der: &[u8],
         root: &[u8; 32],
+        expected_nonce: Option<&Int>,
     ) -> Result<crate::tsa::verify::VerifiedToken, &'static str> {
-        verify_attached_token(token_der, &self.trusted_roots_der, Some(root)).map_err(|err| {
+        verify_attached_token_with_nonce(
+            token_der,
+            &self.trusted_roots_der,
+            Some(root),
+            expected_nonce,
+        )
+        .map_err(|err| {
             tracing::warn!(error = %err, "TSA token verification failed closed");
             "TSA token verification failed"
         })
     }
 
-    /// Builds an RFC 3161 `TimeStampReq` over the SHA-256 digest of `root`.
-    fn build_request(&self, root: &[u8; 32]) -> TimeStampReq {
+    /// Builds an RFC 3161 `TimeStampReq` over the SHA-256 digest of `root`
+    /// with a random 128-bit positive nonce for anti-replay protection.
+    fn build_request(&self, root: &[u8; 32]) -> Result<TimeStampReq, &'static str> {
         use crate::tsa::tst::MessageImprint;
         use der::asn1::{ObjectIdentifier, OctetString};
         use sha2::{Digest, Sha256};
         use spki::AlgorithmIdentifierOwned;
 
+        let mut nonce_bytes = [0u8; 16];
+        getrandom::fill(&mut nonce_bytes).map_err(|_| "failed to generate TSA nonce")?;
+        // Keep the DER INTEGER non-negative without leading 0x00 redundancy.
+        nonce_bytes[0] &= 0x7f;
+        nonce_bytes[0] |= 0x01;
+        let nonce = Int::new(&nonce_bytes).map_err(|_| "failed to encode TSA nonce")?;
+
         let hashed = Sha256::digest(root);
-        TimeStampReq {
+        Ok(TimeStampReq {
             version: 1,
             message_imprint: MessageImprint {
                 hash_algorithm: AlgorithmIdentifierOwned {
@@ -127,10 +144,10 @@ impl TsaProvider {
                 hashed_message: OctetString::new(hashed.to_vec()).expect("octets"),
             },
             req_policy: None,
-            nonce: None,
+            nonce: Some(nonce),
             cert_req: true,
             extensions: None,
-        }
+        })
     }
 }
 
@@ -149,13 +166,19 @@ mod tests {
         let provider =
             TsaProvider::new("http://localhost:12345/tsa".to_owned(), 5, Vec::new()).unwrap();
         let root = [42u8; 32];
-        let req = provider.build_request(&root);
+        let req = provider.build_request(&root).expect("build request");
         assert_eq!(req.version, 1);
         assert_eq!(
             req.message_imprint.hashed_message.as_ref(),
             &sha256_digest(&root)
         );
         assert!(req.cert_req);
+        assert!(
+            req.nonce.is_some(),
+            "request must include anti-replay nonce"
+        );
+        let req2 = provider.build_request(&root).expect("build second request");
+        assert_ne!(req.nonce, req2.nonce, "nonces must be random per request");
     }
 
     #[test]
@@ -174,7 +197,7 @@ mod tests {
             vec![vec![0x30, 0x00]],
         )
         .unwrap();
-        let err = provider.verify_token_der(&[0xde, 0xad, 0xbe, 0xef], &[9u8; 32]);
+        let err = provider.verify_token_der(&[0xde, 0xad, 0xbe, 0xef], &[9u8; 32], None);
         assert!(err.is_err());
     }
 }
