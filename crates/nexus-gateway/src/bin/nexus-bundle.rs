@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use der::asn1::{ObjectIdentifier, OctetString};
+use der::asn1::{Int, ObjectIdentifier, OctetString};
 use der::{Decode, Encode};
 use spki::AlgorithmIdentifierOwned;
 use x509_cert::Certificate;
@@ -30,7 +30,7 @@ use x509_cert::Certificate;
 use nexus_acp::anchor::TsaResponse;
 use nexus_gateway::anchor::aggregator::{AnchorAggregator, FileWitness, StdClock};
 use nexus_gateway::anchor::TsaAnchor;
-use nexus_gateway::bundle::{export_bundle, ReceiptSelection};
+use nexus_gateway::bundle::{export_bundle_with_tsa, ReceiptSelection};
 use nexus_gateway::tenant_scope::TenantScope;
 use nexus_gateway::tsa::{
     transport,
@@ -191,13 +191,14 @@ fn export(args: ExportArgs) -> Result<(), String> {
         _ => None,
     };
 
-    let export = export_bundle(
+    let export = export_bundle_with_tsa(
         &log_path,
         &log_id,
         &selection,
         aggregator
             .as_mut()
             .map(|aggregator| aggregator as &mut dyn nexus_gateway::bundle::CheckpointPublisher),
+        None,
     )
     .map_err(|error| error.to_string())?;
     export.write(&out).map_err(|error| error.to_string())?;
@@ -259,11 +260,16 @@ fn build_tsa_anchor(url: &str, roots_der: Vec<Vec<u8>>) -> Result<TsaAnchor<TsaP
             hashed_message: OctetString::new(root.to_vec())
                 .map_err(|_| "cannot encode the message imprint")?,
         };
+        let mut nonce_bytes = [0u8; 16];
+        getrandom::fill(&mut nonce_bytes).map_err(|_| "failed to generate TSA nonce")?;
+        nonce_bytes[0] &= 0x7f;
+        nonce_bytes[0] |= 0x01;
+        let nonce = Int::new(&nonce_bytes).map_err(|_| "failed to encode TSA nonce")?;
         let request = TimeStampReq {
             version: 1,
             message_imprint: imprint.clone(),
             req_policy: None,
-            nonce: None,
+            nonce: Some(nonce.clone()),
             cert_req: true,
             extensions: None,
         };
@@ -281,7 +287,7 @@ fn build_tsa_anchor(url: &str, roots_der: Vec<Vec<u8>>) -> Result<TsaAnchor<TsaP
             &VerifyOptions {
                 trusted_roots: &roots,
                 expected_imprint: Some(&imprint),
-                expected_nonce: None,
+                expected_nonce: Some(&nonce),
             },
         )
         .map_err(|_| "the TSA token does not verify")?;

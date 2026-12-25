@@ -298,6 +298,10 @@ pub struct SignedReceipt {
     /// when `DoubleSigner` is active). Omitted from JSON when `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signature_slots: Option<Vec<crate::verify_policy::SignatureSlot>>,
+    /// Optional salted commitments selectively bound to this receipt. Omitted
+    /// from JSON when `None` so existing canonical envelopes stay identical.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub salted_commitments: Option<Vec<crate::salted_commitment::SaltedCommitment>>,
 }
 
 /// Computes the 16-char lowercase hex `kid` (`SHA-256(pubkey)[0..8]`).
@@ -922,6 +926,7 @@ pub fn sign_with_spi(
         kid: signer.kid(),
         alg: "Ed25519".to_owned(),
         signature_slots: None,
+        salted_commitments: None,
     })
 }
 
