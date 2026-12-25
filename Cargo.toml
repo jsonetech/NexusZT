@@ -129,7 +129,7 @@ cms = "0.2"
 # Mixing der 0.8 with cms 0.2 makes the CMS ContentInfo type mismatch
 # (two der generations in one signature path). cms 0.3.0-rc.2 is the only
 # newer release and it is a release candidate, not a stable one.
-der = { version = "0.7", features = ["derive"] }
+der = { version = "0.8", features = ["derive"] }
 spki = "0.7"
 x509-cert = "0.2"
 
