@@ -74,10 +74,8 @@ pub fn verify_bundle_with_policy_note_json(
             signature: cosignature.signature.clone(),
         })
         .collect();
-    let log_vkey = note
-        .log_signature
-        .as_ref()
-        .and_then(|_| policy.log_for_origin(&note.body.origin))
+    let log_vkey = policy
+        .log_for_origin(&note.body.origin)
         .map(|log| log.to_log_vkey());
     let log_signature = note.log_signature.clone();
     match serde_json::to_string(&verify_bundle_with_policy_and_cosignatures(

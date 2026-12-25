@@ -196,6 +196,9 @@ pub enum QuorumFailure {
     /// An ML-DSA-44 cosignature was presented without an ML-DSA-44 verifier or
     /// without the witness's 1312-byte public key in the directory.
     MlDsa44Unavailable,
+    /// The log checkpoint signature was required by policy but missing from
+    /// the note (G2).
+    MissingLogSignature,
 }
 
 impl QuorumFailure {
@@ -212,6 +215,7 @@ impl QuorumFailure {
             Self::CheckpointMismatch => "checkpoint_mismatch",
             Self::LegacyNotWitnessed => "legacy_not_witnessed",
             Self::MlDsa44Unavailable => "mldsa44_unavailable",
+            Self::MissingLogSignature => "missing_log_signature",
         }
     }
 }
@@ -433,6 +437,18 @@ impl NoteBody {
                 return Err(NoteError::Malformed("origin is not canonical".to_owned()));
             }
             let mut body = body;
+            body.tree_size = parse_tree_size(size_line)?;
+            body.root = parse_root(root_line)?;
+            Ok(body)
+        } else if !origin.starts_with(LEGACY_ORIGIN_PREFIX) {
+            // Custom origin declared in policy (G3): accepted as-is, no hex
+            // validation. Trust is established by the policy's log_for_origin match.
+            let mut body = Self {
+                origin: origin.to_owned(),
+                log_id: origin.to_owned(),
+                tree_size: 0,
+                root: [0; 32],
+            };
             body.tree_size = parse_tree_size(size_line)?;
             body.root = parse_root(root_line)?;
             Ok(body)
@@ -1547,16 +1563,23 @@ pub fn verify_note_quorum_full(
         }
     }
     if let Some(vkey) = log_vkey {
-        if let Some(signature) = &note.log_signature {
-            if let Err(error) = vkey.verify_log_signature(&note.body, &signature.signature) {
-                verdict.ok = false;
-                verdict.failure = Some(QuorumFailure::InvalidSignature);
-                verdict.detail = format!("the log checkpoint signature is invalid: {error}");
-                verdict.operators.clear();
-                verdict.witnesses.clear();
-                verdict.witnessed = false;
-                return verdict;
-            }
+        let Some(signature) = &note.log_signature else {
+            verdict.ok = false;
+            verdict.failure = Some(QuorumFailure::MissingLogSignature);
+            verdict.detail = "the log checkpoint signature is required but missing".to_owned();
+            verdict.operators.clear();
+            verdict.witnesses.clear();
+            verdict.witnessed = false;
+            return verdict;
+        };
+        if let Err(error) = vkey.verify_log_signature(&note.body, &signature.signature) {
+            verdict.ok = false;
+            verdict.failure = Some(QuorumFailure::InvalidSignature);
+            verdict.detail = format!("the log checkpoint signature is invalid: {error}");
+            verdict.operators.clear();
+            verdict.witnesses.clear();
+            verdict.witnessed = false;
+            return verdict;
         }
     }
     if verdict.legacy {
@@ -1584,7 +1607,7 @@ pub fn verify_bundle_with_quorum(
     evidence: &[CosignatureEvidence],
     min_quorum: usize,
 ) -> Verdict {
-    verify_bundle_with_quorum_and_mldsa(bundle, directory, evidence, min_quorum, None, None)
+    verify_bundle_with_quorum_and_mldsa(bundle, directory, evidence, min_quorum, None, None, None)
 }
 
 /// Like [`verify_bundle_with_quorum`], with an optional ML-DSA-44 verifier
@@ -1596,13 +1619,14 @@ pub fn verify_bundle_with_quorum_and_mldsa(
     evidence: &[CosignatureEvidence],
     min_quorum: usize,
     mldsa: Option<&dyn MlDsa44Verifier>,
-    _log_vkey: Option<&LogVkey>,
+    log_vkey: Option<&LogVkey>,
+    log_signature: Option<&LogSignature>,
 ) -> Verdict {
     let mut verdict = crate::verify_bundle(bundle);
     let root = decode_hex(&bundle.root)
         .ok()
         .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok());
-    let quorum = match root {
+    let mut quorum = match root {
         Some(root) => {
             let checked = verify_cosignatures_with_mldsa(evidence, directory, min_quorum, mldsa);
             if checked.ok && checked.legacy {
@@ -1657,6 +1681,30 @@ pub fn verify_bundle_with_quorum_and_mldsa(
             detail: "the bundle checkpoint root is not readable".to_owned(),
         },
     };
+
+    if quorum.ok {
+        if let Some(vkey) = log_vkey {
+            if log_signature.is_none() {
+                quorum.ok = false;
+                quorum.failure = Some(QuorumFailure::MissingLogSignature);
+                quorum.detail = "the log checkpoint signature is required but missing".to_owned();
+                quorum.operators.clear();
+                quorum.witnesses.clear();
+                quorum.witnessed = false;
+            } else if let Some(signature) = log_signature {
+                if let Some(body) = evidence.first().map(|e| &e.body) {
+                    if let Err(error) = vkey.verify_log_signature(body, &signature.signature) {
+                        quorum.ok = false;
+                        quorum.failure = Some(QuorumFailure::InvalidSignature);
+                        quorum.detail = format!("the log checkpoint signature is invalid: {error}");
+                        quorum.operators.clear();
+                        quorum.witnesses.clear();
+                        quorum.witnessed = false;
+                    }
+                }
+            }
+        }
+    }
 
     let check = if quorum.ok {
         CheckResult::ok(CHECK_WITNESS_QUORUM, quorum.detail.clone())
@@ -2277,5 +2325,142 @@ mod tests {
         );
         assert!(!verdict.ok);
         assert_eq!(verdict.failure, Some(QuorumFailure::CheckpointMismatch));
+    }
+
+    #[test]
+    fn g2_missing_log_signature_is_rejected_when_policy_requires_it() {
+        let (directory, keys) = directory();
+        let body = d2_body("tenant-a", 7, [0x42; 32]);
+        let mut note = CheckpointNote::unsigned(body.clone());
+        note.cosignatures
+            .push(signed_evidence(1, &keys[0], &body, 100));
+        note.cosignatures
+            .push(signed_evidence(2, &keys[1], &body, 101));
+
+        let log_public = keys[2].verifying_key().to_bytes();
+        let log_vkey = LogVkey::new("tenant-a".to_owned(), log_public);
+
+        let verdict = verify_note_quorum_full(
+            &note,
+            &directory,
+            None,
+            DEFAULT_QUORUM,
+            Some(&log_vkey),
+            None,
+        );
+        assert!(!verdict.ok, "{verdict:?}");
+        assert_eq!(verdict.failure, Some(QuorumFailure::MissingLogSignature));
+        assert!(!verdict.witnessed);
+    }
+
+    #[test]
+    fn g2_invalid_log_signature_is_rejected() {
+        let (directory, keys) = directory();
+        let body = d2_body("tenant-a", 7, [0x42; 32]);
+        let mut note = CheckpointNote::unsigned(body.clone());
+        note.cosignatures
+            .push(signed_evidence(1, &keys[0], &body, 100));
+        note.cosignatures
+            .push(signed_evidence(2, &keys[1], &body, 101));
+
+        let log_public = keys[2].verifying_key().to_bytes();
+        let log_vkey = LogVkey::new("tenant-a".to_owned(), log_public);
+
+        let log_signature = LogSignature::new("tenant-a".to_owned(), [0; 4], [0x11u8; 64]);
+        note.log_signature = Some(log_signature);
+
+        let verdict = verify_note_quorum_full(
+            &note,
+            &directory,
+            None,
+            DEFAULT_QUORUM,
+            Some(&log_vkey),
+            None,
+        );
+        assert!(!verdict.ok, "{verdict:?}");
+        assert_eq!(verdict.failure, Some(QuorumFailure::InvalidSignature));
+        assert!(!verdict.witnessed);
+    }
+
+    #[test]
+    fn g2_valid_log_signature_reaches_witnessed() {
+        let (directory, keys) = directory();
+        let body = d2_body("tenant-a", 7, [0x42; 32]);
+        let mut note = CheckpointNote::unsigned(body.clone());
+        note.cosignatures
+            .push(signed_evidence(1, &keys[0], &body, 100));
+        note.cosignatures
+            .push(signed_evidence(2, &keys[1], &body, 101));
+
+        let log_public = keys[2].verifying_key().to_bytes();
+        let log_vkey = LogVkey::new(note.body.origin.clone(), log_public);
+
+        let log_key = SigningKey::from_bytes(&seed(3));
+        let sig_bytes = log_key.sign(body.canonical_text().as_bytes()).to_bytes();
+        let log_signature = LogSignature::new(note.body.origin.clone(), log_vkey.key_id, sig_bytes);
+        note.log_signature = Some(log_signature);
+
+        let verdict = verify_note_quorum_full(
+            &note,
+            &directory,
+            None,
+            DEFAULT_QUORUM,
+            Some(&log_vkey),
+            None,
+        );
+        assert!(verdict.ok, "{verdict:?}");
+        assert!(verdict.witnessed);
+    }
+
+    #[test]
+    fn g3_custom_origin_is_accepted_in_parse_body() {
+        let body = NoteBody {
+            origin: "custom-org/log-1".to_owned(),
+            log_id: "custom-org/log-1".to_owned(),
+            tree_size: 42,
+            root: [0xab; 32],
+        };
+        let text = body.canonical_text();
+        let parsed = NoteBody::parse_body(&text).expect("parse custom origin");
+        assert_eq!(parsed.origin, "custom-org/log-1");
+        assert!(!parsed.is_legacy());
+        assert_eq!(parsed.tree_size, 42);
+        assert_eq!(parsed.root, [0xab; 32]);
+    }
+
+    #[test]
+    fn g3_custom_origin_with_log_signature_is_witnessed() {
+        let (directory, keys) = directory();
+        let body = NoteBody {
+            origin: "custom-org/log-1".to_owned(),
+            log_id: "custom-org/log-1".to_owned(),
+            tree_size: 7,
+            root: [0x42; 32],
+        };
+        let mut note = CheckpointNote::unsigned(body.clone());
+        note.cosignatures
+            .push(signed_evidence(1, &keys[0], &body, 100));
+        note.cosignatures
+            .push(signed_evidence(2, &keys[1], &body, 101));
+
+        let log_public = keys[2].verifying_key().to_bytes();
+        let log_vkey = LogVkey::new("custom-org/log-1".to_owned(), log_public);
+
+        let log_key = SigningKey::from_bytes(&seed(3));
+        let sig_bytes = log_key.sign(body.canonical_text().as_bytes()).to_bytes();
+        let log_signature =
+            LogSignature::new("custom-org/log-1".to_owned(), log_vkey.key_id, sig_bytes);
+        note.log_signature = Some(log_signature);
+
+        let verdict = verify_note_quorum_full(
+            &note,
+            &directory,
+            None,
+            DEFAULT_QUORUM,
+            Some(&log_vkey),
+            None,
+        );
+        assert!(verdict.ok, "{verdict:?}");
+        assert!(verdict.witnessed);
     }
 }

@@ -197,12 +197,12 @@ fn main() -> ExitCode {
                     signature: c.signature.clone(),
                 })
                 .collect();
-            // G2: look up the log vkey from the policy by the note's origin.
+            // G2: look up the log vkey from the policy by the note's origin,
+            // regardless of whether the note carries a log signature. A missing
+            // or invalid log signature causes witnessed=false in verify_note_quorum_full.
             let log_vkey = policy.as_ref().and_then(|p| {
-                note.log_signature.as_ref().and_then(|_| {
-                    p.log_for_origin(&note.body.origin)
-                        .map(|log| log.to_log_vkey())
-                })
+                p.log_for_origin(&note.body.origin)
+                    .map(|log| log.to_log_vkey())
             });
             let log_signature = note.log_signature.clone();
             (evidence, log_vkey, log_signature)

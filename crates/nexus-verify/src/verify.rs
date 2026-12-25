@@ -906,7 +906,13 @@ pub fn verify_bundle_with_policy_and_cosignatures(
         match policy.witness_directory() {
             Ok(directory) => {
                 let verdict = checkpoint_note::verify_bundle_with_quorum_and_mldsa(
-                    bundle, &directory, evidence, quorum, None, log_vkey,
+                    bundle,
+                    &directory,
+                    evidence,
+                    quorum,
+                    None,
+                    log_vkey,
+                    log_signature,
                 );
                 verdict
                     .check(CHECK_WITNESS_QUORUM)
