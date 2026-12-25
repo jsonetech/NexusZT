@@ -4524,6 +4524,7 @@ dependencies = [
  "nexus-providers",
  "nexus-secrets",
  "nexus-sentinel",
+ "nexus-verify",
  "nx-assurance",
  "nx-runtime",
  "opentelemetry",

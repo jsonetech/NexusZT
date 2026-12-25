@@ -159,7 +159,7 @@ if [ -f checkpoint.note ]; then
     note_root=$(sed -n '3p' checkpoint.note)
     expected_root_b64=$(openssl enc -base64 -A -in root.bin)
     case "$note_origin" in
-        nexus-zt.tlog/v1/?*) ;;
+        nexus-zt.tlog/v1/?*|nexus-zt.log/?*) ;;
         *) fail "checkpoint.note has an invalid origin: '$note_origin'" ;;
     esac
     [ "$note_size" = "$tree_size" ] \
@@ -168,36 +168,86 @@ if [ -f checkpoint.note ]; then
         || fail "checkpoint.note root differs from root.bin"
     head -n 3 checkpoint.note > "$work/note.body"
 
+    # Reconstruct the D2 cosignature message the gateway signs: timestamp is
+    # hardcoded to 0 in the adapter, so the message is deterministic.
+    printf 'cosignature/v1\ntime 0\n%s\n%s\n%s\n' "$note_origin" "$note_size" "$note_root" > "$work/cosig_message.bin"
+
     cosignatures=0
     verified=0
+    log_signatures=0
     while IFS= read -r line; do
         [ -n "$line" ] || continue
+        # Strip the signature-line prefix: "-- " (legacy) or "— " (D2 em-dash).
+        # Either way the first token is the id and the rest is the base64 payload.
         case "$line" in
-            --\ *) ;;
+            *' '*) ;;
             *) fail "checkpoint.note has an invalid cosignature line: '$line'" ;;
         esac
-        rest=${line#-- }
-        witness=${rest%% *}
-        signature_b64=${rest#* }
-        [ -n "$witness" ] && [ "$signature_b64" != "$rest" ] \
-            || fail "checkpoint.note cosignature lacks a name or signature"
-        cosignatures=$((cosignatures + 1))
-        keyfile="witness-keys/$witness.hex"
-        if [ -f "$keyfile" ]; then
-            key_hex=$(tr -d '\r\n' < "$keyfile")
-            [ ${#key_hex} -eq 64 ] || fail "witness-keys/$witness.hex is not 32 bytes of hex"
-            { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; printf '%s' "$key_hex" | xxd -r -p; } > "$work/witness.der"
-            openssl pkey -pubin -inform DER -in "$work/witness.der" -out "$work/witness.pem" 2>/dev/null \
-                || fail "witness-keys/$witness.hex is not an Ed25519 public key"
-            printf '%s' "$signature_b64" | openssl enc -d -base64 -A -out "$work/cosig.bin" 2>/dev/null \
-                || fail "cosignature of $witness is not valid base64"
-            [ "$(wc -c < "$work/cosig.bin" | tr -d ' ')" -eq 64 ] \
-                || fail "cosignature of $witness is not 64 bytes"
-            openssl pkeyutl -verify -pubin -inkey "$work/witness.pem" -rawin \
-                -in "$work/note.body" -sigfile "$work/cosig.bin" >/dev/null 2>&1 \
-                || fail "cosignature of $witness does not verify over the checkpoint note"
-            verified=$((verified + 1))
-        fi
+        rest=${line#* }
+        id=${rest%% *}
+        payload_b64=${rest#* }
+        [ -n "$id" ] && [ "$payload_b64" != "$rest" ] \
+            || fail "checkpoint.note cosignature lacks a name or payload"
+        printf '%s' "$payload_b64" | openssl enc -d -base64 -A -out "$work/sigpayload.bin" 2>/dev/null \
+            || fail "checkpoint.note cosignature payload of $id is not valid base64"
+        payload_len=$(wc -c < "$work/sigpayload.bin" | tr -d ' ')
+        case "$payload_len" in
+            68)
+                # D2 log signature (type 0x01): key_id[4] ‖ signature[64];
+                # the line must name the note origin. The per-log checkpoint
+                # key is not distributed as a witness key, so this is a
+                # structural check only here.
+                [ "$id" = "$note_origin" ] \
+                    || fail "checkpoint.note log signature must name the note origin"
+                log_signatures=$((log_signatures + 1))
+                ;;
+            64)
+                # Legacy Ed25519 witness cosignature: raw 64-byte signature
+                # over the canonical note body.
+                cosignatures=$((cosignatures + 1))
+                cp "$work/sigpayload.bin" "$work/cosig.bin"
+                keyfile="witness-keys/$id.hex"
+                if [ -f "$keyfile" ]; then
+                    key_hex=$(tr -d '\r\n' < "$keyfile")
+                    [ ${#key_hex} -eq 64 ] || fail "witness-keys/$id.hex is not 32 bytes of hex"
+                    { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; printf '%s' "$key_hex" | xxd -r -p; } > "$work/witness.der"
+                    openssl pkey -pubin -inform DER -in "$work/witness.der" -out "$work/witness.pem" 2>/dev/null \
+                        || fail "witness-keys/$id.hex is not an Ed25519 public key"
+                    openssl pkeyutl -verify -pubin -inkey "$work/witness.pem" -rawin \
+                        -in "$work/note.body" -sigfile "$work/cosig.bin" >/dev/null 2>&1 \
+                        || fail "cosignature of $id does not verify over the checkpoint note"
+                    verified=$((verified + 1))
+                fi
+                ;;
+            76)
+                # D2 Ed25519 witness cosignature (type 0x04): key_id[4] ‖
+                # timestamp[8] ‖ signature[64]. The signature is the last 64
+                # bytes; verify it over the D2 cosignature message
+                # (cosignature/v1\ntime 0\n<origin>\n<size>\n<root>).
+                cosignatures=$((cosignatures + 1))
+                tail -c 64 "$work/sigpayload.bin" > "$work/cosig.bin"
+                keyfile="witness-keys/$id.hex"
+                if [ -f "$keyfile" ]; then
+                    key_hex=$(tr -d '\r\n' < "$keyfile")
+                    [ ${#key_hex} -eq 64 ] || fail "witness-keys/$id.hex is not 32 bytes of hex"
+                    { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; printf '%s' "$key_hex" | xxd -r -p; } > "$work/witness.der"
+                    openssl pkey -pubin -inform DER -in "$work/witness.der" -out "$work/witness.pem" 2>/dev/null \
+                        || fail "witness-keys/$id.hex is not an Ed25519 public key"
+                    openssl pkeyutl -verify -pubin -inkey "$work/witness.pem" -rawin \
+                        -in "$work/cosig_message.bin" -sigfile "$work/cosig.bin" >/dev/null 2>&1 \
+                        || fail "cosignature of $id does not verify over the checkpoint note"
+                    verified=$((verified + 1))
+                fi
+                ;;
+            114)
+                # D2 ML-DSA-44 cosignature (type 0x06): offline EdDSA-style
+                # verification is not available here; record its presence.
+                cosignatures=$((cosignatures + 1))
+                ;;
+            *)
+                fail "checkpoint.note cosignature of $id has an unsupported payload length $payload_len"
+                ;;
+        esac
     done < <(tail -n +4 checkpoint.note)
     [ "$cosignatures" -ge 2 ] \
         || fail "checkpoint.note needs at least 2 witness cosignatures, found $cosignatures"

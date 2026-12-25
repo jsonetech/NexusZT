@@ -67,9 +67,13 @@ pub mod verify;
 
 pub use bundle::{Bundle, BundleError};
 pub use checkpoint_note::{
-    verify_bundle_with_quorum, verify_cosignatures, verify_note_quorum, CheckpointNote,
-    CosignatureEvidence, NoteBody, NoteError, QuorumFailure, QuorumVerdict, WitnessDirectory,
-    WitnessKey, CHECK_WITNESS_QUORUM, DEFAULT_QUORUM, NOTE_VERSION, ORIGIN_PREFIX,
+    b64_decode, b64_encode, cosignature_message, key_id, opaque_log_id, validate_opaque_log_id,
+    verify_bundle_with_quorum, verify_bundle_with_quorum_and_mldsa, verify_cosignatures,
+    verify_cosignatures_with_mldsa, verify_note_quorum, verify_note_quorum_full,
+    verify_note_quorum_with_mldsa, CheckpointNote, Cosignature, CosignatureEvidence, LogSignature,
+    LogVkey, MlDsa44Cosignature, MlDsa44Verifier, NoteBody, NoteError, QuorumFailure,
+    QuorumVerdict, SignatureType, WitnessDirectory, WitnessKey, CHECK_WITNESS_QUORUM,
+    DEFAULT_QUORUM, LEGACY_ORIGIN_PREFIX, LOG_ORIGIN_PREFIX, NOTE_VERSION, ORIGIN_PREFIX,
 };
 pub use keydir::{KeyDirectory, KeyDirectoryError, KeyEntry};
 pub use policy::{Policy, PolicyError, PolicyIssuer, PolicyRequirements, PolicyWitness};
