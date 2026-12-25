@@ -4372,6 +4372,9 @@ dependencies = [
 name = "nexus-acp-nexus"
 version = "0.1.0"
 dependencies = [
+ "chacha20poly1305 0.11.0",
+ "getrandom 0.3.4",
+ "keyring",
  "nexus-acp",
  "nexus-acp-wire",
  "nexus-crypto",
@@ -4380,6 +4383,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]

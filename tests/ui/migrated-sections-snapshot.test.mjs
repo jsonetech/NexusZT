@@ -136,6 +136,8 @@ test("anchor.status fetches the latest landmark and shows the answer", async () 
   await tick();
   assert.deepEqual(calls, ["/v1/landmarks/latest"]);
   assert.equal(output.textContent, JSON.stringify({ tree_size: 7 }, null, 2));
+  assert.equal(document.getElementById("landmark-sum-status").textContent, "ok");
+  assert.equal(document.getElementById("landmark-sum-size").textContent, "7");
 });
 
 test("anchor.status asks for the tree size, encodes it and reports an HTTP error", async () => {

@@ -56,8 +56,34 @@
   <input type="number" min="1" id="landmark-tree-size" class="neo-well-input" style="max-width:160px;" placeholder="tree_size" aria-label="Landmark tree size"></input>
   <button type="button" id="landmark-size-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Fetch by Tree Size</button>
   <button type="button" id="landmark-standalone-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Standalone Tree Head</button>
+  <button type="button" id="landmark-status-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Scheduler Status</button>
 </div>
-<pre id="landmark-pre" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen">No landmark fetched yet.</pre>
+<dl id="landmark-summary" class="nx-session">
+  <div>
+    <dt>Status</dt>
+    <dd id="landmark-sum-status" class="nx-data">--</dd>
+  </div>
+  <div>
+    <dt>Tree size</dt>
+    <dd id="landmark-sum-size" class="nx-data">--</dd>
+  </div>
+  <div>
+    <dt>Root</dt>
+    <dd id="landmark-sum-root" class="nx-data">--</dd>
+  </div>
+  <div>
+    <dt>Signatures</dt>
+    <dd id="landmark-sum-sigs" class="nx-data">--</dd>
+  </div>
+  <div>
+    <dt>Timestamp</dt>
+    <dd id="landmark-sum-time" class="nx-data">--</dd>
+  </div>
+</dl>
+<details>
+  <summary>Raw JSON payload</summary>
+  <pre id="landmark-pre" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen">No landmark fetched yet.</pre>
+</details>
 [tenant.keys]
 <h3>Tenant signing key</h3>
 <dl class="nx-session">
