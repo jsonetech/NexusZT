@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atlas Técnico Interactivo — NexusZT &amp; ZeroTrust (D2/C2SP)</title>
+  <style>
+    :root {
+      --bg: #020617;
+      --bg-panel: rgba(15, 23, 42, 0.85);
+      --bg-well: #0b1224;
+      --border: rgba(51, 65, 85, 0.8);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #6366f1;
+      --blue: #38bdf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --purple: #c084fc;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    code, pre, .mono { font-family: var(--mono); }
+    #progress-bar {
+      position: fixed;
+      top: 0; left: 0;
+      height: 3px;
+      width: 0%;
+      z-index: 60;
+      background: linear-gradient(90deg, #3b82f6, #6366f1, #10b981);
+    }
+    header {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(2, 6, 23, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      max-width: 1520px; margin: 0 auto; padding: 0.75rem 1.25rem;
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    }
+    .brand { display: flex; align-items: center; gap: 0.75rem; }
+    .logo {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #4f46e5);
+      display: grid; place-items: center; font-weight: 800; font-size: 0.85rem;
+    }
+    .brand h1 { margin: 0; font-size: 0.95rem; font-weight: 700; }
+    .brand p { margin: 0; font-size: 0.7rem; color: var(--muted); font-family: var(--mono); }
+    .toggle-group {
+      display: inline-flex; gap: 0.25rem; padding: 0.25rem;
+      background: #0f172a; border: 1px solid var(--border); border-radius: 10px;
+    }
+    .btn {
+      cursor: pointer; border: 1px solid var(--border); background: #0f172a;
+      color: #cbd5e1; border-radius: 8px; padding: 0.4rem 0.75rem;
+      font-size: 0.75rem; font-weight: 600; transition: 0.15s ease;
+    }
+    .btn:hover { color: #fff; border-color: #64748b; }
+    .btn.active {
+      background: linear-gradient(135deg, #2563eb, #4f46e5);
+      color: #fff; border-color: #818cf8;
+    }
+    .layout {
+      max-width: 1520px; margin: 0 auto; display: flex; position: relative;
+    }
+    aside {
+      width: 260px; flex-shrink: 0; position: sticky; top: 61px;
+      height: calc(100vh - 61px); overflow-y: auto;
+      padding: 1rem; border-right: 1px solid var(--border);
+      background: rgba(2, 6, 23, 0.75);
+    }
+    aside a {
+      display: block; padding: 0.45rem 0.7rem; border-radius: 8px;
+      color: #cbd5e1; text-decoration: none; font-size: 0.78rem;
+      border: 1px solid transparent; margin-bottom: 0.15rem;
+    }
+    aside a:hover { background: #0f172a; color: #fff; }
+    aside h2 {
+      margin: 0 0 0.5rem 0.5rem; font-size: 0.65rem; text-transform: uppercase;
+      letter-spacing: 0.1em; color: #64748b;
+    }
+    main { flex: 1; min-width: 0; padding: 1.5rem 2rem 3rem; display: flex; flex-direction: column; gap: 2.25rem; }
+    section { scroll-margin-top: 76px; }
+    .card {
+      background: var(--bg-panel); border: 1px solid var(--border);
+      border-radius: 20px; padding: 1.25rem 1.5rem;
+    }
+    .notice {
+      background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 14px; padding: 0.9rem 1.1rem; font-size: 0.85rem; color: #fde68a;
+    }
+    .eyebrow {
+      font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em;
+      font-weight: 700; color: #818cf8; margin-bottom: 0.25rem;
+    }
+    h2.sec-title { margin: 0 0 0.75rem; font-size: 1.45rem; font-weight: 800; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.85rem; }
+    .grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.5rem; }
+    .well {
+      background: var(--bg-well); border: 1px solid var(--border);
+      border-radius: 12px; padding: 0.85rem 1rem;
+    }
+    .badge {
+      display: inline-block; font-size: 0.65rem; font-weight: 700;
+      padding: 0.15rem 0.55rem; border-radius: 999px; white-space: nowrap;
+    }
+    .b-ok { background: rgba(16, 185, 129, 0.15); color: var(--green); border: 1px solid rgba(16, 185, 129, 0.4); }
+    .b-warn { background: rgba(245, 158, 11, 0.15); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.4); }
+    .b-info { background: rgba(56, 189, 248, 0.15); color: var(--blue); border: 1px solid rgba(56, 189, 248, 0.4); }
+    .b-bad { background: rgba(244, 63, 94, 0.15); color: var(--rose); border: 1px solid rgba(244, 63, 94, 0.4); }
+    pre {
+      margin: 0.5rem 0 0; background: #020617; border: 1px solid var(--border);
+      border-radius: 12px; padding: 0.85rem 1rem; overflow-x: auto; font-size: 0.78rem;
+      color: #e2e8f0;
+    }
+    input[type="text"], select {
+      width: 100%; background: #020617; color: #f8fafc;
+      border: 1px solid #334155; border-radius: 8px; padding: 0.45rem 0.65rem;
+      font-size: 0.8rem;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    th, td { text-align: left; padding: 0.65rem 0.75rem; border-bottom: 1px solid rgba(51, 65, 85, 0.55); }
+    th { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: rgba(15, 23, 42, 0.9); }
+    .hidden { display: none !important; }
+    .muted { color: var(--muted); }
+    .ok-text { color: var(--green); }
+    .bad-text { color: var(--rose); }
+    .blue-text { color: var(--blue); }
+    .faq-item { border: 1px solid var(--border); border-radius: 10px; background: var(--bg-well); margin-bottom: 0.5rem; overflow: hidden; }
+    .faq-q { width: 100%; text-align: left; background: none; border: 0; color: #fff; padding: 0.75rem 0.9rem; font-weight: 600; font-size: 0.82rem; cursor: pointer; display: flex; justify-content: space-between; }
+    .faq-a { padding: 0 0.9rem 0.85rem; font-size: 0.8rem; color: #cbd5e1; border-top: 1px solid rgba(51, 65, 85, 0.5); padding-top: 0.65rem; }
+    footer { border-top: 1px solid var(--border); padding-top: 1rem; font-size: 0.75rem; color: #64748b; text-align: center; }
+    #mobile-menu-btn { display: none; }
+    @media (max-width: 980px) {
+      .grid-2, .grid-3, .grid-5 { grid-template-columns: 1fr; }
+      aside { position: fixed; left: 0; transform: translateX(-100%); transition: transform 0.2s; z-index: 45; background: #020617; }
+      aside.open { transform: translateX(0); }
+      #mobile-menu-btn { display: inline-flex; }
+      main { padding: 1rem; }
+    }
+  </style>
+</head>
+<body>
+  <div id="progress-bar"></div>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <button id="mobile-menu-btn" class="btn" type="button" aria-label="Abrir índice">&#9776;</button>
+        <div class="logo">NZ</div>
+        <div>
+          <h1>Atlas Técnico NexusZT &amp; ZeroTrust</h1>
+          <p>NexusZT <span class="ok-text">b118b4f</span> · ZeroTrust <span class="ok-text">cd09d7c</span> · D2/C2SP · 100% offline</p>
+        </div>
+      </div>
+      <div class="toggle-group" role="group" aria-label="Nivel de lectura">
+        <button id="btn-mode-nontech" class="btn active" type="button">No Técnico</button>
+        <button id="btn-mode-eng" class="btn" type="button">Ingeniero</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside id="sidebar">
+      <h2>Índice del Atlas</h2>
+      <nav>
+        <a href="#vision">1. Visión y Verdad</a>
+        <a href="#simulador">2. Simulador 5 Pasos &amp; Cadena</a>
+        <a href="#arquitectura">3. Arquitectura 27 Crates</a>
+        <a href="#superficie-api">4. API HTTP &amp; Motor TOON</a>
+        <a href="#anatomia-d2">5. Anatomía D2/C2SP &amp; key_id</a>
+        <a href="#interoperabilidad">6. ZeroTrust (Go + D2/C2SP)</a>
+        <a href="#verificador-d2">7. Verificador D2 Interactivo</a>
+        <a href="#coordinacion">8. Pruebas Cruzadas &amp; WASM</a>
+        <a href="#amenazas">9. Amenazas y Mitigaciones</a>
+        <a href="#poscuantica">10. Poscuántica 2027–2046</a>
+        <a href="#estado">11. Ficha de Estado Real</a>
+        <a href="#glosario">12. Objeciones &amp; Glosario</a>
+      </nav>
+      <div class="well" style="margin-top:1rem;">
+        <div style="font-size:0.65rem;font-weight:700;text-transform:uppercase;color:#94a3b8;margin-bottom:0.4rem;">Leyenda</div>
+        <div style="display:flex;flex-wrap:wrap;gap:0.35rem;">
+          <span class="badge b-ok">[FUNCIONA]</span>
+          <span class="badge b-warn">[PENDIENTE]</span>
+          <span class="badge b-info">[OPCIONAL / PLAN]</span>
+          <span class="badge b-bad">[NO VERIFICADO]</span>
+        </div>
+      </div>
+    </aside>
+
+    <main>
+      <div class="notice">
+        <strong>Regla de honestidad técnica:</strong> NexusZT prueba matemáticamente que un registro <em>no se alteró desde su sellado</em>, <strong>no que su contenido original sea verdad</strong>. Documento autocontenido (sin CDN ni recursos externos). Todas las simulaciones son <strong>ilustrativas</strong>.
+      </div>
+
+      <section id="vision" class="card">
+        <div class="eyebrow">Bloque 01 · Identidad y Propósito</div>
+        <h2 class="sec-title">Verificar sin confiar en el productor</h2>
+        <div class="audience-nontech">
+          <p>Imagina un <strong>instrumento sellado</strong> que registra lo que hace un sistema o agente de IA. Si alguien modifica una página después, el sello matemático se rompe al instante.</p>
+          <p>El ecosistema separa dos roles: <strong class="blue-text">NexusZT</strong> (en Rust, sella y custodia evidencias) y <strong class="ok-text">ZeroTrust</strong> (en Go, verifica offline sin depender de NexusZT).</p>
+        </div>
+        <div class="audience-eng hidden">
+          <p><strong>NexusZT</strong> (workspace Rust de 27 miembros, commit <code>b118b4f</code> / PR #96) combina proxy HTTP Axum de confianza cero con recibos canónicos firmados con <strong>Ed25519 + ML-DSA-65 (DoubleSigner)</strong>, árbol Merkle RFC 9162, <code>SaltedCommitment</code> persistido en SQLite, scheduler periódico de landmarks MTC y anclaje <strong>TSA RFC 3161 fail-closed</strong>.</p>
+          <p><strong>ZeroTrust</strong> (commit <code>cd09d7c</code> / PR #2) implementa verificación offline <em>fail-closed</em> del formato <strong>D2/C2SP</strong> usando <strong>Ed25519</strong> y <strong>ML-DSA-44 real</strong> mediante <code>crypto/mldsa</code> nativo de Go 1.27 (firma 2420 B, payload <code>0x06</code> 2432 B).</p>
+        </div>
+        <div class="grid-2" style="margin-top:1rem;">
+          <div class="well" style="border-color:rgba(16,185,129,0.35);">
+            <strong class="ok-text">Lo que SÍ prueba</strong>
+            <ul style="font-size:0.84rem;color:#cbd5e1;padding-left:1.1rem;">
+              <li>No alteración desde el sellado.</li>
+              <li>Inclusión y consistencia Merkle (<code>tree_size</code>, <code>root.bin</code>).</li>
+              <li>Quórum independiente de operadores distintos (B2).</li>
+              <li>Verificación local offline (CLI Go y WASM en navegador).</li>
+            </ul>
+          </div>
+          <div class="well" style="border-color:rgba(244,63,94,0.35);">
+            <strong class="bad-text">Lo que NUNCA prueba solo</strong>
+            <ul style="font-size:0.84rem;color:#cbd5e1;padding-left:1.1rem;">
+              <li>Veracidad del dato antes de sellarse (<em>Garbage In, Garbage Out</em>).</li>
+              <li>Sustitución de una base de datos relacional transaccional.</li>
+              <li>Auditoría externa o clientes en producción (no constan).</li>
+              <li>Mitigación DDoS de red perimetral.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="simulador" class="card">
+        <div class="eyebrow">Simulación Ilustrativa Interactiva</div>
+        <h2 class="sec-title">El viaje de un registro y la rotura de la cadena</h2>
+        <div class="grid-5" id="stepper-buttons">
+          <button class="btn step-btn active" type="button" data-step="1">1. Captura</button>
+          <button class="btn step-btn" type="button" data-step="2">2. Compromiso Salado</button>
+          <button class="btn step-btn" type="button" data-step="3">3. DoubleSigner &amp; Merkle</button>
+          <button class="btn step-btn" type="button" data-step="4">4. TSA &amp; Nota D2</button>
+          <button class="btn step-btn" type="button" data-step="5">5. ZeroTrust Offline</button>
+        </div>
+        <div id="step-detail" class="well" style="margin-top:0.85rem;"></div>
+
+        <div style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid var(--border);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+            <strong>Laboratorio: cambia un dato y observa cómo se rompe la cadena</strong>
+            <button id="reset-tamper-btn" class="btn" type="button">Restaurar originales</button>
+          </div>
+          <div class="grid-3">
+            <div class="well">
+              <div style="display:flex;justify-content:space-between;font-size:0.7rem;margin-bottom:0.35rem;">
+                <span class="muted">RECIBO #1 (Leaf 0)</span><span id="b1-status" class="ok-text mono">VÁLIDO</span>
+              </div>
+              <input id="b1-data" type="text" value="Aprobar acceso MCP solo lectura" />
+              <div class="mono muted" style="font-size:0.7rem;margin-top:0.4rem;">prev: 0000000000000000</div>
+              <div class="mono" style="font-size:0.7rem;">hash: <span id="b1-hash" class="ok-text">...</span></div>
+            </div>
+            <div class="well">
+              <div style="display:flex;justify-content:space-between;font-size:0.7rem;margin-bottom:0.35rem;">
+                <span class="muted">RECIBO #2 (Leaf 1)</span><span id="b2-status" class="ok-text mono">VÁLIDO</span>
+              </div>
+              <input id="b2-data" type="text" value="Ejecutar consulta paciente #402" />
+              <div class="mono muted" style="font-size:0.7rem;margin-top:0.4rem;">prev: <span id="b2-prev" class="blue-text">...</span></div>
+              <div class="mono" style="font-size:0.7rem;">hash: <span id="b2-hash" class="ok-text">...</span></div>
+            </div>
+            <div class="well" id="merkle-box">
+              <div style="display:flex;justify-content:space-between;font-size:0.7rem;margin-bottom:0.35rem;">
+                <span class="muted">CHECKPOINT D2 (root.bin)</span><span id="root-status" class="ok-text mono">EXIT 0</span>
+              </div>
+              <div style="font-size:0.72rem;color:#cbd5e1;">Raíz sellada:</div>
+              <div id="sealed-root-text" class="mono muted" style="font-size:0.72rem;">...</div>
+              <div style="font-size:0.72rem;color:#cbd5e1;margin-top:0.35rem;">Raíz calculada ahora:</div>
+              <div id="current-root-text" class="mono ok-text" style="font-size:0.72rem;">...</div>
+            </div>
+          </div>
+          <p id="tamper-explanation" style="font-size:0.8rem;margin:0.7rem 0 0;"></p>
+        </div>
+      </section>
+
+      <section id="arquitectura" class="card">
+        <div class="eyebrow">Bloque 04 · NexusZT Rust Gateway</div>
+        <h2 class="sec-title">Mapa de Arquitectura por Capas (27 miembros)</h2>
+        <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.85rem;" id="crate-filters">
+          <button class="btn crate-filter active" type="button" data-cat="all">Todos (27)</button>
+          <button class="btn crate-filter" type="button" data-cat="core">Gateway, Agente y TOON</button>
+          <button class="btn crate-filter" type="button" data-cat="acp">ACP, Recibos y Verificación</button>
+          <button class="btn crate-filter" type="button" data-cat="sentinel">SENTINEL, no_std y Custodia</button>
+          <button class="btn crate-filter" type="button" data-cat="edge">Seguridad, Red y Opcionales</button>
+        </div>
+        <div id="crates-grid" class="grid-3"></div>
+      </section>
+
+      <section id="superficie-api" class="card">
+        <div class="eyebrow">Profundidad Técnica · Gateway &amp; Contexto</div>
+        <h2 class="sec-title">Superficie HTTP Real (actualizada a PR #96)</h2>
+        <div class="grid-2">
+          <div class="well">
+            <strong class="ok-text">Públicos (sin Bearer token)</strong>
+            <pre>GET /health
+GET /  |  GET /ui/*  |  GET /fonts/*
+GET /brand/*  |  GET /assets/*
+POST /v1/verify</pre>
+          </div>
+          <div class="well">
+            <strong class="blue-text">Protegidos (Bearer / Sesión / API key)</strong>
+            <pre>POST /v1/chat/completions
+POST /v1/acp/receipt
+GET  /v1/acp/receipts (+ signingAlgorithms/signatureSlots)
+POST /v1/records  |  /corrections  |  /batch
+POST /v1/records/salted-commitment
+POST /v1/records/verify-commitment
+GET  /v1/records/salted-commitments
+POST /v1/anchor  |  GET /v1/anchor/status
+GET  /v1/landmarks/{status, latest, standalone, tree_size}
+GET  /v1/tenant/keys (+ doubleSignerActive, mlDsa65)
+GET  /admin/overview (+ bloque trust)</pre>
+          </div>
+        </div>
+      </section>
+
+      <section id="anatomia-d2" class="card">
+        <div class="eyebrow">Especificación Neutra de Interoperabilidad</div>
+        <h2 class="sec-title">Anatomía de una Nota D2/C2SP y <code>key_id</code></h2>
+        <pre>nexus-zt.log/&lt;64 hex&gt;           # Línea 1: origen del log
+1042                            # Línea 2: tree_size (u64 decimal)
+&lt;root_b64 con padding&gt;          # Línea 3: raíz Merkle (32 B, RFC 4648)
+                                # Línea 4: separador en blanco obligatorio
+— &lt;origin&gt; &lt;base64(68 B)&gt;       # Tipo 0x01: firma del log (key_id[4] + sig[64])
+— &lt;witness_id&gt; &lt;base64(64 B)&gt;   # Tipo 0x04: cosignatura Ed25519
+— &lt;witness_id&gt; &lt;base64(2432 B)&gt; # Tipo 0x06: ML-DSA-44 (key_id[4] + ts[8] + sig[2420])</pre>
+        <div class="grid-3" style="margin-top:0.85rem;">
+          <div class="well">
+            <div style="font-size:0.7rem;color:#818cf8;font-weight:700;text-transform:uppercase;">Cálculo real de key_id</div>
+            <p class="mono" style="font-size:0.75rem;margin:0.35rem 0 0;">SHA-256(name || 0x0A || type || public_key)[0:4]</p>
+          </div>
+          <div class="well">
+            <div style="font-size:0.7rem;color:#34d399;font-weight:700;text-transform:uppercase;">Normalización CRLF → LF</div>
+            <p style="font-size:0.78rem;color:#cbd5e1;margin:0.35rem 0 0;">Todos los parsers normalizan <code>\r\n</code> a <code>\n</code> antes de verificar.</p>
+          </div>
+          <div class="well">
+            <div style="font-size:0.7rem;color:#fbbf24;font-weight:700;text-transform:uppercase;">Quórum D2</div>
+            <p style="font-size:0.78rem;color:#cbd5e1;margin:0.35rem 0 0;">Exige al menos 2 cosignaturas verificadas (<code>0x04</code> o <code>0x06</code>) de operadores distintos.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="interoperabilidad" class="card">
+        <div class="eyebrow">ZeroTrust · commit cd09d7c (PR #2)</div>
+        <h2 class="sec-title">Verificador Externo Independiente D2/C2SP</h2>
+        <div id="lang-tabs" style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.85rem;"></div>
+        <div id="lang-detail" class="well"></div>
+      </section>
+
+      <section id="verificador-d2" class="card">
+        <div class="eyebrow">Simulador Interactivo · Reglas B1–B3 y Fail-Open</div>
+        <h2 class="sec-title">Evaluador de Reglas D2/C2SP</h2>
+        <div class="grid-2">
+          <div style="display:flex;flex-direction:column;gap:0.6rem;font-size:0.82rem;">
+            <label class="well" style="cursor:pointer;"><input id="rule-b1" type="checkbox" checked /> Regla B1 · Firma del log (0x01) válida</label>
+            <label class="well" style="cursor:pointer;"><input id="rule-b2" type="checkbox" checked /> Regla B2 · Quórum 2-de-3 de operadores distintos</label>
+            <label class="well" style="cursor:pointer;"><input id="rule-failopen" type="checkbox" /> Simular fail-open (claves provistas, 0 verifican → Exit 17)</label>
+            <div class="grid-2">
+              <div class="well">
+                <label for="rule-origin" class="muted" style="font-size:0.7rem;">Origen (B3 / S3)</label>
+                <select id="rule-origin">
+                  <option value="b3">banca.transfers.v1 (B3)</option>
+                  <option value="s3">nexus-zt.tlog/v1/pagos (S3 legacy)</option>
+                  <option value="unknown">origen.no.declarado</option>
+                </select>
+              </div>
+              <div class="well">
+                <label for="rule-keyfmt" class="muted" style="font-size:0.7rem;">Formato de clave</label>
+                <select id="rule-keyfmt">
+                  <option value="c2sp">Base64 C2SP (ML-DSA-44 2432 B)</option>
+                  <option value="hex">Hex 32 B (Ed25519 68 B)</option>
+                  <option value="bad">Padding inválido (Error 3)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="well">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="muted" style="font-size:0.75rem;">Salida JSON simulada</span>
+              <span id="d2-badge" class="badge b-ok">EXIT 0 · VALID</span>
+            </div>
+            <pre id="d2-json-out"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section id="coordinacion" class="card">
+        <div class="eyebrow">Conformidad &amp; WASM</div>
+        <h2 class="sec-title">Coordinación NexusZT ↔ ZeroTrust</h2>
+        <div class="grid-3">
+          <div class="well">
+            <strong class="blue-text">WASM actualizado</strong>
+            <p style="font-size:0.8rem;color:#cbd5e1;"><code>ui/wasm/nexus_verify_wasm.wasm</code> (~977 KB) recompilado en PR #96 con 59 vectores de conformidad, soporte ML-DSA-44 (2420 B) y check aditivo <code>pq_signature</code>.</p>
+          </div>
+          <div class="well">
+            <strong class="ok-text">UI tests + CSP estricto</strong>
+            <p style="font-size:0.8rem;color:#cbd5e1;">479/479 tests en <code>tests/ui/*.test.mjs</code> y cabecera <code>script-src 'self'</code> activa en <code>routes/ui.rs</code>.</p>
+          </div>
+          <div class="well">
+            <strong class="muted" style="color:var(--purple);">Regla de desempate</strong>
+            <p style="font-size:0.8rem;color:#cbd5e1;">Si NexusZT y ZeroTrust discrepan sobre una nota <em>witnessed</em>, prevalece el veredicto fail-closed de ZeroTrust.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="amenazas" class="card">
+        <div class="eyebrow">Matriz de Seguridad</div>
+        <h2 class="sec-title">Ataques y Mitigaciones Reales</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>#</th><th>Vector</th><th>Estado</th><th>Mitigación en código</th></tr></thead>
+            <tbody id="attacks-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="poscuantica" class="card">
+        <div class="eyebrow">Criptografía Poscuántica</div>
+        <h2 class="sec-title">Estado FIPS 204 &amp; Roadmap</h2>
+        <div class="grid-3">
+          <div class="well"><strong class="bad-text">Amenazado por Shor</strong><p style="font-size:0.8rem;color:#cbd5e1;">Ed25519 / RSA / ECDSA requieren migración híbrida.</p></div>
+          <div class="well"><strong class="ok-text">Resistente (Grover)</strong><p style="font-size:0.8rem;color:#cbd5e1;">SHA-256 (Merkle) y ChaCha20-Poly1305.</p></div>
+          <div class="well"><strong style="color:var(--purple);">FIPS 204 activo</strong><p style="font-size:0.8rem;color:#cbd5e1;">ML-DSA-65 en <code>DoubleSigner</code> (NexusZT) y ML-DSA-44 real en <code>crypto/mldsa</code> (ZeroTrust Go 1.27).</p></div>
+        </div>
+      </section>
+
+      <section id="estado" class="card">
+        <div class="eyebrow">Ficha de Estado Real</div>
+        <h2 class="sec-title">Capacidades Verificadas (b118b4f / cd09d7c)</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>Capacidad</th><th>Estado</th><th>Evidencia en el repositorio</th></tr></thead>
+            <tbody id="status-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="glosario" class="grid-2">
+        <div class="card">
+          <div class="eyebrow">Abogado del Diablo</div>
+          <h2 class="sec-title" style="font-size:1.15rem;">Preguntas difíciles</h2>
+          <div id="faq-container"></div>
+        </div>
+        <div class="card">
+          <div class="eyebrow">Referencia Rápida</div>
+          <h2 class="sec-title" style="font-size:1.15rem;">Glosario Esencial</h2>
+          <input id="glossary-search" type="text" placeholder="Buscar término..." style="margin-bottom:0.7rem;" />
+          <div id="glossary-container" style="max-height:360px;overflow-y:auto;"></div>
+        </div>
+      </section>
+
+      <footer>
+        Atlas Técnico Interactivo offline · NexusZT (<code>b118b4f</code>) &amp; ZeroTrust (<code>cd09d7c</code>). Simulaciones demostrativas en navegador.
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const byId = (id) => document.getElementById(id);
+      const el = (tag, className, text) => {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+      };
+
+      window.addEventListener("scroll", () => {
+        const h = document.documentElement;
+        const pct = h.scrollHeight > h.clientHeight ? (h.scrollTop / (h.scrollHeight - h.clientHeight)) * 100 : 0;
+        byId("progress-bar").style.width = `${Math.min(100, Math.max(0, pct))}%`;
+      });
+
+      byId("mobile-menu-btn").addEventListener("click", () => {
+        byId("sidebar").classList.toggle("open");
+      });
+
+      let currentAudience = "nontech";
+      let currentStep = 1;
+
+      function setAudience(mode) {
+        currentAudience = mode;
+        const isNonTech = mode === "nontech";
+        byId("btn-mode-nontech").classList.toggle("active", isNonTech);
+        byId("btn-mode-eng").classList.toggle("active", !isNonTech);
+        document.querySelectorAll(".audience-nontech").forEach((n) => n.classList.toggle("hidden", !isNonTech));
+        document.querySelectorAll(".audience-eng").forEach((n) => n.classList.toggle("hidden", isNonTech));
+        selectStep(currentStep);
+      }
+      byId("btn-mode-nontech").addEventListener("click", () => setAudience("nontech"));
+      byId("btn-mode-eng").addEventListener("click", () => setAudience("eng"));
+
+      const stepsData = {
+        1: {
+          title: "Paso 1 · Captura y Formato Canónico",
+          nontech: "NexusZT intercepta la acción, verifica la identidad del solicitante y la escribe en un formato canónico único.",
+          eng: "Entrada por nexus-gateway (Axum + Auth + Policy). Serialización estricta (enteros y strings sin floats ni claves duplicadas).",
+          files: "crates/nexus-gateway · libs/nx-receipt-format · crates/nexus-context"
+        },
+        2: {
+          title: "Paso 2 · Compromiso Salado (SaltedCommitment)",
+          nontech: "El contenido sensible se cifra aparte en SQLite y en el recibo solo queda su huella con sal aleatoria de 32 bytes.",
+          eng: "SaltedCommitment calcula SHA-256(salt || secret) y verifica en tiempo constante. Persistencia y listado por tenant.",
+          files: "crates/nexus-acp/src/salted_commitment.rs · crates/nexus-gateway/src/payload_store.rs · crates/nexus-gateway/src/routes/salted.rs"
+        },
+        3: {
+          title: "Paso 3 · DoubleSigner y Árbol Merkle RFC 9162",
+          nontech: "Cada recibo se encadena con el anterior y se firma con Ed25519 + ML-DSA-65 cuando DoubleSigner está activo.",
+          eng: "DoubleSigner firma digest con Ed25519 + ML-DSA-65 (signature_slots). Inclusión/consistencia en nexus-acp::merkle.",
+          files: "crates/nexus-gateway/src/anchor/double_signer.rs · crates/nexus-acp/src/merkle.rs · GET /v1/tenant/keys"
+        },
+        4: {
+          title: "Paso 4 · Anclaje TSA RFC 3161 y Scheduler Landmark",
+          nontech: "La raíz Merkle se sella con una TSA externa verificada y un scheduler periódico publica landmarks firmados.",
+          eng: "verify_attached_token fail-closed en TsaProvider, POST /v1/anchor + GET /v1/anchor/status, y landmark_scheduler::spawn_scheduler en main.rs/service.rs.",
+          files: "crates/nexus-gateway/src/tsa/ · crates/nexus-gateway/src/routes/anchor.rs · crates/nexus-gateway/src/landmark_scheduler.rs"
+        },
+        5: {
+          title: "Paso 5 · Verificación Independiente Offline",
+          nontech: "ZeroTrust (Go) y el verificador WASM del navegador comprueban la evidencia offline sin confiar en el servidor.",
+          eng: "ZeroTrust verifica 0x04 Ed25519 y 0x06 ML-DSA-44 real (crypto/mldsa, 2420 B). nexus-verify reporta pq_signature (NotChecked / MlDsaUnavailable) sin falsos negativos.",
+          files: "ZeroTrust/internal/d2note/ · crates/nexus-verify/src/checkpoint_note.rs · ui/wasm/nexus_verify_wasm.wasm"
+        }
+      };
+
+      function selectStep(step) {
+        currentStep = step;
+        document.querySelectorAll(".step-btn").forEach((b) => {
+          b.classList.toggle("active", Number(b.dataset.step) === step);
+        });
+        const d = stepsData[step];
+        const host = byId("step-detail");
+        host.replaceChildren();
+        const head = el("div");
+        head.style.display = "flex";
+        head.style.justifyContent = "space-between";
+        head.style.alignItems = "center";
+        head.append(el("strong", "", d.title), el("span", "badge b-ok", "[FUNCIONA]"));
+        const body = el("p", "", currentAudience === "nontech" ? d.nontech : d.eng);
+        body.style.fontSize = "0.86rem";
+        body.style.color = "#cbd5e1";
+        const files = el("code", "blue-text", d.files);
+        files.style.fontSize = "0.75rem";
+        host.append(head, body, files);
+      }
+      document.querySelectorAll(".step-btn").forEach((btn) => {
+        btn.addEventListener("click", () => selectStep(Number(btn.dataset.step)));
+      });
+
+      function simpleHash(str) {
+        let h1 = 0xdeadbeef ^ str.length, h2 = 0x41c6ce57 ^ str.length;
+        for (let i = 0; i < str.length; i++) {
+          const ch = str.charCodeAt(i);
+          h1 = Math.imul(h1 ^ ch, 2654435761);
+          h2 = Math.imul(h2 ^ ch, 1597334677);
+        }
+        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+        return ((h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0")).toUpperCase();
+      }
+      const origB1 = "Aprobar acceso MCP solo lectura";
+      const origB2 = "Ejecutar consulta paciente #402";
+      const sealedH1 = simpleHash("0000000000000000|" + origB1);
+      const sealedH2 = simpleHash(sealedH1 + "|" + origB2);
+      const sealedRoot = simpleHash("ROOT|" + sealedH1 + "|" + sealedH2);
+
+      function recalcChain() {
+        const h1 = simpleHash("0000000000000000|" + byId("b1-data").value);
+        const h2 = simpleHash(h1 + "|" + byId("b2-data").value);
+        const root = simpleHash("ROOT|" + h1 + "|" + h2);
+        const ok1 = h1 === sealedH1, ok2 = h2 === sealedH2, okRoot = root === sealedRoot;
+        byId("b1-hash").textContent = h1;
+        byId("b1-hash").className = ok1 ? "ok-text" : "bad-text";
+        byId("b1-status").textContent = ok1 ? "VÁLIDO" : "ALTERADO";
+        byId("b1-status").className = ok1 ? "ok-text mono" : "bad-text mono";
+        byId("b2-prev").textContent = h1;
+        byId("b2-prev").className = ok1 ? "blue-text" : "bad-text";
+        byId("b2-hash").textContent = h2;
+        byId("b2-hash").className = ok2 ? "ok-text" : "bad-text";
+        byId("b2-status").textContent = ok2 ? "VÁLIDO" : "ROTO";
+        byId("b2-status").className = ok2 ? "ok-text mono" : "bad-text mono";
+        byId("sealed-root-text").textContent = sealedRoot;
+        byId("current-root-text").textContent = root;
+        byId("current-root-text").className = okRoot ? "mono ok-text" : "mono bad-text";
+        byId("root-status").textContent = okRoot ? "EXIT 0" : "EXIT 14";
+        byId("root-status").className = okRoot ? "ok-text mono" : "bad-text mono";
+        byId("tamper-explanation").textContent = okRoot
+          ? "La cadena coincide con root.bin (Exit Code 0)."
+          : "Cadena rota: el cambio alteró el hash, el enlace siguiente y la raíz Merkle.";
+        byId("tamper-explanation").className = okRoot ? "ok-text" : "bad-text";
+      }
+      byId("b1-data").addEventListener("input", recalcChain);
+      byId("b2-data").addEventListener("input", recalcChain);
+      byId("reset-tamper-btn").addEventListener("click", () => {
+        byId("b1-data").value = origB1;
+        byId("b2-data").value = origB2;
+        recalcChain();
+      });
+
+      const crates = [
+        { name: "nexus-gateway", cat: "core", desc: "Servidor Axum HTTP, UI embebida (script-src 'self'), scheduler de landmarks y subcomandos." },
+        { name: "nexus-core", cat: "core", desc: "Configuración TOML (incluyendo [tsa] y [transparency]) con expansión ${ENV_VAR}." },
+        { name: "nexus-context", cat: "core", desc: "Motor TOON de 53 patrones (FSM zero-copy, FormatArbiter, PromptPreprocessor)." },
+        { name: "nexus-context-wasm", cat: "core", desc: "Envoltura WASM C-ABI de FormatArbiter para navegador." },
+        { name: "nexus-agent", cat: "core", desc: "Bucle de agentes Strands y BudgetGuard por usuario." },
+        { name: "nexus-providers", cat: "core", desc: "Cliente upstream Kimi/NVIDIA." },
+        { name: "nexus-durable", cat: "core", desc: "DurableBackend en SQLite." },
+        { name: "nexus-mcp", cat: "core", desc: "Servidor MCP de solo lectura JSON-RPC 2.0." },
+        { name: "nexus-verify", cat: "acp", desc: "Verificador puro offline: Ed25519, D2/C2SP (2420 B ML-DSA-44), TSA y check aditivo pq_signature." },
+        { name: "nexus-verify-wasm", cat: "acp", desc: "WASM (~977 KB) sin imports para verificar bundles + policy + note en navegador." },
+        { name: "nexus-acp", cat: "acp", desc: "Dependency-free: recibos, merkle.rs RFC 9162, SaltedCommitment en tiempo constante y VerifyPolicy." },
+        { name: "nexus-acp-wire", cat: "acp", desc: "Adaptador ACP v5 y proxy editor-agente." },
+        { name: "nexus-acp-nexus", cat: "acp", desc: "Implementación NEXUS de puertos ACP y correlación SQLite." },
+        { name: "nexus-acp-ffi", cat: "acp", desc: "C-ABI acotada para verificación nativa (único unsafe en ruta ACP)." },
+        { name: "libs/nx-receipt-format", cat: "acp", desc: "Formato canónico de recibos v1.1/v1.2." },
+        { name: "nexus-sentinel", cat: "sentinel", desc: "Binario separado de enforcement ACP." },
+        { name: "nx-assurance", cat: "sentinel", desc: "SPI no_std de postura, reconciliación y quórum." },
+        { name: "nx-crypto-ct", cat: "sentinel", desc: "Helpers no_std en tiempo constante." },
+        { name: "nx-platform", cat: "sentinel", desc: "Único crate de adaptadores de SO." },
+        { name: "nx-runtime", cat: "sentinel", desc: "Postura de ejecución (E, I, A, K)." },
+        { name: "nx-signer-service", cat: "sentinel", desc: "Frontera de custodia K2 aislada." },
+        { name: "xtask", cat: "sentinel", desc: "Puerta arquitectónica automática (arch) y TCK ACP." },
+        { name: "nexus-crypto", cat: "edge", desc: "aws-lc-rs TLS/PQC, ML-DSA-65 y Ed25519ReceiptSigner." },
+        { name: "nexus-auth", cat: "edge", desc: "Sesiones SQLite cifradas con ChaCha20-Poly1305." },
+        { name: "nexus-secrets", cat: "edge", desc: "SecretProvider y cliente gRPC Basil." },
+        { name: "nexus-network", cat: "edge", desc: "Validación de WireGuard/Shadowsocks (no enruta tráfico)." },
+        { name: "nexus-browser", cat: "edge", desc: "Librería ChromiumPool/FirefoxSidecar (no conectada al gateway)." }
+      ];
+
+      function renderCrates(cat) {
+        const host = byId("crates-grid");
+        host.replaceChildren();
+        crates.filter((c) => cat === "all" || c.cat === cat).forEach((c) => {
+          const card = el("div", "well");
+          const top = el("div");
+          top.style.display = "flex";
+          top.style.justifyContent = "space-between";
+          const code = el("code", "blue-text", c.name);
+          code.style.fontWeight = "700";
+          code.style.fontSize = "0.78rem";
+          const tag = el("span", "muted", c.cat.toUpperCase());
+          tag.style.fontSize = "0.65rem";
+          top.append(code, tag);
+          const p = el("p", "", c.desc);
+          p.style.fontSize = "0.78rem";
+          p.style.color = "#cbd5e1";
+          p.style.margin = "0.35rem 0 0";
+          card.append(top, p);
+          host.append(card);
+        });
+      }
+      document.querySelectorAll(".crate-filter").forEach((b) => {
+        b.addEventListener("click", () => {
+          document.querySelectorAll(".crate-filter").forEach((x) => x.classList.remove("active"));
+          b.classList.add("active");
+          renderCrates(b.dataset.cat);
+        });
+      });
+
+      const languages = [
+        { id: "go", name: "Go (Referencia)", path: "cmd/verify-d2/, internal/d2note/", runtime: "Go 1.27+", crypto: "crypto/ed25519 + crypto/mldsa (stdlib FIPS 204)", cmd: "go build ./... && go vet ./... && go test -v ./..." },
+        { id: "ts", name: "TypeScript", path: "typescript/", runtime: "Node.js", crypto: "@noble/ed25519 + @noble/post-quantum", cmd: "cd typescript && npm test" }
+      ];
+      function renderLangTabs(activeId) {
+        const tabs = byId("lang-tabs");
+        const detail = byId("lang-detail");
+        tabs.replaceChildren();
+        detail.replaceChildren();
+        languages.forEach((l) => {
+          const btn = el("button", `btn${l.id === activeId ? " active" : ""}`, l.name);
+          btn.type = "button";
+          btn.addEventListener("click", () => renderLangTabs(l.id));
+          tabs.append(btn);
+        });
+        const lang = languages.find((x) => x.id === activeId) || languages[0];
+        detail.append(
+          el("strong", "", `${lang.name} (${lang.path})`),
+          el("p", "muted", `Runtime: ${lang.runtime} · Cripto: ${lang.crypto}`),
+          el("pre", "", lang.cmd)
+        );
+      }
+
+      function evalD2Rules() {
+        const b1 = byId("rule-b1").checked;
+        const b2 = byId("rule-b2").checked;
+        const fo = byId("rule-failopen").checked;
+        const origin = byId("rule-origin").value;
+        const keyfmt = byId("rule-keyfmt").value;
+        let exitCode = 0, valid = true, witnessed = true, reason = "Checkpoint D2/C2SP válido.";
+        if (keyfmt === "bad") { exitCode = 3; valid = false; witnessed = false; reason = "Formato de clave inválido."; }
+        else if (fo) { exitCode = 17; valid = false; witnessed = false; reason = "Fail-open bloqueado: cosignatures >= 2 && verified == 0 && keysProvided."; }
+        else if (origin === "unknown") { exitCode = 13; valid = false; witnessed = false; reason = "Origen no declarado en policy.json."; }
+        else if (!b1) { exitCode = 10; valid = false; witnessed = false; reason = "Firma del log (0x01) ausente o inválida."; }
+        else if (!b2) { exitCode = 12; valid = false; witnessed = false; reason = "Quórum insuficiente de operadores distintos."; }
+        const badge = byId("d2-badge");
+        badge.className = exitCode === 0 ? "badge b-ok" : "badge b-bad";
+        badge.textContent = exitCode === 0 ? "EXIT 0 · VALID" : `EXIT ${exitCode} · FAIL`;
+        byId("d2-json-out").textContent = JSON.stringify({ exit_code: exitCode, valid, witnessed, origin, keyfmt, reason }, null, 2);
+      }
+      ["rule-b1", "rule-b2", "rule-failopen", "rule-origin", "rule-keyfmt"].forEach((id) => {
+        byId(id).addEventListener("change", evalD2Rules);
+      });
+
+      const statusRows = [
+        ["Sellado Ed25519 + Merkle RFC 9162", "FUNCIONA", "b-ok", "crates/nexus-acp/src/merkle.rs (b118b4f)"],
+        ["SaltedCommitment + SQLite + UI panel", "FUNCIONA", "b-ok", "salted.rs · payload_store.rs · ui/layout/registrar.js"],
+        ["TSA RFC 3161 real + POST /v1/anchor + GET /v1/anchor/status", "FUNCIONA", "b-ok", "tsa/provider.rs · routes/anchor.rs · state.rs"],
+        ["DoubleSigner Ed25519 + ML-DSA-65 + GET /v1/tenant/keys", "FUNCIONA", "b-ok", "anchor/double_signer.rs · routes/admin_authn.rs"],
+        ["Scheduler periódico MTC + transparency publishers", "FUNCIONA", "b-ok", "main.rs · service.rs · landmark_scheduler.rs"],
+        ["Verificador WASM recompilado + check pq_signature", "FUNCIONA", "b-ok", "ui/wasm/nexus_verify_wasm.wasm (977 KB) · verify.rs"],
+        ["ZeroTrust Go ML-DSA-44 real (crypto/mldsa, 2420 B)", "FUNCIONA", "b-ok", "ZeroTrust/internal/d2note/ (cd09d7c)"],
+        ["UI Control Center CSP script-src 'self' + 479 tests", "FUNCIONA", "b-ok", "routes/ui.rs · tests/ui/*.test.mjs"],
+        ["Auditoría externa de seguridad", "NO CONSTA", "b-bad", "No consta en el repositorio"],
+        ["Clientes en producción", "NO CONSTA", "b-bad", "No consta en el repositorio"]
+      ];
+      const stBody = byId("status-table-body");
+      statusRows.forEach(([item, st, cls, ref]) => {
+        const tr = el("tr");
+        tr.append(el("td", "", item));
+        const tdSt = el("td");
+        tdSt.append(el("span", `badge ${cls}`, `[${st}]`));
+        tr.append(tdSt, el("td", "mono muted", ref));
+        stBody.append(tr);
+      });
+
+      const attacks = [
+        [1, "Reescritura de historia Merkle", "FUNCIONA", "crates/nexus-acp/src/merkle.rs (pruebas O(log N))."],
+        [2, "Ataque de diccionario a payloads", "FUNCIONA", "Sal aleatoria de 32 bytes en SaltedCommitment."],
+        [3, "Falsificación de firmas en checkpoints", "FUNCIONA", "DoubleSigner (Ed25519 + ML-DSA-65) fail-closed."],
+        [4, "Operador único (quórum falso)", "FUNCIONA", "Regla B2 en ZeroTrust: dedupe por operator."],
+        [5, "Comparación no constante de compromisos", "FUNCIONA", "XOR fold en tiempo constante en salted_commitment.rs."],
+        [6, "Tokens TSA falsificados o sin raíz", "FUNCIONA", "verify_attached_token fail-closed en TsaProvider."],
+        [7, "Fail-open con claves provistas", "FUNCIONA", "Exit 17 en ZeroTrust cuando verified == 0."],
+        [8, "Inyección XSS en Control Center UI", "FUNCIONA", "Zero innerHTML + script-src 'self' en routes/ui.rs."]
+      ];
+      const atBody = byId("attacks-table-body");
+      attacks.forEach(([id, name, st, mech]) => {
+        const tr = el("tr");
+        tr.append(el("td", "mono muted", String(id)), el("td", "", name));
+        const tdSt = el("td");
+        tdSt.append(el("span", "badge b-ok", `[${st}]`));
+        tr.append(tdSt, el("td", "mono muted", mech));
+        atBody.append(tr);
+      });
+
+      const faqs = [
+        ["«Esto lo hace una base de datos con permisos»", "Una BBDD permite reescribir el historial a un administrador root. Aquí las raíces Merkle firmadas y verificadas offline detectan cualquier alteración."],
+        ["«Puedo falsificar el dato antes de sellarlo»", "Correcto. Solo se prueba integridad desde el sellado, no la veracidad previa del dato."],
+        ["«Si desaparece NexusZT, pierdo las pruebas»", "No: ZeroTrust verifica las notas D2/C2SP y el módulo WASM verifica bundles localmente sin servidores."]
+      ];
+      const faqHost = byId("faq-container");
+      faqs.forEach(([q, a]) => {
+        const item = el("div", "faq-item");
+        const btn = el("button", "faq-q", q);
+        btn.type = "button";
+        const ans = el("div", "faq-a hidden", a);
+        btn.addEventListener("click", () => ans.classList.toggle("hidden"));
+        item.append(btn, ans);
+        faqHost.append(item);
+      });
+
+      const glossary = [
+        ["D2 / C2SP", "Formato de nota de checkpoint en texto plano (origin, tree_size, root_b64, línea en blanco y firmas con raya U+2014)."],
+        ["key_id", "Primeros 4 bytes de SHA-256(name || 0x0A || type || public_key)."],
+        ["DoubleSigner", "Firmante híbrido Ed25519 + ML-DSA-65 en crates/nexus-gateway/src/anchor/double_signer.rs."],
+        ["ML-DSA-44 / 65", "Firmas poscuánticas FIPS 204. ML-DSA-44 usa clave pública 1312 B y firma 2420 B (payload 0x06: 2432 B)."],
+        ["SaltedCommitment", "SHA-256(salt || secret) con verificación en tiempo constante y persistencia SQLite."],
+        ["pq_signature", "Check aditivo en nexus-verify que reporta NotChecked/MlDsaUnavailable cuando el verificador puro no verifica ML-DSA."]
+      ];
+      function renderGlossary() {
+        const q = byId("glossary-search").value.toLowerCase();
+        const host = byId("glossary-container");
+        host.replaceChildren();
+        glossary.filter(([t, d]) => t.toLowerCase().includes(q) || d.toLowerCase().includes(q)).forEach(([t, d]) => {
+          const box = el("div", "well");
+          box.style.marginBottom = "0.45rem";
+          const title = el("div", "mono blue-text", t);
+          title.style.fontWeight = "700";
+          title.style.fontSize = "0.78rem";
+          const desc = el("div", "", d);
+          desc.style.fontSize = "0.78rem";
+          desc.style.color = "#cbd5e1";
+          box.append(title, desc);
+          host.append(box);
+        });
+      }
+      byId("glossary-search").addEventListener("input", renderGlossary);
+
+      selectStep(1);
+      recalcChain();
+      renderCrates("all");
+      renderLangTabs("go");
+      evalD2Rules();
+      renderGlossary();
+    })();
+  </script>
+</body>
+</html>
