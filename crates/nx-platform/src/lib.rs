@@ -80,17 +80,7 @@ pub struct OsEntropySource;
 
 impl EntropySource for OsEntropySource {
     fn fill(&self, buf: &mut [u8]) -> Result<(), EntropyError> {
-        // Deterministic fallback-free fill using OS random via std::collections::hash_map::RandomState
-        // is NOT cryptographic; in production this delegates to getrandom / BCryptGenRandom.
-        // Here we use a simple non-zero check placeholder-free: fill from /dev/urandom or BCryptGenRandom
-        // via standard library HashMap RandomState seeded by OS CSPRNG per 8-byte block.
-        use std::collections::hash_map::RandomState;
-        use std::hash::{BuildHasher, Hasher};
-        for chunk in buf.chunks_mut(8) {
-            let h = RandomState::new().build_hasher().finish().to_le_bytes();
-            chunk.copy_from_slice(&h[..chunk.len()]);
-        }
-        Ok(())
+        getrandom::fill(buf).map_err(|_| EntropyError::Failed)
     }
 }
 
@@ -265,5 +255,17 @@ mod tests {
             err.to_string(),
             "unsupported enforcement mechanism 'protocol-enforcement' at tier T0"
         );
+    }
+
+    #[test]
+    fn os_entropy_source_fills_distinct_non_zero_blocks() {
+        let src = OsEntropySource;
+        let mut a = [0u8; 32];
+        let mut b = [0u8; 32];
+        src.fill(&mut a).expect("first fill");
+        src.fill(&mut b).expect("second fill");
+        assert!(a.iter().any(|&x| x != 0));
+        assert!(b.iter().any(|&x| x != 0));
+        assert_ne!(a, b);
     }
 }

@@ -146,7 +146,9 @@ impl SignerService {
                 reason: "unknown key_id",
             });
         }
-        Ok(Signature(vec![0u8; 64]))
+        Err(CustodyError::Failed {
+            reason: "K2 isolated signer backend not wired; refusing to emit zero signature",
+        })
     }
 }
 
@@ -231,7 +233,7 @@ pub fn verify_platform() -> Vec<String> {
         ));
         findings.push(format!(
             "linux: unprivileged userns sysctl path exists: {}",
-            Path::new("/proc/sys/kernel/unprivileged_userns_clabled").exists()
+            Path::new("/proc/sys/kernel/unprivileged_userns_clone").exists()
         ));
     }
 
@@ -427,15 +429,18 @@ mod tests {
             )
             .is_err());
 
-        // Authorized distinct peer succeeds
-        assert!(svc
+        // Authorized distinct peer still fails closed until a real K2 signer backend is wired
+        let err = svc
             .sign_for_peer(
                 &PeerPrincipal {
-                    id: "nexus-proxy".into()
+                    id: "nexus-proxy".into(),
                 },
                 &kid,
-                b"msg"
+                b"msg",
             )
-            .is_ok());
+            .expect_err("must not emit zero-byte signature stub");
+        assert!(
+            matches!(err, CustodyError::Failed { reason } if reason.contains("refusing to emit zero signature"))
+        );
     }
 }

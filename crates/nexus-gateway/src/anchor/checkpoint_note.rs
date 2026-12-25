@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use nexus_acp::encode_hex;
 use nexus_acp::spi::{AnchorReceipt, Checkpoint};
@@ -77,16 +78,22 @@ impl LogKeyRegistry {
 
     pub fn vkey_for(&mut self, log_id: &str) -> Result<LogVkey, String> {
         let signer = self.key_for(log_id)?;
-        let origin = nexus_verify::checkpoint_note::opaque_log_id(log_id);
+        let origin = format!(
+            "{}{}",
+            nexus_verify::checkpoint_note::LOG_ORIGIN_PREFIX,
+            nexus_verify::checkpoint_note::opaque_log_id(log_id)
+        );
         Ok(LogVkey::new(origin, signer.public_key_bytes()))
     }
 
     pub fn vkey_of(&self, log_id: &str) -> Option<LogVkey> {
         self.keys.get(log_id).map(|signer| {
-            LogVkey::new(
-                nexus_verify::checkpoint_note::opaque_log_id(log_id),
-                signer.public_key_bytes(),
-            )
+            let origin = format!(
+                "{}{}",
+                nexus_verify::checkpoint_note::LOG_ORIGIN_PREFIX,
+                nexus_verify::checkpoint_note::opaque_log_id(log_id)
+            );
+            LogVkey::new(origin, signer.public_key_bytes())
         })
     }
 }
@@ -233,6 +240,19 @@ impl QuorumCheckpointPublisher {
         log_id: &str,
         checkpoint: &Checkpoint,
     ) -> Result<nexus_verify::checkpoint_note::CheckpointNote, QuorumError> {
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        self.publish_at(log_id, checkpoint, timestamp)
+    }
+
+    pub fn publish_at(
+        &mut self,
+        log_id: &str,
+        checkpoint: &Checkpoint,
+        timestamp: u64,
+    ) -> Result<nexus_verify::checkpoint_note::CheckpointNote, QuorumError> {
         let body = NoteBody::new_opaque_from_log(log_id, checkpoint.tree_size, checkpoint.root)
             .map_err(|e| QuorumError::InvalidLogId(e.to_string()))?;
         let origin = body.origin.clone();
@@ -269,7 +289,6 @@ impl QuorumCheckpointPublisher {
         // Collect witness cosignatures (type 0x04).
         let mut cosignatures = Vec::new();
         let mut operators = BTreeSet::new();
-        let timestamp = 0u64;
         for witness in &self.witnesses {
             match witness.cosign(&body, timestamp) {
                 Ok((witness_key_id, witness_sig)) => {
@@ -354,5 +373,64 @@ impl CheckpointPublisher for QuorumCheckpointPublisher {
 
     fn checkpoint_note(&self) -> Option<String> {
         self.last_note.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn log_key_registry_vkey_origin_matches_published_note_origin() {
+        let mut keys = LogKeyRegistry::new();
+        let vkey = keys.vkey_for("tenant-alpha").expect("vkey");
+        assert!(
+            vkey.origin
+                .starts_with(nexus_verify::checkpoint_note::LOG_ORIGIN_PREFIX),
+            "expected prefix {}, got {}",
+            nexus_verify::checkpoint_note::LOG_ORIGIN_PREFIX,
+            vkey.origin
+        );
+        let body = NoteBody::new_opaque_from_log("tenant-alpha", 1, [0xAB; 32]).expect("body");
+        assert_eq!(vkey.origin, body.origin);
+        assert_eq!(
+            keys.vkey_of("tenant-alpha").expect("vkey_of").origin,
+            body.origin
+        );
+    }
+
+    #[test]
+    fn publish_at_embeds_caller_timestamp_and_verifies_key_id() {
+        let w1: Arc<dyn WitnessCosigner> = Arc::new(LocalWitnessCosigner::new(
+            "w-a",
+            "org-a",
+            "https://w-a.example",
+            &[1u8; 32],
+        ));
+        let w2: Arc<dyn WitnessCosigner> = Arc::new(LocalWitnessCosigner::new(
+            "w-b",
+            "org-b",
+            "https://w-b.example",
+            &[2u8; 32],
+        ));
+        let w3: Arc<dyn WitnessCosigner> = Arc::new(LocalWitnessCosigner::new(
+            "w-c",
+            "org-c",
+            "https://w-c.example",
+            &[3u8; 32],
+        ));
+        let mut publisher =
+            QuorumCheckpointPublisher::three_witnesses([w1, w2, w3]).expect("publisher");
+        let cp = Checkpoint {
+            tree_size: 42,
+            root: [0x11; 32],
+        };
+        let ts = 1_735_140_000u64;
+        let note = publisher.publish_at("prod-log", &cp, ts).expect("publish");
+        assert_eq!(note.cosignatures.len(), 3);
+        for c in &note.cosignatures {
+            assert_eq!(c.signature.timestamp(), ts);
+        }
+        assert!(publisher.last_note.is_some());
     }
 }
