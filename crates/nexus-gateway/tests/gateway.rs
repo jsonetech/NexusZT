@@ -1071,6 +1071,26 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
             "application/javascript; charset=utf-8",
         ),
         (
+            "/ui/widgets/evidence.annex4/render.js",
+            "widgets/evidence.annex4/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/evidence.inventory/render.js",
+            "widgets/evidence.inventory/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/evidence.oversight/render.js",
+            "widgets/evidence.oversight/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/evidence.timeline/render.js",
+            "widgets/evidence.timeline/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
             "/ui/widgets/export.button/render.js",
             "widgets/export.button/render.js",
             "application/javascript; charset=utf-8",

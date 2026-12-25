@@ -166,13 +166,14 @@ pub enum ComplianceError {
     UnknownRegulation(String),
 }
 
-/// Returns the default EU AI Act article-to-`ReceiptKind` compliance mapping.
+/// Returns the default industry-agnostic Evidence Plane control-to-`ReceiptKind`
+/// compliance mapping. Regulatory labels belong in `config/profiles/`.
 #[must_use]
-pub fn eu_ai_act_default_map() -> Vec<ComplianceMap> {
+pub fn evidence_plane_default_map() -> Vec<ComplianceMap> {
     vec![
-        ComplianceMap::new("EU-AI-ACT-ART-6-3", vec![ReceiptKind::InventoryEntry]),
+        ComplianceMap::new("EP-INVENTORY", vec![ReceiptKind::InventoryEntry]),
         ComplianceMap::new(
-            "EU-AI-ACT-ART-12",
+            "EP-TRACEABILITY",
             vec![
                 ReceiptKind::Decision,
                 ReceiptKind::Observation,
@@ -180,10 +181,10 @@ pub fn eu_ai_act_default_map() -> Vec<ComplianceMap> {
                 ReceiptKind::ProtocolEvent,
             ],
         ),
-        ComplianceMap::new("EU-AI-ACT-ART-14", vec![ReceiptKind::HumanOversight]),
-        ComplianceMap::new("EU-AI-ACT-ANNEX-IV-2F", vec![ReceiptKind::ChangeEnvelope]),
-        ComplianceMap::new("EU-AI-ACT-ANNEX-IV-2G", vec![ReceiptKind::TestReport]),
-        ComplianceMap::new("EU-AI-ACT-ART-18", vec![ReceiptKind::RetentionSeal]),
+        ComplianceMap::new("EP-OVERSIGHT", vec![ReceiptKind::HumanOversight]),
+        ComplianceMap::new("EP-CHANGE-CONTROL", vec![ReceiptKind::ChangeEnvelope]),
+        ComplianceMap::new("EP-VALIDATION", vec![ReceiptKind::TestReport]),
+        ComplianceMap::new("EP-RETENTION", vec![ReceiptKind::RetentionSeal]),
     ]
 }
 
@@ -1685,7 +1686,7 @@ mod tests {
             assert_eq!(kind.code(), code, "{kind:?}");
             assert_eq!(ReceiptKind::from_code(code), Ok(kind));
         }
-        let map = eu_ai_act_default_map();
+        let map = evidence_plane_default_map();
         assert!(compliance_verify(ReceiptKind::InventoryEntry, &map).is_ok());
         assert!(compliance_verify(ReceiptKind::ProtocolEvent, &map).is_ok());
         assert!(compliance_verify(ReceiptKind::HumanOversight, &map).is_ok());

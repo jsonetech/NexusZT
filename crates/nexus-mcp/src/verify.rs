@@ -235,6 +235,107 @@ pub fn verify_checkpoint(
     Ok(verify_with_mode(&checkpoint, &policy, mode).into())
 }
 
+/// One correlated protocol event supplied to `get_evidence_correlation_check`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CorrelationEventNode {
+    /// Receipt identifier of the event node.
+    pub receipt_id: String,
+    /// Shared correlation identifier across MCP / A2A / AG-UI.
+    pub correlation_id: String,
+    /// Optional causal parent `receipt_id` inside the same correlation chain.
+    #[serde(default)]
+    pub parent_event_id: Option<String>,
+}
+
+/// Verdict returned by `get_evidence_correlation_check`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CorrelationCheckVerdict {
+    /// `true` when the correlation chain has unique ids, a single correlation id,
+    /// no dangling parent links, and no causal cycles.
+    pub valid: bool,
+    /// Number of nodes checked.
+    pub node_count: usize,
+    /// Number of root nodes (`parentEventId == None`).
+    pub root_count: usize,
+    /// Machine-readable issue codes (empty when valid).
+    pub issues: Vec<String>,
+}
+
+/// Checks causal DAG integrity across a slice of correlated protocol events.
+#[must_use]
+pub fn check_evidence_correlation(events: &[CorrelationEventNode]) -> CorrelationCheckVerdict {
+    use std::collections::{HashMap, HashSet};
+
+    let mut issues = Vec::new();
+    let mut ids: HashMap<&str, Option<&str>> = HashMap::new();
+    let mut correlation: Option<&str> = None;
+    let mut root_count = 0usize;
+
+    for ev in events {
+        if ev.receipt_id.trim().is_empty() {
+            issues.push("empty_receipt_id".to_owned());
+            continue;
+        }
+        if ev.correlation_id.trim().is_empty() {
+            issues.push(format!("empty_correlation_id:{}", ev.receipt_id));
+        } else if let Some(expected) = correlation {
+            if ev.correlation_id != expected {
+                issues.push(format!("mismatched_correlation_id:{}", ev.receipt_id));
+            }
+        } else {
+            correlation = Some(ev.correlation_id.as_str());
+        }
+
+        if ids
+            .insert(ev.receipt_id.as_str(), ev.parent_event_id.as_deref())
+            .is_some()
+        {
+            issues.push(format!("duplicate_receipt_id:{}", ev.receipt_id));
+        }
+        if ev.parent_event_id.is_none() {
+            root_count += 1;
+        }
+    }
+
+    for (&id, &parent) in &ids {
+        if let Some(pid) = parent {
+            if pid == id {
+                issues.push(format!("self_cycle:{id}"));
+            } else if !ids.contains_key(pid) {
+                issues.push(format!("dangling_parent:{id}->{pid}"));
+            }
+        }
+    }
+
+    // Cycle detection by following parent pointers.
+    for &start in ids.keys() {
+        let mut seen = HashSet::new();
+        let mut cursor = Some(start);
+        while let Some(cur) = cursor {
+            if !seen.insert(cur) {
+                issues.push(format!("cycle_detected:{start}"));
+                break;
+            }
+            cursor = ids
+                .get(cur)
+                .copied()
+                .flatten()
+                .filter(|p| ids.contains_key(*p));
+        }
+    }
+
+    issues.sort();
+    issues.dedup();
+    CorrelationCheckVerdict {
+        valid: issues.is_empty(),
+        node_count: events.len(),
+        root_count,
+        issues,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -253,5 +354,51 @@ mod tests {
         assert_eq!(verdict.code, CODE_MALFORMED_ATTESTATION);
         assert!(verdict.error.is_some());
         assert!(verdict.kid.is_none());
+    }
+
+    #[test]
+    fn correlation_check_accepts_valid_dag_and_rejects_dangling_or_cycle() {
+        let ok = check_evidence_correlation(&[
+            CorrelationEventNode {
+                receipt_id: "r1".into(),
+                correlation_id: "c1".into(),
+                parent_event_id: None,
+            },
+            CorrelationEventNode {
+                receipt_id: "r2".into(),
+                correlation_id: "c1".into(),
+                parent_event_id: Some("r1".into()),
+            },
+        ]);
+        assert!(ok.valid);
+        assert_eq!(ok.root_count, 1);
+
+        let dangling = check_evidence_correlation(&[CorrelationEventNode {
+            receipt_id: "r2".into(),
+            correlation_id: "c1".into(),
+            parent_event_id: Some("missing".into()),
+        }]);
+        assert!(!dangling.valid);
+        assert!(dangling
+            .issues
+            .contains(&"dangling_parent:r2->missing".to_owned()));
+
+        let cyclic = check_evidence_correlation(&[
+            CorrelationEventNode {
+                receipt_id: "a".into(),
+                correlation_id: "c1".into(),
+                parent_event_id: Some("b".into()),
+            },
+            CorrelationEventNode {
+                receipt_id: "b".into(),
+                correlation_id: "c1".into(),
+                parent_event_id: Some("a".into()),
+            },
+        ]);
+        assert!(!cyclic.valid);
+        assert!(cyclic
+            .issues
+            .iter()
+            .any(|i| i.starts_with("cycle_detected:")));
     }
 }

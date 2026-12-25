@@ -214,6 +214,190 @@
       ],
       "titleKey": "widget.capture.title"
     },
+    "evidence.annex4": {
+      "actions": [
+        "bundle.export"
+      ],
+      "capability": "audit.export",
+      "category": "data",
+      "configSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "systemId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "data": [
+        {
+          "refresh": "on-mount",
+          "source": "receipts.list"
+        }
+      ],
+      "defaultSize": {
+        "h": 5,
+        "w": 8
+      },
+      "id": "evidence.annex4",
+      "minSize": {
+        "h": 4,
+        "w": 4
+      },
+      "roles": [
+        "Owner",
+        "Operator",
+        "Auditor"
+      ],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "data"
+      ],
+      "telemetry": [
+        "render_ms",
+        "data_ms"
+      ],
+      "titleKey": "widget.evidence_annex4.title"
+    },
+    "evidence.inventory": {
+      "actions": [],
+      "capability": "attestation.history",
+      "category": "data",
+      "configSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "riskTier": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "data": [
+        {
+          "refresh": "on-mount",
+          "source": "receipts.list"
+        }
+      ],
+      "defaultSize": {
+        "h": 5,
+        "w": 8
+      },
+      "id": "evidence.inventory",
+      "minSize": {
+        "h": 3,
+        "w": 4
+      },
+      "roles": [
+        "Owner",
+        "Operator",
+        "Verifier",
+        "Auditor"
+      ],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "data"
+      ],
+      "telemetry": [
+        "render_ms",
+        "data_ms"
+      ],
+      "titleKey": "widget.evidence_inventory.title"
+    },
+    "evidence.oversight": {
+      "actions": [],
+      "capability": "attestation.history",
+      "category": "data",
+      "configSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "showExpired": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "data": [
+        {
+          "refresh": "on-action",
+          "source": "receipts.list"
+        }
+      ],
+      "defaultSize": {
+        "h": 6,
+        "w": 8
+      },
+      "id": "evidence.oversight",
+      "minSize": {
+        "h": 4,
+        "w": 4
+      },
+      "roles": [
+        "Owner",
+        "Operator",
+        "Auditor"
+      ],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "data"
+      ],
+      "telemetry": [
+        "render_ms",
+        "data_ms"
+      ],
+      "titleKey": "widget.evidence_oversight.title"
+    },
+    "evidence.timeline": {
+      "actions": [],
+      "capability": "attestation.history",
+      "category": "data",
+      "configSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "correlationId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "data": [
+        {
+          "refresh": "on-action",
+          "source": "receipts.list"
+        }
+      ],
+      "defaultSize": {
+        "h": 5,
+        "w": 8
+      },
+      "id": "evidence.timeline",
+      "minSize": {
+        "h": 3,
+        "w": 4
+      },
+      "roles": [
+        "Owner",
+        "Operator",
+        "Verifier",
+        "Auditor"
+      ],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "data"
+      ],
+      "telemetry": [
+        "render_ms",
+        "data_ms"
+      ],
+      "titleKey": "widget.evidence_timeline.title"
+    },
     "export.button": {
       "actions": [
         "bundle.export"

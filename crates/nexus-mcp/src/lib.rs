@@ -24,7 +24,10 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
 
-use verify::{AttestationVerdict, CheckpointVerdict, ProofVerdict};
+use verify::{
+    AttestationVerdict, CheckpointVerdict, CorrelationCheckVerdict, CorrelationEventNode,
+    ProofVerdict,
+};
 
 /// Read-only NexusZT verifier MCP server.
 #[derive(Debug, Clone)]
@@ -101,6 +104,14 @@ pub struct VerifyCheckpointRequest {
     pub policy: Value,
     /// How the host acts on the verdict.
     pub mode: VerifyModeArg,
+}
+
+/// Arguments of the `get_evidence_correlation_check` tool.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EvidenceCorrelationCheckRequest {
+    /// Array of correlated protocol event nodes to check for DAG integrity.
+    pub events: Vec<CorrelationEventNode>,
 }
 
 /// Mode requested by the `verify_checkpoint` tool.
@@ -209,6 +220,17 @@ impl NexusMcp {
         verify::verify_checkpoint(&request.checkpoint, &request.policy, request.mode.into())
             .map(Json)
             .map_err(invalid_params)
+    }
+    /// Checks causal DAG integrity across correlated MCP/A2A/AG-UI event nodes.
+    #[tool(
+        name = "get_evidence_correlation_check",
+        description = "Check causal DAG integrity across correlated protocol event nodes (receiptId, correlationId, parentEventId): detects duplicates, mixed correlations, dangling parents, and cycles. Read-only."
+    )]
+    pub fn get_evidence_correlation_check(
+        &self,
+        Parameters(request): Parameters<EvidenceCorrelationCheckRequest>,
+    ) -> Json<CorrelationCheckVerdict> {
+        Json(verify::check_evidence_correlation(&request.events))
     }
 }
 

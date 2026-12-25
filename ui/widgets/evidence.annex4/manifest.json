@@ -1,0 +1,22 @@
+{
+  "id": "evidence.annex4",
+  "capability": "audit.export",
+  "titleKey": "widget.evidence_annex4.title",
+  "category": "data",
+  "defaultSize": { "w": 8, "h": 5 },
+  "minSize": { "w": 4, "h": 4 },
+  "roles": ["Owner", "Operator", "Auditor"],
+  "data": [
+    { "source": "receipts.list", "refresh": "on-mount" }
+  ],
+  "actions": ["bundle.export"],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "systemId": { "type": "string" }
+    },
+    "additionalProperties": false
+  },
+  "states": ["empty", "loading", "error", "data"],
+  "telemetry": ["render_ms", "data_ms"]
+}
