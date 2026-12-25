@@ -29,7 +29,7 @@ export function renderTimeline(listEl, statusEl, response, vocab = DEFAULT_VOCAB
   }
   statusEl.textContent = `${events.length} event(s) in correlation chain`;
   for (const ev of events) {
-    const li = document.createElement("li");
+    const li = doc.createElement("li");
     li.setAttribute("class", "nx-timeline-item");
     const proto = String(ev.protocol ?? "system").toUpperCase();
     const type = String(ev.eventType ?? "--");

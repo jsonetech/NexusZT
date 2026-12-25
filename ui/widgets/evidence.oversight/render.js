@@ -201,7 +201,15 @@ export function mount(container, ctx = {}) {
       statusEl.textContent = `Ack failed (HTTP ${resp.status}): ${resp.text}`;
       return;
     }
-    ackedRecommendation = resp.json?.recommendation ?? null;
+    ackedRecommendation = resp.json?.recommendation ?? (
+      resp.json?.policyVerdict || resp.json?.ruleId
+        ? {
+            policyVerdict: resp.json.policyVerdict,
+            ruleId: resp.json.ruleId,
+            agentRationale: resp.json.agentRationale,
+          }
+        : null
+    );
     recBox.textContent = ackedRecommendation
       ? JSON.stringify(ackedRecommendation, null, 2)
       : "Acknowledged (no recommendation attached).";
@@ -225,8 +233,14 @@ export function mount(container, ctx = {}) {
       return;
     }
     const choice = cancelExpired
-      ? { kind: "reject", justification: justification || "expired interrupt cancelled" }
-      : { kind: mode, justification: justification || undefined };
+      ? { Reject: { reason: justification || "expired interrupt cancelled" } }
+      : mode === "approve"
+        ? { Approve: { reason: justification || null } }
+        : mode === "edit"
+          ? { Edit: { feedback: justification } }
+          : mode === "escalate"
+            ? { Escalate: { to: "compliance-lead", reason: justification || "escalated for review" } }
+            : { Reject: { reason: justification } };
     const resp = await api.gwRequest(
       `/v1/evidence/oversight/${encodeURIComponent(selectedId)}/decide`,
       { method: "POST", body: JSON.stringify({ choice, cancelExpired }) },

@@ -367,7 +367,16 @@ pub fn build_router(state: AppState) -> Router {
             middleware_auth::auth_middleware,
         ));
 
-    Router::new()
+    #[cfg(feature = "a2a")]
+    let a2a_router = {
+        let base_url = format!(
+            "http://{}:{}",
+            state.config.gateway.host, state.config.gateway.port
+        );
+        nexus_a2a::agent_card_router_for(&base_url, env!("CARGO_PKG_VERSION"))
+    };
+
+    let router = Router::new()
         // Public plane: no credential.
         .route("/", get(routes::ui::root_redirect))
         .route("/ui", get(routes::ui::index_handler))
@@ -417,7 +426,12 @@ pub fn build_router(state: AppState) -> Router {
             Duration::from_secs(state.config.gateway.request_timeout_secs),
         ))
         .layer(RequestBodyLimitLayer::new(MAX_REQUEST_BODY_BYTES))
-        .with_state(state)
+        .with_state(state);
+
+    #[cfg(feature = "a2a")]
+    let router = router.merge(a2a_router);
+
+    router
 }
 
 /// Build the full application service: the router with the tower-resilience
