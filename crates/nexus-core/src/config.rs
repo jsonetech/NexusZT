@@ -13,6 +13,7 @@
 //! environment-file template) is treated as unset instead of being reported as
 //! a cycle.
 
+use nexus_acp::receipt::ComplianceMap;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -349,6 +350,11 @@ pub struct GatewayConfig {
     /// trusted for the client address. Empty (the default): the header is ignored and
     /// the connection's peer address is the client.
     pub trusted_proxies: Vec<String>,
+    /// Compliance maps: regulation ID -> set of trusted receipt kinds. Used to
+    /// validate that a sealed receipt kind is trusted for the configured
+    /// regulations (for example `EU AI Act` -> kind 7 `DomainAttestation`).
+    /// Empty (the default) means every attested kind is accepted.
+    pub compliance_maps: Vec<ComplianceMap>,
 }
 
 /// Browser pool settings.
@@ -582,6 +588,7 @@ impl fmt::Debug for GatewayConfig {
             allow_registration,
             cors_allowed_origins,
             trusted_proxies,
+            compliance_maps,
         } = self;
         f.debug_struct("GatewayConfig")
             .field("host", host)
@@ -592,6 +599,7 @@ impl fmt::Debug for GatewayConfig {
             .field("allow_registration", allow_registration)
             .field("cors_allowed_origins", cors_allowed_origins)
             .field("trusted_proxies", trusted_proxies)
+            .field("compliance_maps", &compliance_maps)
             .finish()
     }
 }
@@ -650,6 +658,7 @@ impl Default for GatewayConfig {
             allow_registration: false,
             cors_allowed_origins: Vec::new(),
             trusted_proxies: Vec::new(),
+            compliance_maps: Vec::new(),
         }
     }
 }

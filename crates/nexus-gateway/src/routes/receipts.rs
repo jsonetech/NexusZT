@@ -28,18 +28,17 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::body::Bytes;
-use axum::extract::Extension;
+use axum::extract::{Extension, State};
 use axum::http::StatusCode;
 use axum::Json;
 use nexus_acp::hub;
 use nexus_acp::policy::Decision;
-use nexus_acp::receipt::UnknownKind;
+use nexus_acp::receipt::{compliance_verify, ReceiptKind, UnknownKind};
 use nexus_acp::spi::ReceiptSigner as _;
 use nexus_acp::spi::TurnCounters;
 use nexus_acp::{
     build_v1_2, canonical_strict, is_signed_by, sign_with_spi, verify_receipt_strict, DecidedBy,
-    DecisionRef, ReceiptBuildInput, ReceiptKind, ReceiptStore, ReceiptV12BuildInput, SignedReceipt,
-    Verdict,
+    DecisionRef, ReceiptBuildInput, ReceiptStore, ReceiptV12BuildInput, SignedReceipt, Verdict,
 };
 use nexus_acp_nexus::signing_key;
 use nexus_acp_nexus::CryptoReceiptSigner;
@@ -47,6 +46,7 @@ use serde::de::{self, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Map, Value};
 
+use crate::AppState;
 use crate::authn::context::AuthContext;
 use crate::payload_store::{fresh_salt, payload_commitment, shared};
 use crate::receipt_ledger::{seal_serialized, SealPosition};
@@ -540,6 +540,7 @@ pub(crate) fn append_error_response(error: AppendError) -> (StatusCode, Json<Val
 /// only the static operator token (no session) seals into the legacy/default
 /// scope, exactly where the pre-tenant log lives.
 pub async fn post_receipt(
+    State(state): State<AppState>,
     session: Option<Extension<AuthContext>>,
     body: Bytes,
 ) -> (StatusCode, Json<Value>) {
@@ -555,6 +556,23 @@ pub async fn post_receipt(
     let tenant = session
         .as_ref()
         .map(|Extension(context)| context.tenant_id.as_str());
+    // Compliance validation: reject kinds not trusted for any configured regulation.
+    let kind = ReceiptKind::from_code(request.kind_code)
+        .map_err(|_| {
+            (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "invalid_kind", "detail": format!("unknown kind code {}", request.kind_code) })),
+            )
+        })
+        .unwrap();
+    if !state.compliance_maps.is_empty()
+        && compliance_verify(kind, &state.compliance_maps).is_err()
+    {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({ "error": "kind_not_trusted_for_compliance" })),
+        );
+    }
     match append_attestation_for_tenant(
         &hub::default_state_dir(),
         tenant,

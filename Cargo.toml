@@ -41,6 +41,7 @@ license = "MIT"
 tokio = { version = "1", features = ["full"] }
 axum = "0.8"
 tower = "0.5"
+nexus-acp = { path = "crates/nexus-acp" }
 tower-http = { version = "0.7", features = ["cors", "trace", "timeout", "limit"] }
 # HTTP client of the gateway and the providers: rustls only, so no OpenSSL.
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
