@@ -126,6 +126,9 @@ pub trait EvidenceStore: Send + Sync {
     fn list_retention_policies(&self) -> Result<Vec<EvidenceRetentionPolicy>, EvidenceError>;
     /// Computes Art. 14 / Art. 72 operational metrics snapshot for this tenant.
     fn metrics_snapshot(&self, now_unix: u64) -> Result<EvidenceMetrics, EvidenceError>;
-    /// Scans the canonical JSONL log and reports verified evidence counts.
+    /// Scans the canonical `hash-only` JSONL log and reports verified evidence
+    /// receipt counts (`kindCode` `8..=13`). Because `acp-receipts.jsonl` stores
+    /// only `HMAC-SHA-256` commitments, full metadata recovery requires the
+    /// encrypted sidecar rather than the JSONL log alone.
     fn rebuild_from_log(&self, log_path: &Path) -> Result<RebuildStats, EvidenceError>;
 }

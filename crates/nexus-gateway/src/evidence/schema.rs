@@ -24,6 +24,7 @@ pub const RETENTION_TEN_YEARS_SECS: u64 = 3653 * 24 * 3600;
 pub enum RiskTier {
     Prohibited,
     HighRiskAnnexI,
+    #[serde(rename = "high_risk_annex_iii")]
     HighRiskAnnexIII,
     LimitedArt50,
     Minimal,
@@ -196,7 +197,11 @@ pub struct AiSystemRecord {
     pub intended_purpose: String,
     pub role: OperatorRole,
     pub risk_tier: RiskTier,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        rename = "assessment6_3"
+    )]
     pub assessment_6_3: Option<Art6_3Assessment>,
     #[serde(default)]
     pub components: Vec<StackComponent>,

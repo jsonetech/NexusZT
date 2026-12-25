@@ -50,7 +50,7 @@ export function renderSystems(tbody, statusEl, response, vocab = DEFAULT_VOCAB) 
     const nameTd = doc.createElement("td");
     nameTd.textContent = `${sys.name ?? sys.systemId ?? "--"} (${sys.version ?? "--"})`;
 
-    const roleTd = document.createElement("td");
+    const roleTd = doc.createElement("td");
     roleTd.textContent = String(sys.role ?? "--");
 
     const tierTd = doc.createElement("td");
@@ -59,12 +59,12 @@ export function renderSystems(tbody, statusEl, response, vocab = DEFAULT_VOCAB) 
     badge.textContent = formatRiskBadge(sys);
     tierTd.append(badge);
 
-    const stackTd = document.createElement("td");
+    const stackTd = doc.createElement("td");
     const comps = Array.isArray(sys.components) ? sys.components : [];
     const protos = [...new Set(comps.map((c) => c.protocol).filter(Boolean))];
     stackTd.textContent = protos.length > 0 ? `${comps.length} (${protos.join(", ")})` : "0";
 
-    const deployTd = document.createElement("td");
+    const deployTd = doc.createElement("td");
     deployTd.textContent = sys.blockedDeploy ? "Blocked" : "Allowed";
 
     tr.append(nameTd, roleTd, tierTd, stackTd, deployTd);
