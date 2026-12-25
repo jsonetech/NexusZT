@@ -345,3 +345,19 @@ export async function listSaltedCommitments({ receiptId, limit } = {}) {
 export async function getLandmarkStatus() {
   return gwRequest("/v1/landmarks/status");
 }
+
+/** Creates an immutable manifest-backed snapshot of the gateway state directory. */
+export async function createBackup(destination) {
+  return gwRequest("/admin/backup", {
+    method: "POST",
+    body: JSON.stringify({ destination }),
+  });
+}
+
+/** Verifies an existing backup snapshot directory against its manifest. */
+export async function verifyBackup(destination) {
+  return gwRequest("/admin/backup/verify", {
+    method: "POST",
+    body: JSON.stringify({ destination }),
+  });
+}
