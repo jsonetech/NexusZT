@@ -1,6 +1,6 @@
-// F3b conformance: the compiled `ui/wasm/nexus_verify_wasm.wasm` module runs all
-// 38 vectors of `crates/nexus-verify/tests/vectors/conformance.json` and must
-// return the byte-identical Verdict JSON produced by the Rust library and CLI
+// F3b conformance: the compiled `ui/wasm/nexus_verify_wasm.wasm` module runs every
+// vector of `crates/nexus-verify/tests/vectors/conformance.json` and must return the
+// byte-identical Verdict JSON produced by the Rust library and CLI
 // (recorded in `crates/nexus-verify-wasm/tests/vectors/expected-verdicts.json`).
 //
 // The module is instantiated with an empty import object: no wasm-bindgen CLI,
@@ -21,6 +21,7 @@ const REQUIRED_EXPORTS = [
   "wasm_alloc",
   "wasm_dealloc",
   "wasm_verify_bundle_json",
+  "wasm_verify_with_policy_note_json",
   "wasm_result_ptr",
   "wasm_result_len",
 ];
@@ -62,11 +63,10 @@ const corpus = JSON.parse(readFileSync(corpusFile, "utf8"));
 const expected = JSON.parse(readFileSync(expectedFile, "utf8"));
 let lastDurationMs = 0;
 
-test("WASM: all 38 conformance vectors return byte-identical Verdict JSON", async () => {
+test("WASM: every conformance vector returns byte-identical Verdict JSON", async () => {
   const exports = await instantiateVerifier();
   assert.equal(corpus.format, "nexus-verify-conformance/1");
-  assert.equal(corpus.vectors.length, 38);
-  assert.equal(Object.keys(expected).length, 38);
+  assert.equal(corpus.vectors.length, Object.keys(expected).length);
 
   const started = performance.now();
   for (const vector of corpus.vectors) {
@@ -91,7 +91,7 @@ test("WASM: all 38 conformance vectors return byte-identical Verdict JSON", asyn
   assert.ok(lastDurationMs < 5000, `full corpus verification took ${lastDurationMs.toFixed(1)} ms`);
 });
 
-test("WASM: verification of the full 38-vector corpus is under 5 s", async () => {
+test("WASM: verification of the full conformance corpus is under 5 s", async () => {
   const exports = await instantiateVerifier();
   const started = performance.now();
   for (const vector of corpus.vectors) {
@@ -100,8 +100,8 @@ test("WASM: verification of the full 38-vector corpus is under 5 s", async () =>
   }
   const elapsedMs = performance.now() - started;
   console.log(
-    `verify-wasm: 38 vectors in ${elapsedMs.toFixed(1)} ms ` +
-      `(first run ${lastDurationMs.toFixed(1)} ms; per-vector ${(elapsedMs / 38).toFixed(2)} ms)`,
+    `verify-wasm: ${corpus.vectors.length} vectors in ${elapsedMs.toFixed(1)} ms ` +
+      `(first run ${lastDurationMs.toFixed(1)} ms; per-vector ${(elapsedMs / corpus.vectors.length).toFixed(2)} ms)`,
   );
   assert.ok(elapsedMs < 5000, `verification took ${elapsedMs.toFixed(1)} ms, budget is 5000 ms`);
 });
