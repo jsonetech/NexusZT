@@ -136,7 +136,10 @@ impl LocalFileKms {
 
     fn load_or_create(&self, logical_id: &str) -> Result<Ed25519ReceiptSigner, KeyCustodyError> {
         let path = self.path(logical_id)?;
-        let mut seeds = self.seeds.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut seeds = self
+            .seeds
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let seed = if let Some(seed) = seeds.get(logical_id) {
             *seed
         } else {
@@ -164,19 +167,15 @@ impl LocalFileKms {
 }
 
 fn parse_seed(text: &str) -> Result<[u8; 32], KeyCustodyError> {
-    let bytes = decode_hex(text.trim())
-        .map_err(|error| KeyCustodyError::Malformed(error.to_string()))?;
-    bytes
-        .try_into()
-        .map_err(|v: Vec<u8>| KeyCustodyError::Malformed(format!("expected 32 bytes, got {}", v.len())))
+    let bytes =
+        decode_hex(text.trim()).map_err(|error| KeyCustodyError::Malformed(error.to_string()))?;
+    bytes.try_into().map_err(|v: Vec<u8>| {
+        KeyCustodyError::Malformed(format!("expected 32 bytes, got {}", v.len()))
+    })
 }
 
 /// Publishes a seed once, with private permissions and no half-written key.
-fn publish_seed(
-    path: &Path,
-    seed: &[u8; 32],
-    counter: &AtomicU64,
-) -> io::Result<()> {
+fn publish_seed(path: &Path, seed: &[u8; 32], counter: &AtomicU64) -> io::Result<()> {
     let mut temp_name = path
         .file_name()
         .map(OsString::from)
@@ -228,10 +227,7 @@ impl KmsKeyProvider for LocalFileKms {
 
     fn key_id(&self, logical_id: &str) -> Result<String, KeyCustodyError> {
         let signer = self.load_or_create(logical_id)?;
-        Ok(nexus_acp::encode_hex(&Sha256::digest(
-            signer.public_key_bytes(),
-        ))[..16]
-            .to_owned())
+        Ok(nexus_acp::encode_hex(&Sha256::digest(signer.public_key_bytes()))[..16].to_owned())
     }
 
     fn public_key_bytes(&self, logical_id: &str) -> Result<[u8; 32], KeyCustodyError> {
@@ -244,7 +240,10 @@ impl KmsKeyProvider for LocalFileKms {
 
     fn destroy(&self, logical_id: &str) -> Result<(), KeyCustodyError> {
         let path = self.path(logical_id)?;
-        let mut seeds = self.seeds.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut seeds = self
+            .seeds
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(mut seed) = seeds.remove(logical_id) {
             seed.fill(0);
         }

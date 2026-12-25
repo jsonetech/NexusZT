@@ -101,7 +101,10 @@ fn a_split_view_bundle_is_rejected_offline() {
         .find(|check| check.id == "witness_quorum")
         .expect("quorum check");
     assert_eq!(check.status, nexus_verify::CheckStatus::Failed);
-    assert_eq!(check.code, Some(nexus_verify::VerifyCode::WitnessQuorumInvalid));
+    assert_eq!(
+        check.code,
+        Some(nexus_verify::VerifyCode::WitnessQuorumInvalid)
+    );
     assert!(check.detail.contains("split view"), "{check:?}");
     assert_eq!(
         nexus_verify::verify_cosignatures(&evidence, &directory, DEFAULT_QUORUM)

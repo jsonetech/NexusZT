@@ -1,4 +1,4 @@
-use nexus_acp::receipt::{ComplianceMap, compliance_verify, ReceiptKind};
+use nexus_acp::receipt::{compliance_verify, ComplianceMap, ReceiptKind};
 
 #[test]
 fn compliance_map_satisfies_trusted_kind() {
@@ -9,12 +9,18 @@ fn compliance_map_satisfies_trusted_kind() {
 
 #[test]
 fn compliance_verify_returns_ok_for_trusted_kind() {
-    let maps = vec![ComplianceMap::new("EU-AI-Act", vec![ReceiptKind::DomainAttestation])];
+    let maps = vec![ComplianceMap::new(
+        "EU-AI-Act",
+        vec![ReceiptKind::DomainAttestation],
+    )];
     assert!(compliance_verify(ReceiptKind::DomainAttestation, &maps).is_ok());
 }
 
 #[test]
 fn compliance_verify_returns_err_for_untrusted_kind() {
-    let maps = vec![ComplianceMap::new("EU-AI-Act", vec![ReceiptKind::DomainAttestation])];
+    let maps = vec![ComplianceMap::new(
+        "EU-AI-Act",
+        vec![ReceiptKind::DomainAttestation],
+    )];
     assert!(compliance_verify(ReceiptKind::Decision, &maps).is_err());
 }

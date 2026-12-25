@@ -46,11 +46,11 @@ use serde::de::{self, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Map, Value};
 
-use crate::AppState;
 use crate::authn::context::AuthContext;
 use crate::payload_store::{fresh_salt, payload_commitment, shared};
 use crate::receipt_ledger::{seal_serialized, SealPosition};
 use crate::tenant_scope::TenantScope;
+use crate::AppState;
 
 /// The session every attestation is chained under, inside one tenant's log.
 /// The chain namespace is per log: the same session id in two logs names two
@@ -565,8 +565,7 @@ pub async fn post_receipt(
             )
         })
         .unwrap();
-    if !state.compliance_maps.is_empty()
-        && compliance_verify(kind, &state.compliance_maps).is_err()
+    if !state.compliance_maps.is_empty() && compliance_verify(kind, &state.compliance_maps).is_err()
     {
         return (
             StatusCode::FORBIDDEN,
