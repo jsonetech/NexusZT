@@ -55,6 +55,21 @@ pub enum ReceiptKind {
     /// product-domain profile (for example a record of a regulated activity).
     /// Additive; does not alter the canonical bytes of existing kinds.
     DomainAttestation,
+    /// Versioned AI system / multi-agent stack inventory entry and Art. 6(3)
+    /// classification assessment. Additive; never alters bytes of `1..=7`.
+    InventoryEntry,
+    /// Normalized protocol event (MCP, A2A, AG-UI, System, or Art. 50
+    /// disclosure) linked by `correlation_id`. Additive.
+    ProtocolEvent,
+    /// Persisted Art. 14 human oversight decision with anti-anchoring witness
+    /// and mandatory rationale. Additive.
+    HumanOversight,
+    /// Annex IV `2(g)` dated and signed validation test report. Additive.
+    TestReport,
+    /// Annex IV `2(f)` pre-determined change envelope. Additive.
+    ChangeEnvelope,
+    /// Art. 18 WORM retention lock attestation seal. Additive.
+    RetentionSeal,
 }
 
 impl ReceiptKind {
@@ -69,6 +84,12 @@ impl ReceiptKind {
             Self::SessionEnd => 5,
             Self::VerifiedCook => 6,
             Self::DomainAttestation => 7,
+            Self::InventoryEntry => 8,
+            Self::ProtocolEvent => 9,
+            Self::HumanOversight => 10,
+            Self::TestReport => 11,
+            Self::ChangeEnvelope => 12,
+            Self::RetentionSeal => 13,
         }
     }
 
@@ -86,6 +107,12 @@ impl ReceiptKind {
             5 => Ok(Self::SessionEnd),
             6 => Ok(Self::VerifiedCook),
             7 => Ok(Self::DomainAttestation),
+            8 => Ok(Self::InventoryEntry),
+            9 => Ok(Self::ProtocolEvent),
+            10 => Ok(Self::HumanOversight),
+            11 => Ok(Self::TestReport),
+            12 => Ok(Self::ChangeEnvelope),
+            13 => Ok(Self::RetentionSeal),
             other => Err(UnknownKind(other)),
         }
     }
@@ -137,6 +164,27 @@ pub enum ComplianceError {
     /// The regulation ID is not known.
     #[error("unknown regulation {0}")]
     UnknownRegulation(String),
+}
+
+/// Returns the default EU AI Act article-to-`ReceiptKind` compliance mapping.
+#[must_use]
+pub fn eu_ai_act_default_map() -> Vec<ComplianceMap> {
+    vec![
+        ComplianceMap::new("EU-AI-ACT-ART-6-3", vec![ReceiptKind::InventoryEntry]),
+        ComplianceMap::new(
+            "EU-AI-ACT-ART-12",
+            vec![
+                ReceiptKind::Decision,
+                ReceiptKind::Observation,
+                ReceiptKind::AuditGap,
+                ReceiptKind::ProtocolEvent,
+            ],
+        ),
+        ComplianceMap::new("EU-AI-ACT-ART-14", vec![ReceiptKind::HumanOversight]),
+        ComplianceMap::new("EU-AI-ACT-ANNEX-IV-2F", vec![ReceiptKind::ChangeEnvelope]),
+        ComplianceMap::new("EU-AI-ACT-ANNEX-IV-2G", vec![ReceiptKind::TestReport]),
+        ComplianceMap::new("EU-AI-ACT-ART-18", vec![ReceiptKind::RetentionSeal]),
+    ]
 }
 
 /// Compliance validation: checks that a receipt kind is trusted for a given
@@ -699,6 +747,12 @@ pub fn build_v1_2(input: &ReceiptV12BuildInput<'_>) -> Value {
         ReceiptKind::SessionEnd => "session_end",
         ReceiptKind::VerifiedCook => "verified_cook",
         ReceiptKind::DomainAttestation => "domain_attestation",
+        ReceiptKind::InventoryEntry => "inventory_entry",
+        ReceiptKind::ProtocolEvent => "protocol_event",
+        ReceiptKind::HumanOversight => "human_oversight",
+        ReceiptKind::TestReport => "test_report",
+        ReceiptKind::ChangeEnvelope => "change_envelope",
+        ReceiptKind::RetentionSeal => "retention_seal",
     };
     let verdict_str = match input.kind {
         ReceiptKind::Observation => "observed",
@@ -707,6 +761,12 @@ pub fn build_v1_2(input: &ReceiptV12BuildInput<'_>) -> Value {
         ReceiptKind::SessionEnd => "session_end",
         ReceiptKind::VerifiedCook => "verified_cook",
         ReceiptKind::DomainAttestation => "domain_attestation",
+        ReceiptKind::InventoryEntry => "inventory_entry",
+        ReceiptKind::ProtocolEvent => "protocol_event",
+        ReceiptKind::HumanOversight => "human_oversight",
+        ReceiptKind::TestReport => "test_report",
+        ReceiptKind::ChangeEnvelope => "change_envelope",
+        ReceiptKind::RetentionSeal => "retention_seal",
         ReceiptKind::Decision => match input.base.verdict.decision {
             Decision::Allow => "allow",
             Decision::Deny => "deny",
@@ -1615,10 +1675,23 @@ mod tests {
             (ReceiptKind::SessionEnd, 5),
             (ReceiptKind::VerifiedCook, 6),
             (ReceiptKind::DomainAttestation, 7),
+            (ReceiptKind::InventoryEntry, 8),
+            (ReceiptKind::ProtocolEvent, 9),
+            (ReceiptKind::HumanOversight, 10),
+            (ReceiptKind::TestReport, 11),
+            (ReceiptKind::ChangeEnvelope, 12),
+            (ReceiptKind::RetentionSeal, 13),
         ] {
             assert_eq!(kind.code(), code, "{kind:?}");
             assert_eq!(ReceiptKind::from_code(code), Ok(kind));
         }
+        let map = eu_ai_act_default_map();
+        assert!(compliance_verify(ReceiptKind::InventoryEntry, &map).is_ok());
+        assert!(compliance_verify(ReceiptKind::ProtocolEvent, &map).is_ok());
+        assert!(compliance_verify(ReceiptKind::HumanOversight, &map).is_ok());
+        assert!(compliance_verify(ReceiptKind::TestReport, &map).is_ok());
+        assert!(compliance_verify(ReceiptKind::ChangeEnvelope, &map).is_ok());
+        assert!(compliance_verify(ReceiptKind::RetentionSeal, &map).is_ok());
         assert!(
             ReceiptKind::from_code(99).is_err(),
             "an unknown code is a typed reject"

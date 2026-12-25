@@ -7,6 +7,7 @@ pub mod bootstrap;
 pub mod bundle;
 pub mod bundle_verify;
 pub mod error;
+pub mod evidence;
 pub mod key_custody;
 pub mod landmark;
 pub mod landmark_scheduler;
@@ -293,6 +294,69 @@ pub fn build_router(state: AppState) -> Router {
             "/v1/records/batch",
             post(routes::records::post_batch)
                 .layer(DefaultBodyLimit::max(routes::records::BATCH_MAX_BODY_BYTES)),
+        )
+        // Evidence Plane (EU AI Act Art. 6(3), 12, 14, 18, Annex IV 2(f)/2(g)).
+        .route(
+            "/v1/evidence/systems",
+            get(routes::evidence::list_systems).post(routes::evidence::upsert_system),
+        )
+        .route(
+            "/v1/evidence/systems/{id}",
+            get(routes::evidence::get_system),
+        )
+        .route(
+            "/v1/evidence/systems/{id}/assessment",
+            post(routes::evidence::post_assessment),
+        )
+        .route("/v1/evidence/events", post(routes::evidence::post_event))
+        .route(
+            "/v1/evidence/events/batch",
+            post(routes::evidence::post_events_batch),
+        )
+        .route(
+            "/v1/evidence/correlations/{correlation_id}",
+            get(routes::evidence::get_correlation),
+        )
+        .route(
+            "/v1/evidence/oversight/interrupts",
+            post(routes::evidence::create_interrupt),
+        )
+        .route(
+            "/v1/evidence/oversight/queue",
+            get(routes::evidence::list_oversight_queue),
+        )
+        .route(
+            "/v1/evidence/oversight/{id}/ack",
+            post(routes::evidence::ack_oversight),
+        )
+        .route(
+            "/v1/evidence/oversight/{id}/decide",
+            post(routes::evidence::decide_oversight),
+        )
+        .route(
+            "/v1/evidence/oversight/resume/{thread_id}",
+            post(routes::evidence::resume_thread),
+        )
+        .route(
+            "/v1/evidence/changes",
+            get(routes::evidence::list_change_envelopes)
+                .post(routes::evidence::post_change_envelope),
+        )
+        .route(
+            "/v1/evidence/tests",
+            get(routes::evidence::list_test_reports).post(routes::evidence::post_test_report),
+        )
+        .route(
+            "/v1/evidence/retention",
+            get(routes::evidence::get_retention).put(routes::evidence::put_retention),
+        )
+        .route(
+            "/v1/evidence/export/{system_id}",
+            post(routes::evidence::export_evidence_pack),
+        )
+        .route(
+            "/v1/evidence/metrics",
+            get(routes::evidence::get_evidence_metrics),
         )
         .route(resilience::MODEL_ROUTE, post(routes::chat::handler))
         .route("/v1/mcp", post(routes::mcp::handler))

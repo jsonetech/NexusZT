@@ -361,3 +361,104 @@ export async function verifyBackup(destination) {
     body: JSON.stringify({ destination }),
   });
 }
+
+// --- Evidence Plane API (EU AI Act Art. 6(3), 12, 14, 18, Annex IV 2(f)/2(g)) ---
+
+export async function listEvidenceSystems(query = "") {
+  return gwRequest(`/v1/evidence/systems${query}`);
+}
+
+export async function upsertEvidenceSystem(system) {
+  return gwRequest("/v1/evidence/systems", { method: "POST", body: JSON.stringify(system) });
+}
+
+export async function getEvidenceSystem(id) {
+  return gwRequest(`/v1/evidence/systems/${encodeURIComponent(id)}`);
+}
+
+export async function submitEvidenceAssessment(id, assessment) {
+  return gwRequest(`/v1/evidence/systems/${encodeURIComponent(id)}/assessment`, {
+    method: "POST",
+    body: JSON.stringify(assessment),
+  });
+}
+
+export async function ingestProtocolEvent(event) {
+  return gwRequest("/v1/evidence/events", { method: "POST", body: JSON.stringify(event) });
+}
+
+export async function ingestProtocolEventsBatch(events) {
+  return gwRequest("/v1/evidence/events/batch", {
+    method: "POST",
+    body: JSON.stringify({ events }),
+  });
+}
+
+export async function getEvidenceCorrelation(correlationId) {
+  return gwRequest(`/v1/evidence/correlations/${encodeURIComponent(correlationId)}`);
+}
+
+export async function createOversightInterrupt(interrupt) {
+  return gwRequest("/v1/evidence/oversight/interrupts", {
+    method: "POST",
+    body: JSON.stringify(interrupt),
+  });
+}
+
+export async function getOversightQueue() {
+  return gwRequest("/v1/evidence/oversight/queue");
+}
+
+export async function ackOversightInterrupt(id, reviewerNote) {
+  return gwRequest(`/v1/evidence/oversight/${encodeURIComponent(id)}/ack`, {
+    method: "POST",
+    body: JSON.stringify({ reviewerNote }),
+  });
+}
+
+export async function decideOversightInterrupt(id, choice, cancelExpired = false) {
+  return gwRequest(`/v1/evidence/oversight/${encodeURIComponent(id)}/decide`, {
+    method: "POST",
+    body: JSON.stringify({ choice, cancelExpired }),
+  });
+}
+
+export async function resumeOversightThread(threadId) {
+  return gwRequest(`/v1/evidence/oversight/resume/${encodeURIComponent(threadId)}`, {
+    method: "POST",
+  });
+}
+
+export async function listChangeEnvelopes(systemId) {
+  const q = systemId ? `?system_id=${encodeURIComponent(systemId)}` : "";
+  return gwRequest(`/v1/evidence/changes${q}`);
+}
+
+export async function createChangeEnvelope(envelope) {
+  return gwRequest("/v1/evidence/changes", { method: "POST", body: JSON.stringify(envelope) });
+}
+
+export async function listTestReports(systemId) {
+  const q = systemId ? `?system_id=${encodeURIComponent(systemId)}` : "";
+  return gwRequest(`/v1/evidence/tests${q}`);
+}
+
+export async function createTestReport(report) {
+  return gwRequest("/v1/evidence/tests", { method: "POST", body: JSON.stringify(report) });
+}
+
+export async function getEvidenceRetention() {
+  return gwRequest("/v1/evidence/retention");
+}
+
+export async function putEvidenceRetention(policy) {
+  return gwRequest("/v1/evidence/retention", { method: "PUT", body: JSON.stringify(policy) });
+}
+
+export async function exportEvidencePack(systemId) {
+  return gwRequest(`/v1/evidence/export/${encodeURIComponent(systemId)}`, { method: "POST" });
+}
+
+export async function getEvidenceMetrics() {
+  return gwRequest("/v1/evidence/metrics");
+}

@@ -7,6 +7,7 @@ pub mod anchor;
 pub mod api_keys;
 pub mod authn;
 pub mod chat;
+pub mod evidence;
 pub mod health;
 pub mod invitations;
 pub mod landmarks;

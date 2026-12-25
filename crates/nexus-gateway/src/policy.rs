@@ -215,6 +215,31 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     machine(tenant("/v1/records/verify-commitment", ANY_ROLE)),
     machine(tenant("/v1/records/salted-commitments", ANY_ROLE)),
     machine(tenant("/v1/records/batch", SEAL_ROLES)),
+    // Evidence Plane (tenant-scoped; machine keys may ingest events, open
+    // interrupts, resume threads, and post 2(f)/2(g) CI artifacts, never
+    // administer inventory, human reviews, or retention policies).
+    tenant("/v1/evidence/systems", ANY_ROLE),
+    tenant("/v1/evidence/systems/{id}", ANY_ROLE),
+    tenant("/v1/evidence/systems/{id}/assessment", SEAL_ROLES),
+    machine(tenant("/v1/evidence/events", SEAL_ROLES)),
+    machine(tenant("/v1/evidence/events/batch", SEAL_ROLES)),
+    machine(tenant(
+        "/v1/evidence/correlations/{correlation_id}",
+        ANY_ROLE,
+    )),
+    machine(tenant("/v1/evidence/oversight/interrupts", SEAL_ROLES)),
+    tenant("/v1/evidence/oversight/queue", ANY_ROLE),
+    tenant("/v1/evidence/oversight/{id}/ack", SEAL_ROLES),
+    tenant("/v1/evidence/oversight/{id}/decide", SEAL_ROLES),
+    machine(tenant(
+        "/v1/evidence/oversight/resume/{thread_id}",
+        SEAL_ROLES,
+    )),
+    machine(tenant("/v1/evidence/changes", ANY_ROLE)),
+    machine(tenant("/v1/evidence/tests", ANY_ROLE)),
+    tenant("/v1/evidence/retention", ANY_ROLE),
+    tenant("/v1/evidence/export/{system_id}", SEAL_ROLES),
+    tenant("/v1/evidence/metrics", ANY_ROLE),
     tenant_legacy("/v1/chat/completions", ANY_ROLE),
     tenant_legacy("/v1/mcp", ANY_ROLE),
 ];
