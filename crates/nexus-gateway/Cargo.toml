@@ -50,6 +50,7 @@ spki.workspace = true
 x509-cert.workspace = true
 # RSA/ECDSA verification for the CMS signature and the X.509 chain.
 aws-lc-rs.workspace = true
+getrandom = "0.3"
 
 [target.'cfg(windows)'.dependencies]
 windows-service = "0.8"

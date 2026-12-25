@@ -14,6 +14,7 @@ pub mod layout;
 pub mod lifecycle;
 pub mod logging;
 pub mod middleware_auth;
+pub mod ops_store;
 pub mod otel;
 pub mod payload_store;
 pub mod policy;

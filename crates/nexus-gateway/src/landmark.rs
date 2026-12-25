@@ -85,7 +85,7 @@ pub enum Distribution {
 }
 
 /// Snapshot of periodic landmark publication status.
-#[derive(Debug, Clone, Default, serde::Serialize)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct LandmarkStatus {
     /// Unix seconds when the last landmark was published.
     pub last_published_at: Option<u64>,
@@ -129,18 +129,46 @@ impl LandmarkService {
         self.store_mut().insert(landmark);
     }
 
-    /// Build, optionally double-sign (Ed25519 + ML-DSA-65), and store a landmark
-    /// for `checkpoint` at `signed_at`.
+    /// Persist a landmark and update the in-memory store.
+    pub fn publish_durable(
+        &self,
+        landmark: Landmark,
+        store_path: &std::path::Path,
+    ) -> Result<(), String> {
+        let store = crate::ops_store::OpsStore::open(store_path)?;
+        store.save_landmark(&landmark)?;
+        self.publish(landmark);
+        Ok(())
+    }
+
+    /// Hydrates published landmarks and status from `store_path`.
+    pub fn hydrate_from(&self, store_path: &std::path::Path) -> Result<(), String> {
+        let store = crate::ops_store::OpsStore::open(store_path)?;
+        for lm in store.load_landmarks()? {
+            self.store_mut().insert(lm);
+        }
+        if let Some(saved_status) = store.load_landmark_status()? {
+            let mut status = self
+                .status
+                .write()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            *status = saved_status;
+        }
+        Ok(())
+    }
+
+    /// Build, double-sign (Ed25519 + ML-DSA-65), and store a landmark for
+    /// `checkpoint` at `signed_at`. Fails closed when no signer is configured.
     pub fn publish_signed(
         &self,
         checkpoint: &nexus_acp::spi::Checkpoint,
         signed_at: u64,
         double_signer: Option<&crate::anchor::double_signer::DoubleSigner>,
     ) -> anyhow::Result<Landmark> {
-        let signatures = match double_signer {
-            Some(ds) => ds.sign(checkpoint, signed_at)?.signatures,
-            None => Vec::new(),
+        let Some(ds) = double_signer else {
+            anyhow::bail!("refusing to publish unsigned landmark: DoubleSigner is not configured");
         };
+        let signatures = ds.sign(checkpoint, signed_at)?.signatures;
         let landmark = Landmark {
             tree_size: checkpoint.tree_size,
             root: checkpoint.root,
@@ -167,6 +195,17 @@ impl LandmarkService {
         status.last_tree_size = Some(tree_size);
         status.interval_secs = Some(interval_secs);
         status.targets = targets;
+        let snapshot = status.clone();
+        drop(status);
+        if let Ok(dir) = nexus_acp::hub::try_default_state_dir() {
+            if let Ok(store) =
+                crate::ops_store::OpsStore::open(&crate::ops_store::ops_store_path(&dir))
+            {
+                if let Err(err) = store.save_landmark_status(&snapshot) {
+                    tracing::warn!(error = %err, "failed to persist landmark status");
+                }
+            }
+        }
     }
 
     /// Current publication status snapshot.
@@ -235,7 +274,15 @@ impl LandmarkService {
 /// The process-wide landmark service the HTTP handlers read.
 pub fn service() -> &'static LandmarkService {
     static SERVICE: OnceLock<LandmarkService> = OnceLock::new();
-    SERVICE.get_or_init(LandmarkService::new)
+    SERVICE.get_or_init(|| {
+        let svc = LandmarkService::new();
+        if let Ok(dir) = nexus_acp::hub::try_default_state_dir() {
+            if let Err(err) = svc.hydrate_from(&crate::ops_store::ops_store_path(&dir)) {
+                tracing::warn!(error = %err, "failed to hydrate landmarks from ops store");
+            }
+        }
+        svc
+    })
 }
 
 #[cfg(test)]
@@ -336,5 +383,18 @@ mod tests {
             min_signatures: 1,
         };
         verify_landmark(&landmark(5, 0), &policy).expect("policy accepts");
+    }
+
+    #[test]
+    fn publish_signed_fails_closed_without_signer() {
+        let svc = LandmarkService::new();
+        let cp = nexus_acp::spi::Checkpoint {
+            tree_size: 1,
+            root: [0x22; 32],
+        };
+        let err = svc
+            .publish_signed(&cp, 1_735_140_000, None)
+            .expect_err("must refuse unsigned landmark");
+        assert!(err.to_string().contains("unsigned landmark"));
     }
 }

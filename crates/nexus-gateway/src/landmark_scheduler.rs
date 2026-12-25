@@ -47,6 +47,24 @@ pub fn spawn_scheduler(
     })
 }
 
+fn all_scopes(state_dir: &std::path::Path) -> Vec<TenantScope> {
+    let mut scopes = vec![TenantScope::legacy(state_dir)];
+    let tenants_dir = state_dir.join(crate::tenant_scope::TENANTS_DIR);
+    if let Ok(entries) = std::fs::read_dir(tenants_dir) {
+        for entry in entries.flatten() {
+            if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            if let Some(name) = entry.file_name().to_str() {
+                if let Ok(scope) = TenantScope::for_tenant(state_dir, name) {
+                    scopes.push(scope);
+                }
+            }
+        }
+    }
+    scopes
+}
+
 fn run_once(
     interval_secs: u64,
     double_signer: Option<&DoubleSigner>,
@@ -55,57 +73,69 @@ fn run_once(
     let Ok(state_dir) = hub::try_default_state_dir() else {
         return;
     };
-    let scope = TenantScope::legacy(&state_dir);
-    let Ok(receipts) = read_receipts(scope.log_path()) else {
-        return;
-    };
-    if receipts.is_empty() {
-        return;
-    }
-    let mut leaves = Vec::with_capacity(receipts.len());
-    for receipt in &receipts {
-        if let Ok(bytes) = leaf_canonical(receipt) {
-            leaves.push(leaf_hash_bytes(&bytes));
-        } else {
-            return;
-        }
-    }
-    let checkpoint = Checkpoint {
-        tree_size: leaves.len() as u64,
-        root: merkle_root(&leaves),
-    };
+    let ops_path = crate::ops_store::ops_store_path(&state_dir);
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
 
-    let landmark = match landmark::service().publish_signed(&checkpoint, now, double_signer) {
-        Ok(lm) => lm,
-        Err(err) => {
-            tracing::warn!(error = %err, "landmark signing failed");
-            return;
+    for scope in all_scopes(&state_dir) {
+        let Ok(receipts) = read_receipts(scope.log_path()) else {
+            continue;
+        };
+        if receipts.is_empty() {
+            continue;
         }
-    };
-
-    let mut statuses = Vec::with_capacity(publishers.len());
-    for publisher in publishers {
-        match publisher.publish_landmark(&landmark) {
-            Ok(detail) => statuses.push(TransparencyTargetStatus {
-                target: publisher.name().to_owned(),
-                ok: true,
-                detail,
-                attempted_at: now,
-            }),
-            Err(err) => {
-                tracing::warn!(target = publisher.name(), error = %err, "landmark publication failed");
-                statuses.push(TransparencyTargetStatus {
-                    target: publisher.name().to_owned(),
-                    ok: false,
-                    detail: err,
-                    attempted_at: now,
-                });
+        let mut leaves = Vec::with_capacity(receipts.len());
+        let mut leaf_failed = false;
+        for receipt in &receipts {
+            if let Ok(bytes) = leaf_canonical(receipt) {
+                leaves.push(leaf_hash_bytes(&bytes));
+            } else {
+                tracing::warn!(scope = %scope.label(), "skipping landmark tick: failed to canonicalize leaf");
+                leaf_failed = true;
+                break;
             }
         }
+        if leaf_failed {
+            continue;
+        }
+        let checkpoint = Checkpoint {
+            tree_size: leaves.len() as u64,
+            root: merkle_root(&leaves),
+        };
+
+        let landmark = match landmark::service().publish_signed(&checkpoint, now, double_signer) {
+            Ok(lm) => lm,
+            Err(err) => {
+                tracing::warn!(scope = %scope.label(), error = %err, "landmark signing failed");
+                continue;
+            }
+        };
+        if let Err(err) = landmark::service().publish_durable(landmark.clone(), &ops_path) {
+            tracing::warn!(scope = %scope.label(), error = %err, "failed to persist landmark");
+        }
+
+        let mut statuses = Vec::with_capacity(publishers.len());
+        for publisher in publishers {
+            match publisher.publish_landmark(&landmark) {
+                Ok(detail) => statuses.push(TransparencyTargetStatus {
+                    target: publisher.name().to_owned(),
+                    ok: true,
+                    detail,
+                    attempted_at: now,
+                }),
+                Err(err) => {
+                    tracing::warn!(scope = %scope.label(), target = publisher.name(), error = %err, "landmark publication failed");
+                    statuses.push(TransparencyTargetStatus {
+                        target: publisher.name().to_owned(),
+                        ok: false,
+                        detail: err,
+                        attempted_at: now,
+                    });
+                }
+            }
+        }
+        landmark::service().record_status(now, checkpoint.tree_size, interval_secs, statuses);
     }
-    landmark::service().record_status(now, checkpoint.tree_size, interval_secs, statuses);
 }

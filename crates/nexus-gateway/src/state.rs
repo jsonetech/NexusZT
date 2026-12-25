@@ -125,7 +125,7 @@ impl std::fmt::Debug for AppState {
 }
 
 /// Snapshot of the most recent manual TSA anchoring attempt.
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AnchorStatusSnapshot {
     /// Whether the TSA anchor succeeded and verified.
@@ -170,6 +170,18 @@ impl AppState {
         let budget = Arc::new(BudgetGuard::from_config(&config.budget));
         let compliance_maps = config.gateway.compliance_maps.clone();
         let authn = open_authn_store(&config);
+        let persisted_anchor = nexus_acp::hub::try_default_state_dir()
+            .ok()
+            .and_then(|dir| {
+                crate::ops_store::OpsStore::open(&crate::ops_store::ops_store_path(&dir)).ok()
+            })
+            .and_then(|store| {
+                let pending = store.load_anchor_pending().unwrap_or(0);
+                if pending > 0 {
+                    crate::anchor::seed_anchor_pending_base(pending);
+                }
+                store.load_anchor_status().ok().flatten()
+            });
         Self {
             config,
             secrets: None,
@@ -188,7 +200,7 @@ impl AppState {
             verify_limiter: Arc::new(VerifyRateLimiter::default()),
             batch_limiter: Arc::new(VerifyRateLimiter::for_batches()),
             tsa_anchor: None,
-            last_anchor: Arc::new(RwLock::new(None)),
+            last_anchor: Arc::new(RwLock::new(persisted_anchor)),
             double_signer: None,
             compliance_maps,
         }

@@ -300,10 +300,14 @@ pub fn start_landmark_scheduler(
         .transparency
         .as_ref()
         .map(|cfg| {
-            crate::anchor::transparency::build_publishers(
+            let (pubs, errors) = crate::anchor::transparency::build_publishers_checked(
                 cfg,
                 std::time::Duration::from_secs(timeout_secs),
-            )
+            );
+            for err in errors {
+                tracing::error!(error = %err, "transparency publisher misconfigured");
+            }
+            pubs
         })
         .unwrap_or_default();
 
