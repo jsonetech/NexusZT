@@ -52,6 +52,15 @@ pub enum ConfigError {
     #[error("unterminated environment variable placeholder in {0:?}")]
     UnterminatedPlaceholder(String),
 
+    /// A compliance map references an unknown receipt kind code.
+    #[error("compliance map references unknown receipt kind code {kind_code} for regulation {regulation_id}")]
+    InvalidComplianceMap {
+        /// Unknown receipt kind code.
+        kind_code: u32,
+        /// Regulation ID that references it.
+        regulation_id: String,
+    },
+
     /// A `${}` placeholder has an empty variable name.
     #[error("empty environment variable name in {0:?}")]
     EmptyEnvVarName(String),
@@ -171,6 +180,7 @@ impl Config {
         })?;
         config.expand_env()?;
         config.expand_tilde_paths();
+        config.validate_compliance_maps()?;
         Ok(config)
     }
 
@@ -195,6 +205,24 @@ impl Config {
             *db_path = expand_tilde(db_path);
         }
         self.cache.db_path = expand_tilde(&self.cache.db_path);
+    }
+
+    /// Validate that every compliance map has at least one kind.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::InvalidComplianceMap`] when a compliance map
+    /// has no kinds listed.
+    fn validate_compliance_maps(&self) -> Result<(), ConfigError> {
+        for cm in &self.gateway.compliance_maps {
+            if cm.kinds.is_empty() {
+                return Err(ConfigError::InvalidComplianceMap {
+                    kind_code: 0,
+                    regulation_id: cm.regulation_id.clone(),
+                });
+            }
+        }
+        Ok(())
     }
 }
 
