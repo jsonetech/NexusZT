@@ -1,0 +1,46 @@
+@startuml receipt-evidence-chain
+!include _theme.puml
+title Receipt Evidence Chain — Hash Chain, Merkle Log, TSA, D2/C2SP & Landmarks
+
+left to right direction
+
+package "Hash-Chained Receipts (Ed25519 + ML-DSA-65)" #F1F8E9 {
+  component "Receipt seq=0\nprevHash = GENESIS\npayload_sha256 = H0\nsignature_slots" as r0
+  component "Receipt seq=1\nprevHash = H0\npayload_sha256 = H1\nsignature_slots" as r1
+  component "Receipt seq=k\nprevHash = H{k-1}\npayload_sha256 = Hk\nsignature_slots" as rk
+  component "SessionEnd Receipt\nrecord_count, session_hash,\nanchor root" as send
+}
+
+package "RFC 9162 Merkle Log (nexus-acp::merkle)" #EDE7F6 {
+  component "Leaves\nSHA-256(0x00 || canonical_strict)" as leaves
+  component "Internal Nodes\nSHA-256(0x01 || left || right)\ninclusion_proof / consistency_proof" as nodes
+  component "Checkpoint\n{tree_size, root: [u8; 32]}" as cp
+}
+
+package "External Trust & Transparency (nexus-gateway)" #FFF3E0 {
+  component "TsaAnchor (RFC 3161)\nverify_attached_token (fail-closed)\nPOST /v1/anchor\nGET /v1/anchor/status" as tsa
+  component "D2/C2SP checkpoint.note\n0x01 log (68B)\n0x04 Ed25519 (64B)\n0x06 ML-DSA-44 (2432B)\nkey_id = SHA-256(name||0x0A||type||pk)[0:4]" as d2
+  component "LandmarkScheduler\nperiodic interval\nDoubleSigner + transparency.rs\nGET /v1/landmarks/status" as sched
+  component "FileCheckpointAnchor\nJSONL {treeSize, root}" as file_anchor
+}
+
+package "Offline Verifiers" #E3F2FD {
+  component "nexus-verify / WASM\nCHECK_RECEIPT_SIGNATURE = Ok\npq_signature = NotChecked\n(MlDsaUnavailable)" as wasm
+  component "ZeroTrust (Go 1.27)\ncrypto/mldsa ML-DSA-44\nQuorum 2-of-3 distinct ops" as zt
+}
+
+r0 --> r1 : prevHash=H0
+r1 --> rk : chain
+rk --> send : close
+rk --> leaves : leaf hash
+leaves --> nodes
+nodes --> cp
+
+cp --> tsa : anchor (fail-closed)
+cp --> d2 : bind root + size
+cp --> sched : interval publish
+cp --> file_anchor : persist
+
+d2 --> zt : offline verify
+cp --> wasm : local verify
+@enduml

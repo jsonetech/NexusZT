@@ -1,0 +1,31 @@
+@startuml tiers-model
+!include _theme.puml
+title NEXUS-ZT Assurance Tiers Model (E / I / A / K)
+
+package "E — Enforcement" #E3F2FD {
+  [E0: none] --> [E1: protocol (base today)]
+  [E1: protocol (base today)] --> [E2: native OS\n(AppContainer/Job/Landlock/seccomp)]
+  [E2: native OS\n(AppContainer/Job/Landlock/seccomp)] --> [E3: kernel\n(eBPF LSM / minifilter / ESF)]
+}
+
+package "I — Isolation" #F1F8E9 {
+  [I0: none (base today)] --> [I1: basic process]
+  [I1: basic process] --> [I2: VM (KVM/Hyper-V/VZ)]
+  [I2: VM (KVM/Hyper-V/VZ)] --> [I3: hardware (SEV-SNP/TPM2/SE)]
+}
+
+package "A — Attestation" #FFF3E0 {
+  [A1: single signer (base today)] --> [A2: quorum (k-of-n)]
+  [A2: quorum (k-of-n)] --> [A3: threshold (Lagrange, deferred)]
+}
+
+package "K — Key Custody" #FCE4EC {
+  [K1: software / SE-wrapped (base today)] --> [K2: dedicated service\n(IPC + ACL, no LocalSystem)]
+  [K2: dedicated service\n(IPC + ACL, no LocalSystem)] --> [K3: HSM / SE-sealed]
+}
+
+note bottom
+  Rule: probe() decides the real tier; declared() is aspiration.
+  If probe() < declared(), posture degrades honestly and records it.
+end note
+@enduml

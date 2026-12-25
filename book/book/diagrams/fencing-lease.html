@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-0462fa63.js";
+            window.path_to_searchindex_js = "../searchindex-7bb78dba.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-f4a08095.js"></script>
@@ -185,10 +185,39 @@
 <li><code>FileReceiptSink::append</code> delegates to <code>append_fenced</code> — <code>append_line_durably()</code> is the ONLY write site, after the fence succeeds</li>
 <li>On write error, rollback occurs (no silent corruption)</li>
 </ol>
-<h2 id="diagrama"><a class="header" href="#diagrama">Diagrama</a></h2>
-<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="./images/fencing-lease.svg" alt="Fencing &amp; Lease"><span class="img-wrapper"><img src="./images/fencing-lease.svg" alt="Fencing &amp; Lease"></span></label></p>
-<h2 id="dot-source"><a class="header" href="#dot-source">DOT Source</a></h2>
-<p>The diagram source is at <code>docs/diagrams/fencing-lease.dot</code>.</p>
+<h2 id="diagram-plantuml"><a class="header" href="#diagram-plantuml">Diagram (PlantUML)</a></h2>
+<p>Source: <code>docs/diagrams/fencing-lease.puml</code></p>
+<pre><code class="language-plantuml">@startuml fencing-lease
+!include _theme.puml
+title Fencing &amp; Lease — Ghost-Writer Threat Prevention (G5 / RA-A92)
+
+actor "Proxy-A\n(stale owner)" as proxyA
+actor "Proxy-B\n(new owner)" as proxyB
+database "Lease Table\n(nexus-acp-nexus)" as lease
+database "FileReceiptSink\n(JSONL)" as sink
+
+proxyA -&gt; lease : claim_lease(session_id, "A")
+lease --&gt; proxyA : OK (generation = 1)
+
+note over proxyA, proxyB : Lease TTL expires; Proxy-B takes over
+
+proxyB -&gt; lease : claim_lease(session_id, "B")
+lease --&gt; proxyB : OK (generation = 2)
+
+proxyA -&gt; lease : fenced_append(session_id, gen=1, bytes)
+lease --&gt; proxyA : Err(StaleGeneration)\nREJECTED BEFORE writing bytes
+
+proxyB -&gt; lease : fenced_append(session_id, gen=2, bytes)
+lease --&gt; proxyB : OK (generation == 2)
+lease -&gt; sink : append_line_durably(bytes)
+alt write fails
+  sink --&gt; lease : Err(io)
+  lease -&gt; lease : rollback chain state
+else write succeeds
+  sink --&gt; proxyB : persisted
+end
+@enduml
+</code></pre>
 
                     </main>
 

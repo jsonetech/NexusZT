@@ -29,15 +29,14 @@ flowchart LR
     GW -->|"/ui (embedded)"| UI["Control Center (ui/ + nexus-context-wasm module)"]
 ```
 
-The full architecture, rendered from `docs/diagrams/complete-architecture.dot` (every crate, its real
-Cargo edges and the external boundary), alongside the workspace dependency graph:
+Detailed UML sources live in [`docs/diagrams/`](docs/diagrams/) as lightweight, text-only **PlantUML** (`.puml`) files (replacing the 48 committed Graphviz SVGs, saving ~1.24 MB). GitHub renders the Mermaid summary above natively; open the full-detail `.puml` sources with any PlantUML viewer (VS Code, JetBrains, or `plantuml` CLI):
 
-![Complete architecture](docs/diagrams/complete-architecture.svg)
+- [Complete architecture (PlantUML)](docs/diagrams/complete-architecture.puml)
+- [Workspace crate dependencies (PlantUML)](docs/diagrams/crate-dependencies.puml)
+- [Receipt evidence chain (PlantUML)](docs/diagrams/receipt-evidence-chain.puml)
+- [Type hierarchy (PlantUML)](docs/diagrams/type-hierarchy.puml)
 
-![Workspace dependencies](docs/diagrams/crate-dependencies.svg)
-
-All diagrams under `docs/diagrams/` are regenerated from their `.dot` sources with
-`bash scripts/docs/render-diagrams.sh`; CI checks that no PNG is stale.
+Validate diagram syntax and structure with `bash scripts/docs/check-diagrams.sh`.
 
 
 ---

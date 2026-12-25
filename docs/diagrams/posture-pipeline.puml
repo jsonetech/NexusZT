@@ -1,0 +1,28 @@
+@startuml posture-pipeline
+!include _theme.puml
+title Posture Pipeline — Probe, Reconcile, Emit, Persist & Read-Only API
+
+|CLI (nexus-sentinel)|
+start
+:nexus-sentinel posture [--interactive];
+
+|Probe (nx-runtime + nx-platform)|
+:declared_base_posture()\n(E1 / I0 / A1 / K1 aspiration);
+:ProtocolEnforcer::probe()\n(real OS capability signal);
+:reconcile_posture()\nverified = min(declared, probed)\ndegraded = (verified != declared) || host_is_nested;
+
+|Emit (nexus-acp-wire)|
+:PolicyGate::try_new() + restore_with_predecessors();
+:emit_posture_receipt()\n(build_posture + sign_with_spi + chain advance);
+
+|Persist & Verify|
+:Append to acp-receipts.jsonl;
+:verify_receipt_strict()\n(rejects empty agentVersion);
+stop
+
+note right
+  GET /admin/acp/posture (nexus-gateway)
+  is READ-ONLY: calls probe_runtime_posture()
+  and emits NO receipt (idempotent).
+end note
+@enduml

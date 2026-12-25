@@ -1,0 +1,33 @@
+@startuml acp-communication
+!include _theme.puml
+title ACP Communication — Conductor, Proxy, Sentinel, Store & Anchor
+
+actor "ACP Conductor / Editor" as cond
+participant "PolicyGate Proxy\n(nexus-acp-wire)" as proxy
+participant "Terminal Agent\n(nexus-sentinel acp-agent)" as agent
+database "ReceiptStore + SQLite Lease\n(nexus-acp / nexus-acp-nexus)" as store
+participant "DoubleSigner\n(nexus-gateway)" as ds
+participant "Anchor Port\n(TsaAnchor / D2 Note)" as anchor
+
+cond -> proxy : JSON-RPC 2.0 frame (stdin)
+proxy -> proxy : validate policy, roots, limits
+proxy -> agent : forward allowed call (stdio)
+agent --> proxy : tool result / response (stdout)
+
+proxy -> store : claim_lease(session_id) -> gen
+store --> proxy : lease generation g
+proxy -> proxy : build canonical_strict receipt (v1.2)
+proxy -> ds : optional sign_digest(payload_sha256)
+ds --> proxy : Ed25519 + ML-DSA-65 signature_slots
+proxy -> store : fenced_append(gen, signed_receipt)
+store --> proxy : persisted (seq, payload_sha256)
+
+proxy -> anchor : checkpoint {tree_size, root}
+alt TSA verified / D2 quorum ok
+  anchor --> proxy : AnchorReceipt (verified)
+else anchor failure
+  anchor --> proxy : error (fail-closed, anchor_pending_total++)
+end
+
+proxy --> cond : JSON-RPC 2.0 response (stdout)
+@enduml

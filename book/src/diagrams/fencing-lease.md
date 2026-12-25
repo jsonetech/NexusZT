@@ -13,10 +13,10 @@ This diagram shows the lease + fencing mechanism that prevents ghost-writer atta
 3. `FileReceiptSink::append` delegates to `append_fenced` — `append_line_durably()` is the ONLY write site, after the fence succeeds
 4. On write error, rollback occurs (no silent corruption)
 
-## Diagrama
+## Diagram (PlantUML)
 
-![Fencing & Lease](./images/fencing-lease.svg)
+Source: `docs/diagrams/fencing-lease.puml`
 
-## DOT Source
-
-The diagram source is at `docs/diagrams/fencing-lease.dot`.
+```plantuml
+{{#include ../../../docs/diagrams/fencing-lease.puml}}
+```

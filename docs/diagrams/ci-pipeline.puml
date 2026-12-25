@@ -1,0 +1,38 @@
+@startuml ci-pipeline
+!include _theme.puml
+title CI Pipeline — GitHub Actions Workflows (.github/workflows/)
+
+start
+partition "Trigger: push to main / pull_request (ci.yml)" {
+  fork
+    :fmt\n(root + apps/nexus-desktop);
+  fork again
+    :clippy\n(Linux + Windows, -D warnings);
+  fork again
+    :test\n(cargo test --workspace --locked);
+  fork again
+    :ui\n(node --test tests/ui/*.test.mjs\n+ check_wasm_abi.mjs);
+  fork again
+    :wasm\n(build fresh + compare committed);
+  fork again
+    :deny\n(bans, sources, licenses);
+  fork again
+    :smoke-boot\n(boot shipped configs);
+  fork again
+    :mdbook\n(cd book && mdbook build);
+  fork again
+    :docs-sync\n(check-docs-sync.sh\n+ check-diagrams.sh\n+ FFI header compile/check);
+  fork again
+    :cross-check\n(best-effort);
+  fork again
+    :mbx-cache\n(shared cargo cache);
+  end fork
+}
+
+partition "Scheduled & Tag Workflows" {
+  :audit.yml (daily)\nRustSec advisories (root + desktop);
+  :nightly-acp.yml (daily, Windows)\nPinned ACP conformance + drift check;
+  :release.yml (tag vX.Y.Z)\nverify-tag -> ci.yml -> build zip + SHA-256\n+ packslip-publish + communique-release-notes;
+}
+stop
+@enduml

@@ -1,0 +1,35 @@
+' Shared visual theme for NEXUS-ZT PlantUML diagrams.
+' High-contrast, clean orthogonal spacing, zero shadows, consistent stereotypes.
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans, Helvetica, Arial, sans-serif"
+skinparam defaultFontSize 11
+skinparam ArrowColor #475569
+skinparam ArrowThickness 1.2
+skinparam ArrowFontSize 10
+skinparam ArrowFontColor #1E293B
+skinparam PackageBorderColor #64748B
+skinparam PackageBackgroundColor #F8FAFC
+skinparam PackageFontStyle bold
+skinparam ComponentBorderColor #334155
+skinparam ComponentBackgroundColor #FFFFFF
+skinparam ClassBorderColor #334155
+skinparam ClassBackgroundColor #FFFFFF
+skinparam ClassHeaderBackgroundColor #E2E8F0
+skinparam SequenceBoxBorderColor #94A3B8
+skinparam SequenceBoxBackgroundColor #F1F5F9
+skinparam SequenceParticipantBorderColor #334155
+skinparam SequenceParticipantBackgroundColor #FFFFFF
+skinparam SequenceLifeLineBorderColor #64748B
+skinparam ActivityBorderColor #334155
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityDiamondBorderColor #475569
+skinparam ActivityDiamondBackgroundColor #FEF3C7
+skinparam NoteBackgroundColor #FEF3C7
+skinparam NoteBorderColor #D97706
+skinparam NoteFontSize 10
+skinparam LegendBackgroundColor #F8FAFC
+skinparam LegendBorderColor #CBD5E1

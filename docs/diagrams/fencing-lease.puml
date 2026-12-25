@@ -1,0 +1,30 @@
+@startuml fencing-lease
+!include _theme.puml
+title Fencing & Lease — Ghost-Writer Threat Prevention (G5 / RA-A92)
+
+actor "Proxy-A\n(stale owner)" as proxyA
+actor "Proxy-B\n(new owner)" as proxyB
+database "Lease Table\n(nexus-acp-nexus)" as lease
+database "FileReceiptSink\n(JSONL)" as sink
+
+proxyA -> lease : claim_lease(session_id, "A")
+lease --> proxyA : OK (generation = 1)
+
+note over proxyA, proxyB : Lease TTL expires; Proxy-B takes over
+
+proxyB -> lease : claim_lease(session_id, "B")
+lease --> proxyB : OK (generation = 2)
+
+proxyA -> lease : fenced_append(session_id, gen=1, bytes)
+lease --> proxyA : Err(StaleGeneration)\nREJECTED BEFORE writing bytes
+
+proxyB -> lease : fenced_append(session_id, gen=2, bytes)
+lease --> proxyB : OK (generation == 2)
+lease -> sink : append_line_durably(bytes)
+alt write fails
+  sink --> lease : Err(io)
+  lease -> lease : rollback chain state
+else write succeeds
+  sink --> proxyB : persisted
+end
+@enduml

@@ -1,0 +1,21 @@
+@startuml process-communication
+!include _theme.puml
+title Process & External Communication — Desktop, Gateway, Sentinel, K2 IPC & Anchors
+
+node "apps/nexus-desktop (Tauri)" as desk
+node "nexus-gateway\n(main.rs / service.rs)" as gw
+node "nexus-sentinel\n(CLI / stdio)" as sent
+node "nx-signer-service\n(K2 IPC)" as k2
+database "Tenant SQLite & Logs\n~/.nexus-zt/" as files
+cloud "RFC 3161 TSA" as tsa
+cloud "Transparency Targets\n(GitHub / CT / S3-R2)" as trans
+
+desk --> gw : process control\n+ gateway-log events
+gw --> sent : delegates run_* subcommands
+sent <--> gw : JSON-RPC 2.0 (stdin/stdout)\nlogs (stderr)
+sent ..> k2 : IPC + ACL\n(LocalSystem denied)
+gw --> files : acp-receipts.jsonl,\npayload_store.db (salted_commitments)
+sent --> files : acp-policy.json,\nacp-receipts.jsonl
+gw --> tsa : POST /v1/anchor\n(verify_attached_token)
+gw --> trans : landmark_scheduler\n(periodic signed landmarks)
+@enduml
