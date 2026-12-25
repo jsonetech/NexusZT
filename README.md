@@ -29,14 +29,625 @@ flowchart LR
     GW -->|"/ui (embedded)"| UI["Control Center (ui/ + nexus-context-wasm module)"]
 ```
 
-Detailed UML sources live in [`docs/diagrams/`](docs/diagrams/) as lightweight, text-only **PlantUML** (`.puml`) files (replacing the 48 committed Graphviz SVGs, saving ~1.24 MB). GitHub renders the Mermaid summary above natively; open the full-detail `.puml` sources with any PlantUML viewer (VS Code, JetBrains, or `plantuml` CLI):
+## Architecture Diagrams (16 Native Mermaid Diagrams)
 
-- [Complete architecture (PlantUML)](docs/diagrams/complete-architecture.puml)
-- [Workspace crate dependencies (PlantUML)](docs/diagrams/crate-dependencies.puml)
-- [Receipt evidence chain (PlantUML)](docs/diagrams/receipt-evidence-chain.puml)
-- [Type hierarchy (PlantUML)](docs/diagrams/type-hierarchy.puml)
+> **Why Mermaid in `README.md`?** GitHub renders `mermaid` blocks **natively** (zero committed SVGs, zero external CDNs). GitHub does **not** render PlantUML (`.puml`) natively. The lightweight PlantUML source files stay in [`docs/diagrams/`](docs/diagrams/) (`26.4 KB` total, replacing `1.24 MB` of unreadable Graphviz SVGs) for local IDE/CLI UML rendering and are validated by `bash scripts/docs/check-diagrams.sh`.
 
-Validate diagram syntax and structure with `bash scripts/docs/check-diagrams.sh`.
+### 1. Complete Architecture
+
+Source: [`docs/diagrams/complete-architecture.puml`](docs/diagrams/complete-architecture.puml)
+
+```mermaid
+flowchart TB
+    subgraph Root["Workspace Root & Desktop"]
+        XTASK["xtask (arch gate + ACP TCK)"]
+        DESK["apps/nexus-desktop (Tauri 2, separate workspace)"]
+    end
+
+    subgraph Inv["Invariant Layer (Portable / Pure)"]
+        ACP["nexus-acp (dependency-free, Apache-2.0): policy, Merkle RFC 9162, Anchor SPI, VerifyPolicy, MTC, SaltedCommitment"]
+        ASS["nx-assurance (no_std): E/I/A/K tiers, kill switch, quorum, CUSUM/EWMA"]
+        CT["nx-crypto-ct (no_std, forbid unsafe): ct_eq, SecretKeyBytes"]
+        FMT["libs/nx-receipt-format (isolated): v1.1 / v1.2 schema"]
+    end
+
+    subgraph Mech["Mechanism & Custody"]
+        PLAT["nx-platform (single OS adapter crate)"]
+        RT["nx-runtime (probe vs declared posture)"]
+        K2["nx-signer-service (K2 IPC + ACL, denies LocalSystem)"]
+    end
+
+    subgraph AcpWasm["ACP, Verification & WASM"]
+        WIRE["nexus-acp-wire (PolicyGate + proxy)"]
+        NEXUS["nexus-acp-nexus (FileReceiptSink, lease/fencing)"]
+        FFI["nexus-acp-ffi (C ABI, bounded unsafe)"]
+        VER["nexus-verify (D2 C2SP 2432B, pq_signature)"]
+        VWASM["nexus-verify-wasm (browser WASM)"]
+        CTX["nexus-context (TOON 53-pattern engine)"]
+        CWASM["nexus-context-wasm (browser WASM)"]
+    end
+
+    subgraph Svc["Shared Gateway Services"]
+        CORE["nexus-core (Config, tsa, transparency)"]
+        CRY["nexus-crypto (aws-lc-rs, Ed25519, ML-DSA-65)"]
+        AUTH["nexus-auth (SQLite ChaCha20-Poly1305)"]
+        DUR["nexus-durable (SQLite DurableBackend)"]
+        AG["nexus-agent (Strands + BudgetGuard)"]
+        PRV["nexus-providers (NvidiaKimiClient)"]
+        SEC["nexus-secrets (SecretProvider + Basil gRPC)"]
+        NET["nexus-network (WireGuard/Shadowsocks validation)"]
+        BRW["nexus-browser (library, unwired)"]
+        MCP["nexus-mcp (read-only MCP server)"]
+    end
+
+    subgraph Bin["Binaries & Embedded UI"]
+        SENT["nexus-sentinel (P2-09: no net/secrets/browser)"]
+        GW["nexus-gateway (Axum, TSA, DoubleSigner, LandmarkScheduler, UI script-src self)"]
+    end
+
+    subgraph Ext["External Trust & Verifiers"]
+        TSA["RFC 3161 TSA"]
+        TRANS["Transparency Repos (GitHub / CT / S3-R2)"]
+        ZT["ZeroTrust Go 1.27 (crypto/mldsa ML-DSA-44 2420B)"]
+    end
+
+    DESK -.->|"manages process"| GW
+    WIRE --> ACP
+    NEXUS --> ACP
+    NEXUS --> WIRE
+    FFI --> ACP
+    VER --> ACP
+    VWASM --> VER
+    CWASM --> CTX
+    PLAT --> ASS
+    RT --> ASS
+    RT --> PLAT
+    RT --> ACP
+    RT --> WIRE
+    K2 --> ASS
+    K2 --> CT
+    AG --> CORE
+    AG --> ACP
+    AG --> SEC
+    AUTH --> CORE
+    DUR --> CORE
+    NET --> CORE
+    SEC --> CORE
+    BRW --> CORE
+    SENT --> ACP
+    SENT --> WIRE
+    SENT --> NEXUS
+    SENT --> RT
+    SENT --> FMT
+    GW --> SENT
+    GW --> CORE
+    GW --> CRY
+    GW --> AUTH
+    GW --> DUR
+    GW --> AG
+    GW --> PRV
+    GW --> SEC
+    GW --> NET
+    GW --> CTX
+    GW --> MCP
+    GW --> VER
+    GW --> ACP
+    GW --> WIRE
+    GW --> NEXUS
+    GW --> RT
+    GW --> TSA
+    GW --> TRANS
+    GW -.->|"D2/C2SP checkpoint.note"| ZT
+    XTASK -.->|"arch gates"| ACP
+    XTASK -.->|"arch gates"| ASS
+    XTASK -.->|"arch gates"| CT
+    XTASK -.->|"arch gates"| FMT
+    XTASK -.->|"P2-09"| SENT
+```
+
+### 2. Crate Dependency Graph
+
+Source: [`docs/diagrams/crate-dependencies.puml`](docs/diagrams/crate-dependencies.puml)
+
+```mermaid
+flowchart LR
+    subgraph Roots["No Internal Deps"]
+        ACP["nexus-acp"]
+        ASS["nx-assurance"]
+        CT["nx-crypto-ct"]
+        FMT["nx-receipt-format"]
+        CORE["nexus-core"]
+        CRY["nexus-crypto"]
+        CTX["nexus-context"]
+        PRV["nexus-providers"]
+        MCP["nexus-mcp"]
+    end
+
+    subgraph Mid["Adapters & Mechanisms"]
+        WIRE["nexus-acp-wire"]
+        NEXUS["nexus-acp-nexus"]
+        FFI["nexus-acp-ffi"]
+        VER["nexus-verify"]
+        VWASM["nexus-verify-wasm"]
+        CWASM["nexus-context-wasm"]
+        PLAT["nx-platform"]
+        RT["nx-runtime"]
+        K2["nx-signer-service"]
+        AUTH["nexus-auth"]
+        DUR["nexus-durable"]
+        SEC["nexus-secrets"]
+        NET["nexus-network"]
+        BRW["nexus-browser"]
+        AG["nexus-agent"]
+    end
+
+    subgraph Top["Binaries & Gates"]
+        SENT["nexus-sentinel (no net/sec/browser)"]
+        GW["nexus-gateway"]
+        XTASK["xtask"]
+    end
+
+    WIRE --> ACP
+    NEXUS --> ACP
+    NEXUS --> WIRE
+    NEXUS --> CRY
+    FFI --> ACP
+    VER --> ACP
+    VWASM --> VER
+    CWASM --> CTX
+    PLAT --> ASS
+    RT --> ASS
+    RT --> PLAT
+    RT --> ACP
+    RT --> WIRE
+    K2 --> ASS
+    K2 --> CT
+    AUTH --> CORE
+    DUR --> CORE
+    SEC --> CORE
+    NET --> CORE
+    BRW --> CORE
+    AG --> CORE
+    AG --> ACP
+    AG --> SEC
+    SENT --> ACP
+    SENT --> WIRE
+    SENT --> NEXUS
+    SENT --> RT
+    SENT --> FMT
+    GW --> SENT
+    GW --> ACP
+    GW --> WIRE
+    GW --> NEXUS
+    GW --> AG
+    GW --> AUTH
+    GW --> CTX
+    GW --> CORE
+    GW --> CRY
+    GW --> DUR
+    GW --> NET
+    GW --> PRV
+    GW --> SEC
+    GW --> MCP
+    GW --> VER
+    GW --> RT
+    GW --> ASS
+```
+
+<details>
+<summary><strong>3. Workspace Architecture (Layers &amp; Boundaries)</strong></summary>
+
+Source: [`docs/diagrams/workspace-architecture.puml`](docs/diagrams/workspace-architecture.puml)
+
+```mermaid
+flowchart LR
+    subgraph Inv["Invariant Layer"]
+        ACP["nexus-acp (dependency-free)"]
+        ASS["nx-assurance (no_std)"]
+        CT["nx-crypto-ct (no_std)"]
+        FMT["libs/nx-receipt-format (isolated)"]
+    end
+    subgraph Mech["Mechanism Layer"]
+        PLAT["nx-platform (OS adapters)"]
+        RT["nx-runtime (probe vs declared)"]
+    end
+    subgraph Cust["Custody (K2)"]
+        K2["nx-signer-service (IPC + ACL)"]
+    end
+    subgraph Bin["Binaries & Browser WASM"]
+        SENT["nexus-sentinel (P2-09 clean)"]
+        GW["nexus-gateway (Axum, TSA, DoubleSigner, UI)"]
+        VWASM["nexus-verify-wasm (2420B ML-DSA-44, pq_signature)"]
+    end
+    SENT --> FMT
+    SENT --> RT
+    RT --> ACP
+    RT --> PLAT
+    PLAT --> ASS
+    RT --> ASS
+    K2 --> ASS
+    K2 --> CT
+    GW --> RT
+    GW --> SENT
+    GW --> VWASM
+```
+
+</details>
+
+<details>
+<summary><strong>4. Type Hierarchy (Receipts, Crypto Agility, Anchor &amp; Assurance)</strong></summary>
+
+Source: [`docs/diagrams/type-hierarchy.puml`](docs/diagrams/type-hierarchy.puml)
+
+```mermaid
+classDiagram
+    class SignedReceipt {
+        +Value receipt
+        +String payload_sha256
+        +String signature_hex
+        +String public_key_hex
+        +String kid
+        +String alg
+        +Option_Vec_SignatureSlot signature_slots
+    }
+    class SignatureSlot {
+        +u32 alg
+        +bytes32 key_id
+        +u64 signed_at
+        +Vec~u8~ bytes
+    }
+    class AlgorithmId {
+        <<enumeration>>
+        Ed25519
+        MlDsa44
+        MlDsa65
+        MlDsa87
+    }
+    class CheckpointV2 {
+        +u64 tree_size
+        +bytes32 root
+        +Vec~SignatureSlot~ signatures
+    }
+    class SaltedCommitment {
+        +bytes32 salt
+        +bytes32 commitment
+        +verify(secret) bool
+    }
+    class DoubleSigner {
+        +sign(checkpoint, ts) CheckpointV2
+        +sign_digest(digest, ts) Vec~SignatureSlot~
+        +ml_dsa_key_id() bytes32
+        +signing_algorithms() Vec~str~
+    }
+    class AnchorStatusSnapshot {
+        +bool ok
+        +u64 anchored_at
+        +Option~u64~ tree_size
+        +Option~String~ root_hex
+        +Option~String~ tsa_token_hex
+        +Option~String~ error
+    }
+    class LandmarkStatus {
+        +Option~u64~ last_published_at
+        +Option~u64~ last_tree_size
+        +Option~u64~ interval_secs
+        +Vec~TransparencyTargetStatus~ targets
+    }
+    class CheckResult {
+        +str id
+        +CheckStatus status
+        +Option~VerifyCode~ code
+        +String detail
+    }
+    SignedReceipt *-- SignatureSlot
+    CheckpointV2 *-- SignatureSlot
+    SignatureSlot --> AlgorithmId
+    DoubleSigner ..> CheckpointV2
+    DoubleSigner ..> SignatureSlot
+```
+
+</details>
+
+<details>
+<summary><strong>5. Receipt Evidence Chain (Hash Chain, Merkle, TSA, D2/C2SP &amp; Landmarks)</strong></summary>
+
+Source: [`docs/diagrams/receipt-evidence-chain.puml`](docs/diagrams/receipt-evidence-chain.puml)
+
+```mermaid
+flowchart LR
+    subgraph Chain["Hash-Chained Receipts (Ed25519 + ML-DSA-65)"]
+        R0["Receipt seq=0 (GENESIS)"]
+        R1["Receipt seq=1 (prev=H0)"]
+        RK["Receipt seq=k (prev=H{k-1})"]
+        SEND["SessionEnd Receipt"]
+    end
+    subgraph Merkle["RFC 9162 Merkle Log"]
+        L["Leaves: SHA-256(0x00 || canonical)"]
+        N["Nodes: SHA-256(0x01 || l || r)"]
+        CP["Checkpoint (tree_size, root)"]
+    end
+    subgraph Anchor["External Trust (nexus-gateway)"]
+        TSA["TsaAnchor RFC 3161 (POST /v1/anchor)"]
+        D2["D2/C2SP Note (0x04 64B / 0x06 2432B)"]
+        SCHED["LandmarkScheduler (GET /v1/landmarks/status)"]
+        FILE["FileCheckpointAnchor (JSONL)"]
+    end
+    subgraph Verifiers["Offline Verifiers"]
+        WASM["nexus-verify / WASM (pq_signature)"]
+        ZT["ZeroTrust Go 1.27 (crypto/mldsa)"]
+    end
+    R0 --> R1 --> RK --> SEND
+    RK --> L --> N --> CP
+    CP --> TSA
+    CP --> D2
+    CP --> SCHED
+    CP --> FILE
+    D2 --> ZT
+    CP --> WASM
+```
+
+</details>
+
+<details>
+<summary><strong>6. Receipt Sealing Pipeline</strong></summary>
+
+Source: [`docs/diagrams/receipt-pipeline.puml`](docs/diagrams/receipt-pipeline.puml)
+
+```mermaid
+sequenceDiagram
+    actor C as Tenant / API Key
+    participant GW as nexus-gateway
+    participant ACP as nexus-acp
+    participant DS as DoubleSigner
+    participant DB as PayloadStore (SQLite)
+    participant LOG as JSONL Ledger
+    C->>GW: POST /v1/acp/receipt or /v1/records
+    GW->>ACP: canonical_strict(payload)
+    alt non-canonical
+        ACP-->>GW: 400 PayloadNotCanonical
+        GW-->>C: HTTP 400 (fail-closed)
+    else valid
+        GW->>ACP: HMAC / SaltedCommitment
+        GW->>LOG: seal_serialized (mutex + idempotency)
+        GW->>GW: sign_with_spi (Ed25519)
+        opt DoubleSigner active
+            GW->>DS: sign_digest(payload_sha256, now)
+            DS-->>GW: signature_slots (Ed25519 + ML-DSA-65)
+        end
+        GW->>DB: store encrypted payload + salt
+        GW->>LOG: append_line_durably(SignedReceipt)
+        GW-->>C: 200 receiptId + signingAlgorithms
+    end
+```
+
+</details>
+
+<details>
+<summary><strong>7. ACP Communication</strong></summary>
+
+Source: [`docs/diagrams/acp-communication.puml`](docs/diagrams/acp-communication.puml)
+
+```mermaid
+sequenceDiagram
+    participant Cond as ACP Conductor / Editor
+    participant Proxy as PolicyGate Proxy
+    participant Agent as Terminal Agent (nexus-sentinel)
+    participant Store as ReceiptStore + Lease
+    participant Anchor as Anchor Port (TSA / D2)
+    Cond->>Proxy: JSON-RPC 2.0 frame (stdin)
+    Proxy->>Proxy: validate policy, roots, limits
+    Proxy->>Agent: forward allowed call
+    Agent-->>Proxy: tool result
+    Proxy->>Store: claim_lease(session_id)
+    Store-->>Proxy: generation g
+    Proxy->>Store: fenced_append(g, signed_receipt)
+    Store-->>Proxy: persisted
+    Proxy->>Anchor: publish Checkpoint
+    alt verified
+        Anchor-->>Proxy: AnchorReceipt
+    else failed
+        Anchor-->>Proxy: error (fail-closed, anchor_pending_total++)
+    end
+    Proxy-->>Cond: JSON-RPC 2.0 response (stdout)
+```
+
+</details>
+
+<details>
+<summary><strong>8. Fencing &amp; Lease (Ghost-Writer Prevention)</strong></summary>
+
+Source: [`docs/diagrams/fencing-lease.puml`](docs/diagrams/fencing-lease.puml)
+
+```mermaid
+sequenceDiagram
+    participant A as Proxy-A (stale)
+    participant B as Proxy-B (new owner)
+    participant L as Lease Table
+    participant S as FileReceiptSink
+    A->>L: claim_lease(session, A)
+    L-->>A: gen = 1
+    Note over A,B: TTL expires; Proxy-B takes over
+    B->>L: claim_lease(session, B)
+    L-->>B: gen = 2
+    A->>L: fenced_append(gen=1, bytes)
+    L-->>A: Err(StaleGeneration) - rejected before write
+    B->>L: fenced_append(gen=2, bytes)
+    L->>S: append_line_durably(bytes)
+    S-->>B: persisted
+```
+
+</details>
+
+<details>
+<summary><strong>9. Packaging Split (P2-09 Boundary)</strong></summary>
+
+Source: [`docs/diagrams/packaging-split.puml`](docs/diagrams/packaging-split.puml)
+
+```mermaid
+flowchart TB
+    subgraph GW["nexus-gateway (Network / Dashboard)"]
+        GWM["main.rs / service.rs + scheduler"]
+        NET["nexus-network (validation only)"]
+        SEC["nexus-secrets (Static / Basil gRPC)"]
+        UI["ui/ (script-src self) + WASM"]
+    end
+    subgraph SENT["nexus-sentinel (ACP / Enforcement)"]
+        SM["--setup | acp | acp-agent | posture | verify"]
+        WIRE["nexus-acp-wire (PolicyGate)"]
+        NEX["nexus-acp-nexus (sink + lease)"]
+    end
+    subgraph DESK["apps/nexus-desktop (Separate Workspace)"]
+        TAURI["Tauri 2 shell (serves ../../ui)"]
+    end
+    subgraph GATE["xtask arch (P2-09)"]
+        CHK["Closure excludes browser, network, secrets"]
+    end
+    TAURI -.->|"manages"| GWM
+    GWM --> SM
+    GWM --> NET
+    GWM --> SEC
+    GWM --> UI
+    SM --> WIRE
+    SM --> NEX
+    CHK -.->|"enforces"| SM
+```
+
+</details>
+
+<details>
+<summary><strong>10. Process &amp; External Communication</strong></summary>
+
+Source: [`docs/diagrams/process-communication.puml`](docs/diagrams/process-communication.puml)
+
+```mermaid
+flowchart LR
+    DESK["apps/nexus-desktop (Tauri)"] -->|"control + logs"| GW["nexus-gateway"]
+    GW -->|"delegates run_*"| SENT["nexus-sentinel"]
+    SENT <-->|"JSON-RPC stdio"| GW
+    SENT -.->|"K2 IPC + ACL"| K2["nx-signer-service"]
+    GW --> FILES["~/.nexus-zt/ (SQLite + JSONL)"]
+    SENT --> FILES
+    GW --> TSA["RFC 3161 TSA"]
+    GW --> TRANS["GitHub / CT Log / S3-R2"]
+```
+
+</details>
+
+<details>
+<summary><strong>11. Assurance Tiers Model (E / I / A / K)</strong></summary>
+
+Source: [`docs/diagrams/tiers-model.puml`](docs/diagrams/tiers-model.puml)
+
+```mermaid
+flowchart LR
+    subgraph E["E - Enforcement"]
+        E0["E0 none"] --> E1["E1 protocol (base)"] --> E2["E2 native OS"] --> E3["E3 kernel"]
+    end
+    subgraph I["I - Isolation"]
+        I0["I0 none (base)"] --> I1["I1 process"] --> I2["I2 VM"] --> I3["I3 hardware"]
+    end
+    subgraph A["A - Attestation"]
+        A1["A1 single (base)"] --> A2["A2 quorum"] --> A3["A3 threshold"]
+    end
+    subgraph K["K - Key Custody"]
+        K1["K1 software (base)"] --> K2["K2 service IPC"] --> K3["K3 HSM/SE"]
+    end
+```
+
+</details>
+
+<details>
+<summary><strong>12. Posture Pipeline</strong></summary>
+
+Source: [`docs/diagrams/posture-pipeline.puml`](docs/diagrams/posture-pipeline.puml)
+
+```mermaid
+flowchart LR
+    CLI["nexus-sentinel posture"] --> DECL["declared_base_posture (E1/I0/A1/K1)"]
+    DECL --> PROBE["ProtocolEnforcer::probe()"]
+    PROBE --> REC["reconcile_posture (min, degraded flag)"]
+    REC --> EMIT["emit_posture_receipt (signed)"]
+    EMIT --> LOG["acp-receipts.jsonl"]
+    LOG --> VER["verify_receipt_strict"]
+    API["GET /admin/acp/posture (read-only)"] -.->|"no receipt emitted"| REC
+```
+
+</details>
+
+<details>
+<summary><strong>13. Kill Switch Pipeline</strong></summary>
+
+Source: [`docs/diagrams/kill-switch-pipeline.puml`](docs/diagrams/kill-switch-pipeline.puml)
+
+```mermaid
+stateDiagram-v2
+    [*] --> L0_Operational
+    L0_Operational --> L1_Throttled: escalate
+    L1_Throttled --> L2_PassThrough: escalate / arbiter toggle
+    L2_PassThrough --> L3_Quarantined: escalate
+    L3_Quarantined --> L4_Freeze: escalate
+    L1_Throttled --> L0_Operational: SignedOverride (Ed25519)
+    L2_PassThrough --> L0_Operational: SignedOverride (Ed25519)
+    L3_Quarantined --> L0_Operational: SignedOverride (Ed25519)
+    L4_Freeze --> L0_Operational: SignedOverride (Ed25519)
+```
+
+</details>
+
+<details>
+<summary><strong>14. Verification Pipeline</strong></summary>
+
+Source: [`docs/diagrams/verification-pipeline.puml`](docs/diagrams/verification-pipeline.puml)
+
+```mermaid
+flowchart LR
+    S1["fmt + clippy -D warnings"] --> S2["xtask arch (P2-09, no_std)"]
+    S2 --> S3["Kani proofs + Proptest"]
+    S3 --> S4["ACP vectors (18/18) + xtask tck"]
+    S4 --> S5["WASM ABI + 479 UI tests + 59 vectors"]
+    S5 --> S6["check-diagrams + check-docs-sync + cargo-deny"]
+```
+
+</details>
+
+<details>
+<summary><strong>15. CI Pipeline (.github/workflows/)</strong></summary>
+
+Source: [`docs/diagrams/ci-pipeline.puml`](docs/diagrams/ci-pipeline.puml)
+
+```mermaid
+flowchart TB
+    TR["push main / pull_request"] --> FMT["fmt (root + desktop)"]
+    TR --> CLIP["clippy (Linux + Windows)"]
+    TR --> TEST["test (workspace --locked)"]
+    TR --> UI["ui (479 tests + WASM ABI)"]
+    TR --> WASM["wasm (fresh build compare)"]
+    TR --> DENY["deny (bans/sources/licenses)"]
+    TR --> SMOKE["smoke-boot"]
+    TR --> BOOK["mdbook build"]
+    TR --> SYNC["docs-sync (links + check-diagrams + FFI)"]
+    SCHED["Daily schedules"] --> AUD["audit.yml (RustSec)"]
+    SCHED --> NACP["nightly-acp.yml"]
+    TAG["tag vX.Y.Z"] --> REL["release.yml (zip + SHA-256 + packslip)"]
+```
+
+</details>
+
+<details>
+<summary><strong>16. ODD Workflow (Organic Driven Development)</strong></summary>
+
+Source: [`docs/diagrams/odd-workflow.puml`](docs/diagrams/odd-workflow.puml)
+
+```mermaid
+flowchart LR
+    A["1. Authorize"] --> B["2. Explore"] --> C["3. Resolve uncertainty"]
+    C --> D["4. Classify"] --> E["5. Track (odd/tasks + engram)"]
+    E --> F["6. Implement (inline / delegated / SDD)"]
+    F --> G["Checks + TDD + RDD"]
+    G --> H["Conventional Commit + 7. Close"]
+```
+
+</details>
 
 
 ---
