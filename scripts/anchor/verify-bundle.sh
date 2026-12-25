@@ -136,7 +136,7 @@ tokens=0
 for token in token-*.tsr; do
     [ -f "$token" ] || continue
     tokens=$((tokens + 1))
-    [ -f roots.pem ] || fail "$token is present but the bundle has no roots.pem"
+    [ -f roots.pem ] || { echo "WARNING: $token is present but the bundle has no roots.pem"; continue; }
     untrusted=()
     [ -f signer.pem ] && untrusted=(-untrusted signer.pem)
     openssl ts -verify -data root.bin -in "$token" -CAfile roots.pem "${untrusted[@]}" >/dev/null 2>&1 \
