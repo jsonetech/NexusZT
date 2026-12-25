@@ -4,6 +4,8 @@
 //! must not gain dependencies on capture, network, or secrets crates: the
 //! architecture gate enforces that boundary for the `nexus-sentinel` binary.
 
+pub mod otel;
+
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
@@ -51,8 +53,10 @@ pub fn parse_acp_roots(raw: &str) -> Vec<String> {
 /// Runs the ACP Policy Gate Proxy over stdio.
 pub async fn run_acp_mode() -> Result<()> {
     // Reserve stdout exclusively for ACP JSON-RPC 2.0 frames; route logs to stderr.
+    let otel_layer = otel::tracer_from_env().map(tracing_opentelemetry::OpenTelemetryLayer::new);
     tracing_subscriber::registry()
         .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn")))
+        .with(otel_layer)
         .with(
             tracing_subscriber::fmt::layer()
                 .json()
@@ -112,15 +116,19 @@ pub async fn run_acp_mode() -> Result<()> {
     .restore_with_predecessors(chains, predecessors)
     .with_context(|| "cannot restore the receipt chain without a predecessor link")?;
 
-    nexus_acp_wire::run_stdio_proxy(gate)
+    let result = nexus_acp_wire::run_stdio_proxy(gate)
         .await
-        .map_err(|e| anyhow::anyhow!("{e}"))
+        .map_err(|e| anyhow::anyhow!("{e}"));
+    otel::shutdown();
+    result
 }
 
 /// Runs the standalone NEXUS-ZT ACP terminal agent over stdio.
 pub async fn run_acp_agent_mode() -> Result<()> {
+    let otel_layer = otel::tracer_from_env().map(tracing_opentelemetry::OpenTelemetryLayer::new);
     tracing_subscriber::registry()
         .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn")))
+        .with(otel_layer)
         .with(
             tracing_subscriber::fmt::layer()
                 .json()
@@ -128,9 +136,11 @@ pub async fn run_acp_agent_mode() -> Result<()> {
         )
         .init();
 
-    nexus_acp_wire::run_stdio_agent()
+    let result = nexus_acp_wire::run_stdio_agent()
         .await
-        .map_err(|e| anyhow::anyhow!("{e}"))
+        .map_err(|e| anyhow::anyhow!("{e}"));
+    otel::shutdown();
+    result
 }
 
 /// Probes the runtime posture and emits a signed, hash-chained posture receipt.

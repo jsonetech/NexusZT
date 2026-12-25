@@ -80,6 +80,11 @@ pub fn verify_token(token: &TimestampToken, options: &VerifyOptions<'_>) -> Resu
 ///
 /// Fails closed if any OCSP response reports `Revoked`, `Unknown`, fails
 /// signature/freshness verification, or lacks the signer's issuer certificate.
+#[tracing::instrument(
+    name = "tsa.verify_cms",
+    skip_all,
+    fields(ocsp_responses = ocsp_responses.len(), revocation = tracing::field::Empty)
+)]
 pub fn verify_token_with_ocsp(
     token: &TimestampToken,
     options: &VerifyOptions<'_>,
@@ -144,6 +149,7 @@ pub fn verify_token_with_ocsp(
             }
         }
     }
+    tracing::Span::current().record("revocation", tracing::field::debug(&revocation));
     Ok(VerifiedToken {
         gen_time,
         revocation,
@@ -167,6 +173,11 @@ pub fn verify_attached_token(
 
 /// Same as [`verify_attached_token`], additionally enforcing that the token
 /// echoes `expected_nonce` (anti-replay protection).
+#[tracing::instrument(
+    name = "tsa.verify_attached",
+    skip_all,
+    fields(has_imprint = expected_imprint.is_some(), has_nonce = expected_nonce.is_some())
+)]
 pub fn verify_attached_token_with_nonce(
     token_der: &[u8],
     trusted_roots_der: &[Vec<u8>],

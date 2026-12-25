@@ -69,8 +69,14 @@ impl TsaProvider {
     /// configured trusted X.509 roots via CMS/RFC 3161 verification, and
     /// returns a [`TsaResponse`] reflecting the real verification result.
     /// Fails closed on any transport, format, imprint, chain, or signature error.
+    #[tracing::instrument(
+        name = "tsa.request",
+        skip_all,
+        fields(tsa.url = %self.url, status = tracing::field::Empty)
+    )]
     pub fn request(&self, root: &[u8; 32]) -> Result<TsaResponse, &'static str> {
         if self.trusted_roots_der.is_empty() {
+            tracing::Span::current().record("status", "no_trusted_roots");
             return Err("no TSA trusted roots configured");
         }
         let request = self.build_request(root)?;
@@ -83,6 +89,7 @@ impl TsaProvider {
         match result {
             Ok((_, Some(_token), Some(token_der))) => {
                 let verified = self.verify_token_der(&token_der, root, expected_nonce.as_ref())?;
+                tracing::Span::current().record("status", "granted");
                 Ok(TsaResponse {
                     status_granted: true,
                     message_imprint: *root,
@@ -92,14 +99,28 @@ impl TsaProvider {
                     token_bytes: token_der,
                 })
             }
-            Ok((_, None, _)) => Err("the TSA did not grant a token"),
-            Ok((_, Some(_), None)) => Err("the TSA token has no DER encoding"),
-            Err(_) => Err("the TSA request failed"),
+            Ok((_, None, _)) => {
+                tracing::Span::current().record("status", "not_granted");
+                Err("the TSA did not grant a token")
+            }
+            Ok((_, Some(_), None)) => {
+                tracing::Span::current().record("status", "missing_der");
+                Err("the TSA token has no DER encoding")
+            }
+            Err(_) => {
+                tracing::Span::current().record("status", "transport_error");
+                Err("the TSA request failed")
+            }
         }
     }
 
     /// Verifies a raw DER `TimeStampResp` against the configured trusted roots,
     /// expected checkpoint root bytes, and optional anti-replay nonce.
+    #[tracing::instrument(
+        name = "tsa.verify_token_der",
+        skip_all,
+        fields(trusted_roots = self.trusted_roots_der.len(), outcome = tracing::field::Empty)
+    )]
     pub fn verify_token_der(
         &self,
         token_der: &[u8],
@@ -112,7 +133,11 @@ impl TsaProvider {
             Some(root),
             expected_nonce,
         )
+        .inspect(|_| {
+            tracing::Span::current().record("outcome", "ok");
+        })
         .map_err(|err| {
+            tracing::Span::current().record("outcome", "failed");
             tracing::warn!(error = %err, "TSA token verification failed closed");
             "TSA token verification failed"
         })
