@@ -171,6 +171,8 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     operator("/admin/acp-hub/config"),
     operator("/admin/acp-hub/presets"),
     operator("/admin/acp-hub/sync"),
+    operator("/admin/backup"),
+    operator("/admin/backup/verify"),
     // Tenant: session-scoped, the static token has no identity here.
     tenant("/v1/auth/me", ANY_ROLE),
     tenant("/v1/auth/logout", ANY_ROLE),
