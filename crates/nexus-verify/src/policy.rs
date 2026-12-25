@@ -15,10 +15,28 @@
 //! ```
 
 use ::der::Decode as _;
-use nexus_acp::receipt::decode_hex;
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+use nexus_acp::{encode_hex, receipt::decode_hex};
 use serde::{Deserialize, Serialize};
 
 use crate::checkpoint_note::{WitnessDirectory, WitnessKey};
+
+/// Serde helper: serializes/deserializes `[u8; 4]` as hex (8 hex chars).
+mod hex4 {
+    use serde::{de::Error as _, Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(value: &[u8; 4], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&nexus_acp::encode_hex(value))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[u8; 4], D::Error> {
+        let text = String::deserialize(deserializer)?;
+        let bytes = nexus_acp::receipt::decode_hex(&text).map_err(D::Error::custom)?;
+        bytes
+            .try_into()
+            .map_err(|_| D::Error::custom("expected 4 bytes"))
+    }
+}
 
 /// The only supported policy version.
 pub const POLICY_VERSION: u32 = 1;
@@ -67,6 +85,14 @@ pub enum PolicyError {
     /// Two witness entries share a name, operator or verifying key.
     #[error("witnesses are not distinct: {0}")]
     DuplicateWitness(String),
+    /// A log entry's key id does not match `SHA-256(origin ‖ 0x0A ‖ 0x01 ‖ pubkey)[:4]`.
+    #[error("logs[{index}] key id {expected:?} does not match its origin and public key")]
+    InvalidLogKeyId {
+        /// Index in `logs`.
+        index: usize,
+        /// Expected key id as hex.
+        expected: String,
+    },
 }
 
 /// A trusted issuer: key id and Ed25519 public key chosen by the verifier.
@@ -89,9 +115,35 @@ pub struct PolicyWitness {
     pub name: String,
     /// Legal/operating entity; a quorum needs distinct operators.
     pub operator: String,
-    /// 32-byte Ed25519 verifying key in hex.
+    /// 32-byte Ed25519 verifying key, hex or C2SP base64.
     #[serde(alias = "vkey_hex", alias = "publicKey")]
     pub vkey: String,
+}
+
+/// A trusted log checkpoint key declared by the verifier's policy.
+///
+/// G3: the origin can be any string declared in policy, not only
+/// `nexus-zt.log/<opaque-hex>`. G4: the `vkey` accepts both hex-32-byte and
+/// C2SP base64 formats.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PolicyLog {
+    /// The origin this log key signs (any string declared in policy).
+    pub origin: String,
+    /// `SHA-256(origin ‖ 0x0A ‖ 0x01 ‖ public_key)[:4]`.
+    #[serde(with = "crate::policy::hex4")]
+    pub key_id: [u8; 4],
+    /// 32-byte Ed25519 log checkpoint public key, hex or C2SP base64.
+    #[serde(with = "hex_or_c2sp32")]
+    pub public_key: [u8; 32],
+}
+
+impl PolicyLog {
+    /// Converts this policy log entry into a [`LogVkey`].
+    #[must_use]
+    pub fn to_log_vkey(&self) -> crate::checkpoint_note::LogVkey {
+        crate::checkpoint_note::LogVkey::new(&self.origin, self.public_key)
+    }
 }
 
 /// Requirements the CLI enforces in its exit status.
@@ -125,6 +177,10 @@ pub struct Policy {
     /// Trusted checkpoint witnesses.
     #[serde(default)]
     pub witnesses: Vec<PolicyWitness>,
+    /// Trusted log checkpoint keys (G2). Each entry declares an origin, key id
+    /// and public key used to verify a note's log signature.
+    #[serde(default)]
+    pub logs: Vec<PolicyLog>,
     /// What the caller demands beyond core coherence.
     #[serde(default)]
     pub require: PolicyRequirements,
@@ -188,6 +244,19 @@ impl Policy {
         self.witness_directory()?
             .validate()
             .map_err(|error| PolicyError::DuplicateWitness(error.to_string()))?;
+        for (index, log) in self.logs.iter().enumerate() {
+            let expected = crate::checkpoint_note::key_id(
+                &log.origin,
+                crate::checkpoint_note::SignatureType::Log,
+                &log.public_key,
+            );
+            if log.key_id != expected {
+                return Err(PolicyError::InvalidLogKeyId {
+                    index,
+                    expected: encode_hex(&expected),
+                });
+            }
+        }
         Ok(())
     }
 
@@ -215,10 +284,11 @@ impl Policy {
     pub fn witness_directory(&self) -> Result<WitnessDirectory, PolicyError> {
         let mut witnesses = Vec::with_capacity(self.witnesses.len());
         for witness in &self.witnesses {
-            let bytes = decode_hex(&witness.vkey).map_err(|error| PolicyError::InvalidHex {
-                field: "witnesses[].vkey",
-                error: error.to_string(),
-            })?;
+            let bytes =
+                decode_hex_or_c2sp(&witness.vkey).map_err(|error| PolicyError::InvalidHex {
+                    field: "witnesses[].vkey",
+                    error: error.to_string(),
+                })?;
             let key: [u8; 32] =
                 bytes
                     .try_into()
@@ -296,5 +366,66 @@ mod tests {
             Policy::from_json(&dup).unwrap_err(),
             PolicyError::DuplicateWitness(_)
         ));
+    }
+
+    #[test]
+    fn c2sp_vkey_accepts_base64_and_hex() {
+        let key_hex = "00".repeat(32);
+        let key_b64 = BASE64.encode([0u8; 32]);
+
+        // Hex form still works
+        let hex_policy: Policy = serde_json::from_str(&format!(
+            r#"{{"policyVersion":1,"witnesses":[{{"name":"w1","operator":"org-a","vkey":"{key_hex}"}}]}}"#
+        ))
+        .expect("hex vkey parses");
+        assert_eq!(hex_policy.witnesses[0].vkey, key_hex);
+
+        // C2SP base64 form is accepted at the raw string level
+        let c2sp_policy: Policy = serde_json::from_str(&format!(
+            r#"{{"policyVersion":1,"witnesses":[{{"name":"w1","operator":"org-a","vkey":"{key_b64}"}}]}}"#
+        ))
+        .expect("c2sp vkey parses");
+        assert_eq!(c2sp_policy.witnesses[0].vkey, key_b64);
+    }
+}
+
+/// Decodes a verifying key string that may be hex (64 chars = 32 bytes) or
+/// C2SP base64 (44 chars = 32 bytes). Tries hex first, then base64.
+pub fn decode_hex_or_c2sp(text: &str) -> Result<Vec<u8>, String> {
+    if let Ok(bytes) = decode_hex(text) {
+        return Ok(bytes);
+    }
+    BASE64
+        .decode(text)
+        .map_err(|error| format!("not hex and not base64: {error}"))
+}
+
+/// Serde helper: serializes/deserializes `[u8; 32]` as hex or C2SP base64.
+mod hex_or_c2sp32 {
+    use super::*;
+    use serde::{de::Error as _, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(value: &[u8; 32], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&encode_hex(value))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[u8; 32], D::Error> {
+        let text = String::deserialize(deserializer)?;
+        let bytes = decode_hex_or_c2sp(&text).map_err(D::Error::custom)?;
+        let len = bytes.len();
+        bytes
+            .try_into()
+            .map_err(|_| D::Error::custom(format!("expected 32 bytes, got {len}")))
+    }
+}
+
+impl Policy {
+    /// Finds the trusted log key for `origin`, if any.
+    ///
+    /// G3: matches any origin declared in the policy's `logs`, not only
+    /// `nexus-zt.log/<opaque-hex>` origins.
+    #[must_use]
+    pub fn log_for_origin(&self, origin: &str) -> Option<&PolicyLog> {
+        self.logs.iter().find(|log| log.origin == origin)
     }
 }

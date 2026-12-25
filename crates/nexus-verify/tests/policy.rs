@@ -410,7 +410,8 @@ fn witness_quorum_is_independent_of_issuer_and_timestamp() {
     let policy =
         Policy::from_json(&serde_json::to_string(&policy_value).expect("string")).expect("policy");
 
-    let verdict = verify_bundle_with_policy_and_cosignatures(&parsed, &policy, &evidence);
+    let verdict =
+        verify_bundle_with_policy_and_cosignatures(&parsed, &policy, &evidence, None, None);
     assert!(verdict.valid);
     assert_eq!(verdict.level, Some(VerdictLevel::Coherent));
     assert_eq!(verdict.timestamped, Some(false));

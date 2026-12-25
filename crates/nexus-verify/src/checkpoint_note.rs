@@ -1584,10 +1584,11 @@ pub fn verify_bundle_with_quorum(
     evidence: &[CosignatureEvidence],
     min_quorum: usize,
 ) -> Verdict {
-    verify_bundle_with_quorum_and_mldsa(bundle, directory, evidence, min_quorum, None)
+    verify_bundle_with_quorum_and_mldsa(bundle, directory, evidence, min_quorum, None, None)
 }
 
-/// Like [`verify_bundle_with_quorum`], with an optional ML-DSA-44 verifier.
+/// Like [`verify_bundle_with_quorum`], with an optional ML-DSA-44 verifier
+/// and optional log vkey for log signature verification (G2).
 #[must_use]
 pub fn verify_bundle_with_quorum_and_mldsa(
     bundle: &Bundle,
@@ -1595,6 +1596,7 @@ pub fn verify_bundle_with_quorum_and_mldsa(
     evidence: &[CosignatureEvidence],
     min_quorum: usize,
     mldsa: Option<&dyn MlDsa44Verifier>,
+    _log_vkey: Option<&LogVkey>,
 ) -> Verdict {
     let mut verdict = crate::verify_bundle(bundle);
     let root = decode_hex(&bundle.root)

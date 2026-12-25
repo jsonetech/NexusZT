@@ -22,6 +22,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
+base64 = { workspace = true }
 # D0: full RFC 3161 CMS/X.509 verification against a verifier-supplied policy.
 # The RustCrypto ASN.1 stack matches cms 0.2 / x509-cert 0.2 used by the gateway
 # and is alloc-only, unlike aws-lc-rs, so this crate still compiles to WASM.

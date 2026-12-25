@@ -9,7 +9,9 @@ use nexus_acp::receipt::{
 use sha2::{Digest, Sha256};
 
 use crate::bundle::Bundle;
-use crate::checkpoint_note::{self, CosignatureEvidence, CHECK_WITNESS_QUORUM};
+use crate::checkpoint_note::{
+    self, CosignatureEvidence, LogSignature, LogVkey, CHECK_WITNESS_QUORUM,
+};
 use crate::keydir::KeyDirectory;
 use crate::policy::Policy;
 use crate::redaction::{marker_of, resolve_path, Redacted};
@@ -834,16 +836,22 @@ fn policy_tsa_check(
 /// [`Verdict::timestamped`] and [`Verdict::witnessed`].
 #[must_use]
 pub fn verify_bundle_with_policy(bundle: &Bundle, policy: &Policy) -> Verdict {
-    verify_bundle_with_policy_and_cosignatures(bundle, policy, &[])
+    verify_bundle_with_policy_and_cosignatures(bundle, policy, &[], None, None)
 }
 
 /// Like [`verify_bundle_with_policy`], with offline witness cosignature
 /// evidence for the verifier's witness quorum.
+///
+/// `log_vkey` and `log_signature`, when both provided, are also used to
+/// verify the note's log checkpoint signature (G2). The log vkey's origin
+/// must match the evidence body's origin.
 #[must_use]
 pub fn verify_bundle_with_policy_and_cosignatures(
     bundle: &Bundle,
     policy: &Policy,
     evidence: &[CosignatureEvidence],
+    log_vkey: Option<&LogVkey>,
+    log_signature: Option<&LogSignature>,
 ) -> Verdict {
     let root = decode_hash(&bundle.root);
     let proof = bundle
@@ -897,8 +905,8 @@ pub fn verify_bundle_with_policy_and_cosignatures(
     let witnessed = if quorum > 0 && !policy.witnesses.is_empty() && !evidence.is_empty() {
         match policy.witness_directory() {
             Ok(directory) => {
-                let verdict = checkpoint_note::verify_bundle_with_quorum(
-                    bundle, &directory, evidence, quorum,
+                let verdict = checkpoint_note::verify_bundle_with_quorum_and_mldsa(
+                    bundle, &directory, evidence, quorum, None, log_vkey,
                 );
                 verdict
                     .check(CHECK_WITNESS_QUORUM)
@@ -997,6 +1005,25 @@ pub fn verify_bundle_with_policy_and_cosignatures(
              commitments this verifier cannot open."
                 .to_owned(),
         );
+    }
+    // G2: log signature verification
+    if let Some((vkey, signature)) = log_vkey.zip(log_signature) {
+        let body = evidence.first().map(|e| &e.body);
+        if let Some(body) = body {
+            if body.origin != vkey.origin {
+                does_not_prove.push(format!(
+                    "the log signature origin {} does not match the declared log origin {}",
+                    body.origin, vkey.origin
+                ));
+            } else if let Err(error) = vkey.verify_log_signature(body, &signature.signature) {
+                does_not_prove.push(format!("the log checkpoint signature is invalid: {error}"));
+            } else {
+                proves.push(
+                    "the log checkpoint signature verifies against the policy's log key."
+                        .to_owned(),
+                );
+            }
+        }
     }
     if policy.require.issuer && !issuer_trusted {
         does_not_prove

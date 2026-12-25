@@ -7,23 +7,26 @@
 use std::process::ExitCode;
 
 use nexus_verify::bundle::Bundle;
+use nexus_verify::checkpoint_note::{CheckpointNote, CosignatureEvidence};
 use nexus_verify::exit;
 use nexus_verify::keydir::KeyDirectory;
 use nexus_verify::policy::Policy;
 use nexus_verify::verdict::{CheckStatus, Verdict, VerdictLevel};
-use nexus_verify::verify::{verify_bundle_with_keys, verify_bundle_with_policy};
+use nexus_verify::verify::{verify_bundle_with_keys, verify_bundle_with_policy_and_cosignatures};
 
 /// The command line help, also printed on a usage error.
 const USAGE: &str = "\
-usage: nexus-verify <bundle.json> [--keys <key-directory.json> | --policy <policy.json>] [--json]
+usage: nexus-verify <bundle.json> [--keys <key-directory.json> | --policy <policy.json>] [--checkpoint <note>] [--json]
 
 Verifies one NexusZT anchor evidence bundle and prints the per-check verdict.
 
-  --keys FILE    verify the receipt key against this key directory instead of
-                 the one embedded in the bundle
-  --policy FILE  verify against the verifier's external trust policy (D0);
-                 mutually exclusive with --keys; enforces its `require` rules
-  --json         print the structured verdict as JSON instead of prose
+  --keys FILE     verify the receipt key against this key directory instead of
+                  the one embedded in the bundle
+  --policy FILE   verify against the verifier's external trust policy (D0);
+                  mutually exclusive with --keys; enforces its `require` rules
+  --checkpoint FILE  read a D2 checkpoint note and use its witness cosignatures
+                  as offline evidence for the witness-quorum check
+  --json          print the structured verdict as JSON instead of prose
 
 exit codes:
    0   valid
@@ -55,6 +58,8 @@ enum Args {
         keys: Option<String>,
         /// Path of the verifier's external trust policy.
         policy: Option<String>,
+        /// Path of a D2 checkpoint note whose cosignatures are offline evidence.
+        checkpoint: Option<String>,
         /// Print the verdict as JSON.
         json: bool,
     },
@@ -65,6 +70,7 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
     let mut bundle = None;
     let mut keys = None;
     let mut policy = None;
+    let mut checkpoint = None;
     let mut json = false;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
@@ -78,6 +84,10 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--policy" => {
                 let file = args.next().ok_or("--policy needs a file name")?;
                 policy = Some(file);
+            }
+            "--checkpoint" => {
+                let file = args.next().ok_or("--checkpoint needs a file name")?;
+                checkpoint = Some(file);
             }
             flag if flag.starts_with('-') => return Err(format!("unknown option: {flag}")),
             file => {
@@ -96,6 +106,7 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
         bundle,
         keys,
         policy,
+        checkpoint,
         json,
     })
 }
@@ -113,6 +124,7 @@ fn main() -> ExitCode {
         bundle,
         keys,
         policy,
+        checkpoint,
         json,
     } = parsed
     else {
@@ -159,8 +171,52 @@ fn main() -> ExitCode {
         }
     };
 
+    let (evidence, log_vkey, log_signature) = match checkpoint.as_deref() {
+        None => (Vec::new(), None, None),
+        Some(file) => {
+            let text = match std::fs::read_to_string(file) {
+                Ok(text) => text,
+                Err(error) => {
+                    eprintln!("nexus-verify: cannot read the checkpoint note {file}: {error}");
+                    return ExitCode::from(exit::IO);
+                }
+            };
+            let note = match CheckpointNote::from_note_text(&text) {
+                Ok(note) => note,
+                Err(error) => {
+                    eprintln!("nexus-verify: cannot parse the checkpoint note {file}: {error}");
+                    return ExitCode::from(exit::MALFORMED);
+                }
+            };
+            let evidence: Vec<CosignatureEvidence> = note
+                .cosignatures
+                .iter()
+                .map(|c| CosignatureEvidence {
+                    witness_id: c.witness_id.clone(),
+                    body: c.body.clone(),
+                    signature: c.signature.clone(),
+                })
+                .collect();
+            // G2: look up the log vkey from the policy by the note's origin.
+            let log_vkey = policy.as_ref().and_then(|p| {
+                note.log_signature.as_ref().and_then(|_| {
+                    p.log_for_origin(&note.body.origin)
+                        .map(|log| log.to_log_vkey())
+                })
+            });
+            let log_signature = note.log_signature.clone();
+            (evidence, log_vkey, log_signature)
+        }
+    };
+
     let verdict = if let Some(policy) = &policy {
-        verify_bundle_with_policy(&bundle, policy)
+        verify_bundle_with_policy_and_cosignatures(
+            &bundle,
+            policy,
+            &evidence,
+            log_vkey.as_ref(),
+            log_signature.as_ref(),
+        )
     } else {
         verify_bundle_with_keys(
             &bundle,
@@ -282,6 +338,7 @@ mod tests {
             Ok(Args::Run {
                 keys: None,
                 policy: None,
+                checkpoint: None,
                 json: false,
                 ..
             })
@@ -291,6 +348,7 @@ mod tests {
             Ok(Args::Run {
                 keys: Some(_),
                 policy: None,
+                checkpoint: None,
                 json: true,
                 ..
             })
@@ -300,6 +358,7 @@ mod tests {
             Ok(Args::Run {
                 keys: None,
                 policy: Some(_),
+                checkpoint: None,
                 ..
             })
         ));
@@ -310,5 +369,13 @@ mod tests {
         assert!(args(&["--nope"]).is_err());
         assert!(args(&["--keys"]).is_err());
         assert!(args(&["--policy"]).is_err());
+        assert!(args(&["--checkpoint"]).is_err());
+        assert!(matches!(
+            args(&["b.json", "--checkpoint", "n.json"]),
+            Ok(Args::Run {
+                checkpoint: Some(_),
+                ..
+            })
+        ));
     }
 }
