@@ -12,6 +12,7 @@ nexus-acp = { path = "../nexus-acp" }
 nexus-acp-nexus = { path = "../nexus-acp-nexus" }
 nexus-acp-wire = { path = "../nexus-acp-wire" }
 nexus-a2a = { path = "../nexus-a2a", optional = true }
+async-trait = { workspace = true, optional = true }
 nexus-verify = { path = "../nexus-verify" }
 nexus-sentinel = { path = "../nexus-sentinel" }
 nx-assurance = { path = "../nx-assurance" }
@@ -62,7 +63,7 @@ default = []
 # toolchain). Required when the config sets `crypto.fips_enabled = true`.
 fips = ["nexus-crypto/fips"]
 # Optional A2A v1 discovery & task-event adapter (never linked into nexus-sentinel).
-a2a = ["dep:nexus-a2a"]
+a2a = ["dep:nexus-a2a", "dep:async-trait"]
 
 [dev-dependencies]
 proptest = "1"

@@ -80,6 +80,9 @@ test("every gateway route is referenced by the dashboard", () => {
     if (route === "/" || route === "/ui" || route === "/ui/") {
       return false; // the dashboard serving itself is a degenerate prefix of every path
     }
+    if (route === "/a2a/rest/{*path}") {
+      return !/\/a2a\/rest\//.test(ui);
+    }
     if (route.includes("{*path}")) {
       // A wildcard mount serves a directory of static files: the contract is that the
       // directory exists, not that a string appears in the dashboard. `/ui/` serves the

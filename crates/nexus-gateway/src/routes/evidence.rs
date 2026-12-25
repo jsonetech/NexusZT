@@ -66,7 +66,9 @@ fn evidence_err(err: EvidenceError) -> Response {
     }
 }
 
-fn open_tenant_evidence(tenant_id: &str) -> Result<(TenantScope, SqliteEvidenceStore), Response> {
+pub(crate) fn open_tenant_evidence(
+    tenant_id: &str,
+) -> Result<(TenantScope, SqliteEvidenceStore), Response> {
     let state_dir = hub::try_default_state_dir().map_err(|e| {
         err_resp(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -90,7 +92,7 @@ pub(crate) fn open_legacy_evidence() -> Result<(TenantScope, SqliteEvidenceStore
     Ok((scope, store))
 }
 
-fn seal_kind(
+pub(crate) fn seal_kind(
     state: &AppState,
     scope: &TenantScope,
     kind: ReceiptKind,

@@ -462,3 +462,20 @@ export async function exportEvidencePack(systemId) {
 export async function getEvidenceMetrics() {
   return gwRequest("/v1/evidence/metrics");
 }
+
+// --- Optional A2A v1 Adapter (--features a2a) ---
+
+export async function a2aJsonRpc(payload) {
+  return gwRequest("/a2a/jsonrpc", {
+    method: "POST",
+    headers: { "A2A-Version": "1.0" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function a2aRest(path, options = {}) {
+  const clean = String(path || "").replace(/^\/+/, "");
+  const headers = new Headers(options.headers || {});
+  if (!headers.has("A2A-Version")) headers.set("A2A-Version", "1.0");
+  return gwRequest(`/a2a/rest/${clean}`, { ...options, headers });
+}
