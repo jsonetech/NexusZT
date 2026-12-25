@@ -18,11 +18,10 @@ start
 |Persist & Verify|
 :Append to acp-receipts.jsonl;
 :verify_receipt_strict()\n(rejects empty agentVersion);
-stop
-
 note right
   GET /admin/acp/posture (nexus-gateway)
   is READ-ONLY: calls probe_runtime_posture()
   and emits NO receipt (idempotent).
 end note
+stop
 @enduml

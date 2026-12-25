@@ -115,7 +115,7 @@ package "Pure Verifier (nexus-verify)" #EDE7F6 {
   }
 }
 
-package "Assurance SPI (nx-assurance <<no_std>>)" #E3F2FD {
+package "Assurance SPI (nx-assurance [no_std])" #E3F2FD {
   enum Tier {
     T0 = 0
     T1 = 1
