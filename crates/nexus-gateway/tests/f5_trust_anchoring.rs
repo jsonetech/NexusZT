@@ -38,8 +38,7 @@ fn scratch(label: &str) -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
-    let dir =
-        std::env::temp_dir().join(format!("nexus-f5-{label}-{}-{nanos}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("nexus-f5-{label}-{}-{nanos}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     dir
 }
@@ -87,7 +86,7 @@ fn append_receipts(dir: &Path, start_seq: u64, previous: &str, count: u64) {
     let signer = CryptoReceiptSigner::new(
         signing_key::load_or_create_signer(dir).expect("the existing signing key"),
     );
-    let store = ReceiptStore::new(&dir.join("acp-receipts.jsonl"));
+    let store = ReceiptStore::new(dir.join("acp-receipts.jsonl"));
     let kid = signer.kid();
     let mut previous = previous.to_owned();
     for sequence in start_seq..start_seq + count {
@@ -166,8 +165,11 @@ fn quorum_publisher_split_view_and_worm_delete_failure() {
 
     // A WORM witness records the published checkpoint with COMPLIANCE
     // retention; the installation operator has no delete/overwrite API.
-    let mut worm = WormWitness::new(dir.join("witness"), RetentionPolicy::compliance(unix_now() + 86_400))
-        .expect("worm");
+    let mut worm = WormWitness::new(
+        dir.join("witness"),
+        RetentionPolicy::compliance(unix_now() + 86_400),
+    )
+    .expect("worm");
     worm.append(&WitnessRecord {
         log_id: "tenant-acme".to_owned(),
         tree_size: export.tree_size,
@@ -331,9 +333,13 @@ fn backup_restore_rpo_rto_and_crypto_shredding() {
 
     // Key custody seam: destroying a KMS-managed key rotates it and makes the
     // previous public key unavailable.
-    restored_kms.destroy("tenant-acme").expect("destroy kms key");
+    restored_kms
+        .destroy("tenant-acme")
+        .expect("destroy kms key");
     assert_ne!(
-        restored_kms.public_key_bytes("tenant-acme").expect("new key"),
+        restored_kms
+            .public_key_bytes("tenant-acme")
+            .expect("new key"),
         kms_pub
     );
 

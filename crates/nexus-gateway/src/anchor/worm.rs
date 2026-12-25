@@ -135,7 +135,10 @@ impl WormWitness {
     /// # Errors
     ///
     /// Returns [`WitnessError::Io`] if the directory cannot be created.
-    pub fn new(directory: impl Into<PathBuf>, retention: RetentionPolicy) -> Result<Self, WitnessError> {
+    pub fn new(
+        directory: impl Into<PathBuf>,
+        retention: RetentionPolicy,
+    ) -> Result<Self, WitnessError> {
         let directory = directory.into();
         std::fs::create_dir_all(&directory)?;
         Ok(Self {
@@ -341,6 +344,19 @@ fn uri_encode_segment(segment: &str) -> String {
     out
 }
 
+/// AWS SigV4 signing parameters for one S3 request.
+#[derive(Debug, Clone, Copy)]
+pub struct S3SignParams<'a> {
+    /// AWS region of the target bucket.
+    pub region: &'a str,
+    /// Writer access key id.
+    pub access_key_id: &'a str,
+    /// Writer secret access key.
+    pub secret_access_key: &'a str,
+    /// SigV4 basic ISO8601 timestamp (`YYYYMMDDTHHMMSSZ`).
+    pub amz_date: &'a str,
+}
+
 /// Signs an S3 request with AWS Signature Version 4 (AWS4-HMAC-SHA256).
 ///
 /// Implements the documented design in `docs/security/anchor-witness.md`:
@@ -353,16 +369,16 @@ pub fn sign_s3_request(
     url: &str,
     extra_headers: &[(&str, &str)],
     body: &[u8],
-    region: &str,
-    access_key_id: &str,
-    secret_access_key: &str,
-    amz_date: &str,
+    params: S3SignParams<'_>,
 ) -> S3Request {
+    let S3SignParams {
+        region,
+        access_key_id,
+        secret_access_key,
+        amz_date,
+    } = params;
     // Split URL into authority, path and optional query.
-    let without_scheme = url
-        .split_once("://")
-        .map(|(_, rest)| rest)
-        .unwrap_or(url);
+    let without_scheme = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
     let (authority, path_and_query) = without_scheme
         .split_once('/')
         .unwrap_or((without_scheme, ""));
@@ -420,7 +436,10 @@ pub fn sign_s3_request(
         "AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{}",
         hex(&Sha256::digest(canonical_request.as_bytes()))
     );
-    let k_date = hmac_sha256(format!("AWS4{secret_access_key}").as_bytes(), date.as_bytes());
+    let k_date = hmac_sha256(
+        format!("AWS4{secret_access_key}").as_bytes(),
+        date.as_bytes(),
+    );
     let k_region = hmac_sha256(&k_date, region.as_bytes());
     let k_service = hmac_sha256(&k_region, b"s3");
     let k_signing = hmac_sha256(&k_service, b"aws4_request");
@@ -513,7 +532,7 @@ impl<T: S3Transport> S3ObjectLockWitness<T> {
                     .unwrap_or(0);
                 // SigV4 uses basic ISO8601: YYYYMMDDTHHMMSSZ
                 let rfc3339 = format_rfc3339_utc(secs);
-                rfc3339.replace('-', "").replace(':', "")
+                rfc3339.replace(['-', ':'], "")
             },
         }
     }
@@ -527,7 +546,7 @@ impl<T: S3Transport> S3ObjectLockWitness<T> {
             safe_component(&record.log_id),
             record.tree_size,
             record.root,
-            &self.config.retention.retain_until_rfc3339()
+            self.config.retention.retain_until_rfc3339()
         );
         if prefix.is_empty() {
             base
@@ -563,10 +582,12 @@ impl<T: S3Transport> S3ObjectLockWitness<T> {
             &url,
             &headers,
             &body,
-            &self.config.region,
-            &self.config.access_key_id,
-            &self.config.secret_access_key,
-            amz_date,
+            S3SignParams {
+                region: &self.config.region,
+                access_key_id: &self.config.access_key_id,
+                secret_access_key: &self.config.secret_access_key,
+                amz_date,
+            },
         )
     }
 }
@@ -607,15 +628,11 @@ mod tests {
 
     #[test]
     fn worm_witness_appends_durably_and_exposes_no_delete_api() {
-        let dir = std::env::temp_dir().join(format!(
-            "nexus-worm-{}-{}",
-            std::process::id(),
-            unix_now()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("nexus-worm-{}-{}", std::process::id(), unix_now()));
         let _ = std::fs::remove_dir_all(&dir);
-        let mut witness =
-            WormWitness::new(&dir, RetentionPolicy::compliance(unix_now() + 86_400))
-                .expect("worm witness");
+        let mut witness = WormWitness::new(&dir, RetentionPolicy::compliance(unix_now() + 86_400))
+            .expect("worm witness");
         let first = record(0x11, 3);
         let second = record(0x22, 4);
         witness.append(&first).expect("first append");
@@ -657,10 +674,12 @@ mod tests {
             "https://examplebucket.s3.amazonaws.com/test.txt",
             &[("range", "bytes=0-9")],
             b"",
-            "us-east-1",
-            "AKIAIOSFODNN7EXAMPLE",
-            "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-            "20130524T000000Z",
+            S3SignParams {
+                region: "us-east-1",
+                access_key_id: "AKIAIOSFODNN7EXAMPLE",
+                secret_access_key: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+                amz_date: "20130524T000000Z",
+            },
         );
         let auth = request
             .headers
@@ -669,7 +688,9 @@ mod tests {
             .map(|(_, value)| value.as_str())
             .expect("authorization header");
         assert!(
-            auth.contains("Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"),
+            auth.contains(
+                "Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"
+            ),
             "unexpected authorization: {auth}"
         );
         assert!(auth.contains("Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request"));
@@ -685,7 +706,12 @@ mod tests {
 
     impl MockObjectLock {
         /// Simulates an operator calling DeleteObject with valid credentials.
-        fn attempt_delete(&self, key: &str, now: u64, retention_until: u64) -> Result<(), WitnessError> {
+        fn attempt_delete(
+            &self,
+            key: &str,
+            now: u64,
+            retention_until: u64,
+        ) -> Result<(), WitnessError> {
             *self.rejected_deletes.lock().expect("lock") += 1;
             if now < retention_until {
                 return Err(WitnessError::Append(
@@ -718,13 +744,13 @@ mod tests {
                 .find(|(name, _)| name == "x-amz-object-lock-mode")
                 .map(|(_, value)| value.as_str());
             if mode != Some("COMPLIANCE") {
-                return Err(WitnessError::Append("Object Lock COMPLIANCE required".to_owned()));
+                return Err(WitnessError::Append(
+                    "Object Lock COMPLIANCE required".to_owned(),
+                ));
             }
-            if !request
-                .headers
-                .iter()
-                .any(|(name, value)| name == "x-amz-object-lock-retain-until-date" && !value.is_empty())
-            {
+            if !request.headers.iter().any(|(name, value)| {
+                name == "x-amz-object-lock-retain-until-date" && !value.is_empty()
+            }) {
                 return Err(WitnessError::Append("retention date required".to_owned()));
             }
             let mut objects = self.objects.lock().expect("lock");
@@ -771,6 +797,9 @@ mod tests {
         // The installation operator tries to delete the locked object:
         let denied = transport.attempt_delete(&url, unix_now(), until);
         assert!(denied.is_err(), "COMPLIANCE lock must refuse DeleteObject");
-        assert!(transport.get(&url).is_some(), "published checkpoint survives");
+        assert!(
+            transport.get(&url).is_some(),
+            "published checkpoint survives"
+        );
     }
 }

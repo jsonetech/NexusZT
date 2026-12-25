@@ -42,6 +42,11 @@ pub const NOTE_VERSION: u32 = 1;
 /// F5's required quorum: 2 of 3 distinct operators.
 pub const DEFAULT_QUORUM: usize = 2;
 
+/// Witness ids grouped by the root they signed for one `(origin, tree_size)`.
+type WitnessesByRoot<'a> = BTreeMap<[u8; 32], Vec<&'a str>>;
+/// Cosignatures grouped by `(origin, tree_size)` and then by root.
+type CosignaturesBySize<'a> = BTreeMap<(String, u64), WitnessesByRoot<'a>>;
+
 /// Why a checkpoint note could not be accepted.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum QuorumError {
@@ -411,17 +416,19 @@ impl QuorumCheckpointPublisher {
     /// # Errors
     ///
     /// Same as [`Self::new`].
-    pub fn three_witnesses(
-        witnesses: [Arc<dyn WitnessCosigner>; 3],
-    ) -> Result<Self, QuorumError> {
+    pub fn three_witnesses(witnesses: [Arc<dyn WitnessCosigner>; 3]) -> Result<Self, QuorumError> {
         Self::new(witnesses.to_vec(), DEFAULT_QUORUM)
     }
 
     /// Collects a verified cosignature from one witness for `body`.
     fn collect(&self, witness: &dyn WitnessCosigner, body: &NoteBody) -> Option<Cosignature> {
         let signature = witness.cosign(&body.canonical_text()).ok()?;
-        verify_ed25519_receipt(&witness.public_key(), body.canonical_text().as_bytes(), &signature)
-            .ok()?;
+        verify_ed25519_receipt(
+            &witness.public_key(),
+            body.canonical_text().as_bytes(),
+            &signature,
+        )
+        .ok()?;
         Some(Cosignature {
             witness_id: witness.witness_id().to_owned(),
             operator_id: witness.operator_id().to_owned(),
@@ -498,7 +505,7 @@ impl QuorumCheckpointPublisher {
     /// Returns [`QuorumError::SplitView`] when two cosignatures for the same
     /// `(origin, tree_size)` bind different roots.
     pub fn check_split_view(cosignatures: &[(String, NoteBody)]) -> Result<(), QuorumError> {
-        let mut by_size: BTreeMap<(String, u64), BTreeMap<[u8; 32], Vec<&str>>> = BTreeMap::new();
+        let mut by_size: CosignaturesBySize<'_> = BTreeMap::new();
         for (witness_id, body) in cosignatures {
             by_size
                 .entry((body.origin.clone(), body.tree_size))
@@ -548,7 +555,9 @@ impl CheckpointPublisher for QuorumCheckpointPublisher {
         log_id: &str,
         checkpoint: &Checkpoint,
     ) -> Result<AnchorReceipt, String> {
-        let note = self.publish(log_id, checkpoint).map_err(|error| error.to_string())?;
+        let note = self
+            .publish(log_id, checkpoint)
+            .map_err(|error| error.to_string())?;
         Ok(AnchorReceipt {
             checkpoint: *checkpoint,
             token: note.to_note_text().into_bytes(),
@@ -593,12 +602,12 @@ pub fn b64_encode(bytes: &[u8]) -> String {
 pub fn b64_decode(text: &str) -> Result<Vec<u8>, String> {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let bytes = text.as_bytes();
-    if bytes.len() % 4 != 0 || text.is_empty() {
+    if !bytes.len().is_multiple_of(4) || text.is_empty() {
         return Err("length is not a multiple of 4".to_owned());
     }
     let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
     let last = bytes.len() / 4 - 1;
-    for (index, chunk) in bytes.chunks_exact(4).enumerate() {
+    for (index, chunk) in bytes.as_chunks::<4>().0.iter().enumerate() {
         let mut values = [0u8; 4];
         for (position, byte) in chunk.iter().enumerate() {
             match ALPHABET.iter().position(|candidate| candidate == byte) {
@@ -698,10 +707,13 @@ mod tests {
     fn three_distinct_operators_publish_a_verifiable_note() {
         let mut publisher = publisher();
         let note = publisher
-            .publish("tenant-1", &Checkpoint {
-                tree_size: 5,
-                root: [0xaa; 32],
-            })
+            .publish(
+                "tenant-1",
+                &Checkpoint {
+                    tree_size: 5,
+                    root: [0xaa; 32],
+                },
+            )
             .expect("quorum");
         assert_eq!(note.version, NOTE_VERSION);
         assert_eq!(note.cosignatures.len(), 3);
@@ -714,7 +726,7 @@ mod tests {
         let text = note.to_note_text();
         assert_eq!(text.lines().count(), 6, "3 body lines + 3 signature lines");
         assert_eq!(
-            b64_decode(&text.lines().nth(2).expect("root line")).expect("root"),
+            b64_decode(text.lines().nth(2).expect("root line")).expect("root"),
             [0xaa; 32]
         );
         assert_eq!(publisher.witness_endpoints().len(), 3);
@@ -750,14 +762,20 @@ mod tests {
         let witnesses: Vec<Arc<dyn WitnessCosigner>> = vec![
             cosigner(1, "operator-a"),
             cosigner(2, "operator-b"),
-            Arc::new(FailingWitness(cosigner(3, "operator-c"), AtomicUsize::new(0))),
+            Arc::new(FailingWitness(
+                cosigner(3, "operator-c"),
+                AtomicUsize::new(0),
+            )),
         ];
         let mut publisher = QuorumCheckpointPublisher::new(witnesses, DEFAULT_QUORUM).expect("new");
         let note = publisher
-            .publish("tenant-1", &Checkpoint {
-                tree_size: 1,
-                root: [0x01; 32],
-            })
+            .publish(
+                "tenant-1",
+                &Checkpoint {
+                    tree_size: 1,
+                    root: [0x01; 32],
+                },
+            )
             .expect("2 of 3");
         assert_eq!(note.cosignatures.len(), 2);
     }
@@ -797,15 +815,15 @@ mod tests {
             Arc::new(Offline(cosigner(3, "operator-c"))),
         ];
         let error = publisher
-            .publish("tenant-1", &Checkpoint {
-                tree_size: 1,
-                root: [0x02; 32],
-            })
+            .publish(
+                "tenant-1",
+                &Checkpoint {
+                    tree_size: 1,
+                    root: [0x02; 32],
+                },
+            )
             .expect_err("no quorum");
-        assert_eq!(
-            error,
-            QuorumError::InsufficientQuorum { got: 1, need: 2 }
-        );
+        assert_eq!(error, QuorumError::InsufficientQuorum { got: 1, need: 2 });
     }
 
     #[test]
@@ -839,18 +857,12 @@ mod tests {
         let error = publisher
             .publish("tenant-1", &forked)
             .expect_err("split view");
-        assert!(matches!(
-            error,
-            QuorumError::SplitView { tree_size: 7, .. }
-        ));
+        assert!(matches!(error, QuorumError::SplitView { tree_size: 7, .. }));
 
         // Directly observed conflicting witness cosignatures are detected too.
         let body_a = NoteBody::new("tenant-1", 7, [0x42; 32]).expect("body a");
         let body_b = NoteBody::new("tenant-1", 7, [0x99; 32]).expect("body b");
-        let conflicting = vec![
-            ("w1".to_owned(), body_a),
-            ("w2".to_owned(), body_b),
-        ];
+        let conflicting = vec![("w1".to_owned(), body_a), ("w2".to_owned(), body_b)];
         assert!(matches!(
             QuorumCheckpointPublisher::check_split_view(&conflicting),
             Err(QuorumError::SplitView { .. })

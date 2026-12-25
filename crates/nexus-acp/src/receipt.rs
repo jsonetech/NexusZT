@@ -96,7 +96,7 @@ impl ReceiptKind {
 #[error("unknown receipt kind code {0}")]
 pub struct UnknownKind(pub u32);
 
-/// Maps a regulation ID (for example `EU-852/2004` or `EU-AI-Act`) to one or
+/// Maps a regulation ID (for example `EU-852/2004` or `REG-001`) to one or
 /// more [`ReceiptKind`] values that satisfy it.
 ///
 /// Used by the compliance validation pipeline to prove that a receipt belongs
@@ -105,7 +105,7 @@ pub struct UnknownKind(pub u32);
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ComplianceMap {
-    /// Regulation identifier (for example `EU-852/2004`, `EU-AI-Act`).
+    /// Regulation identifier (for example `EU-852/2004`, `REG-001`).
     pub regulation_id: String,
     /// Receipt kinds that satisfy this regulation.
     pub kinds: Vec<ReceiptKind>,
@@ -141,7 +141,10 @@ pub enum ComplianceError {
 
 /// Compliance validation: checks that a receipt kind is trusted for a given
 /// regulation. Returns [`ComplianceError`] if the kind is not trusted.
-pub fn compliance_verify(kind: ReceiptKind, compliance_map: &[ComplianceMap]) -> Result<(), ComplianceError> {
+pub fn compliance_verify(
+    kind: ReceiptKind,
+    compliance_map: &[ComplianceMap],
+) -> Result<(), ComplianceError> {
     for entry in compliance_map {
         if entry.satisfies(kind) {
             return Ok(());
