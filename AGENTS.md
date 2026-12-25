@@ -153,10 +153,19 @@ nexus-zt.log/<64 hex>
 - **Origin:** `nexus-zt.log/` + exactly 64 lowercase hex (`[0-9a-f]`). Distinct from receipt signing key (`LogVkey`).
 - **Body:** origin, tree_size (decimal u64), root base64 (RFC 4648 with padding, 32 bytes).
 - **Separator:** blank line required before signature lines.
-- **Signature lines:** `— <witness_id> <base64_payload>` (em-dash U+2014 prefix). Payload classified by length: 68B log (type 0x01), 64B Ed25519 cosignature (type 0x04), 114B ML-DSA-44 cosignature (type 0x06).
+- **Signature lines:** `— <witness_id> <base64_payload>` (em-dash U+2014 prefix). Payload classified by length: 68B log (type 0x01), 64B Ed25519 cosignature (type 0x04), 2432B ML-DSA-44 cosignature (type 0x06, FIPS 204 `key_id[4] || timestamp[8] || signature[2420]`).
 - **key_id:** `SHA-256(name || 0x0A || type || public_key)[0:4]`.
 - **Quorum:** `cosignatures >= 2` AND `verified >= 2` from distinct `witness_id`s. Split-view fails closed.
 - **Legacy:** `nexus-zt.tlog/v1/` parses but is not witnessed (`LegacyNotWitnessed`).
+
+## Production Wiring (PR #95 & PR #96)
+
+- **TSA RFC 3161:** `TsaProvider::request()` verifies tokens via `crate::tsa::verify::verify_attached_token()` against configured `trusted_roots_der` (`[tsa]` config + `NEXUS_ZT_TSA_*` overrides). `bundle::export_bundle_with_tsa()` fails closed on anchor failure. Endpoints: `POST /v1/anchor` and `GET /v1/anchor/status` (persisted `lastAnchor` snapshot + `anchorPendingTotal`).
+- **ML-DSA-65 `DoubleSigner`:** Invalid `NEXUS_ZT_ED25519_SEED` / `NEXUS_ZT_ML_DSA_SEED` fail closed at startup. `SignedReceipt` carries optional `signature_slots` (Ed25519 + ML-DSA-65). `GET /v1/tenant/keys` exposes `doubleSignerActive`, `signingAlgorithms`, and `mlDsa65: { keyId, publicKey }`; receipt list endpoints expose `signingAlgorithms` and `signatureSlots`.
+- **Pure verifier (`nexus-verify` / WASM):** Keeps `CHECK_RECEIPT_SIGNATURE` as `Ok` when Ed25519 verifies strictly and emits an additive `pq_signature` check (`NotChecked` / `VerifyCode::MlDsaUnavailable`) when a receipt carries an ML-DSA slot. `ui/wasm/nexus_verify_wasm.wasm` is rebuilt with 2420-byte ML-DSA-44 and `pq_signature`.
+- **Salted commitments:** Constant-time `SaltedCommitment::verify()` in `nexus-acp`, per-tenant SQLite table `salted_commitments` in `payload_store.rs`, endpoints `POST /v1/records/salted-commitment`, `POST /v1/records/verify-commitment`, and `GET /v1/records/salted-commitments`.
+- **Landmark/MTC scheduler:** `bootstrap::start_landmark_scheduler()` starts `landmark_scheduler::spawn_scheduler()` and `anchor::transparency::build_publishers()` in both `main.rs` and `service.rs` with graceful shutdown. Endpoint: `GET /v1/landmarks/status`.
+- **Control Center UI & CSP:** `routes/ui.rs` enforces `script-src 'self'` (zero inline `onclick` handlers). `ui/api.js`, `integrations.js`, `registrar.js`, `today.js`, `history.js`, `verify.js`, `auditor.js`, `tenant.keys`, `index.html`, and `app.js` wire all PR #95/#96 surfaces. `docs/atlas-tecnico-interactivo.html` is a self-contained offline technical atlas (no CDN, no inline handlers).
 
 ## Required checks (updated for D2)
 

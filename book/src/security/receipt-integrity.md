@@ -58,7 +58,8 @@ All receipts use `canonical_strict`:
 * `CheckpointV2` carries one `SignatureSlot` per algorithm, and its signing message excludes the signatures, so adding a slot never invalidates an existing one
 * `VerifyPolicy { version, trusted_algs, min_signatures }` is data (TOML/JSON), not code: the 2035 migration is a configuration change
 * `verify_with_mode` is pure: `Observe` accepts and records what `Enforce` would decide, and a test guarantees the shadow never disagrees with the enforced verdict
-* ML-DSA-65 signing lives in `nexus-crypto::ml_dsa`; the gateway `DoubleSigner` puts the Ed25519 and ML-DSA-65 slots on a checkpoint
+* ML-DSA-65 signing lives in `nexus-crypto::ml_dsa`; the gateway `DoubleSigner` puts the Ed25519 and ML-DSA-65 slots on checkpoints and (when configured via `NEXUS_ZT_ED25519_SEED` / `NEXUS_ZT_ML_DSA_SEED`, fail-closed at startup) on `SignedReceipt.signature_slots`
+* In the pure WASM-compatible verifier (`nexus-verify`), `CHECK_RECEIPT_SIGNATURE` stays `Ok` when Ed25519 verifies strictly, and an additive `pq_signature` check reports `NotChecked` (`MlDsaUnavailable`) when an ML-DSA slot is present
 
 ## Anchor Observability
 
@@ -121,7 +122,7 @@ nexus-zt.log/<64 hex>
 |--------|------|-----------|-------------------|
 | 68 bytes | 0x01 Log signature | `key_id[0:4] || signature[4:68]` | No — validates `witness_id == origin` only; per-log checkpoint key not distributed as a witness key |
 | 64 bytes | 0x04 Ed25519 cosignature | `signature[0:64]` (pure) | Yes — against the canonical body with `witness-keys/<witness_id>.hex` |
-| 114 bytes | 0x06 ML-DSA-44 cosignature | `key_id[0:4] || timestamp[8] || signature[102]` | No — presence counted only |
+| 2432 bytes | 0x06 ML-DSA-44 cosignature (FIPS 204) | `key_id[0:4] || timestamp[8] || signature[2420]` | Yes with external PQC verifier (e.g. ZeroTrust Go 1.27 `crypto/mldsa`); `MlDsa44Unavailable` in pure WASM |
 
 ### key_id derivation
 
@@ -132,14 +133,14 @@ key_id = SHA-256(name || 0x0A || type || public_key)[0:4]
 - `name`: ASCII `witness_id` or `origin`.
 - `0x0A`: literal newline byte separator.
 - `type`: `0x01` (log), `0x04` (Ed25519 cosignature), `0x06` (ML-DSA-44 cosignature).
-- `public_key`: 32 bytes for Ed25519.
+- `public_key`: 32 bytes for Ed25519, 1312 bytes for ML-DSA-44.
 
 ### Quorum rules
 
 - `cosignatures >= 2`: at least 2 cosignatures present.
-- `verified >= 2`: at least 2 Ed25519 (type 0x04) cosignatures verified cryptographically.
+- `verified >= 2`: at least 2 cosignatures (`0x04` Ed25519 or verified `0x06` ML-DSA-44) verified cryptographically.
 - Witness IDs must be distinct; duplicates count once.
-- ML-DSA-44 and log signatures count toward `cosignatures` but **not** toward `verified`.
+- Log signatures (`0x01`) do not count toward `verified`; unverified `0x06` slots report `MlDsa44Unavailable` when no ML-DSA-44 verifier is attached.
 - Split-view detection: if any verified cosignature binds to a canonical body different from the note's declared body, the check fails closed.
 
 ### Legacy format

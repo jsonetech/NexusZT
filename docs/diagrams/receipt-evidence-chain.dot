@@ -14,10 +14,10 @@ digraph ReceiptEvidenceChain {
     color="#33691e";
     fontsize=13;
 
-    receipt_0 [label="Receipt n\nseq=0\nprevHash=GENESIS\npayload_sha256=H0\nsigned (Ed25519)", fontsize=10];
-    receipt_1 [label="Receipt n+1\nseq=1\nprevHash=H0\npayload_sha256=H1\nsigned (Ed25519)", fontsize=10];
-    receipt_2 [label="Receipt n+2\nseq=2\nprevHash=H1\npayload_sha256=H2\nsigned (Ed25519)", fontsize=10];
-    receipt_k [label="Receipt n+k\nseq=k\nprevHash=H{k-1}\npayload_sha256=Hk\nsigned (Ed25519)", fontsize=10];
+    receipt_0 [label="Receipt n\nseq=0\nprevHash=GENESIS\npayload_sha256=H0\nsigned (Ed25519 + ML-DSA-65)", fontsize=10];
+    receipt_1 [label="Receipt n+1\nseq=1\nprevHash=H0\npayload_sha256=H1\nsigned (Ed25519 + ML-DSA-65)", fontsize=10];
+    receipt_2 [label="Receipt n+2\nseq=2\nprevHash=H1\npayload_sha256=H2\nsigned (Ed25519 + ML-DSA-65)", fontsize=10];
+    receipt_k [label="Receipt n+k\nseq=k\nprevHash=H{k-1}\npayload_sha256=Hk\nsigned (Ed25519 + ML-DSA-65)", fontsize=10];
   }
 
   subgraph cluster_merkle {
@@ -30,7 +30,7 @@ digraph ReceiptEvidenceChain {
     leaves [label="leaves\nSHA-256(0x00 || canonical_strict(record))\nfloats/duplicate keys rejected", fontsize=10];
     nodes [label="nodes\nSHA-256(0x01 || left || right)\nmerkle_root()\ninclusion_proof(seq)\nconsistency_proof(old, new)", fontsize=10];
     checkpoint [label="Checkpoint\n{tree_size, root}\n+ D2 note:\nexport-checkpoint-note", fontsize=10];
-    d2_note [label="D2 C2SP note\n(checkpoint.note)\nem-dash U+2014 sig lines\nquorum 2-of-3 distinct ops\nsplit-view fails closed", fontsize=10];
+    d2_note [label="D2 C2SP note\n(checkpoint.note)\nem-dash U+2014 sig lines\n0x04 Ed25519 (64B) / 0x06 ML-DSA-44 (2432B)\nquorum 2-of-3 distinct ops", fontsize=10];
   }
 
   subgraph cluster_close {
@@ -51,8 +51,9 @@ digraph ReceiptEvidenceChain {
     color="#f57f17";
     fontsize=13;
 
-    tsa_anchor [label="TsaAnchor\nTSA RFC 3161\nverify_tsa_token_rfc3161\n5-point check", fontsize=10];
+    tsa_anchor [label="TsaAnchor\nTSA RFC 3161 (fail-closed)\nverify_attached_token\nPOST /v1/anchor + GET /status", fontsize=10];
     file_anchor [label="FileCheckpointAnchor\nappend_line_durably\nJSONL {treeSize, root}", fontsize=10];
+    landmark_sched [label="LandmarkScheduler\nperiodic MTC publish\nDoubleSigner + transparency.rs\nGET /v1/landmarks/status", fontsize=10];
   }
 
   subgraph cluster_validation {
@@ -79,6 +80,7 @@ digraph ReceiptEvidenceChain {
   checkpoint -> anchor_port [xlabel="publish"];
   anchor_port -> tsa_anchor [xlabel="impl"];
   anchor_port -> file_anchor [xlabel="impl"];
+  checkpoint -> landmark_sched [xlabel="interval"];
   recover -> receipt_0 [style=dotted, xlabel="verify on startup"];
   load -> recover [style=dotted, xlabel="bootstrap from"];
   recover_anchored -> checkpoint [style=dotted, xlabel="verify prefix against"];

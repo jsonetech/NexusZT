@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-4f114877.js";
+            window.path_to_searchindex_js = "searchindex-0462fa63.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f4a08095.js"></script>
@@ -208,6 +208,7 @@
 │   ├── nx-platform/       OS-specific E/I/A/K adapters (single platform crate)
 │   ├── nx-runtime/        probe_runtime_posture, reconcile_posture
 │   ├── nx-signer-service/ Custody service (IPC + ACL)
+│   ├── nexus-verify/ Pure offline verifier + D2 C2SP checkpoint notes
 │   └── ...
 ├── libs/nx-receipt-format/ Receipt schema (Posture, SessionEnd, ...)
 ├── xtask/                  Architecture gates + TCK runner
@@ -1046,7 +1047,8 @@ measurable in the harness and remain a manual capture (DESIGN.md §19.2).</p>
 <li><code>CheckpointV2</code> carries one <code>SignatureSlot</code> per algorithm, and its signing message excludes the signatures, so adding a slot never invalidates an existing one</li>
 <li><code>VerifyPolicy { version, trusted_algs, min_signatures }</code> is data (TOML/JSON), not code: the 2035 migration is a configuration change</li>
 <li><code>verify_with_mode</code> is pure: <code>Observe</code> accepts and records what <code>Enforce</code> would decide, and a test guarantees the shadow never disagrees with the enforced verdict</li>
-<li>ML-DSA-65 signing lives in <code>nexus-crypto::ml_dsa</code>; the gateway <code>DoubleSigner</code> puts the Ed25519 and ML-DSA-65 slots on a checkpoint</li>
+<li>ML-DSA-65 signing lives in <code>nexus-crypto::ml_dsa</code>; the gateway <code>DoubleSigner</code> puts the Ed25519 and ML-DSA-65 slots on checkpoints and (when configured via <code>NEXUS_ZT_ED25519_SEED</code> / <code>NEXUS_ZT_ML_DSA_SEED</code>, fail-closed at startup) on <code>SignedReceipt.signature_slots</code></li>
+<li>In the pure WASM-compatible verifier (<code>nexus-verify</code>), <code>CHECK_RECEIPT_SIGNATURE</code> stays <code>Ok</code> when Ed25519 verifies strictly, and an additive <code>pq_signature</code> check reports <code>NotChecked</code> (<code>MlDsaUnavailable</code>) when an ML-DSA slot is present</li>
 </ul>
 <h2 id="anchor-observability"><a class="header" href="#anchor-observability">Anchor Observability</a></h2>
 <p><code>anchor_pending_total</code> (counter, registered in the gateway’s Prometheus registry) counts anchor publications that failed closed because no TSA produced a valid token. Any increase means checkpoints are not reaching the witness, so the attestation has dropped to operator-only. Recommended alert:</p>
@@ -1069,8 +1071,64 @@ measurable in the harness and remain a manual capture (DESIGN.md §19.2).</p>
 <li><strong>Revocation</strong>: a fresh CRL when the token carries one, and OCSP responses parsed and checked (responder signature against the issuer or an issuer-authorized certificate, <code>CertID</code> issuer hashes, serial match, freshness at <code>genTime</code>). Without revocation evidence the result is <code>NotChecked</code>, never <code>Good</code>.</li>
 </ul>
 <h2 id="external-evidence-bundle"><a class="header" href="#external-evidence-bundle">External Evidence Bundle</a></h2>
-<p><code>scripts/anchor/make-bundle.sh</code> writes a self-contained evidence bundle: one receipt, its Merkle inclusion proof, the checkpoint (<code>tree_size</code>, root and leaf index), the root bytes, an RFC 3161 token over the root, the trusted roots and the signer certificate. <code>scripts/anchor/verify-bundle.sh</code> needs nothing but <code>openssl</code>, <code>sha256sum</code> and <code>xxd</code> - no repository and no private key: it recomputes the leaf from the receipt, walks the proof (RFC 9162 §2.1.3) back to the checkpoint root without the other receipts, and then verifies the token covers that root. A tampered receipt, proof or root fails with the same divergence <code>recover_chains_anchored</code> reports as a <code>ChainFork</code>.</p>
-<p>S8 (the public verifier screen) verifies the same bundle <strong>locally in the browser</strong> with <code>ui/wasm/nexus_verify_wasm.wasm</code>, built from <code>crates/nexus-verify-wasm</code> around the pure <code>nexus-verify</code> crate: no account and no POST of the bundle (the only request is the static GET of the WASM module). Key directories and selective-redaction descriptors travel in the same bundle JSON, and the seven-check Verdict JSON is byte-identical to the Rust library and CLI across the 38 conformance vectors. If the module cannot be loaded, S8 fails closed with a written message instead of falling back to a server call.</p>
+<p><code>scripts/anchor/make-bundle.sh</code> writes a self-contained evidence bundle: one receipt, its Merkle inclusion proof, the checkpoint (<code>tree_size</code>, root and leaf index), the root bytes, an RFC 3161 token over the root, the trusted roots and the signer certificate, plus optionally a D2 C2SP checkpoint note (<code>checkpoint.note</code>) and witness keys (<code>witness-keys/*.hex</code>). <code>scripts/anchor/verify-bundle.sh</code> needs nothing but <code>openssl</code>, <code>sha256sum</code> and <code>xxd</code> - no repository and no private key: it recomputes the leaf from the receipt, walks the proof (RFC 9162 §2.1.3) back to the checkpoint root without the other receipts, verifies the TSA token covers that root, and then verifies the D2 checkpoint note if present: opaque origin <code>nexus-zt.log/&lt;hex&gt;</code>, canonical body lines, blank separator, em-dash U+2014 signature lines, <code>key_id = SHA-256(name||0x0A||type||pubkey)[:4]</code>, signature types 0x01 (log) / 0x04 (Ed25519 cosignature) / 0x06 (ML-DSA-44 cosignature), per-log checkpoint key (<code>LogVkey</code>) distinct from the receipt key, legacy <code>nexus-zt.tlog/v1/</code> reader (parses, not witnessed), and 2-of-3 distinct-operator witness quorum with split-view detection that fails closed. A tampered receipt, proof or root fails with the same divergence <code>recover_chains_anchored</code> reports as a <code>ChainFork</code>.</p>
+<p>S8 (the public verifier screen) verifies the same bundle <strong>locally in the browser</strong> with <code>ui/wasm/nexus_verify_wasm.wasm</code>, built from <code>crates/nexus-verify-wasm</code> around the pure <code>nexus-verify</code> crate: no account and no POST of the bundle (the only request is the static GET of the WASM module). Key directories and selective-redaction descriptors travel in the same bundle JSON, and the seven-check Verdict JSON is byte-identical to the Rust library and CLI across the conformance vectors. If the module cannot be loaded, S8 fails closed with a written message instead of falling back to a server call.</p>
+<h2 id="d2-c2sp-checkpoint-notes-checkpointnote"><a class="header" href="#d2-c2sp-checkpoint-notes-checkpointnote">D2 C2SP Checkpoint Notes (<code>checkpoint.note</code>)</a></h2>
+<p>A D2 checkpoint note is a human-readable, offline-verifiable text file that binds a checkpoint root to a witness quorum. It implements BLUEPRINT v3.0 sections 2 and 8. The pure module lives in <code>crates/nexus-verify/src/checkpoint_note.rs</code> (27 lib tests + 8 quorum tests); the gateway adapter lives in <code>crates/nexus-gateway/src/anchor/checkpoint_note.rs</code>.</p>
+<h3 id="format"><a class="header" href="#format">Format</a></h3>
+<pre><code>nexus-zt.log/&lt;64 hex&gt;
+&lt;tree_size&gt;
+&lt;root_b64&gt;
+
+— &lt;origin&gt; &lt;base64(68 bytes)&gt;
+— &lt;witness_id&gt; &lt;base64(64 bytes)&gt;
+</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Element</th><th>Specification</th></tr>
+</thead>
+<tbody>
+<tr><td>Origin</td><td><code>nexus-zt.log/</code> + exactly 64 lowercase hex characters (<code>[0-9a-f]</code>). Distinct from the receipt signing key.</td></tr>
+<tr><td>Body line 2</td><td><code>tree_size</code> — decimal u64, no leading zeros except <code>0</code>.</td></tr>
+<tr><td>Body line 3</td><td><code>root_b64</code> — RFC 4648 base64 with <code>=</code> padding, decodes to 32 raw bytes. Must match <code>root.bin</code> byte for byte.</td></tr>
+<tr><td>Separator</td><td>One blank line before any signature lines. Required when at least one signature follows.</td></tr>
+<tr><td>Signature line</td><td><code>— &lt;witness_id&gt; &lt;base64_payload&gt;</code>, prefix is em-dash U+2014 + ASCII space.</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="signature-payload-classification-by-decoded-length"><a class="header" href="#signature-payload-classification-by-decoded-length">Signature payload classification (by decoded length)</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Length</th><th>Type</th><th>Structure</th><th>Verified offline?</th></tr>
+</thead>
+<tbody>
+<tr><td>68 bytes</td><td>0x01 Log signature</td><td>`key_id[0:4]</td><td></td></tr>
+<tr><td>64 bytes</td><td>0x04 Ed25519 cosignature</td><td><code>signature[0:64]</code> (pure)</td><td>Yes — against the canonical body with <code>witness-keys/&lt;witness_id&gt;.hex</code></td></tr>
+<tr><td>2432 bytes</td><td>0x06 ML-DSA-44 cosignature (FIPS 204)</td><td>`key_id[0:4]</td><td></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="key_id-derivation"><a class="header" href="#key_id-derivation">key_id derivation</a></h3>
+<pre><code>key_id = SHA-256(name || 0x0A || type || public_key)[0:4]
+</code></pre>
+<ul>
+<li><code>name</code>: ASCII <code>witness_id</code> or <code>origin</code>.</li>
+<li><code>0x0A</code>: literal newline byte separator.</li>
+<li><code>type</code>: <code>0x01</code> (log), <code>0x04</code> (Ed25519 cosignature), <code>0x06</code> (ML-DSA-44 cosignature).</li>
+<li><code>public_key</code>: 32 bytes for Ed25519, 1312 bytes for ML-DSA-44.</li>
+</ul>
+<h3 id="quorum-rules"><a class="header" href="#quorum-rules">Quorum rules</a></h3>
+<ul>
+<li><code>cosignatures &gt;= 2</code>: at least 2 cosignatures present.</li>
+<li><code>verified &gt;= 2</code>: at least 2 cosignatures (<code>0x04</code> Ed25519 or verified <code>0x06</code> ML-DSA-44) verified cryptographically.</li>
+<li>Witness IDs must be distinct; duplicates count once.</li>
+<li>Log signatures (<code>0x01</code>) do not count toward <code>verified</code>; unverified <code>0x06</code> slots report <code>MlDsa44Unavailable</code> when no ML-DSA-44 verifier is attached.</li>
+<li>Split-view detection: if any verified cosignature binds to a canonical body different from the note’s declared body, the check fails closed.</li>
+</ul>
+<h3 id="legacy-format"><a class="header" href="#legacy-format">Legacy format</a></h3>
+<p><code>nexus-zt.tlog/v1/&lt;log_id&gt;</code> parses but is <strong>not witnessed</strong> (<code>LegacyNotWitnessed</code>). Legacy lines use <code>-- </code> prefix and bare 64-byte signatures, no blank separator.</p>
 <h2 id="see-also-8"><a class="header" href="#see-also-8">See Also</a></h2>
 <ul>
 <li><a href="#receipt-evidence-chain">Evidence Chain</a></li>
