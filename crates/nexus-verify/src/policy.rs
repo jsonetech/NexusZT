@@ -231,6 +231,7 @@ impl Policy {
                 witness_id: witness.name.clone(),
                 operator_id: witness.operator.clone(),
                 public_key: key,
+                ml_dsa44_public_key: None,
             });
         }
         Ok(WitnessDirectory { witnesses })

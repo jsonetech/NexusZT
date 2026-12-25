@@ -1,60 +1,175 @@
-//! Offline C2SP-style checkpoint note and witness quorum verification (F5).
+//! Offline C2SP-compatible checkpoint note and witness quorum verification (F5/D2).
 //!
 //! BLUEPRINT v3.0 §2 replaces a custom witness protocol with C2SP
 //! `tlog-checkpoint` / `tlog-cosignature`, and §8 requires a 2-of-3 witness
 //! quorum verifiable offline (no witness call, no operator state).
 //!
-//! # Note format (`nexus-zt.tlog/v1`)
+//! # D2 note format (the canonical format)
 //!
-//! The canonical note body is three newline-terminated lines:
+//! The canonical body is three newline-terminated lines:
 //!
 //! ```text
-//! nexus-zt.tlog/v1/<log_id>\n
+//! nexus-zt.log/<opaque-log-id>\n
 //! <tree_size>\n
 //! <base64(32-byte root)>\n
 //! ```
 //!
-//! `origin` is `nexus-zt.tlog/v1/` followed by `log_id` (ASCII letters,
-//! digits, `-`, `_`, `.`, `/`, no whitespace or control characters). The
-//! version is carried in the origin so a future format change is explicit.
-//! `tree_size` is a decimal `u64` without leading zeros. The root is standard
-//! base64 of exactly 32 bytes (44 characters with `=` padding).
+//! The origin is opaque and stable: `nexus-zt.log/` followed by a lowercase hex
+//! id that does not reveal the tenant/client name. [`opaque_log_id`] derives
+//! such an id deterministically from a public log name, and
+//! [`NoteBody::new_opaque_from_log`] uses it. A hand-written id must be hex and
+//! 16..=64 characters long (`validate_opaque_log_id`).
 //!
-//! A witness cosignature is Ed25519 over the exact UTF-8 bytes of that body
-//! (C2SP `tlog-cosignature`: signing the canonical note ties `tree_size`,
-//! `root` and `origin` together and closes the H11 unsigned-size gap).
-//! A signed note appends one line per witness:
+//! A blank line separates the body from the signature lines. Every signature
+//! line starts with U+2014 EM DASH + space (`— `), never `-- `:
 //!
 //! ```text
-//! -- <witness_id> <base64(64-byte Ed25519 signature)>\n
+//! — <origin> <base64(id_clave[4] ‖ firma[64])>
+//! — <witness_id> <base64(id_clave[4] ‖ hora[8] ‖ firma[64])>
 //! ```
 //!
-//! The signature line carries the witness name, not its public key; the
-//! verifier supplies a [`WitnessDirectory`] that maps each `witness_id` to its
-//! public key and operator identity. Distinct-operator quorum means **2 valid
-//! cosignatures from distinct `operator_id`s AND distinct `witness_id`s AND
-//! distinct public keys** over the same body. Conflicting valid cosignatures
-//! for the same `(origin, tree_size)` are a split view and are rejected even
-//! when a quorum exists on one side.
+//! * The log signature (type `0x01`) is Ed25519 over the body text with its
+//!   trailing newline. Its payload is `key_id[4] ‖ signature[64]`.
+//! * An Ed25519 cosignature (type `0x04`) signs
+//!   `cosignature/v1\ntime <seconds>\n` plus the canonical body text. Its
+//!   payload is `key_id[4] ‖ timestamp[8] BE ‖ signature[64]`.
+//! * An ML-DSA-44 cosignature (type `0x06`) uses its own structure:
+//!   `key_id[4] ‖ timestamp[8] BE ‖ signature[114]`. The 1312-byte public key
+//!   is not in the note; the verifier's witness directory supplies it.
+//!
+//! The key id is `SHA-256(name ‖ 0x0A ‖ type ‖ public_key)[:4]`, where `name`
+//! is the origin for the log line and the witness id for a cosignature.
+//!
+//! # Legacy reader (`nexus-zt.tlog/v1/`)
+//!
+//! Notes published before D2 use the old origin and `-- ` signature lines with
+//! a bare 64-byte Ed25519 cosignature over the body. The parser still accepts
+//! them and [`CheckpointNote::is_legacy`] reports the fact. Such a note may
+//! carry valid signatures, but it is **not WITNESSED**: a legacy verdict is
+//! capped at `COHERENT`, never `ISSUER_TRUSTED`/`WITNESSED`. See
+//! [`QuorumFailure::LegacyNotWitnessed`] for the additive check.
 //!
 //! This module is pure: no clock, no filesystem, no network, no unsafe code.
+//! The `time` in a cosignature is a caller-provided value (or a trait), never a
+//! clock read inside this crate.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use nexus_acp::receipt::{decode_hex, encode_hex, verify_ed25519_signature};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use sha2::{Digest, Sha256};
 
 use crate::bundle::Bundle;
 use crate::verdict::{CheckResult, Verdict, VerifyCode};
 
-/// Version prefix of the checkpoint note's origin line.
-pub const ORIGIN_PREFIX: &str = "nexus-zt.tlog/v1/";
-/// Version of the note format.
-pub const NOTE_VERSION: u32 = 1;
+/// Origin prefix of a D2 note: opaque log id, no client name.
+pub const LOG_ORIGIN_PREFIX: &str = "nexus-zt.log/";
+/// Origin prefix of the pre-D2 legacy note format (reader only).
+pub const LEGACY_ORIGIN_PREFIX: &str = "nexus-zt.tlog/v1/";
+/// Legacy origin prefix, kept for readers of old notes and old callers.
+///
+/// New notes must use [`LOG_ORIGIN_PREFIX`]. This alias is the legacy prefix.
+pub const ORIGIN_PREFIX: &str = LEGACY_ORIGIN_PREFIX;
+/// Domain string prepended to a cosignature message (C2SP `tlog-cosignature`).
+pub const COSIGNATURE_DOMAIN: &str = "cosignature/v1";
+/// Version of the D2 note format.
+pub const NOTE_VERSION: u32 = 2;
 /// Default witness quorum required by BLUEPRINT v3.0 §8 (2 of 3).
 pub const DEFAULT_QUORUM: usize = 2;
 /// Check id of the appended offline witness-quorum check.
 pub const CHECK_WITNESS_QUORUM: &str = "witness_quorum";
+/// Domain separation salt for [`opaque_log_id`].
+const OPAQUE_LOG_ID_SALT: &[u8] = b"nexus-zt.opaque-log-id\0";
+
+/// Signature type carried in a note line (C2SP `tlog-checkpoint` type byte).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum SignatureType {
+    /// Log signature over the body text with its trailing newline.
+    Log = 0x01,
+    /// Ed25519 cosignature over `cosignature/v1\ntime <t>\n` + body.
+    Ed25519Cosignature = 0x04,
+    /// ML-DSA-44 cosignature (own structure).
+    MlDsa44Cosignature = 0x06,
+}
+
+impl SignatureType {
+    /// The raw type byte.
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        self as u8
+    }
+
+    /// Looks a type up by its raw byte.
+    #[must_use]
+    pub const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0x01 => Some(Self::Log),
+            0x04 => Some(Self::Ed25519Cosignature),
+            0x06 => Some(Self::MlDsa44Cosignature),
+            _ => None,
+        }
+    }
+
+    /// Human-readable algorithm name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Log => "Ed25519-log",
+            Self::Ed25519Cosignature => "Ed25519-cosignature",
+            Self::MlDsa44Cosignature => "ML-DSA-44-cosignature",
+        }
+    }
+}
+
+/// `SHA-256(name ‖ 0x0A ‖ type ‖ public_key)[:4]`.
+///
+/// This is the `id_clave` embedded in every note line. The public key is the
+/// 32-byte Ed25519 key or the 1312-byte ML-DSA-44 key, matching `type`.
+#[must_use]
+pub fn key_id(name: &str, signature_type: SignatureType, public_key: &[u8]) -> [u8; 4] {
+    let mut hasher = Sha256::new();
+    hasher.update(name.as_bytes());
+    hasher.update([0x0A]);
+    hasher.update([signature_type.code()]);
+    hasher.update(public_key);
+    let digest = hasher.finalize();
+    let mut id = [0u8; 4];
+    id.copy_from_slice(&digest[..4]);
+    id
+}
+
+/// Derives the opaque log id for a public log name: the first 16 bytes of
+/// `SHA-256(salt ‖ log_id)`, hex-encoded (32 characters).
+///
+/// The id is deterministic and stable for a log, and cannot reveal the log
+/// name. It is not a secret: it only hides the mapping from the origin.
+#[must_use]
+pub fn opaque_log_id(log_id: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(OPAQUE_LOG_ID_SALT);
+    hasher.update(log_id.as_bytes());
+    encode_hex(&hasher.finalize()[..16])
+}
+
+/// Validates an opaque log id: lowercase-or-uppercase hex, 16..=64 chars.
+///
+/// The hex-only alphabet cannot contain a tenant/client name, which is the D2
+/// requirement for the origin.
+///
+/// # Errors
+///
+/// Returns [`NoteError::Malformed`] when the id is empty, non-hex, or too short
+/// or too long.
+pub fn validate_opaque_log_id(log_id: &str) -> Result<(), NoteError> {
+    if !(16..=64).contains(&log_id.len()) || !log_id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(NoteError::Malformed(
+            "opaque log id must be 16..=64 hex characters and not reveal the client name"
+                .to_owned(),
+        ));
+    }
+    Ok(())
+}
 
 /// Why a note, directory or cosignature set was rejected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,9 +179,11 @@ pub enum QuorumFailure {
     Malformed,
     /// Two directory entries share a witness id, operator id or public key.
     DirectoryInvalid,
-    /// A signature names a witness not present in the directory.
+    /// A signature names a witness not present in the directory (ignored, not a
+    /// hard failure; see [`verify_cosignatures`]).
     UnknownWitness,
-    /// A signature does not verify over the canonical note body.
+    /// A signature does not verify over its canonical message, or its embedded
+    /// key id does not match the key.
     InvalidSignature,
     /// Fewer than `min_quorum` distinct operators cosigned the same body.
     InsufficientQuorum,
@@ -74,6 +191,11 @@ pub enum QuorumFailure {
     SplitView,
     /// The note's size or root differs from the checkpoint being verified.
     CheckpointMismatch,
+    /// The note uses the pre-D2 legacy origin and therefore is not WITNESSED.
+    LegacyNotWitnessed,
+    /// An ML-DSA-44 cosignature was presented without an ML-DSA-44 verifier or
+    /// without the witness's 1312-byte public key in the directory.
+    MlDsa44Unavailable,
 }
 
 impl QuorumFailure {
@@ -88,6 +210,8 @@ impl QuorumFailure {
             Self::InsufficientQuorum => "insufficient_quorum",
             Self::SplitView => "split_view",
             Self::CheckpointMismatch => "checkpoint_mismatch",
+            Self::LegacyNotWitnessed => "legacy_not_witnessed",
+            Self::MlDsa44Unavailable => "mldsa44_unavailable",
         }
     }
 }
@@ -95,19 +219,19 @@ impl QuorumFailure {
 /// Why a note or directory could not be parsed or used.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum NoteError {
-    /// The note text is not a valid `nexus-zt.tlog/v1` note.
+    /// The note text is not a valid D2 or legacy checkpoint note.
     #[error("checkpoint note is malformed: {0}")]
     Malformed(String),
     /// The witness directory is not valid (duplicate identity or key).
     #[error("witness directory is invalid: {0}")]
     DirectoryInvalid(String),
-    /// Hex, base64 or Ed25519 key/signature decoding failed.
+    /// Hex, base64 or key/signature decoding failed.
     #[error("checkpoint note crypto is invalid: {0}")]
     Crypto(String),
 }
 
 /// Strict standard base64 encoding (RFC 4648, with `=` padding), no new deps.
-fn b64_encode(bytes: &[u8]) -> String {
+pub fn b64_encode(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
@@ -131,7 +255,7 @@ fn b64_encode(bytes: &[u8]) -> String {
 }
 
 /// Strict standard base64 decoding: rejects non-canonical padding and bits.
-fn b64_decode(text: &str) -> Result<Vec<u8>, String> {
+pub fn b64_decode(text: &str) -> Result<Vec<u8>, String> {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let bytes = text.as_bytes();
     if !bytes.len().is_multiple_of(4) || text.is_empty() {
@@ -159,7 +283,6 @@ fn b64_decode(text: &str) -> Result<Vec<u8>, String> {
             | (values[1] as u32) << 12
             | (values[2] as u32) << 6
             | values[3] as u32;
-        out.push((n >> 16) as u8);
         let unused_mask = match pad {
             0 => 0,
             1 => 0x3,
@@ -169,6 +292,7 @@ fn b64_decode(text: &str) -> Result<Vec<u8>, String> {
         if n & unused_mask != 0 {
             return Err("non-canonical padding bits".to_owned());
         }
+        out.push((n >> 16) as u8);
         if pad < 2 {
             out.push((n >> 8) as u8);
         }
@@ -183,9 +307,9 @@ fn b64_decode(text: &str) -> Result<Vec<u8>, String> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteBody {
-    /// `nexus-zt.tlog/v1/<log_id>`.
+    /// `nexus-zt.log/<opaque-id>` for D2, or the legacy `nexus-zt.tlog/v1/...`.
     pub origin: String,
-    /// Identifier of the log the checkpoint commits to.
+    /// Opaque D2 log id, or the legacy log id.
     pub log_id: String,
     /// Number of leaves in the Merkle tree.
     pub tree_size: u64,
@@ -194,30 +318,73 @@ pub struct NoteBody {
 }
 
 impl NoteBody {
-    /// Builds a versioned body for `log_id`, rejecting unsafe origin characters.
+    /// Builds a D2 body from an already-opaque log id, rejecting unsafe ids.
     ///
     /// # Errors
     ///
-    /// Returns [`NoteError::Malformed`] when `log_id` is empty or contains
-    /// whitespace, control characters, or a newline.
-    pub fn new(log_id: &str, tree_size: u64, root: [u8; 32]) -> Result<Self, NoteError> {
-        if log_id.is_empty()
-            || !log_id
-                .bytes()
-                .all(|b| b.is_ascii_graphic() && b != b' ' && b != b'\n' && b != b'\r')
-        {
-            return Err(NoteError::Malformed(
-                "log_id must be non-empty ASCII without whitespace or control characters"
-                    .to_owned(),
-            ));
-        }
-        let origin = format!("{ORIGIN_PREFIX}{log_id}");
+    /// Returns [`NoteError::Malformed`] when `log_id` is not a valid opaque hex
+    /// id (see [`validate_opaque_log_id`]).
+    pub fn new_opaque(log_id: &str, tree_size: u64, root: [u8; 32]) -> Result<Self, NoteError> {
+        validate_opaque_log_id(log_id)?;
+        let origin = format!("{LOG_ORIGIN_PREFIX}{log_id}");
         Ok(Self {
             origin,
             log_id: log_id.to_owned(),
             tree_size,
             root,
         })
+    }
+
+    /// Builds a D2 body, deriving the opaque log id from `log_id` with
+    /// [`opaque_log_id`]. The origin never contains `log_id` itself.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NoteError::Malformed`] only if the derived id is invalid (it
+    /// always is valid for non-empty input, but the call is total).
+    pub fn new_opaque_from_log(
+        log_id: &str,
+        tree_size: u64,
+        root: [u8; 32],
+    ) -> Result<Self, NoteError> {
+        if log_id.is_empty() {
+            return Err(NoteError::Malformed(
+                "log id must be non-empty to derive an opaque origin".to_owned(),
+            ));
+        }
+        Self::new_opaque(&opaque_log_id(log_id), tree_size, root)
+    }
+
+    /// Builds a legacy `nexus-zt.tlog/v1/<log_id>` body (reader/compat only).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NoteError::Malformed`] when `log_id` is empty or contains
+    /// whitespace or control characters.
+    pub fn new_legacy(log_id: &str, tree_size: u64, root: [u8; 32]) -> Result<Self, NoteError> {
+        if log_id.is_empty()
+            || !log_id
+                .bytes()
+                .all(|b| b.is_ascii_graphic() && b != b' ' && b != b'\n' && b != b'\r')
+        {
+            return Err(NoteError::Malformed(
+                "legacy log_id must be non-empty ASCII without whitespace or control characters"
+                    .to_owned(),
+            ));
+        }
+        let origin = format!("{LEGACY_ORIGIN_PREFIX}{log_id}");
+        Ok(Self {
+            origin,
+            log_id: log_id.to_owned(),
+            tree_size,
+            root,
+        })
+    }
+
+    /// True when this body uses the pre-D2 legacy origin.
+    #[must_use]
+    pub fn is_legacy(&self) -> bool {
+        self.origin.starts_with(LEGACY_ORIGIN_PREFIX)
     }
 
     /// The three canonical lines, each newline-terminated: the exact bytes a
@@ -232,11 +399,13 @@ impl NoteBody {
         )
     }
 
-    /// Parses the canonical body (three lines) of a note.
+    /// Parses the canonical body (three lines) of a D2 or legacy note.
     ///
     /// # Errors
     ///
-    /// Returns [`NoteError::Malformed`] for a wrong origin, size or root line.
+    /// Returns [`NoteError::Malformed`] for a wrong origin, opaque id, size or
+    /// root line. Legacy origins are accepted; use [`CheckpointNote::is_legacy`]
+    /// to detect them.
     pub fn parse_body(text: &str) -> Result<Self, NoteError> {
         let mut lines = text.split('\n');
         let origin = lines
@@ -248,52 +417,251 @@ impl NoteBody {
         let root_line = lines
             .next()
             .ok_or_else(|| NoteError::Malformed("missing root line".to_owned()))?;
-        let log_id = origin
-            .strip_prefix(ORIGIN_PREFIX)
-            .ok_or_else(|| NoteError::Malformed(format!("unsupported origin {origin:?}")))?;
-        let body = Self::new(log_id, 0, [0; 32])?;
-        if origin != body.origin {
-            return Err(NoteError::Malformed("origin is not canonical".to_owned()));
+        if let Some(log_id) = origin.strip_prefix(LOG_ORIGIN_PREFIX) {
+            validate_opaque_log_id(log_id)?;
+            let body = Self::new_opaque(log_id, 0, [0; 32])?;
+            if origin != body.origin {
+                return Err(NoteError::Malformed("origin is not canonical".to_owned()));
+            }
+            let mut body = body;
+            body.tree_size = parse_tree_size(size_line)?;
+            body.root = parse_root(root_line)?;
+            Ok(body)
+        } else if let Some(log_id) = origin.strip_prefix(LEGACY_ORIGIN_PREFIX) {
+            let body = Self::new_legacy(log_id, 0, [0; 32])?;
+            if origin != body.origin {
+                return Err(NoteError::Malformed("origin is not canonical".to_owned()));
+            }
+            let mut body = body;
+            body.tree_size = parse_tree_size(size_line)?;
+            body.root = parse_root(root_line)?;
+            Ok(body)
+        } else {
+            Err(NoteError::Malformed(format!(
+                "unsupported origin {origin:?} (expected {LOG_ORIGIN_PREFIX}<opaque-id> or the legacy {LEGACY_ORIGIN_PREFIX}<log-id>)"
+            )))
         }
-        if size_line.is_empty()
-            || size_line.len() > 1 && size_line.starts_with('0')
-            || !size_line.bytes().all(|b| b.is_ascii_digit())
-        {
-            return Err(NoteError::Malformed(format!(
-                "tree_size {size_line:?} is not a canonical decimal u64"
-            )));
-        }
-        let tree_size = size_line
-            .parse::<u64>()
-            .map_err(|_| NoteError::Malformed("tree_size overflows u64".to_owned()))?;
-        let decoded = b64_decode(root_line)
-            .map_err(|error| NoteError::Malformed(format!("root is not base64: {error}")))?;
-        let root: [u8; 32] = decoded
-            .try_into()
-            .map_err(|v: Vec<u8>| NoteError::Malformed(format!("root is {} bytes", v.len())))?;
-        Ok(Self {
-            origin: origin.to_owned(),
-            log_id: log_id.to_owned(),
-            tree_size,
-            root,
-        })
     }
 }
 
-/// One witness cosignature over a [`NoteBody`].
+fn parse_tree_size(line: &str) -> Result<u64, NoteError> {
+    if line.is_empty()
+        || (line.len() > 1 && line.starts_with('0'))
+        || !line.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Err(NoteError::Malformed(format!(
+            "tree_size {line:?} is not a canonical decimal u64"
+        )));
+    }
+    line.parse::<u64>()
+        .map_err(|_| NoteError::Malformed("tree_size overflows u64".to_owned()))
+}
+
+fn parse_root(line: &str) -> Result<[u8; 32], NoteError> {
+    let decoded = b64_decode(line)
+        .map_err(|error| NoteError::Malformed(format!("root is not base64: {error}")))?;
+    decoded
+        .try_into()
+        .map_err(|v: Vec<u8>| NoteError::Malformed(format!("root is {} bytes", v.len())))
+}
+
+/// The canonical cosignature message: C2SP `cosignature/v1` domain, the
+/// caller-provided Unix time in seconds, a newline, then the body text
+/// (including its trailing newline).
+#[must_use]
+pub fn cosignature_message(timestamp: u64, body: &NoteBody) -> String {
+    format!(
+        "{COSIGNATURE_DOMAIN}\ntime {timestamp}\n{}",
+        body.canonical_text()
+    )
+}
+
+/// 1312-byte ML-DSA-44 public key with hex serde support (serde has no
+/// array impls beyond 32 elements).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MlDsa44PublicKey(pub [u8; 1312]);
+
+impl Serialize for MlDsa44PublicKey {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        hex1312::serialize(&self.0, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for MlDsa44PublicKey {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        hex1312::deserialize(deserializer).map(MlDsa44PublicKey)
+    }
+}
+
+impl MlDsa44PublicKey {
+    /// The raw 1312-byte FIPS 204 public key.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8; 1312] {
+        &self.0
+    }
+}
+
+/// ML-DSA-44 cosignature (type `0x06`) payload: the 4-byte key id, the 8-byte
+/// big-endian cosignature time, and the 114-byte FIPS 204 signature.
+///
+/// The 1312-byte public key is not part of the note; the witness directory
+/// supplies it. The pure verifier cannot verify FIPS 204 without `aws-lc-rs`
+/// (which is deliberately absent to keep this crate WASM-compilable), so it
+/// needs an [`MlDsa44Verifier`]; see [`QuorumFailure::MlDsa44Unavailable`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MlDsa44Cosignature {
+    /// `SHA-256(name ‖ 0x0A ‖ 0x06 ‖ public_key)[:4]`.
+    #[serde(with = "hex4")]
+    pub key_id: [u8; 4],
+    /// Cosignature time in Unix seconds (8-byte big-endian in the note).
+    pub timestamp: u64,
+    /// 114-byte ML-DSA-44 signature (hex in JSON).
+    #[serde(with = "hex114")]
+    pub signature: [u8; 114],
+}
+
+/// A signature attached to a note, with its type-specific structure.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Cosignature {
+    /// Ed25519 cosignature (type `0x04`) with its embedded key id and time.
+    Ed25519 {
+        /// `SHA-256(name ‖ 0x0A ‖ 0x04 ‖ public_key)[:4]`.
+        #[serde(with = "hex4")]
+        key_id: [u8; 4],
+        /// Cosignature time in Unix seconds (8-byte big-endian in the note).
+        timestamp: u64,
+        /// 64-byte Ed25519 signature (hex in JSON).
+        #[serde(with = "hex64")]
+        signature: [u8; 64],
+    },
+    /// ML-DSA-44 cosignature (type `0x06`) with its own structure.
+    MlDsa44(MlDsa44Cosignature),
+    /// Pre-D2 cosignature: a bare 64-byte Ed25519 signature over the body,
+    /// with no key id and no timestamp (legacy `-- ` line).
+    LegacyEd25519 {
+        /// 64-byte Ed25519 signature (hex in JSON).
+        #[serde(with = "hex64")]
+        signature: [u8; 64],
+    },
+}
+
+impl Cosignature {
+    /// The signature type of this variant.
+    #[must_use]
+    pub fn signature_type(&self) -> SignatureType {
+        match self {
+            Self::Ed25519 { .. } | Self::LegacyEd25519 { .. } => SignatureType::Ed25519Cosignature,
+            Self::MlDsa44(_) => SignatureType::MlDsa44Cosignature,
+        }
+    }
+
+    /// The embedded key id, or all zeros for a legacy signature (which had none).
+    #[must_use]
+    pub fn key_id(&self) -> [u8; 4] {
+        match self {
+            Self::Ed25519 { key_id, .. } => *key_id,
+            Self::MlDsa44(cosignature) => cosignature.key_id,
+            Self::LegacyEd25519 { .. } => [0u8; 4],
+        }
+    }
+
+    /// The cosignature time, or zero for a legacy signature (which had none).
+    #[must_use]
+    pub fn timestamp(&self) -> u64 {
+        match self {
+            Self::Ed25519 { timestamp, .. } => *timestamp,
+            Self::MlDsa44(cosignature) => cosignature.timestamp,
+            Self::LegacyEd25519 { .. } => 0,
+        }
+    }
+}
+
+/// One witness signature attached to a [`NoteBody`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CosignatureEvidence {
-    /// Witness name as carried in the `-- <name> <base64>` line.
+    /// Witness name as carried in the `— <name> <payload>` line.
     pub witness_id: String,
     /// The exact canonical body this witness signed.
     pub body: NoteBody,
-    /// 64-byte Ed25519 signature over `body.canonical_text()` (hex in JSON).
-    #[serde(with = "hex64")]
-    pub signature: [u8; 64],
+    /// The typed signature (key id, time, algorithm-specific bytes).
+    pub signature: Cosignature,
 }
 
-/// Trust anchor for one witness: its identity, operator and public key.
+impl CosignatureEvidence {
+    /// Builds an Ed25519 cosignature (type `0x04`) and derives its key id from
+    /// `public_key`. The verifier still resolves the key through the witness
+    /// directory; this only computes the id embedded in the note line.
+    #[must_use]
+    pub fn ed25519(
+        witness_id: impl Into<String>,
+        body: NoteBody,
+        public_key: &[u8; 32],
+        timestamp: u64,
+        signature: [u8; 64],
+    ) -> Self {
+        let witness_id = witness_id.into();
+        let key_id = key_id(&witness_id, SignatureType::Ed25519Cosignature, public_key);
+        Self {
+            witness_id,
+            body,
+            signature: Cosignature::Ed25519 {
+                key_id,
+                timestamp,
+                signature,
+            },
+        }
+    }
+
+    /// Builds an ML-DSA-44 cosignature (type `0x06`) and derives its key id
+    /// from the 1312-byte public key.
+    #[must_use]
+    pub fn mldsa44(
+        witness_id: impl Into<String>,
+        body: NoteBody,
+        public_key: &[u8; 1312],
+        timestamp: u64,
+        signature: [u8; 114],
+    ) -> Self {
+        let witness_id = witness_id.into();
+        let key_id = key_id(&witness_id, SignatureType::MlDsa44Cosignature, public_key);
+        Self {
+            witness_id,
+            body,
+            signature: Cosignature::MlDsa44(MlDsa44Cosignature {
+                key_id,
+                timestamp,
+                signature,
+            }),
+        }
+    }
+
+    /// Builds a pre-D2 cosignature (bare 64-byte Ed25519 over the body) for
+    /// the legacy reader. The legacy line carried no key id or timestamp, so
+    /// none is stored; the verifier resolves the key through the directory.
+    #[must_use]
+    pub fn legacy_ed25519(
+        witness_id: impl Into<String>,
+        body: NoteBody,
+        signature: [u8; 64],
+    ) -> Self {
+        Self {
+            witness_id: witness_id.into(),
+            body,
+            signature: Cosignature::LegacyEd25519 { signature },
+        }
+    }
+
+    /// True when this is a pre-D2 signature.
+    #[must_use]
+    pub fn is_legacy(&self) -> bool {
+        matches!(self.signature, Cosignature::LegacyEd25519 { .. })
+    }
+}
+
+/// Trust anchor for one witness: its identity, operator and public key(s).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WitnessKey {
@@ -304,6 +672,49 @@ pub struct WitnessKey {
     /// 32-byte Ed25519 public key, lowercase hex in JSON.
     #[serde(with = "hex32")]
     pub public_key: [u8; 32],
+    /// Optional 1312-byte ML-DSA-44 public key for type `0x06` cosignatures.
+    /// Absent (or null in JSON) for Ed25519-only witnesses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ml_dsa44_public_key: Option<MlDsa44PublicKey>,
+}
+
+impl WitnessKey {
+    /// Builds an Ed25519-only witness key.
+    #[must_use]
+    pub fn new(
+        witness_id: impl Into<String>,
+        operator_id: impl Into<String>,
+        public_key: [u8; 32],
+    ) -> Self {
+        Self {
+            witness_id: witness_id.into(),
+            operator_id: operator_id.into(),
+            public_key,
+            ml_dsa44_public_key: None,
+        }
+    }
+
+    /// Builds a witness that also carries an ML-DSA-44 key for type `0x06`.
+    #[must_use]
+    pub fn with_ml_dsa44(
+        witness_id: impl Into<String>,
+        operator_id: impl Into<String>,
+        public_key: [u8; 32],
+        ml_dsa44_public_key: [u8; 1312],
+    ) -> Self {
+        Self {
+            witness_id: witness_id.into(),
+            operator_id: operator_id.into(),
+            public_key,
+            ml_dsa44_public_key: Some(MlDsa44PublicKey(ml_dsa44_public_key)),
+        }
+    }
+
+    /// The witness's ML-DSA-44 public key, when it carries one.
+    #[must_use]
+    pub fn ml_dsa44_key(&self) -> Option<&[u8; 1312]> {
+        self.ml_dsa44_public_key.as_ref().map(|key| key.as_bytes())
+    }
 }
 
 /// The verifier's offline directory of trusted witnesses.
@@ -320,11 +731,13 @@ impl WitnessDirectory {
     ///
     /// # Errors
     ///
-    /// Returns [`NoteError::DirectoryInvalid`] when two entries collide.
+    /// Returns [`NoteError::DirectoryInvalid`] when two entries collide or an
+    /// embedded ML-DSA-44 key is all zeros.
     pub fn validate(&self) -> Result<(), NoteError> {
         let mut ids = BTreeSet::new();
         let mut operators = BTreeSet::new();
-        let mut keys = BTreeSet::new();
+        let mut ed25519_keys = BTreeSet::new();
+        let mut ml_dsa44_keys = BTreeSet::new();
         for key in &self.witnesses {
             if key.witness_id.is_empty() || key.operator_id.is_empty() {
                 return Err(NoteError::DirectoryInvalid(
@@ -333,8 +746,20 @@ impl WitnessDirectory {
             }
             if key.public_key == [0u8; 32] {
                 return Err(NoteError::DirectoryInvalid(
-                    "a witness public key is all zeros".to_owned(),
+                    "a witness Ed25519 public key is all zeros".to_owned(),
                 ));
+            }
+            if let Some(ml_dsa44) = &key.ml_dsa44_public_key {
+                if ml_dsa44.as_bytes() == &[0u8; 1312] {
+                    return Err(NoteError::DirectoryInvalid(
+                        "a witness ML-DSA-44 public key is all zeros".to_owned(),
+                    ));
+                }
+                if !ml_dsa44_keys.insert(*ml_dsa44.as_bytes()) {
+                    return Err(NoteError::DirectoryInvalid(
+                        "two witnesses share an ML-DSA-44 public key".to_owned(),
+                    ));
+                }
             }
             if !ids.insert(key.witness_id.as_str()) {
                 return Err(NoteError::DirectoryInvalid(format!(
@@ -348,9 +773,9 @@ impl WitnessDirectory {
                     key.operator_id
                 )));
             }
-            if !keys.insert(key.public_key) {
+            if !ed25519_keys.insert(key.public_key) {
                 return Err(NoteError::DirectoryInvalid(
-                    "two witnesses share a public key".to_owned(),
+                    "two witnesses share an Ed25519 public key".to_owned(),
                 ));
             }
         }
@@ -364,94 +789,425 @@ impl WitnessDirectory {
             .iter()
             .find(|entry| entry.witness_id == witness_id)
     }
+
+    /// The ML-DSA-44 public key for a witness, when it carries one.
+    #[must_use]
+    pub fn ml_dsa44_key(&self, witness_id: &str) -> Option<&[u8; 1312]> {
+        self.get(witness_id)?.ml_dsa44_key()
+    }
 }
 
-/// A signed note: canonical body plus one cosignature line per witness.
+/// A log's checkpoint signing key, published alongside its notes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogVkey {
+    /// The origin the log key signs (`nexus-zt.log/<opaque-id>`).
+    pub origin: String,
+    /// `SHA-256(name ‖ 0x0A ‖ 0x01 ‖ public_key)[:4]`.
+    #[serde(with = "hex4")]
+    pub key_id: [u8; 4],
+    /// 32-byte Ed25519 log checkpoint public key, hex in JSON.
+    #[serde(with = "hex32")]
+    pub public_key: [u8; 32],
+}
+
+impl LogVkey {
+    /// Builds a log vkey for an exact origin.
+    #[must_use]
+    pub fn new(origin: impl Into<String>, public_key: [u8; 32]) -> Self {
+        let origin = origin.into();
+        let key_id = key_id(&origin, SignatureType::Log, &public_key);
+        Self {
+            origin,
+            key_id,
+            public_key,
+        }
+    }
+
+    /// Builds the vkey for a public log name, deriving the opaque origin.
+    #[must_use]
+    pub fn for_log(log_id: &str, public_key: [u8; 32]) -> Self {
+        Self::new(
+            format!("{LOG_ORIGIN_PREFIX}{}", opaque_log_id(log_id)),
+            public_key,
+        )
+    }
+
+    /// Verifies [`LogSignature::signature`] over `body` with this key.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NoteError::Malformed`] when the origin differs or the key id
+    /// does not match, and [`NoteError::Crypto`] when the signature is invalid.
+    pub fn verify_log_signature(
+        &self,
+        body: &NoteBody,
+        signature: &[u8; 64],
+    ) -> Result<(), NoteError> {
+        if body.origin != self.origin {
+            return Err(NoteError::Malformed(format!(
+                "the log signature origin {} is not the vkey origin {}",
+                body.origin, self.origin
+            )));
+        }
+        let expected = key_id(&self.origin, SignatureType::Log, &self.public_key);
+        if self.key_id != expected {
+            return Err(NoteError::Malformed(
+                "the log vkey key id does not match its public key".to_owned(),
+            ));
+        }
+        verify_ed25519_signature(
+            &self.public_key,
+            body.canonical_text().as_bytes(),
+            signature,
+        )
+        .map_err(|_| NoteError::Crypto("the log checkpoint signature is invalid".to_owned()))
+    }
+
+    /// Verifies the log signature carried by `note` over its body.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NoteError::Malformed`] when the note has no log signature or
+    /// the origin differs, and [`NoteError::Crypto`] when the signature is
+    /// invalid.
+    pub fn verify_note(&self, note: &CheckpointNote) -> Result<(), NoteError> {
+        let signature = note
+            .log_signature
+            .as_ref()
+            .ok_or_else(|| NoteError::Malformed("the note carries no log signature".to_owned()))?;
+        if signature.origin != self.origin {
+            return Err(NoteError::Malformed(format!(
+                "the log signature origin {} is not the vkey origin {}",
+                signature.origin, self.origin
+            )));
+        }
+        self.verify_log_signature(&note.body, &signature.signature)
+    }
+}
+
+/// The log's checkpoint signature over the body text with its trailing newline.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogSignature {
+    /// The origin this signature commits to.
+    pub origin: String,
+    /// `SHA-256(origin ‖ 0x0A ‖ 0x01 ‖ public_key)[:4]`.
+    #[serde(with = "hex4")]
+    pub key_id: [u8; 4],
+    /// 64-byte Ed25519 log signature (hex in JSON).
+    #[serde(with = "hex64")]
+    pub signature: [u8; 64],
+}
+
+impl LogSignature {
+    /// Builds a log signature from its parts (the caller must sign the body
+    /// text with the matching log key).
+    #[must_use]
+    pub fn new(origin: impl Into<String>, key_id: [u8; 4], signature: [u8; 64]) -> Self {
+        Self {
+            origin: origin.into(),
+            key_id,
+            signature,
+        }
+    }
+
+    /// Verifies this signature over `body` with `public_key`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NoteError::Malformed`] when the origin differs or the key id
+    /// does not match, and [`NoteError::Crypto`] when the signature is invalid.
+    pub fn verify(&self, body: &NoteBody, public_key: &[u8; 32]) -> Result<(), NoteError> {
+        if body.origin != self.origin {
+            return Err(NoteError::Malformed(format!(
+                "the signature origin {} is not the body origin {}",
+                self.origin, body.origin
+            )));
+        }
+        let expected = key_id(&self.origin, SignatureType::Log, public_key);
+        if self.key_id != expected {
+            return Err(NoteError::Malformed(
+                "the embedded log key id does not match the log public key".to_owned(),
+            ));
+        }
+        verify_ed25519_signature(
+            public_key,
+            body.canonical_text().as_bytes(),
+            &self.signature,
+        )
+        .map_err(|_| NoteError::Crypto("the log checkpoint signature is invalid".to_owned()))
+    }
+}
+
+/// A signed note: canonical body, optional log signature, and witness
+/// cosignatures.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckpointNote {
-    /// Version of the note format.
+    /// Version of the note format (2 for D2, 1 for legacy).
     pub version: u32,
     /// The canonical note body.
     pub body: NoteBody,
-    /// Cosignatures attached to this note.
+    /// The log's checkpoint signature (type `0x01`), when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log_signature: Option<LogSignature>,
+    /// Witness cosignatures attached to this note.
     #[serde(default)]
     pub cosignatures: Vec<CosignatureEvidence>,
 }
 
 impl CheckpointNote {
-    /// Builds a note over `body` with no cosignatures yet.
+    /// Builds an unsigned D2 note over `body` with no signatures yet.
     #[must_use]
     pub fn unsigned(body: NoteBody) -> Self {
         Self {
             version: NOTE_VERSION,
             body,
+            log_signature: None,
             cosignatures: Vec::new(),
         }
     }
 
-    /// The C2SP-style note text (body lines followed by `-- <name> <base64>`).
+    /// True when this note uses the pre-D2 legacy origin and/or bare `-- `
+    /// signatures.
+    #[must_use]
+    pub fn is_legacy(&self) -> bool {
+        self.body.is_legacy() || self.cosignatures.iter().any(CosignatureEvidence::is_legacy)
+    }
+
+    /// The D2 note text: body, a blank line, then the log signature (if any)
+    /// and one `— <name> <payload>` line per witness cosignature.
     #[must_use]
     pub fn to_note_text(&self) -> String {
         let mut text = self.body.canonical_text();
+        if self.log_signature.is_none() && self.cosignatures.is_empty() {
+            return text;
+        }
+        text.push('\n');
+        if let Some(log) = &self.log_signature {
+            let mut payload = Vec::with_capacity(4 + 64);
+            payload.extend_from_slice(&log.key_id);
+            payload.extend_from_slice(&log.signature);
+            text.push_str(&format!("— {} {}\n", log.origin, b64_encode(&payload)));
+        }
         for cosignature in &self.cosignatures {
+            let payload = match &cosignature.signature {
+                Cosignature::Ed25519 {
+                    key_id,
+                    timestamp,
+                    signature,
+                } => {
+                    let mut bytes = Vec::with_capacity(4 + 8 + 64);
+                    bytes.extend_from_slice(key_id);
+                    bytes.extend_from_slice(&timestamp.to_be_bytes());
+                    bytes.extend_from_slice(signature);
+                    bytes
+                }
+                Cosignature::MlDsa44(cosignature) => {
+                    let mut bytes = Vec::with_capacity(4 + 8 + 114);
+                    bytes.extend_from_slice(&cosignature.key_id);
+                    bytes.extend_from_slice(&cosignature.timestamp.to_be_bytes());
+                    bytes.extend_from_slice(&cosignature.signature);
+                    bytes
+                }
+                Cosignature::LegacyEd25519 { signature } => {
+                    // Legacy notes are serialized with the `-- ` prefix by
+                    // `to_legacy_note_text`; this branch is unreachable for a
+                    // well-formed new note.
+                    let mut bytes = Vec::with_capacity(64);
+                    bytes.extend_from_slice(signature);
+                    bytes
+                }
+            };
             text.push_str(&format!(
-                "-- {} {}\n",
+                "— {} {}\n",
                 cosignature.witness_id,
-                b64_encode(&cosignature.signature)
+                b64_encode(&payload)
             ));
         }
         text
     }
 
-    /// Parses a signed note text. Signatures are checked against `directory`
-    /// by [`verify_cosignatures`], not here (this only decodes the shape).
+    /// The legacy note text: body, then `-- <name> <base64(64)>` lines with no
+    /// blank line and no log signature.
+    #[must_use]
+    pub fn to_legacy_note_text(&self) -> String {
+        let mut text = self.body.canonical_text();
+        for cosignature in &self.cosignatures {
+            let Cosignature::LegacyEd25519 { signature } = &cosignature.signature else {
+                // A new-style signature cannot be rendered in the legacy line
+                // format; callers should build a legacy note explicitly.
+                continue;
+            };
+            text.push_str(&format!(
+                "-- {} {}\n",
+                cosignature.witness_id,
+                b64_encode(signature)
+            ));
+        }
+        text
+    }
+
+    /// Parses a signed note text (D2 or legacy).
+    ///
+    /// D2 notes require the blank line and U+2014 em-dash signature lines; the
+    /// log line, when present, must name the note origin. Legacy notes use
+    /// `-- ` lines and a bare 64-byte signature. Parsing does not verify
+    /// signatures against keys; use [`verify_cosignatures`] /
+    /// [`verify_note_quorum`] for that.
     ///
     /// # Errors
     ///
-    /// Returns [`NoteError::Malformed`] for a bad body, signature line or
-    /// base64 signature.
+    /// Returns [`NoteError::Malformed`] for a bad body, a missing separator, an
+    /// unexpected line prefix or an undecodable signature payload.
     pub fn from_note_text(text: &str) -> Result<Self, NoteError> {
-        let mut lines = text.split('\n');
-        let mut body_text = String::new();
-        for _ in 0..3 {
-            body_text.push_str(
-                lines
-                    .next()
-                    .ok_or_else(|| NoteError::Malformed("truncated note body".to_owned()))?,
-            );
-            body_text.push('\n');
+        let mut lines: Vec<&str> = text.split('\n').collect();
+        if lines.last() == Some(&"") {
+            lines.pop();
         }
+        if lines.len() < 3 {
+            return Err(NoteError::Malformed("truncated note body".to_owned()));
+        }
+        let body_text = lines[..3].join("\n") + "\n";
         let body = NoteBody::parse_body(&body_text)?;
-        let mut cosignatures = Vec::new();
-        for line in lines {
-            if line.is_empty() {
-                continue;
+        let rest = &lines[3..];
+        let new_format = !body.is_legacy();
+
+        // Locate the first signature line. D2 notes require a blank separator
+        // whenever at least one signature line follows.
+        let first_signature = rest.iter().position(|line| !line.is_empty());
+        let signature_start = match first_signature {
+            None => {
+                // Unsigned note: no separator and no lines.
+                return Ok(Self {
+                    version: NOTE_VERSION,
+                    body,
+                    log_signature: None,
+                    cosignatures: Vec::new(),
+                });
             }
-            let rest = line
-                .strip_prefix("-- ")
-                .ok_or_else(|| NoteError::Malformed(format!("unexpected note line {line:?}")))?;
-            let (witness_id, encoded) = rest
-                .split_once(' ')
-                .ok_or_else(|| NoteError::Malformed("signature line lacks a space".to_owned()))?;
-            if witness_id.is_empty() || witness_id.contains(char::is_whitespace) {
+            Some(index) => index,
+        };
+        if new_format {
+            if signature_start == 0 || !rest[signature_start - 1].is_empty() {
+                return Err(NoteError::Malformed(
+                    "a D2 note requires a blank line before the signature lines".to_owned(),
+                ));
+            }
+        } else if signature_start > 0 && rest[signature_start - 1].is_empty() {
+            return Err(NoteError::Malformed(
+                "a legacy note must not contain a blank separator line".to_owned(),
+            ));
+        }
+
+        let mut log_signature = None;
+        let mut cosignatures = Vec::new();
+        for line in rest[signature_start..].iter() {
+            if line.is_empty() {
+                return Err(NoteError::Malformed(
+                    "unexpected blank line in the signature section".to_owned(),
+                ));
+            }
+            let payload_part = if new_format {
+                let stripped = line.strip_prefix('\u{2014}').ok_or_else(|| {
+                    NoteError::Malformed(format!("invalid D2 signature line {line:?}"))
+                })?;
+                stripped.strip_prefix(' ').ok_or_else(|| {
+                    NoteError::Malformed("D2 signature line lacks a space".to_owned())
+                })?
+            } else {
+                line.strip_prefix("-- ").ok_or_else(|| {
+                    NoteError::Malformed(format!("invalid legacy signature line {line:?}"))
+                })?
+            };
+            let (witness_id, payload) = payload_part.split_once(' ').ok_or_else(|| {
+                NoteError::Malformed("signature line lacks a name or payload".to_owned())
+            })?;
+            if witness_id.is_empty() || witness_id.chars().any(char::is_whitespace) {
                 return Err(NoteError::Malformed("invalid witness name".to_owned()));
             }
-            let bytes = b64_decode(encoded).map_err(|error| {
-                NoteError::Malformed(format!("witness signature is not base64: {error}"))
+            let payload = b64_decode(payload).map_err(|error| {
+                NoteError::Malformed(format!("signature payload is not base64: {error}"))
             })?;
-            let signature: [u8; 64] = bytes.try_into().map_err(|v: Vec<u8>| {
-                NoteError::Malformed(format!("witness signature is {} bytes", v.len()))
-            })?;
+
+            if new_format {
+                if payload.len() == 68 {
+                    // Log signature: key_id[4] ‖ signature[64].
+                    if witness_id != body.origin {
+                        return Err(NoteError::Malformed(
+                            "the log signature line must name the note origin".to_owned(),
+                        ));
+                    }
+                    let mut key_id = [0u8; 4];
+                    key_id.copy_from_slice(&payload[..4]);
+                    let mut signature = [0u8; 64];
+                    signature.copy_from_slice(&payload[4..]);
+                    log_signature = Some(LogSignature::new(body.origin.clone(), key_id, signature));
+                    continue;
+                }
+                if payload.len() == 76 {
+                    // Ed25519 cosignature: key_id[4] ‖ time[8] BE ‖ signature[64].
+                    let mut key_id = [0u8; 4];
+                    key_id.copy_from_slice(&payload[..4]);
+                    let timestamp = u64::from_be_bytes(payload[4..12].try_into().expect("8 bytes"));
+                    let mut signature = [0u8; 64];
+                    signature.copy_from_slice(&payload[12..]);
+                    cosignatures.push(CosignatureEvidence {
+                        witness_id: witness_id.to_owned(),
+                        body: body.clone(),
+                        signature: Cosignature::Ed25519 {
+                            key_id,
+                            timestamp,
+                            signature,
+                        },
+                    });
+                    continue;
+                }
+                if payload.len() == 126 {
+                    // ML-DSA-44 cosignature: key_id[4] ‖ time[8] BE ‖ signature[114].
+                    let mut key_id = [0u8; 4];
+                    key_id.copy_from_slice(&payload[..4]);
+                    let timestamp = u64::from_be_bytes(payload[4..12].try_into().expect("8 bytes"));
+                    let mut signature = [0u8; 114];
+                    signature.copy_from_slice(&payload[12..]);
+                    cosignatures.push(CosignatureEvidence {
+                        witness_id: witness_id.to_owned(),
+                        body: body.clone(),
+                        signature: Cosignature::MlDsa44(MlDsa44Cosignature {
+                            key_id,
+                            timestamp,
+                            signature,
+                        }),
+                    });
+                    continue;
+                }
+                return Err(NoteError::Malformed(format!(
+                    "signature payload for {witness_id:?} is {} bytes, expected 68, 76 or 126",
+                    payload.len()
+                )));
+            }
+
+            // Legacy: bare 64-byte Ed25519 signature over the body.
+            if payload.len() != 64 {
+                return Err(NoteError::Malformed(format!(
+                    "legacy signature payload for {witness_id:?} is {} bytes, expected 64",
+                    payload.len()
+                )));
+            }
+            let mut signature = [0u8; 64];
+            signature.copy_from_slice(&payload);
             cosignatures.push(CosignatureEvidence {
                 witness_id: witness_id.to_owned(),
                 body: body.clone(),
-                signature,
+                signature: Cosignature::LegacyEd25519 { signature },
             });
         }
+
         Ok(Self {
             version: NOTE_VERSION,
             body,
+            log_signature,
             cosignatures,
         })
     }
@@ -461,14 +1217,19 @@ impl CheckpointNote {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QuorumVerdict {
-    /// Whether the quorum conditions all hold.
+    /// Whether the quorum conditions all hold (signatures verified and enough
+    /// distinct operators; a legacy note can still have valid signatures).
     pub ok: bool,
-    /// Why it failed, or [`QuorumFailure::InsufficientQuorum`} when empty on success.
+    /// Why it failed, or `None` on success.
     pub failure: Option<QuorumFailure>,
     /// Distinct operators whose cosignature verified on the accepted body.
     pub operators: Vec<String>,
     /// Distinct witnesses whose cosignature verified on the accepted body.
     pub witnesses: Vec<String>,
+    /// True when every cosigned body is a pre-D2 legacy note.
+    pub legacy: bool,
+    /// False for a legacy note: it is never WITNESSED (max COHERENT).
+    pub witnessed: bool,
     /// Human-readable explanation, never a silent pass.
     pub detail: String,
 }
@@ -479,8 +1240,9 @@ type RootSigners = BTreeMap<[u8; 32], BTreeMap<String, String>>;
 ///
 /// Rules, in order:
 /// 1. `directory` must have distinct witness ids, operators and keys.
-/// 2. Every evidence signature must name a known witness and verify strictly
-///    (Ed25519 `verify_strict`) over its own `body.canonical_text()`.
+/// 2. A witness not in the directory is **ignored** (not counted), per the D2
+///    test vector; a witness in the directory whose signature or embedded key
+///    id is wrong is a hard failure.
 /// 3. Any two validly signed bodies with the same `(origin, tree_size)` but
 ///    different roots are a **split view**: fail closed, even if one root has a
 ///    quorum.
@@ -488,17 +1250,34 @@ type RootSigners = BTreeMap<[u8; 32], BTreeMap<String, String>>;
 ///    (and distinct witnesses/keys) must have signed. Duplicate cosignatures
 ///    from the same witness count once; two witnesses of the same operator
 ///    count once.
+/// 5. ML-DSA-44 signatures require an [`MlDsa44Verifier`]; without one the
+///    verdict is [`QuorumFailure::MlDsa44Unavailable`].
 #[must_use]
 pub fn verify_cosignatures(
     evidence: &[CosignatureEvidence],
     directory: &WitnessDirectory,
     min_quorum: usize,
 ) -> QuorumVerdict {
+    verify_cosignatures_with_mldsa(evidence, directory, min_quorum, None)
+}
+
+/// Like [`verify_cosignatures`], with an optional ML-DSA-44 verifier (the
+/// native gateway supplies one backed by `aws-lc-rs`; the pure WASM verifier
+/// passes `None`).
+#[must_use]
+pub fn verify_cosignatures_with_mldsa(
+    evidence: &[CosignatureEvidence],
+    directory: &WitnessDirectory,
+    min_quorum: usize,
+    mldsa: Option<&dyn MlDsa44Verifier>,
+) -> QuorumVerdict {
     let fail = |failure: QuorumFailure, detail: String| QuorumVerdict {
         ok: false,
         failure: Some(failure),
         operators: Vec::new(),
         witnesses: Vec::new(),
+        legacy: false,
+        witnessed: false,
         detail,
     };
     if let Err(error) = directory.validate() {
@@ -512,22 +1291,99 @@ pub fn verify_cosignatures(
     }
 
     // Group validly signed evidence by (origin, tree_size) -> root ->
-    // (witness_id -> operator_id).
+    // (witness_id -> operator_id). Unknown witnesses are ignored.
     let mut by_size: BTreeMap<(String, u64), RootSigners> = BTreeMap::new();
+    let mut ignored_unknown = 0usize;
     for item in evidence {
         let Some(key) = directory.get(&item.witness_id) else {
-            return fail(
-                QuorumFailure::UnknownWitness,
-                format!("unknown witness {}", item.witness_id),
-            );
+            ignored_unknown += 1;
+            continue;
         };
-        let message = item.body.canonical_text();
-        if verify_ed25519_signature(&key.public_key, message.as_bytes(), &item.signature).is_err() {
+        let verified = match &item.signature {
+            Cosignature::Ed25519 {
+                key_id: embedded_key_id,
+                timestamp,
+                signature,
+            } => {
+                let expected = key_id(
+                    &item.witness_id,
+                    SignatureType::Ed25519Cosignature,
+                    &key.public_key,
+                );
+                if *embedded_key_id != expected {
+                    return fail(
+                        QuorumFailure::InvalidSignature,
+                        format!(
+                            "witness {} embeds key id {}, expected {}",
+                            item.witness_id,
+                            encode_hex(embedded_key_id),
+                            encode_hex(&expected)
+                        ),
+                    );
+                }
+                let message = cosignature_message(*timestamp, &item.body);
+                verify_ed25519_signature(&key.public_key, message.as_bytes(), signature).is_ok()
+            }
+            Cosignature::MlDsa44(cosignature) => {
+                let Some(public_key) = key.ml_dsa44_key() else {
+                    return fail(
+                        QuorumFailure::MlDsa44Unavailable,
+                        format!(
+                            "witness {} has no ML-DSA-44 public key in the directory",
+                            item.witness_id
+                        ),
+                    );
+                };
+                let expected = key_id(
+                    &item.witness_id,
+                    SignatureType::MlDsa44Cosignature,
+                    public_key,
+                );
+                if cosignature.key_id != expected {
+                    return fail(
+                        QuorumFailure::InvalidSignature,
+                        format!(
+                            "witness {} embeds ML-DSA-44 key id {}, expected {}",
+                            item.witness_id,
+                            encode_hex(&cosignature.key_id),
+                            encode_hex(&expected)
+                        ),
+                    );
+                }
+                let Some(verifier) = mldsa else {
+                    return fail(
+                        QuorumFailure::MlDsa44Unavailable,
+                        format!(
+                            "witness {} cosigned with ML-DSA-44 but no ML-DSA-44 verifier was supplied",
+                            item.witness_id
+                        ),
+                    );
+                };
+                verifier.verify(
+                    &item.witness_id,
+                    &item.body,
+                    cosignature.timestamp,
+                    public_key,
+                    &cosignature.signature,
+                )
+            }
+            Cosignature::LegacyEd25519 { signature } => {
+                // The legacy line carried no key id or time; the message is the
+                // bare body text and the key id is not checked.
+                verify_ed25519_signature(
+                    &key.public_key,
+                    item.body.canonical_text().as_bytes(),
+                    signature,
+                )
+                .is_ok()
+            }
+        };
+        if !verified {
             return fail(
                 QuorumFailure::InvalidSignature,
                 format!(
-                    "witness {} did not sign the canonical note for tree_size {}",
-                    item.witness_id, item.body.tree_size
+                    "witness {} did not validly sign the checkpoint note",
+                    item.witness_id
                 ),
             );
         }
@@ -552,7 +1408,6 @@ pub fn verify_cosignatures(
         }
     }
 
-    // All sizes have a single root; find one with a distinct-operator quorum.
     for ((origin, size), roots) in &by_size {
         for (root, witnesses) in roots {
             let mut operators = BTreeSet::new();
@@ -563,29 +1418,64 @@ pub fn verify_cosignatures(
             }
             if operators.len() >= min_quorum {
                 let operators: Vec<String> = operators.into_iter().collect();
-                return QuorumVerdict {
-                    ok: true,
-                    failure: None,
-                    operators: operators.clone(),
-                    witnesses: witness_ids,
-                    detail: format!(
+                let legacy = evidence.iter().all(CosignatureEvidence::is_legacy);
+                let operator_count = operators.len();
+                let detail = if legacy {
+                    format!(
+                        "{operator_count} distinct operators ({}) cosigned the legacy note {origin} at tree_size {size}; legacy notes are not WITNESSED (max COHERENT)",
+                        operators.join(", ")
+                    )
+                } else if ignored_unknown > 0 {
+                    format!(
+                        "{} distinct operators ({}) cosigned {origin} at tree_size {size}, root {} ({} unknown witness signature(s) ignored)",
+                        operators.len(),
+                        operators.join(", "),
+                        encode_hex(root),
+                        ignored_unknown
+                    )
+                } else {
+                    format!(
                         "{} distinct operators ({}) cosigned {origin} at tree_size {size}, root {}",
                         operators.len(),
                         operators.join(", "),
                         encode_hex(root)
-                    ),
+                    )
+                };
+                return QuorumVerdict {
+                    ok: true,
+                    failure: None,
+                    operators,
+                    witnesses: witness_ids,
+                    legacy,
+                    witnessed: !legacy,
+                    detail,
                 };
             }
         }
     }
     fail(
         QuorumFailure::InsufficientQuorum,
-        format!("fewer than {min_quorum} distinct operators cosigned one checkpoint note"),
+        format!(
+            "fewer than {min_quorum} distinct operators cosigned one checkpoint note{}",
+            if ignored_unknown > 0 {
+                format!(
+                    " ({} unknown witness signature(s) ignored)",
+                    ignored_unknown
+                )
+            } else {
+                String::new()
+            }
+        ),
     )
 }
 
 /// Verifies a signed [`CheckpointNote`] offline, optionally binding it to the
-/// `(log_id, tree_size, root)` of a bundle's checkpoint.
+/// `(log_id, tree_size, root)` of a bundle's checkpoint and optionally checking
+/// the log signature with a [`LogVkey`].
+///
+/// A legacy note may have valid signatures, but the verdict reports
+/// `witnessed: false`; the additive check treats it as
+/// [`QuorumFailure::LegacyNotWitnessed`].
 #[must_use]
 pub fn verify_note_quorum(
     note: &CheckpointNote,
@@ -593,19 +1483,51 @@ pub fn verify_note_quorum(
     expected: Option<(&str, u64, &[u8; 32])>,
     min_quorum: usize,
 ) -> QuorumVerdict {
+    verify_note_quorum_full(note, directory, expected, min_quorum, None, None)
+}
+
+/// Like [`verify_note_quorum`], with an optional ML-DSA-44 verifier.
+#[must_use]
+pub fn verify_note_quorum_with_mldsa(
+    note: &CheckpointNote,
+    directory: &WitnessDirectory,
+    expected: Option<(&str, u64, &[u8; 32])>,
+    min_quorum: usize,
+    mldsa: Option<&dyn MlDsa44Verifier>,
+) -> QuorumVerdict {
+    verify_note_quorum_full(note, directory, expected, min_quorum, None, mldsa)
+}
+
+/// Full verification: witness quorum, optional log signature (`log_vkey`) and
+/// optional ML-DSA-44 verifier.
+#[must_use]
+pub fn verify_note_quorum_full(
+    note: &CheckpointNote,
+    directory: &WitnessDirectory,
+    expected: Option<(&str, u64, &[u8; 32])>,
+    min_quorum: usize,
+    log_vkey: Option<&LogVkey>,
+    mldsa: Option<&dyn MlDsa44Verifier>,
+) -> QuorumVerdict {
     if note.version != NOTE_VERSION {
-        return QuorumVerdict {
+        let verdict = QuorumVerdict {
             ok: false,
             failure: Some(QuorumFailure::Malformed),
             operators: Vec::new(),
             witnesses: Vec::new(),
+            legacy: false,
+            witnessed: false,
             detail: format!("unsupported checkpoint note version {}", note.version),
         };
+        return verdict;
     }
-    let mut verdict = verify_cosignatures(&note.cosignatures, directory, min_quorum);
+    let mut verdict =
+        verify_cosignatures_with_mldsa(&note.cosignatures, directory, min_quorum, mldsa);
     if !verdict.ok {
         return verdict;
     }
+    verdict.legacy = note.is_legacy();
+    verdict.witnessed = !verdict.legacy;
     if let Some((log_id, tree_size, root)) = expected {
         if note.body.log_id != log_id || note.body.tree_size != tree_size || &note.body.root != root
         {
@@ -620,7 +1542,29 @@ pub fn verify_note_quorum(
             );
             verdict.operators.clear();
             verdict.witnesses.clear();
+            verdict.witnessed = false;
+            return verdict;
         }
+    }
+    if let Some(vkey) = log_vkey {
+        if let Some(signature) = &note.log_signature {
+            if let Err(error) = vkey.verify_log_signature(&note.body, &signature.signature) {
+                verdict.ok = false;
+                verdict.failure = Some(QuorumFailure::InvalidSignature);
+                verdict.detail = format!("the log checkpoint signature is invalid: {error}");
+                verdict.operators.clear();
+                verdict.witnesses.clear();
+                verdict.witnessed = false;
+                return verdict;
+            }
+        }
+    }
+    if verdict.legacy {
+        verdict.detail = format!(
+            "LEGACY note: the {} signature(s) verify, but a pre-D2 note is not WITNESSED (max COHERENT). {}",
+            verdict.witnesses.len(),
+            verdict.detail
+        );
     }
     verdict
 }
@@ -629,6 +1573,10 @@ pub fn verify_note_quorum(
 /// [`crate::verify_bundle`] verdict, using cosignature evidence supplied with
 /// the bundle. Never alters the standard verdict so existing conformance
 /// vectors stay byte-identical.
+///
+/// A legacy note satisfies signature checks but fails this check with
+/// [`QuorumFailure::LegacyNotWitnessed`], so a legacy note is never reported
+/// as witnessed.
 #[must_use]
 pub fn verify_bundle_with_quorum(
     bundle: &Bundle,
@@ -636,23 +1584,52 @@ pub fn verify_bundle_with_quorum(
     evidence: &[CosignatureEvidence],
     min_quorum: usize,
 ) -> Verdict {
+    verify_bundle_with_quorum_and_mldsa(bundle, directory, evidence, min_quorum, None)
+}
+
+/// Like [`verify_bundle_with_quorum`], with an optional ML-DSA-44 verifier.
+#[must_use]
+pub fn verify_bundle_with_quorum_and_mldsa(
+    bundle: &Bundle,
+    directory: &WitnessDirectory,
+    evidence: &[CosignatureEvidence],
+    min_quorum: usize,
+    mldsa: Option<&dyn MlDsa44Verifier>,
+) -> Verdict {
     let mut verdict = crate::verify_bundle(bundle);
     let root = decode_hex(&bundle.root)
         .ok()
         .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok());
-    let mut quorum = match root {
+    let quorum = match root {
         Some(root) => {
-            let mut checked = verify_cosignatures(evidence, directory, min_quorum);
-            if checked.ok {
+            let checked = verify_cosignatures_with_mldsa(evidence, directory, min_quorum, mldsa);
+            if checked.ok && checked.legacy {
+                let mut checked = checked;
+                checked.ok = false;
+                checked.failure = Some(QuorumFailure::LegacyNotWitnessed);
+                checked.witnessed = false;
+                checked.operators.clear();
+                checked.witnesses.clear();
+                checked.detail = format!(
+                    "legacy checkpoint note: {} signature(s) verify, but a pre-D2 note is not WITNESSED (max COHERENT)",
+                    checked.witnesses.len()
+                );
+                checked
+            } else if checked.ok {
                 // The cosigned body must be the very checkpoint this bundle
-                // proves (same tree size and root), not another checkpoint.
-                let matches_bundle = evidence
-                    .iter()
-                    .any(|item| item.body.tree_size == bundle.tree_size && item.body.root == root)
-                    && by_size_agrees_with_bundle(evidence, bundle.tree_size, root);
+                // proves (same tree size, root and origin family), not another
+                // checkpoint.
+                let matches_bundle =
+                    evidence.iter().any(|item| {
+                        item.body.tree_size == bundle.tree_size
+                            && item.body.root == root
+                            && !item.body.is_legacy()
+                    }) && by_size_agrees_with_bundle(evidence, bundle.tree_size, root);
                 if !matches_bundle {
+                    let mut checked = checked;
                     checked.ok = false;
                     checked.failure = Some(QuorumFailure::CheckpointMismatch);
+                    checked.witnessed = false;
                     checked.operators.clear();
                     checked.witnesses.clear();
                     checked.detail = format!(
@@ -660,19 +1637,24 @@ pub fn verify_bundle_with_quorum(
                         bundle.tree_size,
                         encode_hex(&root)
                     );
+                    checked
+                } else {
+                    checked
                 }
+            } else {
+                checked
             }
-            checked
         }
         None => QuorumVerdict {
             ok: false,
             failure: Some(QuorumFailure::CheckpointMismatch),
             operators: Vec::new(),
             witnesses: Vec::new(),
+            legacy: false,
+            witnessed: false,
             detail: "the bundle checkpoint root is not readable".to_owned(),
         },
     };
-    let _ = &mut quorum;
 
     let check = if quorum.ok {
         CheckResult::ok(CHECK_WITNESS_QUORUM, quorum.detail.clone())
@@ -687,7 +1669,7 @@ pub fn verify_bundle_with_quorum(
     verdict.valid &= quorum.ok;
     if quorum.ok {
         verdict.proves.push(format!(
-            "At least {min_quorum} distinct witness operators cosigned the checkpoint note offline."
+            "At least {min_quorum} distinct witness operators cosigned the D2 checkpoint note offline."
         ));
     } else {
         verdict.does_not_prove.push(format!(
@@ -712,37 +1694,51 @@ fn by_size_agrees_with_bundle(
         .all(|item| item.body.root == root)
 }
 
-mod hex32 {
-    use serde::{de::Error as _, Deserialize, Deserializer, Serializer};
-
-    pub fn serialize<S: Serializer>(value: &[u8; 32], serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&nexus_acp::encode_hex(value))
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[u8; 32], D::Error> {
-        let text = String::deserialize(deserializer)?;
-        let bytes = nexus_acp::receipt::decode_hex(&text).map_err(D::Error::custom)?;
-        bytes
-            .try_into()
-            .map_err(|_| D::Error::custom("expected 32 bytes"))
-    }
+/// Verifies an ML-DSA-44 cosignature (type `0x06`).
+///
+/// The native gateway implements this with `aws-lc-rs` `ML_DSA_44`; the pure
+/// WASM-compatible verifier cannot (FIPS 204 needs `aws-lc-rs`), which is why
+/// the pure functions take an optional verifier and report
+/// [`QuorumFailure::MlDsa44Unavailable`] when one is required but absent.
+pub trait MlDsa44Verifier: Send + Sync {
+    /// Returns true when `signature` over `cosignature_message(timestamp, body)`
+    /// is valid for the witness's 1312-byte `public_key`.
+    fn verify(
+        &self,
+        witness_id: &str,
+        body: &NoteBody,
+        timestamp: u64,
+        public_key: &[u8; 1312],
+        signature: &[u8; 114],
+    ) -> bool;
 }
 
-mod hex64 {
-    use serde::{de::Error as _, Deserialize, Deserializer, Serializer};
+macro_rules! hex_bytes {
+    ($module:ident, $len:literal, $ty:ty) => {
+        mod $module {
+            use serde::{de::Error as _, Deserialize, Deserializer, Serializer};
 
-    pub fn serialize<S: Serializer>(value: &[u8; 64], serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&nexus_acp::encode_hex(value))
-    }
+            pub fn serialize<S: Serializer>(value: &$ty, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_str(&nexus_acp::encode_hex(value))
+            }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[u8; 64], D::Error> {
-        let text = String::deserialize(deserializer)?;
-        let bytes = nexus_acp::receipt::decode_hex(&text).map_err(D::Error::custom)?;
-        bytes
-            .try_into()
-            .map_err(|_| D::Error::custom("expected 64 bytes"))
-    }
+            pub fn deserialize<'de, D: Deserializer<'de>>(
+                deserializer: D,
+            ) -> Result<$ty, D::Error> {
+                let text = String::deserialize(deserializer)?;
+                let bytes = nexus_acp::receipt::decode_hex(&text).map_err(D::Error::custom)?;
+                <$ty>::try_from(bytes)
+                    .map_err(|_| D::Error::custom(concat!("expected ", $len, " bytes")))
+            }
+        }
+    };
 }
+
+hex_bytes!(hex32, 32, [u8; 32]);
+hex_bytes!(hex4, 4, [u8; 4]);
+hex_bytes!(hex64, 64, [u8; 64]);
+hex_bytes!(hex114, 114, [u8; 114]);
+hex_bytes!(hex1312, 1312, [u8; 1312]);
 
 #[cfg(test)]
 mod tests {
@@ -761,124 +1757,495 @@ mod tests {
         let witnesses = keys
             .iter()
             .enumerate()
-            .map(|(index, key)| WitnessKey {
-                witness_id: format!("w{}", index + 1),
-                operator_id: format!("operator-{}", index + 1),
-                public_key: key.verifying_key().to_bytes(),
+            .map(|(index, key)| {
+                WitnessKey::new(
+                    format!("w{}", index + 1),
+                    format!("operator-{}", index + 1),
+                    key.verifying_key().to_bytes(),
+                )
             })
             .collect();
         (WitnessDirectory { witnesses }, keys)
     }
 
-    fn sign(key: &SigningKey, body: &NoteBody) -> CosignatureEvidence {
-        CosignatureEvidence {
-            witness_id: String::new(),
-            body: body.clone(),
-            signature: key.sign(body.canonical_text().as_bytes()).to_bytes(),
-        }
+    fn signed_evidence(
+        witness: usize,
+        key: &SigningKey,
+        body: &NoteBody,
+        timestamp: u64,
+    ) -> CosignatureEvidence {
+        CosignatureEvidence::ed25519(
+            format!("w{witness}"),
+            body.clone(),
+            &key.verifying_key().to_bytes(),
+            timestamp,
+            key.sign(cosignature_message(timestamp, body).as_bytes())
+                .to_bytes(),
+        )
+    }
+
+    fn d2_body(log_id: &str, tree_size: u64, root: [u8; 32]) -> NoteBody {
+        NoteBody::new_opaque_from_log(log_id, tree_size, root).expect("d2 body")
     }
 
     #[test]
-    fn a_note_body_is_canonical_and_round_trips() {
-        let body = NoteBody::new("tenant-abc", 42, [0xab; 32]).expect("body");
-        let text = body.canonical_text();
+    fn a_d2_note_body_is_canonical_opaque_and_round_trips() {
+        let body = d2_body("tenant-abc", 42, [0xab; 32]);
         assert_eq!(
-            text,
-            format!(
-                "nexus-zt.tlog/v1/tenant-abc\n42\n{}\n",
-                b64_encode(&[0xab; 32])
-            )
+            body.origin,
+            format!("{LOG_ORIGIN_PREFIX}{}", opaque_log_id("tenant-abc"))
+        );
+        assert!(!body.origin.contains("tenant-abc"));
+        assert_eq!(
+            body.canonical_text(),
+            format!("{}\n42\n{}\n", body.origin, b64_encode(&[0xab; 32]))
         );
         assert_eq!(
-            b64_decode(&b64_encode(&[0xab; 32])).expect("b64 round trip"),
-            [0xab; 32]
+            NoteBody::parse_body(&body.canonical_text()).expect("parse"),
+            body
         );
-        assert_eq!(NoteBody::parse_body(&text).expect("parse"), body);
-        assert!(NoteBody::new("bad id", 1, [0; 32]).is_err());
-        assert!(NoteBody::parse_body("other/v1/a\n1\nAAAA\n").is_err());
-        assert!(NoteBody::parse_body("nexus-zt.tlog/v1/a\n01\nAAAA\n").is_err());
+        assert!(!body.is_legacy());
+        assert!(NoteBody::new_opaque("short", 1, [0; 32]).is_err());
+        assert!(NoteBody::new_opaque("zzzz", 1, [0; 32]).is_err());
+        assert_eq!(opaque_log_id("tenant-abc"), opaque_log_id("tenant-abc"));
+        assert_ne!(opaque_log_id("tenant-abc"), opaque_log_id("tenant-xyz"));
+        assert!(NoteBody::new_legacy("tenant-a", 1, [0; 32])
+            .expect("legacy")
+            .is_legacy());
     }
 
     #[test]
-    fn two_distinct_operators_verify_offline_from_note_text() {
+    fn two_distinct_operators_verify_offline_from_a_d2_note() {
         let (directory, keys) = directory();
-        let body = NoteBody::new("tenant-a", 7, [0x42; 32]).expect("body");
+        let body = d2_body("tenant-a", 7, [0x42; 32]);
         let mut note = CheckpointNote::unsigned(body.clone());
         for (index, key) in keys.iter().take(2).enumerate() {
-            let mut evidence = sign(key, &body);
-            evidence.witness_id = format!("w{}", index + 1);
+            let evidence = signed_evidence(index + 1, key, &body, 1_700_000_000 + index as u64);
             note.cosignatures.push(evidence);
         }
         let text = note.to_note_text();
+        assert!(
+            text.contains("\n\n— w1 "),
+            "missing em-dash separator:\n{text}"
+        );
+        assert!(!text.contains("\n-- "), "legacy prefix leaked");
         let parsed = CheckpointNote::from_note_text(&text).expect("parse signed note");
         assert_eq!(parsed, note);
+        assert!(!parsed.is_legacy());
         let verdict = verify_note_quorum(
             &parsed,
             &directory,
-            Some(("tenant-a", 7, &[0x42; 32])),
+            Some((body.log_id.as_str(), 7, &[0x42; 32])),
             DEFAULT_QUORUM,
         );
         assert!(verdict.ok, "{verdict:?}");
+        assert!(verdict.witnessed);
         assert_eq!(verdict.operators.len(), 2);
         assert_eq!(verdict.operators, vec!["operator-1", "operator-2"]);
     }
 
     #[test]
-    fn one_witness_or_one_operator_cannot_form_a_quorum() {
+    fn a_cosignature_covers_the_domain_and_timestamp() {
         let (directory, keys) = directory();
-        let body = NoteBody::new("tenant-a", 7, [0x42; 32]).expect("body");
-        let mut first = sign(&keys[0], &body);
-        first.witness_id = "w1".to_owned();
-        let verdict = verify_cosignatures(&[first.clone()], &directory, DEFAULT_QUORUM);
-        assert!(!verdict.ok);
-        assert_eq!(verdict.failure, Some(QuorumFailure::InsufficientQuorum));
+        let body = d2_body("tenant-a", 3, [0x42; 32]);
+        let mut note = CheckpointNote::unsigned(body.clone());
+        note.cosignatures
+            .push(signed_evidence(1, &keys[0], &body, 1_700_000_123));
+        note.cosignatures
+            .push(signed_evidence(2, &keys[1], &body, 1_700_000_124));
+        assert!(verify_note_quorum(&note, &directory, None, DEFAULT_QUORUM).ok);
 
-        // A valid directory forbids two witnesses sharing an operator, so a
-        // two-witness same-operator claim fails at the directory boundary.
-        let mut dir = directory.clone();
-        dir.witnesses[1].operator_id = dir.witnesses[0].operator_id.clone();
-        let mut second = sign(&keys[1], &body);
-        second.witness_id = "w2".to_owned();
-        let verdict = verify_cosignatures(&[first, second], &dir, DEFAULT_QUORUM);
+        // Re-signing the bare body instead of the cosignature message must fail.
+        let wrong = CosignatureEvidence::ed25519(
+            "w1",
+            body.clone(),
+            &keys[0].verifying_key().to_bytes(),
+            1_700_000_123,
+            keys[0].sign(body.canonical_text().as_bytes()).to_bytes(),
+        );
+        note.cosignatures[0] = wrong;
+        let verdict = verify_note_quorum(&note, &directory, None, DEFAULT_QUORUM);
         assert!(!verdict.ok);
-        assert_eq!(verdict.failure, Some(QuorumFailure::DirectoryInvalid));
+        assert_eq!(verdict.failure, Some(QuorumFailure::InvalidSignature));
+
+        // Changing the embedded timestamp without re-signing must fail too.
+        note.cosignatures[0] = signed_evidence(1, &keys[0], &body, 1_700_000_123);
+        if let Cosignature::Ed25519 { timestamp, .. } = &mut note.cosignatures[0].signature {
+            *timestamp = 1_700_000_125;
+        }
+        let verdict = verify_note_quorum(&note, &directory, None, DEFAULT_QUORUM);
+        assert!(!verdict.ok);
+        assert_eq!(verdict.failure, Some(QuorumFailure::InvalidSignature));
     }
 
     #[test]
-    fn split_view_is_detected_and_rejected() {
+    fn the_key_id_is_sha256_name_0a_type_pubkey_prefix4() {
         let (directory, keys) = directory();
-        let body_a = NoteBody::new("tenant-a", 7, [0x42; 32]).expect("body");
-        let body_b = NoteBody::new("tenant-a", 7, [0x99; 32]).expect("body");
-        let mut first = sign(&keys[0], &body_a);
+        let body = d2_body("tenant-a", 1, [1; 32]);
+        let evidence1 = signed_evidence(1, &keys[0], &body, 7);
+        let evidence2 = signed_evidence(2, &keys[1], &body, 8);
+        let expected1 = key_id(
+            "w1",
+            SignatureType::Ed25519Cosignature,
+            &keys[0].verifying_key().to_bytes(),
+        );
+        let expected2 = key_id(
+            "w2",
+            SignatureType::Ed25519Cosignature,
+            &keys[1].verifying_key().to_bytes(),
+        );
+        let mut hasher = Sha256::new();
+        hasher.update(b"w1");
+        hasher.update([0x0A]);
+        hasher.update([0x04]);
+        hasher.update(keys[0].verifying_key().to_bytes());
+        let digest = hasher.finalize();
+        let mut manual = [0u8; 4];
+        manual.copy_from_slice(&digest[..4]);
+        assert_eq!(expected1, manual);
+        assert_eq!(evidence1.signature.key_id(), expected1);
+        assert_eq!(evidence2.signature.key_id(), expected2);
+        let note = CheckpointNote {
+            version: NOTE_VERSION,
+            body: body.clone(),
+            log_signature: None,
+            cosignatures: vec![evidence1, evidence2],
+        };
+        let text = note.to_note_text();
+        let parsed = CheckpointNote::from_note_text(&text).expect("parse");
+        assert_eq!(parsed.cosignatures[0].signature.key_id(), expected1);
+        assert_eq!(parsed.cosignatures[1].signature.key_id(), expected2);
+        let verdict = verify_note_quorum(&parsed, &directory, None, DEFAULT_QUORUM);
+        assert!(verdict.ok, "{verdict:?}");
+    }
+
+    #[test]
+    fn a_tampered_known_signature_rejects_the_whole_note() {
+        let (directory, keys) = directory();
+        let body = d2_body("tenant-a", 7, [0x42; 32]);
+        let mut note = CheckpointNote::unsigned(body.clone());
+        note.cosignatures
+            .push(signed_evidence(1, &keys[0], &body, 100));
+        note.cosignatures
+            .push(signed_evidence(2, &keys[1], &body, 101));
+        let mut text = note.to_note_text();
+        // Alter one known witness's base64 payload byte.
+        let lines: Vec<String> = text.lines().map(str::to_owned).collect();
+        let mut tampered = lines.clone();
+        let line = &tampered[4];
+        let payload = line
+            .strip_prefix("— ")
+            .expect("em dash")
+            .split_once(' ')
+            .expect("name payload")
+            .1
+            .to_owned();
+        let mut bytes = b64_decode(&payload).expect("payload");
+        bytes[20] ^= 0x01;
+        let name = line
+            .strip_prefix("— ")
+            .expect("em dash")
+            .split_once(' ')
+            .expect("name")
+            .0;
+        tampered[4] = format!("— {name} {}", b64_encode(&bytes));
+        text = tampered.join("\n") + "\n";
+        let parsed = CheckpointNote::from_note_text(&text).expect("parse");
+        let verdict = verify_note_quorum(&parsed, &directory, None, DEFAULT_QUORUM);
+        assert!(!verdict.ok);
+        assert_eq!(verdict.failure, Some(QuorumFailure::InvalidSignature));
+    }
+
+    #[test]
+    fn an_unknown_witness_is_ignored_not_counted() {
+        let (directory, keys) = directory();
+        let body = d2_body("tenant-a", 7, [0x42; 32]);
+        let mut note = CheckpointNote::unsigned(body.clone());
+        note.cosignatures
+            .push(signed_evidence(1, &keys[0], &body, 100));
+        note.cosignatures
+            .push(signed_evidence(2, &keys[1], &body, 101));
+        let rogue = CosignatureEvidence::ed25519(
+            "rogue",
+            body.clone(),
+            &[0x55; 32],
+            102,
+            keys[2]
+                .sign(cosignature_message(102, &body).as_bytes())
+                .to_bytes(),
+        );
+        note.cosignatures.push(rogue);
+        let text = note.to_note_text();
+        let parsed = CheckpointNote::from_note_text(&text).expect("parse");
+        let verdict = verify_note_quorum(&parsed, &directory, None, DEFAULT_QUORUM);
+        assert!(verdict.ok, "{verdict:?}");
+        assert_eq!(verdict.operators.len(), 2);
+        assert!(verdict.detail.contains("ignored"));
+    }
+
+    #[test]
+    fn a_tampered_key_id_is_rejected() {
+        let (directory, keys) = directory();
+        let body = d2_body("tenant-a", 7, [0x42; 32]);
+        let mut note = CheckpointNote::unsigned(body.clone());
+        note.cosignatures
+            .push(signed_evidence(1, &keys[0], &body, 100));
+        note.cosignatures
+            .push(signed_evidence(2, &keys[1], &body, 101));
+        let mut text = note.to_note_text();
+        let lines: Vec<String> = text.lines().map(str::to_owned).collect();
+        let mut tampered = lines.clone();
+        let line = &tampered[4];
+        let (name, payload) = line
+            .strip_prefix("— ")
+            .expect("em dash")
+            .split_once(' ')
+            .expect("name payload");
+        let mut bytes = b64_decode(payload).expect("payload");
+        bytes[0] ^= 0x01;
+        tampered[4] = format!("— {name} {}", b64_encode(&bytes));
+        text = tampered.join("\n") + "\n";
+        let parsed = CheckpointNote::from_note_text(&text).expect("parse");
+        let verdict = verify_note_quorum(&parsed, &directory, None, DEFAULT_QUORUM);
+        assert!(!verdict.ok);
+        assert_eq!(verdict.failure, Some(QuorumFailure::InvalidSignature));
+    }
+
+    #[test]
+    fn a_split_view_is_detected_and_rejected() {
+        let (directory, keys) = directory();
+        let body_a = d2_body("tenant-a", 7, [0x42; 32]);
+        let body_b = d2_body("tenant-a", 7, [0x99; 32]);
+        let mut first = signed_evidence(1, &keys[0], &body_a, 100);
         first.witness_id = "w1".to_owned();
-        let mut second = sign(&keys[1], &body_b);
+        let mut second = signed_evidence(2, &keys[1], &body_b, 101);
         second.witness_id = "w2".to_owned();
-        let mut third = sign(&keys[2], &body_a);
-        third.witness_id = "w3".to_owned();
-        // Even with a valid 2-of-3 quorum on root A, root B at the same size
-        // means the log presented two histories: fail closed.
+        let third = signed_evidence(3, &keys[2], &body_a, 102);
         let verdict = verify_cosignatures(&[first, second, third], &directory, DEFAULT_QUORUM);
         assert!(!verdict.ok);
         assert_eq!(verdict.failure, Some(QuorumFailure::SplitView));
     }
 
     #[test]
-    fn tampered_signature_and_unknown_witness_are_rejected() {
+    fn a_legacy_note_parses_but_is_not_witnessed() {
         let (directory, keys) = directory();
-        let body = NoteBody::new("tenant-a", 3, [1; 32]).expect("body");
-        let mut first = sign(&keys[0], &body);
-        first.witness_id = "w1".to_owned();
-        let mut second = sign(&keys[1], &body);
-        second.witness_id = "w2".to_owned();
-        second.signature[0] ^= 0x01;
-        let verdict = verify_cosignatures(&[first.clone(), second], &directory, DEFAULT_QUORUM);
+        let body = NoteBody::new_legacy("tenant-a", 7, [0x42; 32]).expect("legacy body");
+        let mut note = CheckpointNote::unsigned(body.clone());
+        for (index, key) in keys.iter().take(2).enumerate() {
+            let mut evidence = CosignatureEvidence::legacy_ed25519(
+                format!("w{}", index + 1),
+                body.clone(),
+                key.sign(body.canonical_text().as_bytes()).to_bytes(),
+            );
+            evidence.witness_id = format!("w{}", index + 1);
+            note.cosignatures.push(evidence);
+        }
+        let text = note.to_legacy_note_text();
+        assert!(!text.contains("\n\n— "));
+        assert!(text.contains("\n-- w1 "));
+        let parsed = CheckpointNote::from_note_text(&text).expect("parse legacy");
+        assert!(parsed.is_legacy());
+        let verdict = verify_note_quorum(&parsed, &directory, None, DEFAULT_QUORUM);
+        assert!(verdict.ok, "legacy signatures can verify: {verdict:?}");
+        assert!(!verdict.witnessed, "a legacy note must not be WITNESSED");
+        assert!(verdict.legacy);
+
+        // The additive quorum check refuses to call a legacy note witnessed.
+        let corpus: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string("tests/vectors/conformance.json").expect("corpus"),
+        )
+        .expect("corpus JSON");
+        let vector = corpus["vectors"]
+            .as_array()
+            .expect("vectors")
+            .iter()
+            .find(|entry| entry["name"] == "valid_basic")
+            .expect("valid_basic");
+        let bundle: Bundle = serde_json::from_value(vector["bundle"].clone()).expect("bundle");
+        let root: [u8; 32] = nexus_acp::receipt::decode_hex(&bundle.root)
+            .expect("root hex")
+            .try_into()
+            .expect("root bytes");
+        let legacy_body =
+            NoteBody::new_legacy("tenant-a", bundle.tree_size, root).expect("legacy body");
+        let legacy_evidence: Vec<CosignatureEvidence> = keys
+            .iter()
+            .take(2)
+            .enumerate()
+            .map(|(index, key)| {
+                CosignatureEvidence::legacy_ed25519(
+                    format!("w{}", index + 1),
+                    legacy_body.clone(),
+                    key.sign(legacy_body.canonical_text().as_bytes()).to_bytes(),
+                )
+            })
+            .collect();
+        let verdict =
+            verify_bundle_with_quorum(&bundle, &directory, &legacy_evidence, DEFAULT_QUORUM);
+        assert!(!verdict.valid);
+        let check = verdict
+            .checks
+            .iter()
+            .find(|check| check.id == CHECK_WITNESS_QUORUM)
+            .expect("quorum check");
+        assert_eq!(check.status, crate::verdict::CheckStatus::Failed);
+        assert!(check.detail.contains("not WITNESSED"), "{check:?}");
+    }
+
+    #[test]
+    fn a_d2_note_requires_the_blank_separator_and_em_dash() {
+        let (_, keys) = directory();
+        let body = d2_body("tenant-a", 1, [0x42; 32]);
+        let note = CheckpointNote {
+            version: NOTE_VERSION,
+            body: body.clone(),
+            log_signature: None,
+            cosignatures: vec![signed_evidence(1, &keys[0], &body, 1)],
+        };
+        let text = note.to_note_text();
+        let no_blank = text.replacen("\n\n— ", "\n— ", 1);
+        assert!(CheckpointNote::from_note_text(&no_blank).is_err());
+        let dash_prefix = text.replacen("\n— ", "\n-- ", 1);
+        assert!(CheckpointNote::from_note_text(&dash_prefix).is_err());
+        // Legacy parser must not accept an em-dash line as a legacy note.
+        let legacy_body = NoteBody::new_legacy("tenant-a", 1, [0x42; 32]).expect("legacy body");
+        let legacy_text = CheckpointNote::unsigned(legacy_body.clone()).to_legacy_note_text();
+        assert!(CheckpointNote::from_note_text(&legacy_text).is_ok());
+        assert!(CheckpointNote::from_note_text(&legacy_text)
+            .expect("legacy")
+            .is_legacy());
+    }
+
+    #[test]
+    fn the_log_signature_is_verified_with_the_log_vkey() {
+        let log_key = SigningKey::from_bytes(&seed(42));
+        let log_public = log_key.verifying_key().to_bytes();
+        let body = d2_body("tenant-a", 5, [0x42; 32]);
+        let log_signature = LogSignature::new(
+            body.origin.clone(),
+            key_id(&body.origin, SignatureType::Log, &log_public),
+            log_key.sign(body.canonical_text().as_bytes()).to_bytes(),
+        );
+        let vkey = LogVkey::new(body.origin.clone(), log_public);
+        let mut note = CheckpointNote::unsigned(body.clone());
+        note.log_signature = Some(log_signature);
+        let text = note.to_note_text();
+        assert!(text.contains(&format!("— {} ", body.origin)));
+        let parsed = CheckpointNote::from_note_text(&text).expect("parse with log sig");
+        assert!(parsed.log_signature.is_some());
+        vkey.verify_note(&parsed).expect("log signature verifies");
+        assert!(LogVkey::for_log("tenant-a", log_public)
+            .verify_note(&parsed)
+            .is_ok());
+
+        // Tampering with the log signature rejects the note.
+        let original = parsed.log_signature.clone().expect("log");
+        let mut signature = original.signature;
+        signature[0] ^= 0x01;
+        let mut tampered = parsed.clone();
+        tampered.log_signature = Some(LogSignature {
+            origin: parsed.body.origin.clone(),
+            key_id: original.key_id,
+            signature,
+        });
+        assert!(vkey.verify_note(&tampered).is_err());
+    }
+
+    #[test]
+    fn ml_dsa44_cosignatures_need_a_verifier_and_a_directory_key() {
+        struct AcceptAll;
+        impl MlDsa44Verifier for AcceptAll {
+            fn verify(
+                &self,
+                _witness_id: &str,
+                _body: &NoteBody,
+                _timestamp: u64,
+                _public_key: &[u8; 1312],
+                _signature: &[u8; 114],
+            ) -> bool {
+                true
+            }
+        }
+
+        struct RejectAll;
+        impl MlDsa44Verifier for RejectAll {
+            fn verify(
+                &self,
+                _witness_id: &str,
+                _body: &NoteBody,
+                _timestamp: u64,
+                _public_key: &[u8; 1312],
+                _signature: &[u8; 114],
+            ) -> bool {
+                false
+            }
+        }
+
+        let (ed_directory, ed_keys) = directory();
+        let ml_dsa_key = [0x66u8; 1312];
+        let body = d2_body("tenant-a", 5, [0x42; 32]);
+        let witness = WitnessKey::with_ml_dsa44(
+            "w-mldsa",
+            "operator-mldsa",
+            ed_keys[2].verifying_key().to_bytes(),
+            ml_dsa_key,
+        );
+        let directory = WitnessDirectory {
+            witnesses: vec![
+                ed_directory.witnesses[0].clone(),
+                ed_directory.witnesses[1].clone(),
+                witness,
+            ],
+        };
+        let evidence = CosignatureEvidence::mldsa44(
+            "w-mldsa",
+            body.clone(),
+            &ml_dsa_key,
+            1_700_000_000,
+            [0x11u8; 114],
+        );
+        let note = CheckpointNote {
+            version: NOTE_VERSION,
+            body: body.clone(),
+            log_signature: None,
+            cosignatures: vec![
+                signed_evidence(1, &ed_keys[0], &body, 1_700_000_001),
+                signed_evidence(2, &ed_keys[1], &body, 1_700_000_002),
+                evidence,
+            ],
+        };
+        let text = note.to_note_text();
+        let parsed = CheckpointNote::from_note_text(&text).expect("parse mldsa line");
+        assert!(matches!(
+            parsed.cosignatures[2].signature,
+            Cosignature::MlDsa44(_)
+        ));
+
+        // Without a verifier: explicitly unavailable, not a silent pass.
+        let verdict = verify_note_quorum(&parsed, &directory, None, DEFAULT_QUORUM);
+        assert!(!verdict.ok);
+        assert_eq!(verdict.failure, Some(QuorumFailure::MlDsa44Unavailable));
+
+        // With a verifier that accepts: quorum is satisfied.
+        let verdict = verify_note_quorum_with_mldsa(
+            &parsed,
+            &directory,
+            None,
+            DEFAULT_QUORUM,
+            Some(&AcceptAll),
+        );
+        assert!(verdict.ok, "{verdict:?}");
+
+        // With a verifier that rejects: invalid signature.
+        let verdict = verify_note_quorum_with_mldsa(
+            &parsed,
+            &directory,
+            None,
+            DEFAULT_QUORUM,
+            Some(&RejectAll),
+        );
         assert!(!verdict.ok);
         assert_eq!(verdict.failure, Some(QuorumFailure::InvalidSignature));
-
-        let mut unknown = first.clone();
-        unknown.witness_id = "rogue".to_owned();
-        let verdict = verify_cosignatures(&[first, unknown], &directory, DEFAULT_QUORUM);
-        assert_eq!(verdict.failure, Some(QuorumFailure::UnknownWitness));
     }
 
     #[test]
@@ -894,13 +2261,12 @@ mod tests {
     #[test]
     fn a_note_for_a_different_checkpoint_is_rejected() {
         let (directory, keys) = directory();
-        let body = NoteBody::new("tenant-a", 7, [0x42; 32]).expect("body");
+        let body = d2_body("tenant-a", 7, [0x42; 32]);
         let mut note = CheckpointNote::unsigned(body.clone());
-        for (index, key) in keys.iter().take(2).enumerate() {
-            let mut evidence = sign(key, &body);
-            evidence.witness_id = format!("w{}", index + 1);
-            note.cosignatures.push(evidence);
-        }
+        note.cosignatures
+            .push(signed_evidence(1, &keys[0], &body, 100));
+        note.cosignatures
+            .push(signed_evidence(2, &keys[1], &body, 101));
         let verdict = verify_note_quorum(
             &note,
             &directory,

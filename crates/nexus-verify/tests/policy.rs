@@ -15,7 +15,7 @@ use nexus_acp::receipt::{
 use nexus_acp::spi::{ReceiptSigner, SignError, TurnCounters};
 use nexus_acp::Verdict as AcpVerdict;
 use nexus_verify::bundle::Bundle;
-use nexus_verify::checkpoint_note::{CosignatureEvidence, NoteBody};
+use nexus_verify::checkpoint_note::{cosignature_message, CosignatureEvidence, NoteBody};
 use nexus_verify::exit;
 use nexus_verify::policy::Policy;
 use nexus_verify::verdict::{
@@ -365,7 +365,7 @@ fn witness_quorum_is_independent_of_issuer_and_timestamp() {
         .expect("root hex")
         .try_into()
         .expect("32 bytes");
-    let body = NoteBody::new("d0-log", parsed.tree_size, root).expect("note body");
+    let body = NoteBody::new_opaque_from_log("d0-log", parsed.tree_size, root).expect("note body");
 
     let keys: Vec<SigningKey> = (1..=2u8)
         .map(|seed| SigningKey::from_bytes(&[seed; 32]))
@@ -373,10 +373,16 @@ fn witness_quorum_is_independent_of_issuer_and_timestamp() {
     let evidence: Vec<CosignatureEvidence> = keys
         .iter()
         .enumerate()
-        .map(|(index, key)| CosignatureEvidence {
-            witness_id: format!("w{}", index + 1),
-            body: body.clone(),
-            signature: key.sign(body.canonical_text().as_bytes()).to_bytes(),
+        .map(|(index, key)| {
+            let timestamp = 1_700_000_000 + index as u64;
+            CosignatureEvidence::ed25519(
+                format!("w{}", index + 1),
+                body.clone(),
+                &key.verifying_key().to_bytes(),
+                timestamp,
+                key.sign(cosignature_message(timestamp, &body).as_bytes())
+                    .to_bytes(),
+            )
         })
         .collect();
     let witnesses: Vec<Value> = keys

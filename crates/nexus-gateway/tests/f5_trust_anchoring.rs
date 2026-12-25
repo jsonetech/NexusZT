@@ -147,12 +147,18 @@ fn quorum_publisher_split_view_and_worm_delete_failure() {
     let lines: Vec<&str> = note.lines().collect();
     assert_eq!(
         lines.len(),
-        6,
-        "3 canonical body lines + 3 witness cosignatures"
+        8,
+        "3 body lines + blank + log signature + 3 witness cosignatures"
     );
-    assert_eq!(lines[0], "nexus-zt.tlog/v1/tenant-acme");
+    assert!(lines[0].starts_with("nexus-zt.log/"));
+    assert!(!lines[0].contains("tenant-acme"));
     assert_eq!(lines[1], "5");
-    assert!(lines[3..].iter().all(|line| line.starts_with("-- w-")));
+    assert!(lines[3].is_empty(), "blank separator");
+    assert!(lines[4].starts_with('\u{2014}'), "log signature line");
+    assert!(
+        lines[5..].iter().all(|line| line.starts_with('\u{2014}')),
+        "witness cosignatures start with em-dash"
+    );
     assert_eq!(export.tsa_token.as_deref(), Some(note.as_bytes()));
 
     // The note is written as an additive file in the bundle directory.
@@ -399,9 +405,9 @@ fn bash_verifier_checks_the_rust_checkpoint_note_offline() {
     let note = export.checkpoint_note.expect("note");
     let keys_dir = out.join("witness-keys");
     fs::create_dir_all(&keys_dir).expect("keys dir");
-    for line in note.lines().skip(3) {
+    for line in note.lines().skip(5) {
         let witness = line
-            .strip_prefix("-- ")
+            .strip_prefix("\u{2014} ")
             .expect("signature line")
             .split_once(' ')
             .expect("name and signature")
