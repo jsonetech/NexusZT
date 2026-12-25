@@ -157,6 +157,37 @@ export async function loadVerifyWasm(bytes = null) {
         exports.wasm_dealloc(ptr, encoded.length);
       }
     },
+
+    /** Verifies a bundle against a policy JSON and a D2 checkpoint note. */
+    verifyWithPolicyAndNote(bundleJson, policyJson, noteText) {
+      const bundle = new TextEncoder().encode(bundleJson);
+      const policy = new TextEncoder().encode(policyJson);
+      const note = new TextEncoder().encode(noteText);
+      const bundlePtr = exports.wasm_alloc(bundle.length);
+      const policyPtr = exports.wasm_alloc(policy.length);
+      const notePtr = exports.wasm_alloc(note.length);
+      try {
+        new Uint8Array(exports.memory.buffer, bundlePtr, bundle.length).set(bundle);
+        new Uint8Array(exports.memory.buffer, policyPtr, policy.length).set(policy);
+        new Uint8Array(exports.memory.buffer, notePtr, note.length).set(note);
+        const ok = exports.wasm_verify_with_policy_note_json(
+          bundlePtr,
+          bundle.length,
+          policyPtr,
+          policy.length,
+          notePtr,
+          note.length,
+        );
+        if (ok !== 1) return null;
+        const outPtr = exports.wasm_result_ptr();
+        const outLen = exports.wasm_result_len();
+        return new TextDecoder().decode(new Uint8Array(exports.memory.buffer, outPtr, outLen));
+      } finally {
+        exports.wasm_dealloc(bundlePtr, bundle.length);
+        exports.wasm_dealloc(policyPtr, policy.length);
+        exports.wasm_dealloc(notePtr, note.length);
+      }
+    },
   };
 }
 
@@ -240,6 +271,8 @@ export function createPublicVerifier(options = {}) {
   let lastBundle = null;
   let lastVerdict = null;
   let lastFileName = "";
+  let policyText = "";
+  let noteText = "";
   let destroyed = false;
   let verifierPromise = null;
 
@@ -284,18 +317,63 @@ export function createPublicVerifier(options = {}) {
     text("verify.privacy", "The bundle stays on your device: verification runs in a local WebAssembly module and nothing is sent to the gateway."),
   );
 
+  // Optional trust inputs: the verifier's policy and the D2 checkpoint note.
+  // When both are set, the bundle is verified with them (issuer and log keys
+  // from the policy, witness cosignatures from the note) instead of relying on
+  // the bundle-embedded keys alone.
+  const optionalHost = element(document, "div", "nx-verify__optional");
+  const policyRow = element(document, "label", "nx-verify__optional-label");
+  policyRow.append(
+    document.createTextNode(text("verify.policy_label", "Trust policy JSON (optional)")),
+  );
+  const policyInput = document.createElement("input");
+  policyInput.type = "file";
+  policyInput.accept = "application/json,.json";
+  policyInput.dataset.testid = "verify-policy";
+  policyRow.append(policyInput);
+  optionalHost.append(policyRow);
+  const noteRow = element(document, "label", "nx-verify__optional-label");
+  noteRow.append(
+    document.createTextNode(text("verify.note_label", "Checkpoint note (optional)")),
+  );
+  const noteInput = document.createElement("input");
+  noteInput.type = "file";
+  noteInput.accept = ".txt,.md,text/plain";
+  noteInput.dataset.testid = "verify-note";
+  noteRow.append(noteInput);
+  optionalHost.append(noteRow);
+
   const stateHost = element(document, "div", "nx-verify__state");
   const resultHost = element(document, "div", "nx-verify__result");
   const live = element(document, "p", "nx-verify__live nx-sr-only");
   live.setAttribute("aria-live", "polite");
 
-  root.append(brand, title, subtitle, dropZone, privacy, stateHost, resultHost, live);
+  root.append(brand, title, subtitle, dropZone, optionalHost, privacy, stateHost, resultHost, live);
 
   // ------------------------------------------------------------- the file
 
   fileInput.addEventListener("change", () => {
     const file = fileInput.files?.[0];
     if (file) void load(file);
+  });
+
+  /** Reads an optional file; empty text when there is none or it cannot be read. */
+  async function readOptional(file) {
+    if (!file) return "";
+    try {
+      return await readFile(file);
+    } catch {
+      return "";
+    }
+  }
+
+  policyInput.addEventListener("change", async () => {
+    policyText = await readOptional(policyInput.files?.[0]);
+    if (lastBundle) void verify(lastBundle);
+  });
+  noteInput.addEventListener("change", async () => {
+    noteText = await readOptional(noteInput.files?.[0]);
+    if (lastBundle) void verify(lastBundle);
   });
   dropZone.addEventListener("dragover", (event) => {
     event.preventDefault?.();
@@ -362,18 +440,26 @@ export function createPublicVerifier(options = {}) {
     let response;
     try {
       const jsonText = JSON.stringify(bundle);
+      const withEvidence = policyText !== "" && noteText !== "";
       let verdictJson;
       if (typeof options.localVerify === "function") {
         verdictJson = await options.localVerify(jsonText);
       } else {
         const verifier = await ensureVerifier();
-        verdictJson = verifier.verifyJson(jsonText);
+        verdictJson = withEvidence
+          ? verifier.verifyWithPolicyAndNote(jsonText, policyText, noteText)
+          : verifier.verifyJson(jsonText);
       }
       if (!verdictJson) {
         response = {
           ok: false,
-          code: "MALFORMED_BUNDLE",
-          detail: text("verify.malformed_bundle", "The file is not a JSON evidence bundle of the expected shape."),
+          code: withEvidence ? "MALFORMED_EVIDENCE" : "MALFORMED_BUNDLE",
+          detail: withEvidence
+            ? text(
+                "verify.malformed_evidence",
+                "The bundle, the trust policy or the checkpoint note is not valid JSON or a valid D2 note.",
+              )
+            : text("verify.malformed_bundle", "The file is not a JSON evidence bundle of the expected shape."),
           state: "error",
         };
       } else {

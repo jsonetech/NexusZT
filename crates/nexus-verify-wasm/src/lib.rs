@@ -18,7 +18,10 @@
 
 use std::cell::RefCell;
 
-use nexus_verify::{verify_bundle, Bundle};
+use nexus_verify::{
+    verify_bundle, verify_bundle_with_policy_and_cosignatures, Bundle, CheckpointNote,
+    CosignatureEvidence, Policy,
+};
 
 thread_local! {
     static RESULT_BUF: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
@@ -34,6 +37,61 @@ pub fn verify_bundle_json(input_json: &str) -> String {
     match Bundle::from_json(input_json) {
         Ok(bundle) => serde_json::to_string(&verify_bundle(&bundle)).unwrap_or_default(),
         Err(_) => String::new(),
+    }
+}
+
+/// Verifies a bundle against a verifier-chosen policy and a checkpoint note.
+///
+/// `policy_json` is a [`Policy`] document and `note_text` a D2 checkpoint note
+/// in the text format of [`CheckpointNote::from_note_text`]. The note must be
+/// the checkpoint the bundle is included in; when it carries a log signature,
+/// that signature is verified with the policy's log key for the note's origin.
+/// Returns the byte-identical `Verdict` JSON produced by the CLI, or an empty
+/// string when any input is malformed. ML-DSA-44 cosignatures report
+/// `MlDsa44Unavailable` because this build has no verifier, exactly as the CLI
+/// does without one.
+#[must_use]
+pub fn verify_bundle_with_policy_note_json(
+    bundle_json: &str,
+    policy_json: &str,
+    note_text: &str,
+) -> String {
+    let Ok(bundle) = Bundle::from_json(bundle_json) else {
+        return String::new();
+    };
+    let Ok(policy) = Policy::from_json(policy_json) else {
+        return String::new();
+    };
+    let Ok(note) = CheckpointNote::from_note_text(note_text) else {
+        return String::new();
+    };
+    let evidence: Vec<CosignatureEvidence> = note
+        .cosignatures
+        .iter()
+        .map(|cosignature| CosignatureEvidence {
+            witness_id: cosignature.witness_id.clone(),
+            body: cosignature.body.clone(),
+            signature: cosignature.signature.clone(),
+        })
+        .collect();
+    let log_vkey = note
+        .log_signature
+        .as_ref()
+        .and_then(|_| policy.log_for_origin(&note.body.origin))
+        .map(|log| log.to_log_vkey());
+    let log_signature = note.log_signature.clone();
+    match serde_json::to_string(&verify_bundle_with_policy_and_cosignatures(
+        &bundle,
+        &policy,
+        &evidence,
+        log_vkey.as_ref(),
+        log_signature.as_ref(),
+    )) {
+        Ok(json) => json,
+        Err(error) => {
+            eprintln!("nexus-verify-wasm: cannot serialize the verdict: {error}");
+            String::new()
+        }
     }
 }
 
@@ -84,6 +142,50 @@ pub unsafe extern "C" fn wasm_verify_bundle_json(ptr: *const u8, len: usize) -> 
     ok
 }
 
+/// Verifies a bundle, a policy and a checkpoint note from WASM linear memory.
+///
+/// Returns `1` and stores the verdict JSON in the result buffer, or `0` when
+/// any input is not valid UTF-8 or does not parse (the result buffer is then
+/// empty). The caller must free the three input buffers with
+/// [`wasm_dealloc`].
+///
+/// # Safety
+///
+/// `bundle_ptr`/`policy_ptr`/`note_ptr` must each point to `len` valid readable
+/// bytes in WASM linear memory, and each pointer must come from [`wasm_alloc`]
+/// with the same length (or otherwise remain valid for the call).
+#[no_mangle]
+pub unsafe extern "C" fn wasm_verify_with_policy_note_json(
+    bundle_ptr: *const u8,
+    bundle_len: usize,
+    policy_ptr: *const u8,
+    policy_len: usize,
+    note_ptr: *const u8,
+    note_len: usize,
+) -> i32 {
+    let clear = || RESULT_BUF.with(|cell| cell.borrow_mut().clear());
+    let bundle_slice = unsafe { std::slice::from_raw_parts(bundle_ptr, bundle_len) };
+    let policy_slice = unsafe { std::slice::from_raw_parts(policy_ptr, policy_len) };
+    let note_slice = unsafe { std::slice::from_raw_parts(note_ptr, note_len) };
+    let Ok(bundle_text) = std::str::from_utf8(bundle_slice) else {
+        clear();
+        return 0;
+    };
+    let Ok(policy_text) = std::str::from_utf8(policy_slice) else {
+        clear();
+        return 0;
+    };
+    let Ok(note_text) = std::str::from_utf8(note_slice) else {
+        clear();
+        return 0;
+    };
+    let bytes =
+        verify_bundle_with_policy_note_json(bundle_text, policy_text, note_text).into_bytes();
+    let ok = i32::from(!bytes.is_empty());
+    RESULT_BUF.with(|cell| *cell.borrow_mut() = bytes);
+    ok
+}
+
 /// Pointer to the latest Verdict JSON bytes produced by [`wasm_verify_bundle_json`].
 #[no_mangle]
 pub extern "C" fn wasm_result_ptr() -> *const u8 {
@@ -99,6 +201,118 @@ pub extern "C" fn wasm_result_len() -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn policy_and_note_path_reports_a_witness_quorum() {
+        use ed25519_dalek::{Signer as _, SigningKey};
+
+        let signing = |seed: u8| -> SigningKey {
+            let mut bytes = [0u8; 32];
+            bytes[0] = seed;
+            SigningKey::from_bytes(&bytes)
+        };
+        let key_a = signing(1);
+        let key_b = signing(2);
+        let log_key = signing(3);
+        let hex = |bytes: &[u8]| {
+            bytes
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>()
+        };
+
+        let root = [0x42u8; 32];
+        let body = nexus_verify::NoteBody::new_opaque_from_log("tenant-a", 7, root).expect("body");
+        let log_pub = log_key.verifying_key().to_bytes();
+        let log_key_id =
+            nexus_verify::key_id(&body.origin, nexus_verify::SignatureType::Log, &log_pub);
+        let log_signature = nexus_verify::LogSignature::new(
+            body.origin.clone(),
+            log_key_id,
+            log_key.sign(body.canonical_text().as_bytes()).to_bytes(),
+        );
+        let sign = |witness_id: &str, key: &SigningKey, timestamp: u64| {
+            let message = nexus_verify::cosignature_message(timestamp, &body);
+            let signature: [u8; 64] = key.sign(message.as_bytes()).to_bytes();
+            nexus_verify::CosignatureEvidence::ed25519(
+                witness_id,
+                body.clone(),
+                &key.verifying_key().to_bytes(),
+                timestamp,
+                signature,
+            )
+        };
+        let note = nexus_verify::CheckpointNote {
+            version: nexus_verify::NOTE_VERSION,
+            body: body.clone(),
+            log_signature: Some(log_signature),
+            cosignatures: vec![sign("w1", &key_a, 100), sign("w2", &key_b, 101)],
+        };
+        let note_text = note.to_note_text();
+
+        let policy = serde_json::json!({
+            "policyVersion": 1,
+            "witnesses": [
+                {"name": "w1", "operator": "org-a", "vkey": hex(&key_a.verifying_key().to_bytes())},
+                {"name": "w2", "operator": "org-b", "vkey": hex(&key_b.verifying_key().to_bytes())},
+                {"name": "w3", "operator": "org-c", "vkey": hex(&[7u8; 32])}
+            ],
+            "logs": [
+                {
+                    "origin": body.origin,
+                    "keyId": hex(&log_key_id),
+                    "publicKey": hex(&log_pub)
+                }
+            ],
+            "require": {"witnessQuorum": 2}
+        });
+        let bundle = serde_json::json!({
+            "receipt": {
+                "receipt": {"v": "1.2", "kind": "decision", "alg": "Ed25519", "seq": 0},
+                "payloadSha256": "00",
+                "signatureHex": "00",
+                "publicKeyHex": "00",
+                "kid": "00",
+                "alg": "Ed25519"
+            },
+            "leafIndex": 0,
+            "treeSize": 7,
+            "root": hex(&root),
+            "inclusionProof": []
+        });
+
+        let verdict = verify_bundle_with_policy_note_json(
+            &bundle.to_string(),
+            &policy.to_string(),
+            &note_text,
+        );
+        let verdict: serde_json::Value = serde_json::from_str(&verdict).expect("the verdict JSON");
+        assert_eq!(verdict["witnessed"], serde_json::json!(true));
+        assert!(
+            verdict["proves"]
+                .as_array()
+                .expect("proves")
+                .iter()
+                .any(|line| {
+                    line.as_str()
+                        .is_some_and(|text| text.contains("witness operators"))
+                }),
+            "the quorum proof is missing: {verdict}"
+        );
+    }
+
+    #[test]
+    fn policy_and_note_path_rejects_malformed_inputs() {
+        let bundle = r#"{"receipt":{},"leafIndex":0,"treeSize":1,"root":"00","inclusionProof":[]}"#;
+        assert_eq!(
+            verify_bundle_with_policy_note_json(bundle, "{}", "not a note"),
+            ""
+        );
+        assert_eq!(
+            verify_bundle_with_policy_note_json("not json", "{}", "not a note"),
+            ""
+        );
+    }
 
     #[test]
     fn abi_round_trips_a_bundle_and_rejects_malformed_input() {

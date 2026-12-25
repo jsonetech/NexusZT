@@ -26,6 +26,7 @@ const EXPORTS = verify
       wasm_alloc: "function",
       wasm_dealloc: "function",
       wasm_verify_bundle_json: "function",
+      wasm_verify_with_policy_note_json: "function",
       wasm_result_ptr: "function",
       wasm_result_len: "function",
     }
