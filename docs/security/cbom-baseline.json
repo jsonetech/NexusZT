@@ -64,6 +64,76 @@
     },
     {
       "type": "cryptographic-asset",
+      "name": "cms",
+      "version": "0.2.3",
+      "bom-ref": "pkg:cargo/cms@0.2.3",
+      "description": "CMS SignedData parsing (RFC 5652)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "crypto-bigint",
+      "version": "0.7.12",
+      "bom-ref": "pkg:cargo/crypto-bigint@0.7.12",
+      "description": "Big-integer arithmetic for public-key crypto",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "der",
+      "version": "0.7.10",
+      "bom-ref": "pkg:cargo/der@0.7.10",
+      "description": "DER ASN.1 encoding and decoding",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "der",
+      "version": "0.8.3",
+      "bom-ref": "pkg:cargo/der@0.8.3",
+      "description": "DER ASN.1 encoding and decoding",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "ecdsa",
+      "version": "0.17.1",
+      "bom-ref": "pkg:cargo/ecdsa@0.17.1",
+      "description": "ECDSA signature primitives",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
       "name": "ed25519-dalek",
       "version": "3.0.0",
       "bom-ref": "pkg:cargo/ed25519-dalek@3.0.0",
@@ -78,10 +148,122 @@
     },
     {
       "type": "cryptographic-asset",
+      "name": "elliptic-curve",
+      "version": "0.14.3",
+      "bom-ref": "pkg:cargo/elliptic-curve@0.14.3",
+      "description": "Elliptic-curve arithmetic and encoding",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
       "name": "gotatun",
       "version": "0.10.3",
       "bom-ref": "pkg:cargo/gotatun@0.10.3",
       "description": "WireGuard protocol",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "p256",
+      "version": "0.14.0",
+      "bom-ref": "pkg:cargo/p256@0.14.0",
+      "description": "ECDSA P-256 signatures",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "p384",
+      "version": "0.14.0",
+      "bom-ref": "pkg:cargo/p384@0.14.0",
+      "description": "ECDSA P-384 signatures",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "pem-rfc7468",
+      "version": "0.7.0",
+      "bom-ref": "pkg:cargo/pem-rfc7468@0.7.0",
+      "description": "PEM encoding support",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "pem-rfc7468",
+      "version": "1.0.0",
+      "bom-ref": "pkg:cargo/pem-rfc7468@1.0.0",
+      "description": "PEM encoding support",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "pkcs1",
+      "version": "0.8.0",
+      "bom-ref": "pkg:cargo/pkcs1@0.8.0",
+      "description": "PKCS#1 RSA key encoding",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "pkcs8",
+      "version": "0.11.0",
+      "bom-ref": "pkg:cargo/pkcs8@0.11.0",
+      "description": "PKCS#8 / SubjectPublicKeyInfo key decoding",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "rsa",
+      "version": "0.10.0",
+      "bom-ref": "pkg:cargo/rsa@0.10.0",
+      "description": "RSA public-key signatures (PKCS#1 v1.5 and PSS)",
       "cryptoProperties": {
         "assetType": "algorithm",
         "algorithmProperties": {
@@ -110,6 +292,20 @@
       "version": "0.23.49",
       "bom-ref": "pkg:cargo/rustls@0.23.49",
       "description": "TLS protocol implementation",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "sec1",
+      "version": "0.8.1",
+      "bom-ref": "pkg:cargo/sec1@0.8.1",
+      "description": "SEC1 elliptic-curve key encoding",
       "cryptoProperties": {
         "assetType": "algorithm",
         "algorithmProperties": {
@@ -152,6 +348,62 @@
       "version": "1.25.0",
       "bom-ref": "pkg:cargo/shadowsocks-rust@1.25.0",
       "description": "Shadowsocks AEAD protocol",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "signature",
+      "version": "3.0.0",
+      "bom-ref": "pkg:cargo/signature@3.0.0",
+      "description": "Signature verification traits",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "spki",
+      "version": "0.7.3",
+      "bom-ref": "pkg:cargo/spki@0.7.3",
+      "description": "SubjectPublicKeyInfo and AlgorithmIdentifier types",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "spki",
+      "version": "0.8.1",
+      "bom-ref": "pkg:cargo/spki@0.8.1",
+      "description": "SubjectPublicKeyInfo and AlgorithmIdentifier types",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "x509-cert",
+      "version": "0.2.5",
+      "bom-ref": "pkg:cargo/x509-cert@0.2.5",
+      "description": "X.509 certificate and extension parsing",
       "cryptoProperties": {
         "assetType": "algorithm",
         "algorithmProperties": {

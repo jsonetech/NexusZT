@@ -134,12 +134,12 @@ fn b64_encode(bytes: &[u8]) -> String {
 fn b64_decode(text: &str) -> Result<Vec<u8>, String> {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let bytes = text.as_bytes();
-    if bytes.len() % 4 != 0 || text.is_empty() {
+    if !bytes.len().is_multiple_of(4) || text.is_empty() {
         return Err("length is not a multiple of 4".to_owned());
     }
     let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
     let last = bytes.len() / 4 - 1;
-    for (index, chunk) in bytes.chunks_exact(4).enumerate() {
+    for (index, chunk) in bytes.as_chunks::<4>().0.iter().enumerate() {
         let mut values = [0u8; 4];
         for (position, byte) in chunk.iter().enumerate() {
             match ALPHABET.iter().position(|candidate| candidate == byte) {
@@ -207,7 +207,8 @@ impl NoteBody {
                 .all(|b| b.is_ascii_graphic() && b != b' ' && b != b'\n' && b != b'\r')
         {
             return Err(NoteError::Malformed(
-                "log_id must be non-empty ASCII without whitespace or control characters".to_owned(),
+                "log_id must be non-empty ASCII without whitespace or control characters"
+                    .to_owned(),
             ));
         }
         let origin = format!("{ORIGIN_PREFIX}{log_id}");
@@ -255,8 +256,7 @@ impl NoteBody {
             return Err(NoteError::Malformed("origin is not canonical".to_owned()));
         }
         if size_line.is_empty()
-            || size_line.len() > 1
-            && size_line.starts_with('0')
+            || size_line.len() > 1 && size_line.starts_with('0')
             || !size_line.bytes().all(|b| b.is_ascii_digit())
         {
             return Err(NoteError::Malformed(format!(
@@ -473,6 +473,8 @@ pub struct QuorumVerdict {
     pub detail: String,
 }
 
+type RootSigners = BTreeMap<[u8; 32], BTreeMap<String, String>>;
+
 /// Verifies a set of cosignature evidence offline against `directory`.
 ///
 /// Rules, in order:
@@ -511,8 +513,7 @@ pub fn verify_cosignatures(
 
     // Group validly signed evidence by (origin, tree_size) -> root ->
     // (witness_id -> operator_id).
-    let mut by_size: BTreeMap<(String, u64), BTreeMap<[u8; 32], BTreeMap<String, String>>> =
-        BTreeMap::new();
+    let mut by_size: BTreeMap<(String, u64), RootSigners> = BTreeMap::new();
     for item in evidence {
         let Some(key) = directory.get(&item.witness_id) else {
             return fail(
@@ -521,13 +522,7 @@ pub fn verify_cosignatures(
             );
         };
         let message = item.body.canonical_text();
-        if verify_ed25519_signature(
-            &key.public_key,
-            message.as_bytes(),
-            &item.signature,
-        )
-        .is_err()
-        {
+        if verify_ed25519_signature(&key.public_key, message.as_bytes(), &item.signature).is_err() {
             return fail(
                 QuorumFailure::InvalidSignature,
                 format!(
@@ -612,9 +607,7 @@ pub fn verify_note_quorum(
         return verdict;
     }
     if let Some((log_id, tree_size, root)) = expected {
-        if note.body.log_id != log_id
-            || note.body.tree_size != tree_size
-            || &note.body.root != root
+        if note.body.log_id != log_id || note.body.tree_size != tree_size || &note.body.root != root
         {
             verdict.ok = false;
             verdict.failure = Some(QuorumFailure::CheckpointMismatch);
@@ -653,9 +646,10 @@ pub fn verify_bundle_with_quorum(
             if checked.ok {
                 // The cosigned body must be the very checkpoint this bundle
                 // proves (same tree size and root), not another checkpoint.
-                let matches_bundle = evidence.iter().any(|item| {
-                    item.body.tree_size == bundle.tree_size && item.body.root == root
-                }) && by_size_agrees_with_bundle(evidence, bundle.tree_size, root);
+                let matches_bundle = evidence
+                    .iter()
+                    .any(|item| item.body.tree_size == bundle.tree_size && item.body.root == root)
+                    && by_size_agrees_with_bundle(evidence, bundle.tree_size, root);
                 if !matches_bundle {
                     checked.ok = false;
                     checked.failure = Some(QuorumFailure::CheckpointMismatch);
@@ -761,7 +755,9 @@ mod tests {
     }
 
     fn directory() -> (WitnessDirectory, Vec<SigningKey>) {
-        let keys: Vec<SigningKey> = (1..=3u8).map(|byte| SigningKey::from_bytes(&seed(byte))).collect();
+        let keys: Vec<SigningKey> = (1..=3u8)
+            .map(|byte| SigningKey::from_bytes(&seed(byte)))
+            .collect();
         let witnesses = keys
             .iter()
             .enumerate()
@@ -788,9 +784,15 @@ mod tests {
         let text = body.canonical_text();
         assert_eq!(
             text,
-            format!("nexus-zt.tlog/v1/tenant-abc\n42\n{}\n", b64_encode(&[0xab; 32]))
+            format!(
+                "nexus-zt.tlog/v1/tenant-abc\n42\n{}\n",
+                b64_encode(&[0xab; 32])
+            )
         );
-        assert_eq!(b64_decode(&b64_encode(&[0xab; 32])).expect("b64 round trip"), [0xab; 32]);
+        assert_eq!(
+            b64_decode(&b64_encode(&[0xab; 32])).expect("b64 round trip"),
+            [0xab; 32]
+        );
         assert_eq!(NoteBody::parse_body(&text).expect("parse"), body);
         assert!(NoteBody::new("bad id", 1, [0; 32]).is_err());
         assert!(NoteBody::parse_body("other/v1/a\n1\nAAAA\n").is_err());

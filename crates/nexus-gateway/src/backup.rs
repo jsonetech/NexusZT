@@ -401,8 +401,8 @@ mod tests {
         let scope = TenantScope::for_tenant(&state, "acme").expect("scope");
         let store = PayloadStore::open(&scope).expect("open store");
         let salt = fresh_salt();
-        let canonical = nexus_acp::canonical_strict(&serde_json::json!({"temp": "3.5 C"}))
-            .expect("canonical");
+        let canonical =
+            nexus_acp::canonical_strict(&serde_json::json!({"temp": "3.5 C"})).expect("canonical");
         store.store("receipt-1", &salt, &canonical).expect("store");
         drop(store);
 

@@ -23,6 +23,22 @@ export const CRYPTO = new Map([
   ["gotatun", "WireGuard protocol"],
   ["shadowsocks-rust", "Shadowsocks AEAD protocol"],
   ["zeroize", "Secret erasure (support)"],
+  // D0: pure-Rust RFC 3161 CMS/X.509 verification in nexus-verify (WASM-compatible).
+  ["rsa", "RSA public-key signatures (PKCS#1 v1.5 and PSS)"],
+  ["p256", "ECDSA P-256 signatures"],
+  ["p384", "ECDSA P-384 signatures"],
+  ["ecdsa", "ECDSA signature primitives"],
+  ["elliptic-curve", "Elliptic-curve arithmetic and encoding"],
+  ["signature", "Signature verification traits"],
+  ["crypto-bigint", "Big-integer arithmetic for public-key crypto"],
+  ["cms", "CMS SignedData parsing (RFC 5652)"],
+  ["der", "DER ASN.1 encoding and decoding"],
+  ["spki", "SubjectPublicKeyInfo and AlgorithmIdentifier types"],
+  ["x509-cert", "X.509 certificate and extension parsing"],
+  ["pkcs1", "PKCS#1 RSA key encoding"],
+  ["pkcs8", "PKCS#8 / SubjectPublicKeyInfo key decoding"],
+  ["sec1", "SEC1 elliptic-curve key encoding"],
+  ["pem-rfc7468", "PEM encoding support"],
 ]);
 
 export function repoRoot() {
