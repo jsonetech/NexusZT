@@ -214,6 +214,100 @@ pub async fn overview_handler(State(state): State<AppState>) -> Json<Value> {
     }))
 }
 
+pub async fn backup_create_handler(
+    Json(req): Json<BackupCreateRequest>,
+) -> (axum::http::StatusCode, Json<Value>) {
+    let dest = std::path::PathBuf::from(req.destination.trim());
+    if req.destination.trim().is_empty() {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(
+                json!({ "error": "invalid_destination", "detail": "destination path must not be empty" }),
+            ),
+        );
+    }
+    let state_dir = match nexus_acp::hub::try_default_state_dir() {
+        Ok(dir) => dir,
+        Err(err) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({ "error": "state_dir_unavailable", "detail": err.to_string() })),
+            );
+        }
+    };
+    match tokio::task::spawn_blocking(move || crate::backup::create_backup(&state_dir, &dest)).await
+    {
+        Ok(Ok(report)) => (
+            axum::http::StatusCode::OK,
+            Json(json!({
+                "ok": true,
+                "version": report.manifest.version,
+                "createdAtUnixSecs": report.manifest.created_at_unix_secs,
+                "files": report.manifest.entries.len(),
+                "bytes": report.bytes,
+            })),
+        ),
+        Ok(Err(err)) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "backup_failed", "detail": err.to_string() })),
+        ),
+        Err(err) => (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": "backup_task_failed", "detail": err.to_string() })),
+        ),
+    }
+}
+
+/// Request body for `POST /admin/backup` and `POST /admin/backup/verify`.
+#[derive(Debug, Deserialize)]
+pub struct BackupCreateRequest {
+    /// Target backup directory path (immutable; must not already contain a manifest).
+    pub destination: String,
+}
+
+/// `POST /admin/backup/verify` — verifies an existing backup directory against its manifest.
+pub async fn backup_verify_handler(
+    Json(req): Json<BackupCreateRequest>,
+) -> (axum::http::StatusCode, Json<Value>) {
+    let dir = std::path::PathBuf::from(req.destination.trim());
+    if req.destination.trim().is_empty() {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(
+                json!({ "error": "invalid_destination", "detail": "destination path must not be empty" }),
+            ),
+        );
+    }
+    let result = tokio::task::spawn_blocking(
+        move || -> Result<crate::backup::BackupManifest, crate::backup::BackupError> {
+            let text = std::fs::read_to_string(dir.join(crate::backup::MANIFEST_FILE))?;
+            let manifest: crate::backup::BackupManifest = serde_json::from_str(&text)?;
+            manifest.verify(&dir)?;
+            Ok(manifest)
+        },
+    )
+    .await;
+    match result {
+        Ok(Ok(manifest)) => (
+            axum::http::StatusCode::OK,
+            Json(json!({
+                "ok": true,
+                "version": manifest.version,
+                "createdAtUnixSecs": manifest.created_at_unix_secs,
+                "files": manifest.entries.len(),
+            })),
+        ),
+        Ok(Err(err)) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "backup_verify_failed", "detail": err.to_string() })),
+        ),
+        Err(err) => (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": "backup_verify_task_failed", "detail": err.to_string() })),
+        ),
+    }
+}
+
 /// `GET /admin/network` — outbound WireGuard & Shadowsocks transport status.
 ///
 /// `healthy` means every configured transport carries traffic. `unrouted` lists

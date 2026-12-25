@@ -185,6 +185,11 @@ pub fn build_router(state: AppState) -> Router {
             "/admin/acp-hub/sync",
             post(routes::acp_hub::sync_registry_handler),
         )
+        .route("/admin/backup", post(routes::admin::backup_create_handler))
+        .route(
+            "/admin/backup/verify",
+            post(routes::admin::backup_verify_handler),
+        )
         // Tenant plane: session-scoped routes that read the caller's identity.
         .route("/v1/auth/logout", post(routes::authn::logout))
         .route("/v1/auth/me", get(routes::authn::me))

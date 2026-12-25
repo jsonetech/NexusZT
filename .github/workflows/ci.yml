@@ -149,6 +149,7 @@ jobs:
         run: |
           node --version
           NEXUS_WASM_FILE=target/wasm-check/nexus_context_wasm.wasm node --test tests/ui/wasm_bridge.test.mjs
+          NEXUS_VERIFY_WASM_FILE=target/wasm32-unknown-unknown/release/nexus_verify_wasm.wasm node --test tests/ui/verify-wasm-conformance.test.mjs
 
       - name: Is the committed module what the source builds?
         run: |
@@ -156,6 +157,11 @@ jobs:
             echo "ui/wasm/nexus_context_wasm.wasm is what the source builds"
           else
             echo "::warning title=ui/wasm is not what the source builds::A fresh build of nexus-context-wasm differs from the committed ui/wasm/nexus_context_wasm.wasm. If the source changed, run scripts/build-wasm.sh and commit the result."
+          fi
+          if cmp -s target/wasm32-unknown-unknown/release/nexus_verify_wasm.wasm ui/wasm/nexus_verify_wasm.wasm; then
+            echo "ui/wasm/nexus_verify_wasm.wasm is what the source builds"
+          else
+            echo "::warning title=ui/wasm verify module differs::A fresh build of nexus-verify-wasm differs from the committed ui/wasm/nexus_verify_wasm.wasm."
           fi
 
   # Dependency rules from deny.toml that depend only on this repository: every shared

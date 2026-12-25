@@ -135,36 +135,37 @@ NexusZT implements D2 (C2SP-compatible checkpoints) per BLUEPRINT v3.0 sections 
 
 - **Pure module:** `crates/nexus-verify/src/checkpoint_note.rs` (27 lib tests + 8 quorum tests). Pure I/O-free; no dependencies beyond the workspace.
 - **Gateway adapter:** `crates/nexus-gateway/src/anchor/checkpoint_note.rs` — re-exports `nexus_verify::checkpoint_note` types (no duplication), implements `QuorumCheckpointPublisher` and `CheckpointPublisher`.
-- **Offline verifier:** `scripts/anchor/verify-bundle.sh` — updated for D2; verifies origin, tree_size, root binding, and Ed25519 cosignatures against `witness-keys/<witness_id>.hex`.
-- **Tests:** `crates/nexus-gateway/tests/f5_trust_anchoring.rs` (8/8 pass) and `crates/nexus-verify/tests/checkpoint_quorum.rs`.
+- **Offline verifier:** `scripts/anchor/verify-bundle.sh` — updated for D2 (PR #101): checks `68B` log sig (`0x01`), `76B` Ed25519 cosig (`0x04`, extracts embedded 8B BE timestamp and verifies `key_id` over `SHA-256(id || 0x0A || 0x04 || pubkey)[0..4]`), deduplicates `witness_id`, recognizes `2432B` ML-DSA-44 (`0x06`) without counting unverified payloads toward `verified`.
+- **Tests:** `crates/nexus-gateway/tests/f5_trust_anchoring.rs` (3/3 pass) and `crates/nexus-verify/tests/checkpoint_quorum.rs`.
 
 ### Format
 
 ```
-nexus-zt.log/<64 hex>
+nexus-zt.log/<opaque_hex>
 <tree_size>
 <root_b64>
 
 — <origin> <base64(68 bytes)>
-— <witness_id> <base64(64 bytes)>
+— <witness_id> <base64(76 bytes)>
 ```
 
-- **Origin:** `nexus-zt.log/` + exactly 64 lowercase hex (`[0-9a-f]`). Distinct from receipt signing key (`LogVkey`).
+- **Origin:** `nexus-zt.log/` + opaque lowercase hex (`16..=64` chars; `opaque_log_id()` emits 32 hex chars). Distinct from receipt signing key (`LogVkey`).
 - **Body:** origin, tree_size (decimal u64), root base64 (RFC 4648 with padding, 32 bytes).
 - **Separator:** blank line required before signature lines.
-- **Signature lines:** `— <witness_id> <base64_payload>` (em-dash U+2014 prefix). Payload classified by length: 68B log (type 0x01), 64B Ed25519 cosignature (type 0x04), 2432B ML-DSA-44 cosignature (type 0x06, FIPS 204 `key_id[4] || timestamp[8] || signature[2420]`).
+- **Signature lines:** `— <witness_id> <base64_payload>` (em-dash U+2014 prefix). Payload classified by length: 68B log (type 0x01, `key_id[4] || sig[64]`), 76B Ed25519 cosignature (type 0x04, `key_id[4] || timestamp_be[8] || sig[64]` over `cosignature/v1\ntime <ts>\n<body>`), 2432B ML-DSA-44 cosignature (type 0x06, FIPS 204 `key_id[4] || timestamp_be[8] || sig[2420]` over `cosignature/v1\ntime <ts>\n<body>`).
 - **key_id:** `SHA-256(name || 0x0A || type || public_key)[0:4]`.
-- **Quorum:** `cosignatures >= 2` AND `verified >= 2` from distinct `witness_id`s. Split-view fails closed.
-- **Legacy:** `nexus-zt.tlog/v1/` parses but is not witnessed (`LegacyNotWitnessed`).
+- **Quorum:** `cosignatures >= 2` AND `verified >= 2` from distinct operators. Log sig `0x01` never counts as a witness cosignature. Split-view fails closed (persisted in `ops_store`).
+- **Legacy:** `nexus-zt.tlog/v1/` parses in `nexus-verify` (capped at `COHERENT`); `ZeroTrust` rejects legacy with exit code `17`.
 
-## Production Wiring (PR #95 & PR #96)
+## Production Wiring (PR #95–#104)
 
-- **TSA RFC 3161:** `TsaProvider::request()` verifies tokens via `crate::tsa::verify::verify_attached_token()` against configured `trusted_roots_der` (`[tsa]` config + `NEXUS_ZT_TSA_*` overrides). `bundle::export_bundle_with_tsa()` fails closed on anchor failure. Endpoints: `POST /v1/anchor` and `GET /v1/anchor/status` (persisted `lastAnchor` snapshot + `anchorPendingTotal`).
-- **ML-DSA-65 `DoubleSigner`:** Invalid `NEXUS_ZT_ED25519_SEED` / `NEXUS_ZT_ML_DSA_SEED` fail closed at startup. `SignedReceipt` carries optional `signature_slots` (Ed25519 + ML-DSA-65). `GET /v1/tenant/keys` exposes `doubleSignerActive`, `signingAlgorithms`, and `mlDsa65: { keyId, publicKey }`; receipt list endpoints expose `signingAlgorithms` and `signatureSlots`.
+- **TSA RFC 3161:** `TsaProvider::request()` sends a random 128-bit anti-replay nonce (`getrandom::fill()`) and verifies tokens via `verify_attached_token_with_nonce()` against configured `trusted_roots_der` (`[tsa]` config + `NEXUS_ZT_TSA_*` overrides). `tsa/verify.rs::check_revocation()` cryptographically verifies embedded CRL signatures against their issuer CA, and `verify_token_with_ocsp()` delegates to `tsa/ocsp.rs::check_ocsp_response()`. `bin/nexus-bundle.rs` routes exports through `bundle::export_bundle_with_tsa()` with nonces. Endpoints: `POST /v1/anchor` and `GET /v1/anchor/status` (hydrated/persisted in `ops_store.rs` `gateway-ops.sqlite3`).
+- **ML-DSA-65 `DoubleSigner`:** `bootstrap.rs::load_seed_hex()` prefers `<NAME>_FILE` secret mounts over plaintext env vars (warning on env fallback) and fails closed on invalid hex. Wired into both `/v1/records*` and `POST /v1/acp/receipt` (PR #101). `POST /v1/acp/receipt` returns HTTP `400 invalid_kind` on unknown `kind_code` (no panic). `SignedReceipt` carries optional `signature_slots` and `salted_commitments`. `GET /v1/tenant/keys` exposes `doubleSignerActive`, `signingAlgorithms`, and `mlDsa65: { keyId, publicKey }`; receipt list endpoints expose `signingAlgorithms` and `signatureSlots`.
 - **Pure verifier (`nexus-verify` / WASM):** Keeps `CHECK_RECEIPT_SIGNATURE` as `Ok` when Ed25519 verifies strictly and emits an additive `pq_signature` check (`NotChecked` / `VerifyCode::MlDsaUnavailable`) when a receipt carries an ML-DSA slot. `ui/wasm/nexus_verify_wasm.wasm` is rebuilt with 2420-byte ML-DSA-44 and `pq_signature`.
-- **Salted commitments:** Constant-time `SaltedCommitment::verify()` in `nexus-acp`, per-tenant SQLite table `salted_commitments` in `payload_store.rs`, endpoints `POST /v1/records/salted-commitment`, `POST /v1/records/verify-commitment`, and `GET /v1/records/salted-commitments`.
-- **Landmark/MTC scheduler:** `bootstrap::start_landmark_scheduler()` starts `landmark_scheduler::spawn_scheduler()` and `anchor::transparency::build_publishers()` in both `main.rs` and `service.rs` with graceful shutdown. Endpoint: `GET /v1/landmarks/status`.
-- **Control Center UI & CSP:** `routes/ui.rs` enforces `script-src 'self'` (zero inline `onclick` handlers). `ui/api.js`, `integrations.js`, `registrar.js`, `today.js`, `history.js`, `verify.js`, `auditor.js`, `tenant.keys`, `index.html`, and `app.js` wire all PR #95/#96 surfaces. `docs/atlas-tecnico-interactivo.html` is a self-contained offline technical atlas (no CDN, no inline handlers).
+- **Salted commitments:** Constant-time `SaltedCommitment::verify()` in `nexus-acp`, per-tenant SQLite table `salted_commitments` in `payload_store.rs` with salts encrypted at rest under the tenant ChaCha20-Poly1305 data key (legacy 64-hex rows still readable), optional `receipt_id` validated against the tenant log (`404 receipt_not_found`), endpoints `POST /v1/records/salted-commitment`, `POST /v1/records/verify-commitment`, and `GET /v1/records/salted-commitments`.
+- **Landmark/MTC scheduler & durability:** `ops_store.rs` (`gateway-ops.sqlite3`) persists `anchor_status`, `anchor_pending_total`, landmarks, `landmark_status`, and `seen_roots`. `LandmarkService::publish_signed()` fails closed without `DoubleSigner`. `landmark_scheduler.rs` enumerates legacy and all per-tenant directories. `anchor/transparency.rs` supports AWS SigV4 (`ObjectStorePublisher::new_sigv4`) and explicit `build_publishers_checked()` diagnostics. `anchor/worm.rs` provides `ReqwestS3Transport` (`PUT`-only); `anchor/checkpoint_note.rs` provides `HttpWitnessCosigner` and `QuorumCheckpointPublisher::with_ops_store()`. Endpoint: `GET /v1/landmarks/status`.
+- **Backup admin endpoints:** `POST /admin/backup` and `POST /admin/backup/verify` (operator-only) expose `backup.rs` manifest-verified immutable snapshots.
+- **Control Center UI & CSP:** `routes/ui.rs` enforces `script-src 'self'` (zero inline `onclick` handlers). `docs/atlas-tecnico-interactivo.html` is a self-contained offline technical atlas (no CDN, no inline handlers).
 
 ## Required checks (updated for D2)
 
