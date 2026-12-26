@@ -60,7 +60,7 @@ fn ha_config_validation_enforces_postgres_and_lease_bounds() {
 
 #[test]
 fn migrations_are_zero_float_rls_protected_and_fork_proof() {
-    assert_eq!(MIGRATIONS.len(), 4);
+    assert_eq!(MIGRATIONS.len(), 5);
     let combined: String = MIGRATIONS
         .iter()
         .map(|(_, sql)| *sql)

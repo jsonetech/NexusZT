@@ -3,7 +3,7 @@
 //! - `POST /v1/records/verify-commitment`
 //! - `GET  /v1/records/salted-commitments`
 
-use axum::extract::{Extension, Query};
+use axum::extract::{Extension, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -15,6 +15,7 @@ use serde_json::json;
 
 use crate::authn::context::AuthContext;
 use crate::payload_store::shared;
+use crate::state::AppState;
 use crate::tenant_scope::TenantScope;
 
 /// Request body for `POST /v1/records/salted-commitment`.
@@ -42,6 +43,7 @@ pub struct VerifySaltedCommitmentRequest {
 /// persists it in the tenant's SQLite sidecar store, and returns the
 /// serialized [`SaltedCommitment`].
 pub async fn create_commitment(
+    State(state): State<AppState>,
     Extension(context): Extension<AuthContext>,
     Json(req): Json<CreateSaltedCommitmentRequest>,
 ) -> Response {
@@ -85,16 +87,6 @@ pub async fn create_commitment(
                 .into_response();
         }
     };
-    let store = match shared(&scope) {
-        Ok(store) => store,
-        Err(err) => {
-            return (
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(json!({ "error": "payload_store_unavailable", "detail": err.to_string() })),
-            )
-                .into_response();
-        }
-    };
     let receipt_id = req
         .receipt_id
         .as_deref()
@@ -119,7 +111,27 @@ pub async fn create_commitment(
                 .into_response();
         }
     }
-    if let Err(err) = store.store_salted_commitment(&commitment, receipt_id) {
+    #[cfg(feature = "postgres")]
+    let persist_res = if let Some(pool) = &state.pg_pool {
+        match crate::ha::pg_payload_store::PostgresPayloadStore::open(pool.clone(), &scope) {
+            Ok(pg_store) => pg_store.store_salted_commitment(&commitment, receipt_id),
+            Err(err) => Err(err),
+        }
+    } else {
+        match shared(&scope) {
+            Ok(store) => store.store_salted_commitment(&commitment, receipt_id),
+            Err(err) => Err(err),
+        }
+    };
+    #[cfg(not(feature = "postgres"))]
+    let persist_res = {
+        let _ = state;
+        match shared(&scope) {
+            Ok(store) => store.store_salted_commitment(&commitment, receipt_id),
+            Err(err) => Err(err),
+        }
+    };
+    if let Err(err) = persist_res {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(json!({ "error": "commitment_persist_failed", "detail": err.to_string() })),
@@ -144,6 +156,7 @@ pub struct ListSaltedCommitmentsQuery {
 /// `GET /v1/records/salted-commitments`: lists persisted salted commitments
 /// for the caller's tenant, newest first.
 pub async fn list_commitments(
+    State(state): State<AppState>,
     Extension(context): Extension<AuthContext>,
     Query(query): Query<ListSaltedCommitmentsQuery>,
 ) -> Response {
@@ -167,23 +180,33 @@ pub async fn list_commitments(
                 .into_response();
         }
     };
-    let store = match shared(&scope) {
-        Ok(store) => store,
-        Err(err) => {
-            return (
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(json!({ "error": "payload_store_unavailable", "detail": err.to_string() })),
-            )
-                .into_response();
-        }
-    };
     let filter = query
         .receipt_id
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
     let limit = query.limit.unwrap_or(50);
-    match store.list_salted_commitments(filter, limit) {
+    #[cfg(feature = "postgres")]
+    let list_res = if let Some(pool) = &state.pg_pool {
+        match crate::ha::pg_payload_store::PostgresPayloadStore::open(pool.clone(), &scope) {
+            Ok(pg_store) => pg_store.list_salted_commitments(filter, limit),
+            Err(err) => Err(err),
+        }
+    } else {
+        match shared(&scope) {
+            Ok(store) => store.list_salted_commitments(filter, limit),
+            Err(err) => Err(err),
+        }
+    };
+    #[cfg(not(feature = "postgres"))]
+    let list_res = {
+        let _ = state;
+        match shared(&scope) {
+            Ok(store) => store.list_salted_commitments(filter, limit),
+            Err(err) => Err(err),
+        }
+    };
+    match list_res {
         Ok(commitments) => (
             StatusCode::OK,
             Json(json!({
