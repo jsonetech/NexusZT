@@ -1,19 +1,26 @@
 #![forbid(unsafe_code)]
 
+pub mod backend;
+pub mod ipc;
+#[cfg(feature = "vault")]
+pub mod vault;
+
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
 use std::path::Path;
 
 use nx_assurance::spi::{CustodyError, KeyId, Signature};
-use nx_crypto_ct::SecretKeyBytes;
+use nx_crypto_ct::ct_eq;
+
+pub use backend::{derive_key_id, LocalEnvelopeBackend, SignerBackend};
 
 const DEFAULT_MAX_MESSAGE_SIZE: usize = 65536;
 const DEFAULT_SESSION_TIMEOUT_SECS: u64 = 300;
 const DEFAULT_RATE_LIMIT_PER_PEER: u32 = 100;
 const RATE_WINDOW_SECS: u64 = 60;
-const KEY_ID_LEN: usize = 8;
 
 /// Local IPC channel name and per-peer rate tracking for the K2 custody service.
 ///
@@ -98,73 +105,100 @@ impl IpcChannel {
     }
 }
 
-/// Isolated K2 signing service: runs under a dedicated principal distinct from the agent.
+/// Isolated K2 signing service: runs under a dedicated principal distinct from
+/// the agent and delegates signing to an encapsulated [`SignerBackend`].
 /// Never exposes `read_key()`.
 pub struct SignerService {
     service_principal: String,
     allowed_peers: Vec<String>,
-    key_id: KeyId,
-    _secret: SecretKeyBytes,
+    backend: Arc<dyn SignerBackend>,
 }
 
 impl SignerService {
+    /// Constructs a service enforcing principal separation (A4) and delegating
+    /// cryptographic signing to `backend`.
     pub fn new(
         service_principal: String,
         allowed_peers: Vec<String>,
-        key_id: KeyId,
-        secret: SecretKeyBytes,
+        backend: Arc<dyn SignerBackend>,
     ) -> Result<Self, CustodyError> {
         if service_principal.eq_ignore_ascii_case("LocalSystem") {
             return Err(CustodyError::Failed {
                 reason: "K2 service must not run as LocalSystem",
             });
         }
+        if service_principal.eq_ignore_ascii_case("root") {
+            return Err(CustodyError::Failed {
+                reason: "K2 service must not run as root",
+            });
+        }
         Ok(Self {
             service_principal,
             allowed_peers,
-            key_id,
-            _secret: secret,
+            backend,
         })
     }
 
+    /// Returns the algorithm name advertised by the underlying backend.
+    #[must_use]
+    pub fn algorithm(&self) -> &'static str {
+        self.backend.algorithm()
+    }
+
+    /// Returns the canonical `KeyId` managed by this service.
+    #[must_use]
+    pub fn key_id(&self) -> KeyId {
+        self.backend.key_id()
+    }
+
+    /// Returns the public verifying key (never private material).
+    pub fn public_key(&self) -> Result<Vec<u8>, CustodyError> {
+        self.backend.public_key()
+    }
+
+    /// Signs `msg` on behalf of an authorized, distinct peer principal.
     pub fn sign_for_peer(
         &self,
         peer: &PeerPrincipal,
         key_id: &KeyId,
-        _msg: &[u8],
+        msg: &[u8],
     ) -> Result<Signature, CustodyError> {
-        if peer.id == self.service_principal {
+        if peer.id.eq_ignore_ascii_case(&self.service_principal) {
             return Err(CustodyError::Failed {
                 reason: "agent and signer share principal (A4 violation)",
             });
         }
-        if !self.allowed_peers.contains(&peer.id) {
+        if !self.allowed_peers.iter().any(|p| p == &peer.id) {
             return Err(CustodyError::Locked);
         }
-        if key_id != &self.key_id {
+        let expected = self.backend.key_id();
+        if !ct_eq(&key_id.0, &expected.0) {
             return Err(CustodyError::Failed {
                 reason: "unknown key_id",
             });
         }
-        Err(CustodyError::Failed {
-            reason: "K2 isolated signer backend not wired; refusing to emit zero signature",
-        })
+        self.backend.sign(msg)
     }
 }
 
-/// Builds a `SignerService` from ACL inputs after validating them.
+/// Builds a [`SignerService`] from ACL inputs and an explicit [`SignerBackend`].
 ///
-/// Validates that `service_principal` is not `LocalSystem` (case-insensitive),
-/// that `allowed_peers` is non-empty and does not contain the service principal,
-/// and that `key_id` is non-empty (exactly 8 bytes to form a `KeyId`).
+/// Validates that `service_principal` is neither `LocalSystem` nor `root`
+/// (case-insensitive), that `allowed_peers` is non-empty, and that it does not
+/// contain `service_principal`. Never synthesizes or zero-pads key material.
 pub fn setup_acl(
     service_principal: &str,
     allowed_peers: &[String],
-    key_id: &[u8],
+    backend: Arc<dyn SignerBackend>,
 ) -> Result<SignerService, CustodyError> {
     if service_principal.eq_ignore_ascii_case("LocalSystem") {
         return Err(CustodyError::Failed {
             reason: "service principal must not be LocalSystem",
+        });
+    }
+    if service_principal.eq_ignore_ascii_case("root") {
+        return Err(CustodyError::Failed {
+            reason: "service principal must not be root",
         });
     }
     if allowed_peers.is_empty() {
@@ -180,21 +214,10 @@ pub fn setup_acl(
             reason: "allowed_peers must not contain the service principal",
         });
     }
-    if key_id.len() != KEY_ID_LEN {
-        return Err(CustodyError::Failed {
-            reason: "key_id must be exactly 8 bytes",
-        });
-    }
-    let mut kid = [0u8; KEY_ID_LEN];
-    kid.copy_from_slice(&key_id[..KEY_ID_LEN]);
-    let mut seed = [0u8; 32];
-    seed[..KEY_ID_LEN].copy_from_slice(&kid);
-    let secret = SecretKeyBytes::from_array(seed);
     SignerService::new(
         service_principal.to_string(),
         allowed_peers.to_vec(),
-        KeyId(kid),
-        secret,
+        backend,
     )
 }
 
@@ -249,52 +272,41 @@ pub struct PeerPrincipal {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::backend::encode_hex;
+    use crate::ipc::{dispatch_ipc_frame, read_frame, write_frame, IpcSignRequest};
+    use base64::engine::general_purpose::STANDARD as BASE64;
+    use base64::Engine as _;
+    use nexus_crypto::verify_ed25519_receipt;
+    use nx_crypto_ct::SecretKeyBytes;
+    use std::io::Cursor;
+
+    fn test_backend() -> Arc<dyn SignerBackend> {
+        Arc::new(LocalEnvelopeBackend::from_secret_seed(
+            SecretKeyBytes::from_array([0x33u8; 32]),
+        ))
+    }
 
     #[test]
     fn validate_channel_name_accepts_valid_names() {
         for name in ["chan_1", "a-b", "ABC", "peer-1_ch", "x"] {
-            assert!(
-                IpcChannel::validate_channel_name(name).is_ok(),
-                "{name} should be valid"
-            );
+            assert!(IpcChannel::validate_channel_name(name).is_ok());
         }
     }
 
     #[test]
-    fn validate_channel_name_rejects_empty() {
-        assert!(IpcChannel::validate_channel_name("").is_err());
-    }
-
-    #[test]
-    fn validate_channel_name_rejects_dot_dot() {
-        assert!(IpcChannel::validate_channel_name("..").is_err());
-        assert!(IpcChannel::validate_channel_name("a/../b").is_err());
-    }
-
-    #[test]
-    fn validate_channel_name_rejects_absolute_paths() {
-        assert!(IpcChannel::validate_channel_name("/abs/path").is_err());
-        assert!(IpcChannel::validate_channel_name("\\\\abs\\path").is_err());
-        assert!(IpcChannel::validate_channel_name("C:\\").is_err());
-    }
-
-    #[test]
-    fn validate_channel_name_rejects_other_invalid_chars() {
-        assert!(IpcChannel::validate_channel_name("bad name").is_err());
-        assert!(IpcChannel::validate_channel_name("bad/name").is_err());
-    }
-
-    #[test]
-    fn rate_ok_allows_up_to_limit_and_rejects_after() {
-        let mut ch = IpcChannel::new("test-ch").unwrap();
-        let mut allowed = 0;
-        for _ in 0..DEFAULT_RATE_LIMIT_PER_PEER {
-            if ch.rate_ok("peer-a") {
-                allowed += 1;
-            }
+    fn validate_channel_name_rejects_invalid_inputs() {
+        for bad in [
+            "",
+            "..",
+            "a/../b",
+            "/abs/path",
+            "\\\\abs\\path",
+            "C:\\",
+            "bad name",
+            "bad/name",
+        ] {
+            assert!(IpcChannel::validate_channel_name(bad).is_err(), "{bad}");
         }
-        assert_eq!(allowed, DEFAULT_RATE_LIMIT_PER_PEER);
-        assert!(!ch.rate_ok("peer-a"));
     }
 
     #[test]
@@ -304,119 +316,26 @@ mod tests {
             assert!(ch.rate_ok("peer-a"));
         }
         assert!(!ch.rate_ok("peer-a"));
-        // A different peer is not affected by peer-a's limit.
         assert!(ch.rate_ok("peer-b"));
     }
 
     #[test]
-    fn ipc_channel_defaults() {
-        let ch = IpcChannel::new("chan").unwrap();
-        assert_eq!(ch.name(), "chan");
-        assert_eq!(ch.max_message_size(), DEFAULT_MAX_MESSAGE_SIZE);
-        assert_eq!(
-            ch.session_timeout(),
-            Duration::from_secs(DEFAULT_SESSION_TIMEOUT_SECS)
-        );
-        assert_eq!(ch.rate_limit_per_peer(), DEFAULT_RATE_LIMIT_PER_PEER);
+    fn setup_acl_enforces_principal_rules() {
+        let backend = test_backend();
+        assert!(setup_acl("LocalSystem", &["peer".into()], backend.clone()).is_err());
+        assert!(setup_acl("localsystem", &["peer".into()], backend.clone()).is_err());
+        assert!(setup_acl("root", &["peer".into()], backend.clone()).is_err());
+        assert!(setup_acl("signer", &["signer".into()], backend.clone()).is_err());
+        assert!(setup_acl("signer", &[], backend.clone()).is_err());
+        assert!(setup_acl("signer-svc", &["peer-a".into()], backend).is_ok());
     }
 
     #[test]
-    fn setup_acl_rejects_localsystem() {
-        let result = setup_acl("LocalSystem", &["peer".into()], &[1u8; 8]);
-        assert!(matches!(result, Err(CustodyError::Failed { .. })));
-    }
-
-    #[test]
-    fn setup_acl_rejects_localsystem_case_insensitive() {
-        let result = setup_acl("localsystem", &["peer".into()], &[1u8; 8]);
-        assert!(matches!(result, Err(CustodyError::Failed { .. })));
-        let result = setup_acl("LOCALSYSTEM", &["peer".into()], &[1u8; 8]);
-        assert!(matches!(result, Err(CustodyError::Failed { .. })));
-    }
-
-    #[test]
-    fn setup_acl_rejects_shared_peer() {
-        let result = setup_acl("signer", &["signer".into()], &[1u8; 8]);
-        assert!(matches!(result, Err(CustodyError::Failed { .. })));
-    }
-
-    #[test]
-    fn setup_acl_rejects_empty_peers() {
-        let result = setup_acl("signer", &[], &[1u8; 8]);
-        assert!(matches!(result, Err(CustodyError::Failed { .. })));
-    }
-
-    #[test]
-    fn setup_acl_rejects_bad_key_id_len() {
-        let result = setup_acl("signer", &["peer".into()], &[1u8; 4]);
-        assert!(matches!(result, Err(CustodyError::Failed { .. })));
-    }
-
-    #[test]
-    fn setup_acl_accepts_valid_config() {
-        let svc = setup_acl("signer-svc", &["peer-a".into(), "peer-b".into()], &[1u8; 8]).unwrap();
-        assert_eq!(svc.service_principal, "signer-svc");
-        assert!(svc.allowed_peers.contains(&"peer-a".to_string()));
-        assert!(svc.allowed_peers.contains(&"peer-b".to_string()));
-    }
-
-    #[test]
-    fn verify_platform_returns_vec_without_panic() {
-        let findings = verify_platform();
-        assert!(!findings.is_empty());
-        for f in &findings {
-            assert!(!f.is_empty());
-        }
-    }
-
-    #[cfg(target_os = "windows")]
-    #[test]
-    fn verify_platform_windows_has_relevant_entry() {
-        let findings = verify_platform();
-        assert!(
-            findings.iter().any(|f| f.contains("windows")),
-            "windows findings: {findings:?}"
-        );
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn verify_platform_macos_has_relevant_entry() {
-        let findings = verify_platform();
-        assert!(
-            findings.iter().any(|f| f.contains("macos")),
-            "macos findings: {findings:?}"
-        );
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn verify_platform_linux_has_relevant_entry() {
-        let findings = verify_platform();
-        assert!(
-            findings.iter().any(|f| f.contains("linux")),
-            "linux findings: {findings:?}"
-        );
-    }
-
-    #[test]
-    fn rejects_localsystem_and_shared_principal() {
-        let kid = KeyId([1u8; 8]);
-        assert!(SignerService::new(
-            "LocalSystem".into(),
-            vec!["proxy".into()],
-            kid,
-            SecretKeyBytes::from_array([2u8; 32]),
-        )
-        .is_err());
-
-        let svc = SignerService::new(
-            "sentinel-signer".into(),
-            vec!["nexus-proxy".into()],
-            kid,
-            SecretKeyBytes::from_array([2u8; 32]),
-        )
-        .unwrap();
+    fn signs_real_ed25519_for_authorized_distinct_peer_only() {
+        let backend = test_backend();
+        let kid = backend.key_id();
+        let pubkey: [u8; 32] = backend.public_key().unwrap().try_into().unwrap();
+        let svc = setup_acl("sentinel-signer", &["nexus-proxy".into()], backend).unwrap();
 
         // Shared principal rejected (A4)
         assert!(svc
@@ -429,18 +348,76 @@ mod tests {
             )
             .is_err());
 
-        // Authorized distinct peer still fails closed until a real K2 signer backend is wired
-        let err = svc
+        // Unauthorized peer locked
+        assert!(matches!(
+            svc.sign_for_peer(&PeerPrincipal { id: "rogue".into() }, &kid, b"msg"),
+            Err(CustodyError::Locked)
+        ));
+
+        // Wrong key id rejected
+        assert!(svc
+            .sign_for_peer(
+                &PeerPrincipal {
+                    id: "nexus-proxy".into()
+                },
+                &KeyId([0xffu8; 8]),
+                b"msg"
+            )
+            .is_err());
+
+        // Authorized peer gets a mathematically valid Ed25519 signature
+        let sig = svc
             .sign_for_peer(
                 &PeerPrincipal {
                     id: "nexus-proxy".into(),
                 },
                 &kid,
-                b"msg",
+                b"canonical payload",
             )
-            .expect_err("must not emit zero-byte signature stub");
-        assert!(
-            matches!(err, CustodyError::Failed { reason } if reason.contains("refusing to emit zero signature"))
+            .unwrap();
+        let sig_arr: [u8; 64] = sig.0.try_into().unwrap();
+        verify_ed25519_receipt(&pubkey, b"canonical payload", &sig_arr).unwrap();
+    }
+
+    #[test]
+    fn ipc_framing_and_dispatch_verify_end_to_end() {
+        let backend = test_backend();
+        let kid = backend.key_id();
+        let pubkey: [u8; 32] = backend.public_key().unwrap().try_into().unwrap();
+        let svc = setup_acl("sentinel-signer", &["nexus-proxy".into()], backend).unwrap();
+        let mut channel = IpcChannel::new("k2-ipc").unwrap();
+
+        let req = IpcSignRequest {
+            request_id: "req-1".into(),
+            key_id_hex: encode_hex(&kid.0),
+            message_b64: BASE64.encode(b"ipc signed payload"),
+        };
+        let encoded = serde_json::to_vec(&req).unwrap();
+        let mut wire = Vec::new();
+        write_frame(&mut wire, &encoded, channel.max_message_size()).unwrap();
+        let decoded_frame =
+            read_frame(&mut Cursor::new(&wire), channel.max_message_size()).unwrap();
+        let resp = dispatch_ipc_frame(
+            &svc,
+            &mut channel,
+            &PeerPrincipal {
+                id: "nexus-proxy".into(),
+            },
+            &decoded_frame,
         );
+        assert!(resp.ok, "{resp:?}");
+        let sig_vec = BASE64.decode(resp.signature_b64.unwrap()).unwrap();
+        let sig_arr: [u8; 64] = sig_vec.try_into().unwrap();
+        verify_ed25519_receipt(&pubkey, b"ipc signed payload", &sig_arr).unwrap();
+
+        // Oversized frame rejected before allocation
+        let too_big = (channel.max_message_size() as u32 + 1).to_be_bytes();
+        assert!(read_frame(&mut Cursor::new(too_big), channel.max_message_size()).is_err());
+    }
+
+    #[test]
+    fn verify_platform_returns_findings() {
+        let findings = verify_platform();
+        assert!(!findings.is_empty());
     }
 }

@@ -6,6 +6,26 @@ license = "MIT"
 publish = false
 
 [dependencies]
+base64 = { workspace = true }
+chacha20poly1305 = "0.11"
+getrandom = "0.3"
+nexus-crypto = { path = "../nexus-crypto" }
 nx-assurance = { path = "../nx-assurance" }
 nx-crypto-ct = { path = "../nx-crypto-ct" }
+reqwest = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
 thiserror = { workspace = true }
+tokio = { workspace = true, optional = true }
+zeroize = { workspace = true }
+
+[features]
+default = []
+# Opt-in HashiCorp Vault / OpenBao Transit remote signing backend (rustls, zero C deps).
+vault = ["dep:reqwest", "dep:tokio"]
+
+[dev-dependencies]
+axum = { workspace = true }
+tokio = { workspace = true }
+tower = { workspace = true, features = ["util"] }
