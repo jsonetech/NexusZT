@@ -62,6 +62,20 @@ pub async fn list_api_keys(
     State(state): State<AppState>,
     Extension(context): Extension<AuthContext>,
 ) -> Response {
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        return match pg.list_api_keys(&context.tenant_id) {
+            Ok(keys) => {
+                let keys: Vec<_> = keys.iter().map(key_json).collect();
+                (StatusCode::OK, Json(keys)).into_response()
+            }
+            Err(error) => {
+                tracing::error!(error = %error, "postgres authentication database error");
+                internal_server_error()
+            }
+        };
+    }
     let Some(store) = state.authn.as_ref() else {
         return authn_unavailable();
     };
@@ -88,11 +102,32 @@ pub async fn create_api_key(
         Ok(name) => name,
         Err(detail) => return bad_request(&detail),
     };
+    let created_at = sessions::now_rfc3339();
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        return match pg.create_api_key(&context.tenant_id, &name, &created_at) {
+            Ok((key, token)) => (
+                StatusCode::CREATED,
+                Json(json!({
+                    "id": key.id,
+                    "tenantId": key.tenant_id,
+                    "name": key.name,
+                    "token": token,
+                    "createdAt": key.created_at,
+                })),
+            )
+                .into_response(),
+            Err(error) => {
+                tracing::error!(error = %error, "postgres authentication database error");
+                internal_server_error()
+            }
+        };
+    }
     let Some(store) = state.authn.as_ref() else {
         return authn_unavailable();
     };
     let store = store.lock().await;
-    let created_at = sessions::now_rfc3339();
     match api_keys::create(store.connection(), &context.tenant_id, &name, &created_at) {
         Ok((key, token)) => (
             StatusCode::CREATED,
@@ -119,16 +154,28 @@ pub async fn revoke_api_key(
     Extension(context): Extension<AuthContext>,
     Path(id): Path<String>,
 ) -> Response {
+    let revoked_at = sessions::now_rfc3339();
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        return match pg.revoke_api_key(&context.tenant_id, &id, &revoked_at) {
+            Ok(Some(key)) => (
+                StatusCode::OK,
+                Json(json!({ "id": key.id, "revokedAt": key.revoked_at })),
+            )
+                .into_response(),
+            Ok(None) => not_found(),
+            Err(error) => {
+                tracing::error!(error = %error, "postgres authentication database error");
+                internal_server_error()
+            }
+        };
+    }
     let Some(store) = state.authn.as_ref() else {
         return authn_unavailable();
     };
     let store = store.lock().await;
-    match api_keys::revoke(
-        store.connection(),
-        &context.tenant_id,
-        &id,
-        &sessions::now_rfc3339(),
-    ) {
+    match api_keys::revoke(store.connection(), &context.tenant_id, &id, &revoked_at) {
         Ok(Some(key)) => (
             StatusCode::OK,
             Json(json!({ "id": key.id, "revokedAt": key.revoked_at })),

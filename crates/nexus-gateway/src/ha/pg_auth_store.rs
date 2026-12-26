@@ -6,9 +6,21 @@
 
 use deadpool_postgres::Pool;
 
+use crate::authn::api_keys::{ApiKeyRow, TOKEN_PREFIX as API_KEY_PREFIX};
+use crate::authn::invitations::{InvitationRow, TOKEN_PREFIX as INVITE_PREFIX};
 use crate::authn::sessions;
 use crate::authn::store::{SessionRow, UserRecord};
 use crate::ha::pg_sync::run_sync;
+
+/// User row joined with its tenant display name (used by `session_auth`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PgUserWithTenant {
+    pub tenant_id: String,
+    pub tenant_name: String,
+    pub email: String,
+    pub role: String,
+    pub disabled: bool,
+}
 
 /// Error returned by [`PostgresAuthStore`] user writes.
 #[derive(Debug, thiserror::Error)]
@@ -413,6 +425,247 @@ impl PostgresAuthStore {
                 .await
                 .map_err(|e| e.to_string())?;
             Ok(())
+        })
+    }
+
+    /// Loads a user and its tenant display name by `user_id`.
+    pub fn lookup_user_with_tenant(
+        &self,
+        user_id: &str,
+    ) -> Result<Option<PgUserWithTenant>, String> {
+        let uid = user_id.to_owned();
+        run_sync(&self.pool, move |pool| async move {
+            let client = pool.get().await.map_err(|e| e.to_string())?;
+            let row = client
+                .query_opt(
+                    "SELECT u.tenant_id, t.name, u.email, u.role, u.disabled
+                     FROM users u JOIN tenants t ON t.id = u.tenant_id
+                     WHERE u.id = $1",
+                    &[&uid],
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(row.map(|r| PgUserWithTenant {
+                tenant_id: r.get(0),
+                tenant_name: r.get(1),
+                email: r.get(2),
+                role: r.get(3),
+                disabled: r.get(4),
+            }))
+        })
+    }
+
+    /// Returns a tenant's display name by id.
+    pub fn get_tenant_name(&self, tenant_id: &str) -> Result<Option<String>, String> {
+        let tid = tenant_id.to_owned();
+        run_sync(&self.pool, move |pool| async move {
+            let client = pool.get().await.map_err(|e| e.to_string())?;
+            let row = client
+                .query_opt("SELECT name FROM tenants WHERE id = $1", &[&tid])
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(row.map(|r| r.get(0)))
+        })
+    }
+
+    /// Creates one API key for `tenant_id`, returning `(row, plaintext_token)`.
+    pub fn create_api_key(
+        &self,
+        tenant_id: &str,
+        name: &str,
+        created_at: &str,
+    ) -> Result<(ApiKeyRow, String), String> {
+        let id = sessions::generate_id();
+        let token = sessions::generate_prefixed_token(API_KEY_PREFIX);
+        let token_hash = sessions::hash_token(&token);
+        let id_c = id.clone();
+        let tid = tenant_id.to_owned();
+        let name_c = name.to_owned();
+        let cat = created_at.to_owned();
+        run_sync(&self.pool, move |pool| async move {
+            let client = pool.get().await.map_err(|e| e.to_string())?;
+            client
+                .execute(
+                    "INSERT INTO api_keys (id, tenant_id, name, label, token_hash, created_at)
+                     VALUES ($1, $2, $3, $3, $4, $5::text::timestamptz)",
+                    &[&id_c, &tid, &name_c, &token_hash, &cat],
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok((
+                ApiKeyRow {
+                    id: id_c,
+                    tenant_id: tid,
+                    name: name_c,
+                    created_at: cat,
+                    revoked_at: None,
+                },
+                token,
+            ))
+        })
+    }
+
+    /// Finds an unrevoked API key by `token_hash`.
+    pub fn find_active_api_key(&self, token_hash: &str) -> Result<Option<ApiKeyRow>, String> {
+        let th = token_hash.to_owned();
+        run_sync(&self.pool, move |pool| async move {
+            let client = pool.get().await.map_err(|e| e.to_string())?;
+            let row = client
+                .query_opt(
+                    "SELECT id, tenant_id, COALESCE(name, label, ''),
+                            to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),
+                            to_char(revoked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
+                     FROM api_keys
+                     WHERE token_hash = $1 AND revoked_at IS NULL",
+                    &[&th],
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(row.map(|r| ApiKeyRow {
+                id: r.get(0),
+                tenant_id: r.get(1),
+                name: r.get(2),
+                created_at: r.get(3),
+                revoked_at: r.get(4),
+            }))
+        })
+    }
+
+    /// Lists all API keys of `tenant_id` (revoked ones included), oldest first.
+    pub fn list_api_keys(&self, tenant_id: &str) -> Result<Vec<ApiKeyRow>, String> {
+        let tid = tenant_id.to_owned();
+        run_sync(&self.pool, move |pool| async move {
+            let client = pool.get().await.map_err(|e| e.to_string())?;
+            let rows = client
+                .query(
+                    "SELECT id, tenant_id, COALESCE(name, label, ''),
+                            to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),
+                            to_char(revoked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
+                     FROM api_keys
+                     WHERE tenant_id = $1
+                     ORDER BY created_at, id",
+                    &[&tid],
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(rows
+                .into_iter()
+                .map(|r| ApiKeyRow {
+                    id: r.get(0),
+                    tenant_id: r.get(1),
+                    name: r.get(2),
+                    created_at: r.get(3),
+                    revoked_at: r.get(4),
+                })
+                .collect())
+        })
+    }
+
+    /// Revokes an API key scoped to `tenant_id`. Idempotent when already revoked.
+    pub fn revoke_api_key(
+        &self,
+        tenant_id: &str,
+        key_id: &str,
+        revoked_at: &str,
+    ) -> Result<Option<ApiKeyRow>, String> {
+        let tid = tenant_id.to_owned();
+        let kid = key_id.to_owned();
+        let rat = revoked_at.to_owned();
+        run_sync(&self.pool, move |pool| async move {
+            let mut client = pool.get().await.map_err(|e| e.to_string())?;
+            let tx = client.transaction().await.map_err(|e| e.to_string())?;
+            tx.execute(
+                "UPDATE api_keys
+                 SET revoked_at = COALESCE(revoked_at, $3::text::timestamptz)
+                 WHERE id = $1 AND tenant_id = $2",
+                &[&kid, &tid, &rat],
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+            let row = tx
+                .query_opt(
+                    "SELECT id, tenant_id, COALESCE(name, label, ''),
+                            to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),
+                            to_char(revoked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
+                     FROM api_keys
+                     WHERE id = $1 AND tenant_id = $2",
+                    &[&kid, &tid],
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            tx.commit().await.map_err(|e| e.to_string())?;
+            Ok(row.map(|r| ApiKeyRow {
+                id: r.get(0),
+                tenant_id: r.get(1),
+                name: r.get(2),
+                created_at: r.get(3),
+                revoked_at: r.get(4),
+            }))
+        })
+    }
+
+    /// Creates one invitation for `tenant_id`, returning `(id, plaintext_token)`.
+    pub fn create_invitation(
+        &self,
+        tenant_id: &str,
+        email: &str,
+        role: &str,
+        created_at: &str,
+        expires_at: &str,
+    ) -> Result<(String, String), String> {
+        let id = sessions::generate_id();
+        let token = sessions::generate_prefixed_token(INVITE_PREFIX);
+        let th = sessions::hash_token(&token);
+        let id_c = id.clone();
+        let tid = tenant_id.to_owned();
+        let email_c = email.to_owned();
+        let role_c = role.to_owned();
+        let cat = created_at.to_owned();
+        let eat = expires_at.to_owned();
+        run_sync(&self.pool, move |pool| async move {
+            let client = pool.get().await.map_err(|e| e.to_string())?;
+            client
+                .execute(
+                    "INSERT INTO invitations (id, tenant_id, email, role, token_hash, created_at, expires_at)
+                     VALUES ($1, $2, $3, $4, $5, $6::text::timestamptz, $7::text::timestamptz)",
+                    &[&id_c, &tid, &email_c, &role_c, &th, &cat, &eat],
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok((id_c, token))
+        })
+    }
+
+    /// Finds an unconsumed, unexpired invitation by `token_hash`.
+    pub fn find_valid_invitation(
+        &self,
+        token_hash: &str,
+        now: &str,
+    ) -> Result<Option<InvitationRow>, String> {
+        let th = token_hash.to_owned();
+        let now = now.to_owned();
+        run_sync(&self.pool, move |pool| async move {
+            let client = pool.get().await.map_err(|e| e.to_string())?;
+            let row = client
+                .query_opt(
+                    "SELECT id, tenant_id, email, role,
+                            to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
+                     FROM invitations
+                     WHERE token_hash = $1
+                       AND consumed_at IS NULL
+                       AND used_at IS NULL
+                       AND expires_at > $2::text::timestamptz",
+                    &[&th, &now],
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(row.map(|r| InvitationRow {
+                id: r.get(0),
+                tenant_id: r.get(1),
+                email: r.get(2),
+                role: r.get(3),
+                expires_at: r.get(4),
+            }))
         })
     }
 }

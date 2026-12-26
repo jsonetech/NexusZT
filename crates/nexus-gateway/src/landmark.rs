@@ -103,6 +103,8 @@ pub struct LandmarkService {
     store: RwLock<LandmarkStore>,
     embedded: RwLock<Option<EmbeddedLandmark>>,
     status: RwLock<LandmarkStatus>,
+    #[cfg(feature = "postgres")]
+    pg_pool: OnceLock<deadpool_postgres::Pool>,
 }
 
 impl LandmarkService {
@@ -110,6 +112,13 @@ impl LandmarkService {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Attaches a PostgreSQL pool so landmark persistence and status updates
+    /// write to [`crate::ha::pg_ops_store::PostgresOpsStore`].
+    #[cfg(feature = "postgres")]
+    pub(crate) fn set_pg_pool(&self, pool: deadpool_postgres::Pool) {
+        let _ = self.pg_pool.set(pool);
     }
 
     fn store(&self) -> RwLockReadGuard<'_, LandmarkStore> {
@@ -135,6 +144,13 @@ impl LandmarkService {
         landmark: Landmark,
         store_path: &std::path::Path,
     ) -> Result<(), String> {
+        #[cfg(feature = "postgres")]
+        if let Some(pool) = self.pg_pool.get() {
+            let store = crate::ha::pg_ops_store::PostgresOpsStore::new(pool.clone());
+            store.save_landmark(&landmark)?;
+            self.publish(landmark);
+            return Ok(());
+        }
         let store = crate::ops_store::OpsStore::open(store_path)?;
         store.save_landmark(&landmark)?;
         self.publish(landmark);
@@ -216,6 +232,14 @@ impl LandmarkService {
         status.targets = targets;
         let snapshot = status.clone();
         drop(status);
+        #[cfg(feature = "postgres")]
+        if let Some(pool) = self.pg_pool.get() {
+            let store = crate::ha::pg_ops_store::PostgresOpsStore::new(pool.clone());
+            if let Err(err) = store.save_landmark_status(&snapshot) {
+                tracing::warn!(error = %err, "failed to persist landmark status to postgres");
+            }
+            return;
+        }
         if let Ok(dir) = nexus_acp::hub::try_default_state_dir() {
             if let Ok(store) =
                 crate::ops_store::OpsStore::open(&crate::ops_store::ops_store_path(&dir))

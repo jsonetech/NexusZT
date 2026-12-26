@@ -255,4 +255,83 @@ async fn live_postgres_ops_payload_and_auth_stores_roundtrip() {
 
     assert!(pay_a.erase("rcpt-pg-1").expect("erase payload"));
     assert!(pay_a.read("rcpt-pg-1").unwrap().is_none());
+
+    // 6. API keys, invitations, and user+tenant lookup parity
+    let (api_key, raw_key) = auth
+        .create_api_key(t1, "ci-ingest", "2026-01-01T00:00:00Z")
+        .expect("create api key");
+    let key_hash = nexus_gateway::authn::sessions::hash_token(&raw_key);
+    assert!(auth.find_active_api_key(&key_hash).unwrap().is_some());
+    assert_eq!(auth.list_api_keys(t1).unwrap().len(), 1);
+    assert!(auth.list_api_keys(t2).unwrap().is_empty());
+    // Cross-tenant revoke returns None
+    assert!(auth
+        .revoke_api_key(t2, &api_key.id, "2026-01-02T00:00:00Z")
+        .unwrap()
+        .is_none());
+    let revoked = auth
+        .revoke_api_key(t1, &api_key.id, "2026-01-02T00:00:00Z")
+        .unwrap()
+        .expect("revoked row");
+    assert!(revoked.revoked_at.is_some());
+    assert!(auth.find_active_api_key(&key_hash).unwrap().is_none());
+
+    let (_inv_id, inv_tok) = auth
+        .create_invitation(
+            t1,
+            "new@t1.example",
+            "verifier",
+            "2026-01-01T00:00:00Z",
+            "2026-01-08T00:00:00Z",
+        )
+        .expect("create invitation");
+    let inv_hash = nexus_gateway::authn::sessions::hash_token(&inv_tok);
+    assert!(auth
+        .find_valid_invitation(&inv_hash, "2026-01-02T00:00:00Z")
+        .unwrap()
+        .is_some());
+    assert!(auth
+        .find_valid_invitation(&inv_hash, "2026-01-09T00:00:00Z")
+        .unwrap()
+        .is_none());
+    let joined = auth
+        .lookup_user_with_tenant(&owner2.id)
+        .unwrap()
+        .expect("joined user");
+    assert_eq!(joined.tenant_name, "Tenant One");
+
+    // 7. End-to-end SQLite -> PostgreSQL migrator test (idempotent)
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let ops_sqlite = nexus_gateway::ops_store::OpsStore::open(
+        &nexus_gateway::ops_store::ops_store_path(tmp.path()),
+    )
+    .expect("sqlite ops");
+    ops_sqlite.save_anchor_status(&snap).expect("sqlite anchor");
+    let auth_sqlite =
+        nexus_gateway::authn::store::AuthStore::open(&tmp.path().join("tenants.sqlite3"))
+            .expect("sqlite auth");
+    auth_sqlite
+        .connection()
+        .execute(
+            "INSERT INTO tenants (id, name, created_at) VALUES ('mig-t1', 'Migrated Tenant', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .expect("sqlite tenant");
+    drop(auth_sqlite);
+    drop(ops_sqlite);
+
+    let mig_report = nexus_gateway::ha::migrate::migrate_state_dir(tmp.path(), &url)
+        .await
+        .expect("migrate_state_dir");
+    assert!(mig_report.ops_anchor_status);
+    assert_eq!(mig_report.auth_tenants, 1);
+    assert_eq!(
+        auth.get_tenant_name("mig-t1").unwrap().as_deref(),
+        Some("Migrated Tenant")
+    );
+    // Second run must be completely idempotent
+    let mig_report_2 = nexus_gateway::ha::migrate::migrate_state_dir(tmp.path(), &url)
+        .await
+        .expect("second migrate_state_dir");
+    assert_eq!(mig_report_2.migrations_applied, 0);
 }

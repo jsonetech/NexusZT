@@ -86,12 +86,31 @@ pub async fn session_auth(
     if !is_api_key && !token.starts_with(sessions::TOKEN_PREFIX) {
         return next.run(request).await;
     }
+    let now_secs = sessions::unix_now();
+    let now = format_rfc3339_utc(now_secs);
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        let resolved = if is_api_key {
+            resolve_api_key_pg(&pg, token)
+        } else {
+            resolve_session_pg(&pg, token, &now, now_secs)
+        };
+        let context = match resolved {
+            Ok(Some(context)) => context,
+            Ok(None) => return unauthorized(),
+            Err(error) => {
+                tracing::error!(error = %error, "postgres authentication database error");
+                return internal_server_error();
+            }
+        };
+        request.extensions_mut().insert(context);
+        return next.run(request).await;
+    }
     let Some(store) = state.authn.as_ref() else {
         return authn_unavailable();
     };
 
-    let now_secs = sessions::unix_now();
-    let now = format_rfc3339_utc(now_secs);
     let context = {
         let store = store.lock().await;
         let resolved = if is_api_key {
@@ -214,6 +233,66 @@ fn resolve_api_key(store: &AuthStore, token: &str) -> Result<Option<AuthContext>
         role: api_keys::KEY_ROLE,
         session_id: String::new(),
         api_key_id: Some(key.id),
+    }))
+}
+
+/// Resolves an `nxa_` API key token against PostgreSQL.
+#[cfg(feature = "postgres")]
+fn resolve_api_key_pg(
+    store: &crate::ha::pg_auth_store::PostgresAuthStore,
+    token: &str,
+) -> Result<Option<AuthContext>, String> {
+    let Some(key) = store.find_active_api_key(&sessions::hash_token(token))? else {
+        return Ok(None);
+    };
+    let tenant_name = store.get_tenant_name(&key.tenant_id)?.unwrap_or_default();
+    Ok(Some(AuthContext {
+        user_id: String::new(),
+        tenant_id: key.tenant_id,
+        tenant_name,
+        email: String::new(),
+        role: api_keys::KEY_ROLE,
+        session_id: String::new(),
+        api_key_id: Some(key.id),
+    }))
+}
+
+/// Resolves an `nxs_` session token against PostgreSQL and touches it.
+#[cfg(feature = "postgres")]
+fn resolve_session_pg(
+    store: &crate::ha::pg_auth_store::PostgresAuthStore,
+    token: &str,
+    now: &str,
+    now_secs: u64,
+) -> Result<Option<AuthContext>, String> {
+    let Some(session) = store.valid_session(&sessions::hash_token(token), now)? else {
+        return Ok(None);
+    };
+    let Some(user) = store.lookup_user_with_tenant(&session.user_id)? else {
+        return Ok(None);
+    };
+    if user.disabled {
+        return Ok(None);
+    }
+    let Ok(role) = user.role.parse::<Role>() else {
+        tracing::warn!(
+            role = %user.role,
+            user_id = %session.user_id,
+            "rejecting a session whose user has an unknown role"
+        );
+        return Ok(None);
+    };
+    if let Err(error) = store.touch_session(&session.id, now, &sessions::expires_at(now_secs)) {
+        tracing::warn!(error = %error, "could not touch a postgres session");
+    }
+    Ok(Some(AuthContext {
+        user_id: session.user_id,
+        tenant_id: user.tenant_id,
+        tenant_name: user.tenant_name,
+        email: user.email,
+        role,
+        session_id: session.id,
+        api_key_id: None,
     }))
 }
 

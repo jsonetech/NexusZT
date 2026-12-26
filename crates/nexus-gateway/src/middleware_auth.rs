@@ -65,6 +65,17 @@ fn bearer_token_valid(header: Option<&HeaderValue>, expected: &str) -> bool {
 /// Fails closed: without a usable store, or when the store answers an error,
 /// the only credential left is the configured static token.
 async fn session_token_valid(state: &AppState, token: &str) -> bool {
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let store = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        return match store.valid_session(&sessions::hash_token(token), &sessions::now_rfc3339()) {
+            Ok(session) => session.is_some(),
+            Err(error) => {
+                tracing::error!(error = %error, "postgres authentication database error");
+                false
+            }
+        };
+    }
     let Some(store) = state.authn.as_ref() else {
         return false;
     };
@@ -82,6 +93,17 @@ async fn session_token_valid(state: &AppState, token: &str) -> bool {
 ///
 /// Fails closed like [`session_token_valid`].
 async fn api_key_token_valid(state: &AppState, token: &str) -> bool {
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let store = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        return match store.find_active_api_key(&sessions::hash_token(token)) {
+            Ok(key) => key.is_some(),
+            Err(error) => {
+                tracing::error!(error = %error, "postgres authentication database error");
+                false
+            }
+        };
+    }
     let Some(store) = state.authn.as_ref() else {
         return false;
     };
