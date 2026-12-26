@@ -1,0 +1,29 @@
+# Third-Party Notices — NEXUS-ZT
+
+`NEXUS-ZT` is licensed under the **Apache License, Version 2.0** (`LICENSE-APACHE`).
+All third-party Rust dependencies are verified against the allow-list in `deny.toml`
+via `cargo deny check licenses`.
+
+## Notable Non-MIT/Apache-2.0 Transitive Dependencies
+
+| Crate | License | Notes |
+|---|---|---|
+| `r-efi` | `MIT OR Apache-2.0 OR LGPL-2.1-or-later` | Elected under `MIT` / `Apache-2.0` (not `LGPL-2.1-or-later`). |
+
+All resolved crates in `Cargo.lock` are under purely permissive licenses (`MIT`, `Apache-2.0`, `BSD`, `ISC`, `Zlib`, `CC0-1.0`, `Unlicense`, `Unicode-3.0`, `0BSD`, `CDLA-Permissive-2.0`).
+
+## Removed Copyleft / Non-Standard Dependencies
+
+The following previously referenced crates were removed from `Cargo.toml` and
+`deny.toml` because they were unused in runtime paths:
+
+- `stygian-browser` (`AGPL-3.0-only OR LicenseRef-Commercial`) — removed from `nexus-browser`.
+- `shadowsocks-rust` / transitive `tun` (`WTFPL`) — removed from `nexus-network`.
+- `gotatun` (`MPL-2.0`, also eliminated ignored `RUSTSEC-2026-0620`) — removed from `nexus-network`.
+
+To inspect the full resolved license inventory at any time:
+
+```sh
+cargo deny check licenses
+cargo deny list --layout crate
+```

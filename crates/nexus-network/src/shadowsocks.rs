@@ -1,4 +1,4 @@
-//! Shadowsocks outbound proxy configuration and validation (`shadowsocks-rust`).
+//! Shadowsocks outbound proxy configuration and validation.
 //!
 //! This build validates the settings only: it never connects to the server, so
 //! [`ShadowsocksProxy::is_active`] is always `false` and no request is sent
@@ -66,7 +66,6 @@ impl ShadowsocksProxy {
             ));
         }
         let cipher = ShadowsocksCipher::parse(&config.method)?;
-        let _ = shadowsocks_rust::VERSION;
         Ok(Self {
             // Checked trimmed, so stored trimmed: a trailing newline from a file or a `${VAR}`
             // would otherwise end up inside the address.

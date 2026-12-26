@@ -1,4 +1,4 @@
-//! Protocol stealth profile (`stygian-browser`) and unified [`BrowserRouter`].
+//! Protocol stealth profile and unified [`BrowserRouter`].
 
 use std::sync::Arc;
 
@@ -11,18 +11,16 @@ pub struct StealthProfile {
     pub user_agent: Option<String>,
     /// Whether `navigator.webdriver` masking is active.
     pub mask_webdriver: bool,
-    /// Whether TLS/HTTP2 fingerprint alignment via `stygian-browser` is enabled.
+    /// Whether TLS/HTTP2 fingerprint alignment is requested.
     pub protocol_stealth: bool,
 }
 
 impl Default for StealthProfile {
     fn default() -> Self {
-        // Reference `stygian_browser` crate linkage for stealth transport/fingerprinting.
-        let _ = std::any::type_name::<stygian_browser::BrowserConfig>();
         Self {
             user_agent: None,
             mask_webdriver: true,
-            protocol_stealth: true,
+            protocol_stealth: false,
         }
     }
 }

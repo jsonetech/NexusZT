@@ -6,7 +6,5 @@ license.workspace = true
 
 [dependencies]
 base64.workspace = true
-gotatun.workspace = true
 nexus-core = { path = "../nexus-core" }
-shadowsocks-rust.workspace = true
 thiserror.workspace = true
