@@ -8,6 +8,7 @@ RUN apt-get update \
         cmake \
         libclang-dev \
         pkg-config \
+        libprotobuf-dev \
         protobuf-compiler \
     && rm -rf /var/lib/apt/lists/*
 
@@ -17,6 +18,7 @@ COPY crates ./crates
 COPY libs ./libs
 COPY xtask ./xtask
 COPY ui ./ui
+COPY config ./config
 
 RUN cargo build --locked --release -p nexus-gateway --bin nexus-gateway
 
