@@ -1,0 +1,17 @@
+.git
+.github
+.graf
+.codegraph
+target
+apps/nexus-desktop/target
+book
+docs
+fuzz
+mutants.out
+odd
+services
+tests
+*.md
+*.log
+.env
+.env.*

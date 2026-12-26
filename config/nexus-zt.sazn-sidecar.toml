@@ -1,0 +1,27 @@
+# Production sidecar configuration for SAZN (HTTP-only trust layer).
+#
+# Required environment variables:
+#   NEXUS_ZT_TOKEN            Bearer token shared strictly with sazn-server
+#   NEXUS_ZT_COUNTER_SALT     Opaque random salt for anonymous log_id_hash
+#   NEXUS_ZT_COUNTER_ENV      Set to "production" ONLY on the real live host
+
+[gateway]
+host = "0.0.0.0"
+port = 3002
+token = "${NEXUS_ZT_TOKEN}"
+max_concurrent_requests = 100
+request_timeout_secs = 60
+allow_registration = false
+cors_allowed_origins = []
+trusted_proxies = []
+
+[auth]
+db_path = "/var/lib/nexus-zt/sessions.db"
+master_key_source = "Keyring"
+
+[telemetry]
+counter_url = "https://nexus-zt-attestation-counter.sonet-bcn.workers.dev"
+counter_env = "${NEXUS_ZT_COUNTER_ENV:-development}"
+counter_app_tag = "sazn"
+counter_salt = "${NEXUS_ZT_COUNTER_SALT:-}"
+counter_debounce_secs = 5
