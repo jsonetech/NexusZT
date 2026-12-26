@@ -15,15 +15,28 @@ use thiserror::Error;
 pub enum EnforcementError {
     #[error("unsupported enforcement mechanism '{mechanism}' at tier {tier:?}")]
     Unsupported { tier: Tier, mechanism: &'static str },
+    #[error("kernel sandbox '{mechanism}' is an irreversible install-once latch and cannot be revoked in-process")]
+    IrreversibleKernelLatch { mechanism: &'static str },
+    #[error("sandbox operation '{operation}' failed: {detail}")]
+    OsFailure {
+        operation: &'static str,
+        detail: String,
+    },
 }
 
 impl From<EnforcementError> for EnforceError {
     /// Maps the typed error onto the assurance SPI error while keeping an
-    /// explicit "unsupported" reason so callers can fail closed.
+    /// explicit fail-closed reason so callers can reject unsafe transitions.
     fn from(err: EnforcementError) -> Self {
         match err {
             EnforcementError::Unsupported { .. } => EnforceError::Failed {
                 reason: "unsupported enforcement mechanism (fail closed)",
+            },
+            EnforcementError::IrreversibleKernelLatch { .. } => EnforceError::Failed {
+                reason: "irreversible install-once kernel latch; terminate worker to revoke",
+            },
+            EnforcementError::OsFailure { .. } => EnforceError::Failed {
+                reason: "OS sandbox syscall failed (fail closed)",
             },
         }
     }
