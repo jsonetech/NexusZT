@@ -252,3 +252,67 @@ pub async fn append_fenced_receipt(
     }
     Ok(())
 }
+
+/// Spawns the background HA leader-election and heartbeat loop.
+///
+/// Connects a dedicated [`PostgresLeaderSession`], polls `try_acquire()` every
+/// `cfg.heartbeat_secs`, updates `status` (`Active` / `Standby`) so `/readyz`
+/// flips immediately on failover or disconnect, and cleanly releases the
+/// advisory lock on graceful shutdown.
+pub fn spawn_leader_loop(
+    cfg: nexus_core::config::HaConfig,
+    status: crate::ha::leader::SharedHaStatus,
+    mut shutdown: tokio::sync::watch::Receiver<bool>,
+) -> tokio::task::JoinHandle<()> {
+    let url = cfg.postgres_url.clone().unwrap_or_default();
+    let holder_id = cfg.holder_id.clone();
+    let interval = std::time::Duration::from_secs(cfg.heartbeat_secs.max(1));
+
+    tokio::spawn(async move {
+        let mut session: Option<PostgresLeaderSession> = None;
+        let mut ticker = tokio::time::interval(interval);
+        loop {
+            tokio::select! {
+                _ = ticker.tick() => {
+                    if *shutdown.borrow() {
+                        break;
+                    }
+                    if session.is_none() {
+                        match PostgresLeaderSession::connect(&url, &holder_id).await {
+                            Ok(s) => session = Some(s),
+                            Err(err) => {
+                                tracing::warn!(error = %err, holder_id = %holder_id, "HA leader DB connect failed; staying standby");
+                                crate::ha::leader::update_status(&status, crate::ha::HaRole::Standby, 0, Some(err.to_string()));
+                                continue;
+                            }
+                        }
+                    }
+                    if let Some(s) = session.as_mut() {
+                        match s.try_acquire().await {
+                            Ok(Some(epoch)) => {
+                                crate::ha::leader::update_status(&status, crate::ha::HaRole::Active, epoch, None);
+                            }
+                            Ok(None) => {
+                                crate::ha::leader::update_status(&status, crate::ha::HaRole::Standby, 0, None);
+                            }
+                            Err(err) => {
+                                tracing::warn!(error = %err, holder_id = %holder_id, "HA leader tick failed; demoting to standby");
+                                crate::ha::leader::update_status(&status, crate::ha::HaRole::Standby, 0, Some(err.to_string()));
+                                session = None;
+                            }
+                        }
+                    }
+                }
+                res = shutdown.changed() => {
+                    if res.is_err() || *shutdown.borrow() {
+                        break;
+                    }
+                }
+            }
+        }
+        if let Some(mut s) = session {
+            let _ = s.release().await;
+        }
+        crate::ha::leader::update_status(&status, crate::ha::HaRole::Standby, 0, None);
+    })
+}

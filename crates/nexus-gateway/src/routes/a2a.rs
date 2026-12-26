@@ -22,8 +22,7 @@ use tower::ServiceExt;
 
 use crate::authn::context::AuthContext;
 use crate::evidence::{
-    sqlite_store::evidence_store_path, EvidenceStore, IndexedProtocolEvent, OversightItem,
-    OversightState, SqliteEvidenceStore, DEFAULT_INTERRUPT_TTL_SECS,
+    IndexedProtocolEvent, OversightItem, OversightState, DEFAULT_INTERRUPT_TTL_SECS,
 };
 use crate::routes::evidence::{open_tenant_evidence, seal_kind};
 use crate::state::AppState;
@@ -77,7 +76,7 @@ impl EvidenceBridge for GatewayEvidenceBridge {
         tenant_id: &str,
         correlation_id: &str,
     ) -> Result<Value, String> {
-        let (_scope, store) = open_tenant_evidence(tenant_id)
+        let (_scope, store) = open_tenant_evidence(&self.state, tenant_id)
             .map_err(|_| "evidence store unavailable for tenant".to_owned())?;
         let events = store
             .query_by_correlation(correlation_id)
@@ -94,7 +93,7 @@ impl EvidenceBridge for GatewayEvidenceBridge {
         event: &A2aTaskEvent,
         detail: Option<&Value>,
     ) -> Result<String, String> {
-        let (scope, store) = open_tenant_evidence(tenant_id)
+        let (scope, store) = open_tenant_evidence(&self.state, tenant_id)
             .map_err(|_| "evidence store unavailable for tenant".to_owned())?;
         let now = unix_now();
         let payload = json!({
@@ -143,11 +142,8 @@ impl EvidenceBridge for GatewayEvidenceBridge {
         event: &A2aTaskEvent,
         reason: &str,
     ) -> Result<String, String> {
-        let state_dir = nexus_acp::hub::try_default_state_dir().map_err(|e| e.to_string())?;
-        let scope = crate::tenant_scope::TenantScope::for_tenant(&state_dir, tenant_id)
-            .map_err(|e| e.to_string())?;
-        let store = SqliteEvidenceStore::open(evidence_store_path(scope.directory()))
-            .map_err(|e| e.to_string())?;
+        let (_scope, store) = open_tenant_evidence(&self.state, tenant_id)
+            .map_err(|_| "evidence store unavailable for tenant".to_owned())?;
         let now = unix_now();
         let interrupt_id = format!("a2a-{}", event.task_id);
         let item = OversightItem {

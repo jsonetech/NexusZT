@@ -67,8 +67,9 @@ fn evidence_err(err: EvidenceError) -> Response {
 }
 
 pub(crate) fn open_tenant_evidence(
+    state: &AppState,
     tenant_id: &str,
-) -> Result<(TenantScope, SqliteEvidenceStore), Response> {
+) -> Result<(TenantScope, Box<dyn EvidenceStore>), Response> {
     let state_dir = hub::try_default_state_dir().map_err(|e| {
         err_resp(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -78,9 +79,15 @@ pub(crate) fn open_tenant_evidence(
     })?;
     let scope = TenantScope::for_tenant(&state_dir, tenant_id)
         .map_err(|e| err_resp(StatusCode::BAD_REQUEST, "invalid_tenant", e.to_string()))?;
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let store = crate::evidence::PostgresEvidenceStore::new(pool.clone(), tenant_id);
+        return Ok((scope, Box::new(store)));
+    }
+    let _ = state;
     let store =
         SqliteEvidenceStore::open(evidence_store_path(scope.directory())).map_err(evidence_err)?;
-    Ok((scope, store))
+    Ok((scope, Box::new(store)))
 }
 
 /// Opens the legacy installation-level evidence store (used by `/admin/acp/review/*` aliases).
@@ -121,10 +128,11 @@ pub struct ListSystemsQuery {
 
 /// `GET /v1/evidence/systems`
 pub async fn list_systems(
+    State(state): State<AppState>,
     Extension(ctx): Extension<AuthContext>,
     Query(query): Query<ListSystemsQuery>,
 ) -> Response {
-    let (_scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+    let (_scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -151,7 +159,7 @@ pub async fn upsert_system(
     if record.risk_tier == RiskTier::Prohibited {
         record.blocked_deploy = true;
     }
-    let (scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+    let (scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -179,10 +187,11 @@ pub async fn upsert_system(
 
 /// `GET /v1/evidence/systems/{id}`
 pub async fn get_system(
+    State(state): State<AppState>,
     Extension(ctx): Extension<AuthContext>,
     Path(system_id): Path<String>,
 ) -> Response {
-    let (_scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+    let (_scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -211,7 +220,7 @@ pub async fn post_assessment(
     Path(system_id): Path<String>,
     Json(assessment): Json<Art6_3Assessment>,
 ) -> Response {
-    let (scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+    let (scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -259,7 +268,7 @@ pub async fn post_assessment(
 fn ingest_one_event(
     state: &AppState,
     scope: &TenantScope,
-    store: &SqliteEvidenceStore,
+    store: &dyn EvidenceStore,
     event: &ProtocolEventPayload,
 ) -> Result<(IndexedProtocolEvent, Value), Response> {
     if event.correlation_id.trim().is_empty() || event.system_id.trim().is_empty() {
@@ -311,11 +320,11 @@ pub async fn post_event(
     Json(event): Json<ProtocolEventPayload>,
 ) -> Response {
     tracing::Span::current().record("tenant_id", tracing::field::display(&ctx.tenant_id));
-    let (scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+    let (scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
-    match ingest_one_event(&state, &scope, &store, &event) {
+    match ingest_one_event(&state, &scope, store.as_ref(), &event) {
         Ok((indexed, receipt)) => {
             tracing::Span::current()
                 .record("receipt_id", tracing::field::display(&indexed.receipt_id));
@@ -355,7 +364,7 @@ pub async fn post_events_batch(
             format!("at most {MAX_EVENT_BATCH_ITEMS} events per batch"),
         );
     }
-    let (scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+    let (scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -363,7 +372,7 @@ pub async fn post_events_batch(
     let mut ok = 0usize;
     let mut failed = 0usize;
     for (idx, event) in req.events.iter().enumerate() {
-        match ingest_one_event(&state, &scope, &store, event) {
+        match ingest_one_event(&state, &scope, store.as_ref(), event) {
             Ok((indexed, receipt)) => {
                 ok += 1;
                 results.push(
@@ -385,10 +394,11 @@ pub async fn post_events_batch(
 
 /// `GET /v1/evidence/correlations/{correlation_id}`
 pub async fn get_correlation(
+    State(state): State<AppState>,
     Extension(ctx): Extension<AuthContext>,
     Path(correlation_id): Path<String>,
 ) -> Response {
-    let (_scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+    let (_scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -462,10 +472,11 @@ fn public_evidence_view(item: &OversightItem) -> Value {
 
 /// `POST /v1/evidence/oversight/interrupts`
 pub async fn create_interrupt(
+    State(state): State<AppState>,
     Extension(ctx): Extension<AuthContext>,
     Json(req): Json<CreateInterruptRequest>,
 ) -> Response {
-    let (_scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+    let (_scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -529,8 +540,11 @@ pub async fn create_interrupt(
 }
 
 /// `GET /v1/evidence/oversight/queue`
-pub async fn list_oversight_queue(Extension(ctx): Extension<AuthContext>) -> Response {
-    let (_scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+pub async fn list_oversight_queue(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<AuthContext>,
+) -> Response {
+    let (_scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -555,11 +569,12 @@ pub struct OversightAckRequest {
 
 /// `POST /v1/evidence/oversight/{id}/ack`
 pub async fn ack_oversight(
+    State(state): State<AppState>,
     Extension(ctx): Extension<AuthContext>,
     Path(id): Path<String>,
     Json(req): Json<OversightAckRequest>,
 ) -> Response {
-    let (_scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+    let (_scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -640,7 +655,7 @@ pub async fn decide_oversight(
     Path(id): Path<String>,
     Json(req): Json<OversightDecideRequest>,
 ) -> Response {
-    let (scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+    let (scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -788,10 +803,11 @@ pub async fn decide_oversight(
 /// `POST /v1/evidence/oversight/resume/{thread_id}` — returns AG-UI full
 /// resume array only when every interrupt in `thread_id` is terminal.
 pub async fn resume_thread(
+    State(state): State<AppState>,
     Extension(ctx): Extension<AuthContext>,
     Path(thread_id): Path<String>,
 ) -> Response {
-    let (_scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+    let (_scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -868,7 +884,7 @@ pub async fn post_change_envelope(
     Extension(ctx): Extension<AuthContext>,
     Json(payload): Json<ChangeEnvelopePayload>,
 ) -> Response {
-    let (scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+    let (scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -902,10 +918,11 @@ pub async fn post_change_envelope(
 
 /// `GET /v1/evidence/changes`
 pub async fn list_change_envelopes(
+    State(state): State<AppState>,
     Extension(ctx): Extension<AuthContext>,
     Query(query): Query<SystemIdQuery>,
 ) -> Response {
-    let (_scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+    let (_scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -921,7 +938,7 @@ pub async fn post_test_report(
     Extension(ctx): Extension<AuthContext>,
     Json(mut payload): Json<TestReportPayload>,
 ) -> Response {
-    let (scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+    let (scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -970,10 +987,11 @@ pub async fn post_test_report(
 
 /// `GET /v1/evidence/tests`
 pub async fn list_test_reports(
+    State(state): State<AppState>,
     Extension(ctx): Extension<AuthContext>,
     Query(query): Query<SystemIdQuery>,
 ) -> Response {
-    let (_scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+    let (_scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -1000,10 +1018,11 @@ pub struct PutRetentionRequest {
 
 /// `PUT /v1/evidence/retention`
 pub async fn put_retention(
+    State(state): State<AppState>,
     Extension(ctx): Extension<AuthContext>,
     Json(req): Json<PutRetentionRequest>,
 ) -> Response {
-    let (_scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+    let (_scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -1023,8 +1042,11 @@ pub async fn put_retention(
 }
 
 /// `GET /v1/evidence/retention`
-pub async fn get_retention(Extension(ctx): Extension<AuthContext>) -> Response {
-    let (_scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+pub async fn get_retention(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<AuthContext>,
+) -> Response {
+    let (_scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -1043,7 +1065,7 @@ pub async fn export_evidence_pack(
     Extension(ctx): Extension<AuthContext>,
     Path(system_id): Path<String>,
 ) -> Response {
-    let (scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+    let (scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };
@@ -1129,8 +1151,11 @@ struct EvidencePackManifest {
 }
 
 /// `GET /v1/evidence/metrics`
-pub async fn get_evidence_metrics(Extension(ctx): Extension<AuthContext>) -> Response {
-    let (_scope, store) = match open_tenant_evidence(&ctx.tenant_id) {
+pub async fn get_evidence_metrics(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<AuthContext>,
+) -> Response {
+    let (_scope, store) = match open_tenant_evidence(&state, &ctx.tenant_id) {
         Ok(pair) => pair,
         Err(resp) => return resp,
     };

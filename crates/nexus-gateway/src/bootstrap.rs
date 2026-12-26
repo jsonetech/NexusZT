@@ -59,6 +59,10 @@ pub fn load_config(path: &str) -> anyhow::Result<Config> {
         .gateway
         .require_token()
         .context("validating gateway configuration")?;
+    if let Some(ha) = &config.ha {
+        ha.validate()
+            .map_err(|e| anyhow::anyhow!("invalid [ha] configuration: {e}"))?;
+    }
     Ok(config)
 }
 
@@ -278,6 +282,50 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
     } else {
         state
     };
+    // Active-Passive PostgreSQL HA: fail closed when configured without the
+    // `postgres` feature; otherwise build the TLS pool and apply idempotent
+    // schema migrations before serving traffic.
+    let state = if let Some(ha) = state
+        .config
+        .ha
+        .clone()
+        .filter(|h| h.mode == nexus_core::config::HaMode::ActivePassivePostgres)
+    {
+        ha.validate()
+            .map_err(|e| anyhow::anyhow!("invalid [ha] configuration: {e}"))?;
+        #[cfg(not(feature = "postgres"))]
+        {
+            let _ = ha;
+            anyhow::bail!(
+                "ha.mode = active_passive_postgres requires rebuilding nexus-gateway with --features postgres"
+            );
+        }
+        #[cfg(feature = "postgres")]
+        {
+            let url = ha
+                .postgres_url
+                .clone()
+                .ok_or_else(|| anyhow::anyhow!("ha.postgres_url must be set"))?;
+            let pool = crate::ha::postgres_store::build_pool(&url, ha.max_pool_size)
+                .map_err(|e| anyhow::anyhow!("failed to build PostgreSQL pool: {e}"))?;
+            let mig_pool = pool.clone();
+            let applied = std::thread::spawn(move || {
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map_err(|e| e.to_string())?;
+                rt.block_on(crate::ha::postgres_store::run_migrations(&mig_pool))
+                    .map_err(|e| e.to_string())
+            })
+            .join()
+            .map_err(|_| anyhow::anyhow!("migration worker thread panicked"))?
+            .map_err(|e| anyhow::anyhow!("PostgreSQL migration failed: {e}"))?;
+            tracing::info!(applied, holder_id = %ha.holder_id, "PostgreSQL HA pool ready");
+            state.with_pg_pool(pool)
+        }
+    } else {
+        state
+    };
     Ok(state)
 }
 
@@ -346,6 +394,38 @@ pub fn start_landmark_scheduler(
         Arc::new(publishers),
         shutdown,
     ))
+}
+
+/// Start the background Active-Passive PostgreSQL leader election and
+/// heartbeat loop when `[ha].mode = "active_passive_postgres"`.
+#[must_use]
+pub fn start_ha_leader_loop(
+    state: &AppState,
+    shutdown: tokio::sync::watch::Receiver<bool>,
+) -> Option<tokio::task::JoinHandle<()>> {
+    #[cfg(feature = "postgres")]
+    {
+        let ha = state
+            .config
+            .ha
+            .clone()
+            .filter(|h| h.mode == nexus_core::config::HaMode::ActivePassivePostgres)?;
+        tracing::info!(
+            holder_id = %ha.holder_id,
+            heartbeat_secs = ha.heartbeat_secs,
+            "starting HA leader election loop"
+        );
+        Some(crate::ha::postgres_store::spawn_leader_loop(
+            ha,
+            state.ha_status.clone(),
+            shutdown,
+        ))
+    }
+    #[cfg(not(feature = "postgres"))]
+    {
+        let _ = (state, shutdown);
+        None
+    }
 }
 
 /// Decode an even-length hex string into raw bytes.
