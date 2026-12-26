@@ -80,7 +80,7 @@ function extractBearer(request: Request): string | null {
 }
 
 async function authorizeAdmin(request: Request, env: Env): Promise<Response | null> {
-  const expected = env.ADMIN_TOKEN;
+  const expected = env.ADMIN_TOKEN?.trim();
   if (!expected) {
     return jsonResponse(
       { ok: false, code: "admin_disabled", error: "ADMIN_TOKEN secret is not configured." },
