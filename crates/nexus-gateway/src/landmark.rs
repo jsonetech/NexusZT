@@ -157,6 +157,25 @@ impl LandmarkService {
         Ok(())
     }
 
+    /// Hydrates published landmarks and status from a PostgreSQL [`PostgresOpsStore`].
+    #[cfg(feature = "postgres")]
+    pub fn hydrate_from_pg(
+        &self,
+        store: &crate::ha::pg_ops_store::PostgresOpsStore,
+    ) -> Result<(), String> {
+        for lm in store.load_landmarks()? {
+            self.store_mut().insert(lm);
+        }
+        if let Some(saved_status) = store.load_landmark_status()? {
+            let mut status = self
+                .status
+                .write()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            *status = saved_status;
+        }
+        Ok(())
+    }
+
     /// Build, double-sign (Ed25519 + ML-DSA-65), and store a landmark for
     /// `checkpoint` at `signed_at`. Fails closed when no signer is configured.
     pub fn publish_signed(

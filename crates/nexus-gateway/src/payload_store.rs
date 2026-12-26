@@ -440,7 +440,7 @@ impl PayloadStore {
 
 /// Loads the tenant data key from `dir`, creating it on first use; returns the
 /// cipher and a short key id.
-fn load_or_create_data_key(dir: &Path) -> Result<(SessionCipher, String), PayloadError> {
+pub(crate) fn load_or_create_data_key(dir: &Path) -> Result<(SessionCipher, String), PayloadError> {
     let path = dir.join(PAYLOAD_DATA_KEY_FILE);
     let key_text = match fs::read_to_string(&path) {
         Ok(raw) => raw.trim().to_owned(),

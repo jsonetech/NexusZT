@@ -10,6 +10,14 @@
 
 pub mod leader;
 #[cfg(feature = "postgres")]
+pub mod pg_auth_store;
+#[cfg(feature = "postgres")]
+pub mod pg_ops_store;
+#[cfg(feature = "postgres")]
+pub mod pg_payload_store;
+#[cfg(feature = "postgres")]
+pub mod pg_sync;
+#[cfg(feature = "postgres")]
 pub mod postgres_store;
 
 use nexus_core::config::{HaConfig, HaMode};
@@ -39,6 +47,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     (
         "0004_a2a_tasks",
         include_str!("migrations/0004_a2a_tasks.sql"),
+    ),
+    (
+        "0005_store_parity",
+        include_str!("migrations/0005_store_parity.sql"),
     ),
 ];
 

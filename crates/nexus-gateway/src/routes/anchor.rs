@@ -27,6 +27,19 @@ fn now_unix_secs() -> u64 {
 }
 
 fn store_snapshot(state: &AppState, snapshot: AnchorStatusSnapshot) {
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let store = crate::ha::pg_ops_store::PostgresOpsStore::new(pool.clone());
+        if let Err(err) = store.save_anchor_status(&snapshot) {
+            tracing::warn!(error = %err, "failed to persist anchor status snapshot to postgres");
+        }
+        let mut slot = state
+            .last_anchor
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *slot = Some(snapshot);
+        return;
+    }
     if let Ok(dir) = hub::try_default_state_dir() {
         match crate::ops_store::OpsStore::open(&crate::ops_store::ops_store_path(&dir)) {
             Ok(store) => {
