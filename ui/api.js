@@ -473,6 +473,10 @@ export async function a2aJsonRpc(payload) {
   });
 }
 
+export async function getReadyz() {
+  return gwRequest("/readyz");
+}
+
 export async function a2aRest(path, options = {}) {
   const clean = String(path || "").replace(/^\/+/, "");
   const headers = new Headers(options.headers || {});

@@ -8,6 +8,7 @@ pub mod bundle;
 pub mod bundle_verify;
 pub mod error;
 pub mod evidence;
+pub mod ha;
 pub mod key_custody;
 pub mod landmark;
 pub mod landmark_scheduler;
@@ -404,6 +405,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/brand/{*path}", get(routes::ui::brand_handler))
         .route("/assets/{*path}", get(routes::ui::assets_handler))
         .route("/health", get(routes::health::handler))
+        .route("/readyz", get(routes::ready::readyz))
         .route("/v1/auth/register", post(routes::authn::register))
         .route("/v1/auth/login", post(routes::authn::login))
         // The public verifier: no account, no tenant state, its own body cap.
