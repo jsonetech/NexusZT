@@ -288,6 +288,8 @@ pub struct QuorumCheckpointPublisher {
     published: BTreeMap<(String, u64, [u8; 32]), nexus_verify::checkpoint_note::CheckpointNote>,
     last_note: Option<String>,
     ops_store_path: Option<std::path::PathBuf>,
+    #[cfg(feature = "postgres")]
+    pg_ops_pool: Option<deadpool_postgres::Pool>,
 }
 impl QuorumCheckpointPublisher {
     pub fn new(
@@ -343,6 +345,8 @@ impl QuorumCheckpointPublisher {
             published: BTreeMap::new(),
             last_note: None,
             ops_store_path: None,
+            #[cfg(feature = "postgres")]
+            pg_ops_pool: None,
         })
     }
 
@@ -350,6 +354,14 @@ impl QuorumCheckpointPublisher {
     #[must_use]
     pub fn with_ops_store(mut self, path: std::path::PathBuf) -> Self {
         self.ops_store_path = Some(path);
+        self
+    }
+
+    /// Enables durable split-view detection backed by PostgreSQL `PostgresOpsStore`.
+    #[cfg(feature = "postgres")]
+    #[must_use]
+    pub fn with_pg_ops_store(mut self, pool: deadpool_postgres::Pool) -> Self {
+        self.pg_ops_pool = Some(pool);
         self
     }
 
@@ -416,6 +428,28 @@ impl QuorumCheckpointPublisher {
                 });
             }
         }
+        #[cfg(feature = "postgres")]
+        if let Some(pool) = &self.pg_ops_pool {
+            let store = crate::ha::pg_ops_store::PostgresOpsStore::new(pool.clone());
+            store
+                .record_seen_root(&origin, body.tree_size, &encode_hex(&body.root))
+                .map_err(|detail| QuorumError::SplitView {
+                    log_id: log_id.to_owned(),
+                    tree_size: body.tree_size,
+                    detail,
+                })?;
+        } else if let Some(store_path) = &self.ops_store_path {
+            let store =
+                crate::ops_store::OpsStore::open(store_path).map_err(QuorumError::Config)?;
+            store
+                .record_seen_root(&origin, body.tree_size, &encode_hex(&body.root))
+                .map_err(|detail| QuorumError::SplitView {
+                    log_id: log_id.to_owned(),
+                    tree_size: body.tree_size,
+                    detail,
+                })?;
+        }
+        #[cfg(not(feature = "postgres"))]
         if let Some(store_path) = &self.ops_store_path {
             let store =
                 crate::ops_store::OpsStore::open(store_path).map_err(QuorumError::Config)?;

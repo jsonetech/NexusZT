@@ -22,6 +22,14 @@ use prometheus::IntCounter;
 static ANCHOR_PENDING_TOTAL: OnceLock<IntCounter> = OnceLock::new();
 /// Persisted baseline loaded from `ops_store` on startup so totals survive restarts.
 static ANCHOR_PENDING_BASE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+#[cfg(feature = "postgres")]
+static OPS_PG_POOL: OnceLock<deadpool_postgres::Pool> = OnceLock::new();
+
+/// Attaches a PostgreSQL pool so `anchor_pending_total` persists to `ops_counters`.
+#[cfg(feature = "postgres")]
+pub(crate) fn set_pg_pool(pool: deadpool_postgres::Pool) {
+    let _ = OPS_PG_POOL.set(pool);
+}
 
 /// Seeds the persisted baseline value of `anchor_pending_total` after restart.
 pub(crate) fn seed_anchor_pending_base(persisted: u64) {
@@ -55,6 +63,14 @@ pub fn anchor_pending_counter(registry: &prometheus::Registry) -> prometheus::Re
 pub(crate) fn record_anchor_pending() {
     if let Some(counter) = ANCHOR_PENDING_TOTAL.get() {
         counter.inc();
+    }
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = OPS_PG_POOL.get() {
+        let store = crate::ha::pg_ops_store::PostgresOpsStore::new(pool.clone());
+        if let Err(err) = store.increment_anchor_pending() {
+            tracing::warn!(error = %err, "failed to persist anchor_pending_total to postgres");
+        }
+        return;
     }
     if let Ok(dir) = nexus_acp::hub::try_default_state_dir() {
         if let Ok(store) = crate::ops_store::OpsStore::open(&crate::ops_store::ops_store_path(&dir))

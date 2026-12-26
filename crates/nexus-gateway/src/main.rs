@@ -55,6 +55,27 @@ async fn main() -> Result<()> {
         Some("acp-agent") => return nexus_sentinel::run_acp_agent_mode().await,
         Some("posture") => return nexus_sentinel::run_posture_mode(),
         Some("verify") => return nexus_sentinel::run_verify_mode(),
+        Some("--migrate-sqlite-to-postgres") => {
+            let Some(pg_url) = std::env::args().nth(2) else {
+                anyhow::bail!("usage: nexus-gateway --migrate-sqlite-to-postgres <postgres_url>");
+            };
+            #[cfg(not(feature = "postgres"))]
+            {
+                let _ = pg_url;
+                anyhow::bail!(
+                    "--migrate-sqlite-to-postgres requires rebuilding nexus-gateway with --features postgres"
+                );
+            }
+            #[cfg(feature = "postgres")]
+            {
+                let state_dir = nexus_acp::hub::try_default_state_dir()?;
+                let report = nexus_gateway::ha::migrate::migrate_state_dir(&state_dir, &pg_url)
+                    .await
+                    .map_err(|e| anyhow::anyhow!("migration failed: {e}"))?;
+                println!("{}", serde_json::to_string_pretty(&report)?);
+                return Ok(());
+            }
+        }
         _ => {}
     }
 

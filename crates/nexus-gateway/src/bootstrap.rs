@@ -321,6 +321,8 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
             .map_err(|_| anyhow::anyhow!("migration worker thread panicked"))?
             .map_err(|e| anyhow::anyhow!("PostgreSQL migration failed: {e}"))?;
             tracing::info!(applied, holder_id = %ha.holder_id, "PostgreSQL HA pool ready");
+            crate::anchor::set_pg_pool(pool.clone());
+            crate::landmark::service().set_pg_pool(pool.clone());
             let pg_ops = crate::ha::pg_ops_store::PostgresOpsStore::new(pool.clone());
             if let Ok(pending) = pg_ops.load_anchor_pending() {
                 if pending > 0 {

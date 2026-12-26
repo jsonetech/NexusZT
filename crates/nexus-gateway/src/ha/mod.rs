@@ -10,6 +10,8 @@
 
 pub mod leader;
 #[cfg(feature = "postgres")]
+pub mod migrate;
+#[cfg(feature = "postgres")]
 pub mod pg_auth_store;
 #[cfg(feature = "postgres")]
 pub mod pg_ops_store;
@@ -51,6 +53,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     (
         "0005_store_parity",
         include_str!("migrations/0005_store_parity.sql"),
+    ),
+    (
+        "0006_auth_api_keys_parity",
+        include_str!("migrations/0006_auth_api_keys_parity.sql"),
     ),
 ];
 
