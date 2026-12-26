@@ -705,7 +705,7 @@ La evaluación usa cuatro criterios operativos (los mismos del documento semilla
 El ranking no es “qué idea es más grande”, sino **qué idea se puede cerrar con el código actual y un comprador identificable en el menor tiempo**.
 
 1. **HACCP (F2/F3)** — mercado de $1.4B en 2026, comprador claro, regulación obligatoria, 95% de reutilización. Es el primer vertical porque valida el mecanismo completo: captura → payload validado → recibo → log → verificación por inspector.
-2. **AI Act (F5)** — mandato legal con fecha (agosto 2026 para alto riesgo), comprador horizontal (toda empresa que venda IA en la UE), y el kernel ya produce exactamente lo que el Art. 12 pide: logs automáticos, trazables e íntegros. La ventaja frente a EuConform/eyreACT es que NexusZT **prueba** que el log no fue alterado, no solo lo almacena.
+2. **AI Act (F5)** — mandato legal con fecha (obligaciones de alto riesgo del **Anexo III aplazadas al 2 de diciembre de 2027**, **Anexo I al 2 de agosto de 2028**, y Art. 50 de transparencia aplicable desde el 2 de agosto de 2026 conforme al Reglamento (UE) 2026/1744), comprador horizontal (toda empresa que venda IA en la UE), y el kernel ya produce exactamente lo que el Art. 12 pide: logs automáticos, trazables e íntegros. La ventaja frente a EuConform/eyreACT es que NexusZT **prueba** que el log no fue alterado, no solo lo almacena.
 3. **Datasets/model cards (F5, anexo)** — coste marginal casi cero si F1 está hecho. Se vende al mismo comprador de AI Act.
 4. **C2PA++ (capa de anclaje)** — no necesita UI de dominio. Es un payload `hash + recibo`. Se puede ofrecer como API a plataformas de contenido sin construir vertical.
 5. **Periodismo (piloto)** — bajo esfuerzo, alto valor reputacional de neutralidad. Útil para demostrar que la plataforma no está sesgada hacia ningún comprador.
@@ -2490,7 +2490,7 @@ Variantes
 
 Competidores: Credo AI, Holistic AI, IBM watsonx.governance, ModelOp, Fiddler, WhyLabs, Arthur. Todos son dashboards de políticas sobre datos propios - ninguno ofrece prueba criptográfica de que el registro no se manipuló. Ahí NexusZT es único.
 
-Lo necesitan sin saberlo: toda startup de IA que venda a Europa desde agosto 2026 (calendario AI Act); publishers que entrenan modelos y no tienen prueba de procedencia del dataset; deployers de agentes que no pueden demostrar qué hizo el agente.
+Lo necesitan sin saberlo: toda startup de IA que venda a Europa de cara a las obligaciones de alto riesgo del **Anexo III (2 de diciembre de 2027)** y **Anexo I (2 de agosto de 2028)** del AI Act (con Art. 50 ya en vigor desde el 2 de agosto de 2026); publishers que entrenan modelos y no tienen prueba de procedencia del dataset; deployers de agentes que no pueden demostrar qué hizo el agente.
 
 3. Economía de agentes (el nicho emergente más caliente)
 

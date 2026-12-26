@@ -1,6 +1,60 @@
-# NEXUS-ZT Rust Gateway (v5.0 Self-Hosted)
+# NEXUS-ZT — Zero-Trust AI Gateway & Verifiable Evidence Plane
 
-High-performance, zero-trust AI gateway written in Rust. Combines an Axum HTTP server, resilient upstream LLM routing, Strands agent orchestration, SQLite-backed durable execution, ChaCha20-Poly1305 encrypted session storage, an ACP (Agent Client Protocol) permission gate with signed receipts and a hub for coding agents, WireGuard/Shadowsocks tunnel validation, and a 53-pattern **TOON (Token-Oriented Object Notation)** context optimization engine.
+> **Verifiable, tamper-evident execution logs for autonomous AI agents** — built in Rust with RFC 9162 Merkle receipts, optional Ed25519 + ML-DSA-65 dual signing, RFC 3161 TSA anchoring, C2SP-compatible D2 checkpoints, Active-Passive PostgreSQL HA, S3 Object Lock WORM archival, and A2A/MCP correlation.
+
+## The Problem
+
+Most AI governance tools are dashboards sitting on top of mutable databases. When an autonomous agent invokes tools, touches sensitive data, or crosses multi-agent boundaries (MCP + A2A + AG-UI), operators cannot **mathematically prove** after the fact that the audit log was never altered, backdated, or pruned.
+
+## Who It's For
+
+- **Platform & security engineers** running autonomous AI agents or coding-agent fleets who need fail-closed permission gates and tamper-evident receipts.
+- **Regulated enterprises & compliance teams** preparing for EU AI Act obligations (**Annex III high-risk: 2 December 2027**; **Annex I: 2 August 2028**; **Art. 50 transparency: 2 August 2026** under Regulation (EU) 2026/1744).
+- **Independent auditors & verifiers** who verify exported bundles, checkpoints, and Evidence Packs offline using the companion [ZeroTrust](https://github.com/jsonetech/ZeroTrust) verifier (Go, TypeScript, Python, C#, Java, C, Swift).
+
+## 5-Minute Quickstart
+
+```sh
+git clone https://github.com/jsonetech/NexusZT.git
+cd NexusZT
+
+# 1. Start the gateway locally (single-node SQLite default)
+export NEXUS_ZT_TOKEN="dev-operator-token-change-me"
+cargo run --locked -p nexus-gateway --bin nexus-gateway
+
+# 2. Check liveness & HA readiness (in another terminal)
+curl -sf http://127.0.0.1:8080/health
+curl -sf http://127.0.0.1:8080/readyz
+
+# 3. Bootstrap the first Owner account and log in
+curl -sf -X POST http://127.0.0.1:8080/v1/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"tenant_name":"Acme","email":"owner@acme.example","password":"strong-password-123"}'
+
+# 4. Run the Control Center UI & contract tests (no npm install required)
+node --test tests/ui/contract.test.mjs
+```
+
+> **Optional enterprise features:** rebuild with `--features postgres,a2a` for Active-Passive PostgreSQL HA + full A2A v1 `AgentExecutor`, or `-p nx-signer-service --features vault` for HashiCorp Vault / OpenBao Transit custody.
+
+## What's Done vs. What's Not (Honest Status)
+
+| Capability | Status | Notes |
+|---|---|---|
+| RFC 9162 Merkle receipts + canonical v1.2 bytes | ✅ Done | `nexus-acp` (dependency-free, `forbid(unsafe_code)`) |
+| Ed25519 + ML-DSA-65 `DoubleSigner` + `SaltedCommitment` | ✅ Done | `*_FILE` secret mounts, encrypted salts at rest |
+| RFC 3161 TSA anchoring (nonce, CRL sig, OCSP) | ✅ Done | `POST /v1/anchor`, `GET /v1/anchor/status` |
+| D2/C2SP checkpoints (76B `0x04`, 2432B `0x06`, `cosignature/v1`) | ✅ Done | Cross-repo verified against all 7 `ZeroTrust` clients |
+| Evidence Plane (`ReceiptKind 8..=13`, 16 `/v1/evidence/*` routes, 4 UI widgets) | ✅ Done | Zero-float basis points, Art. 14 anti-anchoring, retention ratchet |
+| Full tenant-isolated `nexus-a2a` `AgentExecutor` (`--features a2a`) | ✅ Done | `/.well-known/agent-card.json`, `POST /a2a/jsonrpc`, `ANY /a2a/rest/{*path}` |
+| Custody (`nx-signer-service`: `NXKEY1:` + Vault/OpenBao Transit) & OS E2 sandbox | ✅ Done | Framed IPC, Win32 Job Object, Linux `no_new_privs` |
+| Active-Passive PostgreSQL HA (`--features postgres`, migrations `0001..0007`) | ✅ Done | Advisory lock, `fencing_epoch`, RLS, 0% SQLite on HTTP auth/layout routes, `--migrate-sqlite-to-postgres` |
+| Zero-dep S3 Object Lock `COMPLIANCE` archival & off-site backups | ✅ Done | Verified live against `rustfs/rustfs:latest` (`worm_bucket_uri` + `POST /admin/backup`) |
+| Pure WASM verifier verifying ML-DSA-65/ML-DSA-44 math | ⚠️ Partial | Strictly verifies Ed25519; reports `NotChecked` / `MlDsaUnavailable` for PQ slots |
+| Independent external crypto audit / pentest / SOC 2 / ISO 27001 | ❌ Not yet | Required before claiming commercial enterprise compliance certification |
+| Published GitHub Releases & signed multi-OS installers | ❌ Not yet | Release workflow targets Windows x64 only; no tag published yet |
+| `AppState::new()` skipping local `tenants.sqlite3` init in HA mode | ❌ Not yet | HTTP auth/layout routes use Postgres; startup still initializes fallback handle |
+| FIPS 140-3 validated runtime (`fips_enabled`) | ❌ Not yet | Defaults to `false` in shipped configs |
 
 "v5.0" names the product generation (the `nexus-zt-v5` service and `config/nexus-zt-v5.toml`). `nexus-gateway` is version 0.1.0 (the workspace version), which is what `GET /health` reports; several newer crates (`nx-*`, `xtask`) are still 0.0.0.
 
@@ -865,32 +919,35 @@ just docs-build
 NexusZT implements D2 (C2SP-compatible checkpoints) per BLUEPRINT v3.0 sections 2 and 8. A checkpoint note is a text file with an opaque log origin, canonical body lines, a blank separator, and em-dash U+2014 signature lines:
 
 ```
-nexus-zt.log/<64 hex>
+nexus-zt.log/<opaque_hex>
 <tree_size>
 <root_b64>
 
 — <origin> <base64(68 bytes)>
-— <witness_id> <base64(64 bytes)>
+— <witness_id> <base64(76 bytes)>
 ```
 
-- **Origin:** `nexus-zt.log/` followed by exactly 64 lowercase hex characters (SHA-256 of the log ID). Distinct from the receipt signing key.
-- **Body:** three canonical lines — origin, tree_size (decimal u64), root base64 (RFC 4648 with padding).
+- **Origin:** `nexus-zt.log/` followed by opaque lowercase hex (`16..=64` chars; `opaque_log_id()` emits 32 hex chars). Distinct from the receipt signing key (`LogVkey`).
+- **Body:** three canonical lines — origin, tree_size (decimal u64), root base64 (RFC 4648 with padding, 32 bytes).
 - **Separator:** one blank line before any signature lines.
 - **Signature lines:** `— <witness_id> <base64_payload>` starting with em-dash U+2014. Payload decoded and classified by length:
-  - **68 bytes** (type 0x01, log signature): `key_id[0:4] || signature[4:68]`. Validates `witness_id == origin`; not verified cryptographically offline (per-log checkpoint key is not distributed as a witness key).
-  - **64 bytes** (type 0x04, Ed25519 cosignature): pure Ed25519 signature. Verified against the canonical body with the witness public key from `witness-keys/<witness_id>.hex`.
-  - **2432 bytes** (type 0x06, ML-DSA-44 cosignature, FIPS 204): `key_id[0:4] || timestamp[8] || signature[2420]`.
+  - **68 bytes** (type `0x01`, log signature): `key_id[0:4] || signature[4:68]` over `canonical_text` (`key_id` hashed over the log's public key). Never counts as a witness cosignature.
+  - **76 bytes** (type `0x04`, Ed25519 cosignature): `key_id[0:4] || timestamp_be[8] || signature[64]` over `cosignature/v1\ntime <ts>\n<body>`.
+  - **2432 bytes** (type `0x06`, ML-DSA-44 cosignature, FIPS 204): `key_id[0:4] || timestamp_be[8] || signature[2420]` over `cosignature/v1\ntime <ts>\n<body>`.
 - **key_id:** `SHA-256(name || 0x0A || type || public_key)[0:4]`.
-- **Quorum:** 2-of-3 distinct operators. At least 2 cosignatures present (`cosignatures >= 2`) and at least 2 cosignatures verified (`verified >= 2`), from distinct `witness_id`s. Split-view detection fails closed.
-- **Legacy:** `nexus-zt.tlog/v1/` parses but is not witnessed (`LegacyNotWitnessed`).
+- **Quorum:** 2-of-3 distinct operators. At least 2 cosignatures present (`cosignatures >= 2`) and at least 2 verified (`verified >= 2`) from distinct operators **after** cryptographic verification passes. Split-view detection fails closed (persisted in `ops_store` / `PostgresOpsStore`).
+- **Legacy:** `nexus-zt.tlog/v1/` parses in `nexus-verify` (capped at `COHERENT`); `ZeroTrust` rejects legacy with exit code `17`.
 
 The pure module lives in `crates/nexus-verify/src/checkpoint_note.rs` (27 lib tests + 8 quorum tests). The gateway adapter lives in `crates/nexus-gateway/src/anchor/checkpoint_note.rs` and re-exports `nexus_verify::checkpoint_note` types rather than duplicating them. The offline bundle verifier is `scripts/anchor/verify-bundle.sh`, updated for D2. Integration tests are in `crates/nexus-gateway/tests/f5_trust_anchoring.rs`.
 
-## Production Wiring & UI Status (PR #95–#97)
+## Production Wiring & UI Status (PR #95–#119)
 
-- **PR #95 (`18037a3`):** Real RFC 3161 token verification (`verify_attached_token`) in `TsaProvider`, `[tsa]` and `[transparency]` config sections, fail-closed `export_bundle_with_tsa`, `DoubleSigner` (Ed25519 + ML-DSA-65) wired into receipt sealing with `signature_slots`, constant-time `SaltedCommitment` + SQLite storage, periodic landmark scheduler, transparency repository publishers, and 2420-byte FIPS 204 ML-DSA-44 alignment matching ZeroTrust (`cd09d7c`, Go 1.27 `crypto/mldsa`).
-- **PR #96 (`b118b4f`):** Wired `bootstrap::start_landmark_scheduler()` into `main.rs` and `service.rs`, added `GET /v1/anchor/status` and `GET /v1/records/salted-commitments`, exposed `mlDsa65` on `GET /v1/tenant/keys` and `signingAlgorithms`/`signatureSlots` on receipt lists, added `trust` summary to `GET /admin/overview`, added additive `pq_signature` check (`NotChecked` / `MlDsaUnavailable`) in `nexus-verify`, rebuilt `ui/wasm/nexus_verify_wasm.wasm`, wired all new surfaces in `ui/` (Control Center + Tauri desktop shell), enforced `script-src 'self'` CSP, removed stray `ui/design-assets.patch` and `ui/ui-design/`, and passed **479/479** UI tests.
-- **PR #97 (`742e49b`):** Added self-contained offline interactive technical atlas at [docs/atlas-tecnico-interactivo.html](docs/atlas-tecnico-interactivo.html) (zero CDN, zero inline handlers, zero `innerHTML`).
+- **PR #95–#104:** Real RFC 3161 TSA verification (128-bit anti-replay nonce, CRL signature verification, OCSP), `DoubleSigner` (Ed25519 + ML-DSA-65) with `*_FILE` secret mounts, encrypted `SaltedCommitment` storage, periodic landmark scheduler, SigV4 transparency publishers, `ops_store.rs` durability, and Control Center UI (`script-src 'self'` CSP, offline technical atlas at [docs/atlas-tecnico-interactivo.html](docs/atlas-tecnico-interactivo.html)).
+- **PR #109–#111 (Evidence Plane EP-0..EP-4):** Additive `ReceiptKind` `8..=13`, 16 `/v1/evidence/*` routes, 4 CSP-safe UI widgets, `nexus-mcp` correlation tool, cross-repo `ZeroTrust` `verify-evidence-pack` (Go + Python).
+- **PR #112 (Track A — A2A):** Full tenant-isolated `nexus-a2a` `AgentExecutor` (`POST /a2a/jsonrpc`, `ANY /a2a/rest/{*path}`, `403 tenant_mismatch`).
+- **PR #113 (Track C — Custody & E2):** `nx-signer-service` (`LocalEnvelopeBackend` `NXKEY1:`, opt-in `--features vault` Vault/OpenBao Transit, framed IPC) and `nx-platform/src/e2.rs` real OS sandboxing.
+- **PR #114–#118 (Track B — Active-Passive PostgreSQL HA):** Migrations `0001..0007`, advisory lock leader loop, monotonic `fencing_epoch`, `GET /readyz`, RLS-backed `PostgresEvidenceStore`/`PostgresOpsStore`/`PostgresPayloadStore`/`PostgresAuthStore` (0% SQLite on HTTP auth/layout routes in HA mode), and `--migrate-sqlite-to-postgres` CLI — verified live against `postgres:16-alpine`.
+- **PR #119 (S3 Object Lock WORM & Off-Site Backups):** Zero-new-dependency `put_worm_object()` (`COMPLIANCE`, `If-None-Match: *`, `x-amz-checksum-sha256`), `worm_bucket_uri` upload on `POST /v1/evidence/export/{system_id}` (fail-closed `502`), and `backup::upload_backup_s3()` on `POST /admin/backup` — verified live against `rustfs/rustfs:latest`.
 
 The untracked commercial Spanish specification `docs/commercial/NexusZT-especificación-descentralizar-confianza.md` is excluded from commits.
 
