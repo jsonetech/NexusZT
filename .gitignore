@@ -30,3 +30,6 @@ mutants.out/
 
 # Swift Package Manager build output.
 .build/
+
+# Local code-graph cache owned by ctx (manifest contains machine-local absolute paths).
+.graf/
