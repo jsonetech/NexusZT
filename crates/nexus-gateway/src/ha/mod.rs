@@ -132,6 +132,6 @@ impl HaStatus {
 /// statement so a demoted writer commits zero rows.
 pub const FENCED_RECEIPT_INSERT_SQL: &str = r#"
 INSERT INTO receipt_log (tenant_id, seq, prev_hash, payload_sha256, signed_json, fencing_epoch)
-SELECT $1, $2, $3, $4, $5::jsonb, $6
+SELECT $1, $2, $3, $4, $5::text::jsonb, $6
 WHERE (SELECT fencing_epoch FROM leader_lease WHERE lock_name = 'nexus-writer') = $6
 "#;

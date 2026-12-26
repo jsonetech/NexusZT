@@ -88,7 +88,8 @@ async fn main() -> Result<()> {
     let state = bootstrap::build_state(config)?;
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
-    let scheduler = bootstrap::start_landmark_scheduler(&state, shutdown_rx);
+    let scheduler = bootstrap::start_landmark_scheduler(&state, shutdown_rx.clone());
+    let ha_leader = bootstrap::start_ha_leader_loop(&state, shutdown_rx);
 
     let app = build_app(state)?;
     let listener = tokio::net::TcpListener::bind(&addr).await?;
@@ -104,6 +105,9 @@ async fn main() -> Result<()> {
     })
     .await;
     if let Some(handle) = scheduler {
+        let _ = handle.await;
+    }
+    if let Some(handle) = ha_leader {
         let _ = handle.await;
     }
     // Flush spans buffered by the OTLP exporter on both the clean and the

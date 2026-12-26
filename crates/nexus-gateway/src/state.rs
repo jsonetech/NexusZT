@@ -112,6 +112,10 @@ pub struct AppState {
     pub compliance_maps: Vec<nexus_acp::receipt::ComplianceMap>,
     /// Active-Passive HA leadership state served by `GET /readyz`.
     pub ha_status: Arc<RwLock<crate::ha::HaStatus>>,
+    /// Optional PostgreSQL connection pool enabled under `--features postgres`
+    /// when `[ha].mode = "active_passive_postgres"`.
+    #[cfg(feature = "postgres")]
+    pub pg_pool: Option<deadpool_postgres::Pool>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -209,7 +213,17 @@ impl AppState {
             double_signer: None,
             compliance_maps,
             ha_status,
+            #[cfg(feature = "postgres")]
+            pg_pool: None,
         }
+    }
+
+    /// Attach the PostgreSQL connection pool used by HA-aware stores.
+    #[cfg(feature = "postgres")]
+    #[must_use]
+    pub fn with_pg_pool(mut self, pool: deadpool_postgres::Pool) -> Self {
+        self.pg_pool = Some(pool);
+        self
     }
 
     /// Replace the batch-seal limiter (tests choose a small window; a

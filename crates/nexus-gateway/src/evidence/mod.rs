@@ -5,11 +5,15 @@
 //! index mirrors sealed evidence records for fast correlation, inventory,
 //! oversight queue, and Annex IV queries and can be rebuilt from the log.
 
+#[cfg(feature = "postgres")]
+pub mod postgres_store;
 pub mod schema;
 pub mod sqlite_store;
 
 use std::path::Path;
 
+#[cfg(feature = "postgres")]
+pub use postgres_store::PostgresEvidenceStore;
 pub use schema::*;
 pub use sqlite_store::SqliteEvidenceStore;
 
@@ -31,6 +35,9 @@ pub enum EvidenceError {
     /// Referenced record was not found.
     #[error("evidence record not found: {0}")]
     NotFound(String),
+    /// Remote storage backend failure (e.g., PostgreSQL HA).
+    #[error("evidence backend error: {0}")]
+    Backend(String),
 }
 
 /// Filter criteria for listing AI systems.
