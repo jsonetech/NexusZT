@@ -130,6 +130,90 @@ pub struct Config {
     pub transparency: Option<TransparencyConfig>,
     /// Optional Active-Passive PostgreSQL high-availability settings.
     pub ha: Option<HaConfig>,
+    /// Optional anonymous global attestation counter reporting settings.
+    pub telemetry: Option<TelemetryConfig>,
+}
+
+/// Optional opt-in telemetry settings (`[telemetry]`) for reporting anonymous,
+/// Ed25519-signed `tree_size` snapshots to a global attestation counter.
+///
+/// Disabled by default: nothing is ever sent unless `counter_url` is set,
+/// `counter_env == "production"`, and `counter_salt` is configured.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TelemetryConfig {
+    /// Base URL of the attestation counter service (e.g. `https://counter.example.com`).
+    pub counter_url: Option<String>,
+    /// Explicit environment label. Only `"production"` is ever reported.
+    pub counter_env: String,
+    /// Optional public category slug (`[a-z0-9][a-z0-9_-]{0,31}`, e.g. `"sazn"`, `"kitkraft"`).
+    pub counter_app_tag: String,
+    /// Opaque per-instance salt used to derive `log_id_hash = SHA-256(salt || 0x0A || pubkey)`.
+    pub counter_salt: Option<String>,
+    /// Coalescing debounce interval in seconds (`0` sends each seal immediately).
+    pub counter_debounce_secs: u64,
+    /// Include `pubkey_b64` in reports (required for self-hosted `open_signed` servers).
+    pub counter_include_pubkey: bool,
+}
+
+impl Default for TelemetryConfig {
+    fn default() -> Self {
+        Self {
+            counter_url: None,
+            counter_env: "development".to_owned(),
+            counter_app_tag: "other".to_owned(),
+            counter_salt: None,
+            counter_debounce_secs: 5,
+            counter_include_pubkey: false,
+        }
+    }
+}
+
+impl TelemetryConfig {
+    /// Validates an opt-in attestation counter configuration.
+    pub fn validate(&self) -> Result<(), String> {
+        let Some(url) = self
+            .counter_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            return Ok(());
+        };
+        let is_https = url.starts_with("https://");
+        let is_loopback = url.starts_with("http://127.0.0.1")
+            || url.starts_with("http://localhost")
+            || url.starts_with("http://[::1]");
+        if !is_https && !is_loopback {
+            return Err(
+                "telemetry.counter_url must use https:// (http:// is only allowed for loopback)"
+                    .to_owned(),
+            );
+        }
+        let tag = self.counter_app_tag.trim();
+        let valid_tag = !tag.is_empty()
+            && tag.len() <= 32
+            && (tag.as_bytes()[0].is_ascii_lowercase() || tag.as_bytes()[0].is_ascii_digit())
+            && tag
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-');
+        if !valid_tag {
+            return Err("telemetry.counter_app_tag must match [a-z0-9][a-z0-9_-]{0,31}".to_owned());
+        }
+        if self.counter_env.trim() == "production"
+            && self
+                .counter_salt
+                .as_deref()
+                .map(str::trim)
+                .is_none_or(str::is_empty)
+        {
+            return Err(
+                "telemetry.counter_salt must be set when telemetry.counter_env = \"production\""
+                    .to_owned(),
+            );
+        }
+        Ok(())
+    }
 }
 
 /// Operating mode for gateway high availability.

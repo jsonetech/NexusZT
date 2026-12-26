@@ -1,0 +1,17 @@
+{
+  "name": "nexus-zt-attestation-counter",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Privacy-preserving, Ed25519-verified global attestation counter for NexusZT production instances.",
+  "scripts": {
+    "test": "node --test test/core.test.ts",
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy",
+    "types": "npx wrangler types"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

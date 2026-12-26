@@ -6,6 +6,7 @@ pub mod backup;
 pub mod bootstrap;
 pub mod bundle;
 pub mod bundle_verify;
+pub mod counter_reporter;
 pub mod error;
 pub mod evidence;
 pub mod ha;
