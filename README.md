@@ -1,5 +1,7 @@
 # NEXUS-ZT — Zero-Trust AI Gateway & Verifiable Evidence Plane
 
+[![NexusZT production attestations](https://nexus-zt-attestation-counter.sonet-bcn.workers.dev/v1/counter/badge.svg)](docs/attestation-counter.md)
+
 > **Verifiable, tamper-evident execution logs for autonomous AI agents** — built in Rust with RFC 9162 Merkle receipts, optional Ed25519 + ML-DSA-65 dual signing, RFC 3161 TSA anchoring, C2SP-compatible D2 checkpoints, Active-Passive PostgreSQL HA, S3 Object Lock WORM archival, and A2A/MCP correlation.
 
 ## The Problem
@@ -50,6 +52,7 @@ node --test tests/ui/contract.test.mjs
 | Custody (`nx-signer-service`: `NXKEY1:` + Vault/OpenBao Transit) & OS E2 sandbox | ✅ Done | Framed IPC, Win32 Job Object, Linux `no_new_privs` |
 | Active-Passive PostgreSQL HA (`--features postgres`, migrations `0001..0007`) | ✅ Done | Advisory lock, `fencing_epoch`, RLS, 0% SQLite on HTTP auth/layout routes, `--migrate-sqlite-to-postgres` |
 | Zero-dep S3 Object Lock `COMPLIANCE` archival & off-site backups | ✅ Done | Verified live against `rustfs/rustfs:latest` (`worm_bucket_uri` + `POST /admin/backup`) |
+| Anonymous global attestation counter (`services/attestation-counter/`) | ✅ Done | Deployed live on Cloudflare Worker + SQLite DO; opt-in `[telemetry]` reporter in `nexus-gateway` (starts at `0`) |
 | Pure WASM verifier verifying ML-DSA-65/ML-DSA-44 math | ⚠️ Partial | Strictly verifies Ed25519; reports `NotChecked` / `MlDsaUnavailable` for PQ slots |
 | Independent external crypto audit / pentest / SOC 2 / ISO 27001 | ❌ Not yet | Required before claiming commercial enterprise compliance certification |
 | Published GitHub Releases & signed multi-OS installers | ❌ Not yet | Release workflow targets Windows x64 only; no tag published yet |
