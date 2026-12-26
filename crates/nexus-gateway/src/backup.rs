@@ -221,6 +221,93 @@ pub fn create_backup(state_dir: &Path, backup_dir: &Path) -> Result<BackupReport
     })
 }
 
+/// Outcome of uploading a verified local backup directory to S3-compatible storage.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OffsiteBackupReport {
+    /// Target bucket name.
+    pub bucket: String,
+    /// Key prefix holding `<created_at_unix_secs>/...`.
+    pub prefix: String,
+    /// Number of data files uploaded (excluding `backup-manifest.json`).
+    pub files_uploaded: usize,
+    /// Total bytes uploaded (excluding `backup-manifest.json`).
+    pub bytes_uploaded: u64,
+    /// Canonical `s3://` URI of the uploaded commit-marker manifest.
+    pub manifest_uri: String,
+    /// Optional COMPLIANCE retention deadline applied to every object.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retain_until_unix: Option<u64>,
+}
+
+/// Uploads a verified local backup directory to S3/R2/MinIO via a `PUT`-only
+/// [`crate::anchor::worm::S3Transport`].
+///
+/// Always verifies `backup-manifest.json` against disk **before** issuing any
+/// `PUT`, uploads data files with `application/octet-stream`, and uploads
+/// `backup-manifest.json` **last** as the immutable completion marker.
+pub fn upload_backup_s3<T: crate::anchor::worm::S3Transport>(
+    backup_dir: &Path,
+    transport: &T,
+    cfg: &crate::anchor::worm::S3UploadConfig,
+    bucket: &str,
+    prefix: &str,
+    retain_until_unix: Option<u64>,
+) -> Result<OffsiteBackupReport, BackupError> {
+    let manifest_bytes = fs::read(backup_dir.join(MANIFEST_FILE))?;
+    let manifest: BackupManifest = serde_json::from_slice(&manifest_bytes)?;
+    // Refuse to upload a partial or tampered backup.
+    manifest.verify(backup_dir)?;
+
+    let clean_prefix = prefix.trim_matches('/');
+    let run_prefix = if clean_prefix.is_empty() {
+        manifest.created_at_unix_secs.to_string()
+    } else {
+        format!("{clean_prefix}/{}", manifest.created_at_unix_secs)
+    };
+
+    let mut bytes_uploaded = 0u64;
+    for entry in &manifest.entries {
+        let bytes = fs::read(backup_dir.join(&entry.path))?;
+        let key = format!("{run_prefix}/{}", entry.path);
+        crate::anchor::worm::put_worm_object(
+            transport,
+            cfg,
+            bucket,
+            &key,
+            "application/octet-stream",
+            &bytes,
+            retain_until_unix,
+        )
+        .map_err(|err| {
+            BackupError::Verify(format!("S3 upload failed for {}: {err}", entry.path))
+        })?;
+        bytes_uploaded += bytes.len() as u64;
+    }
+
+    // Upload the manifest LAST so readers treat it as the atomic commit marker.
+    let manifest_key = format!("{run_prefix}/{MANIFEST_FILE}");
+    let manifest_receipt = crate::anchor::worm::put_worm_object(
+        transport,
+        cfg,
+        bucket,
+        &manifest_key,
+        "application/json",
+        &manifest_bytes,
+        retain_until_unix,
+    )
+    .map_err(|err| BackupError::Verify(format!("S3 manifest upload failed: {err}")))?;
+
+    Ok(OffsiteBackupReport {
+        bucket: bucket.to_owned(),
+        prefix: run_prefix,
+        files_uploaded: manifest.entries.len(),
+        bytes_uploaded,
+        manifest_uri: manifest_receipt.uri,
+        retain_until_unix,
+    })
+}
+
 /// Restores a verified backup into `state_dir`, failing closed on any mismatch
 /// or an occupied destination.
 ///
@@ -494,5 +581,65 @@ mod tests {
             }
         }
         false
+    }
+
+    #[test]
+    fn upload_backup_s3_verifies_first_and_uploads_manifest_last() {
+        use crate::anchor::worm::{S3Request, S3Transport, S3UploadConfig};
+        use std::sync::Mutex;
+
+        #[derive(Default)]
+        struct RecordingTransport {
+            urls: Mutex<Vec<String>>,
+        }
+        impl S3Transport for RecordingTransport {
+            fn put_object(
+                &self,
+                req: &S3Request,
+            ) -> Result<(), crate::anchor::aggregator::WitnessError> {
+                self.urls.lock().unwrap().push(req.url.clone());
+                Ok(())
+            }
+        }
+
+        let dir = scratch("s3-upload");
+        let state = dir.join("state");
+        let backup = dir.join("backup");
+        fs::create_dir_all(&state).expect("state");
+        fs::write(state.join("a.bin"), b"alpha").expect("write a");
+        fs::write(state.join("b.bin"), b"beta").expect("write b");
+        create_backup(&state, &backup).expect("create_backup");
+
+        let cfg = S3UploadConfig {
+            endpoint: "http://127.0.0.1:9000".to_owned(),
+            region: "us-east-1".to_owned(),
+            access_key_id: "AKIA".to_owned(),
+            secret_access_key: "SECRET".to_owned(),
+        };
+        let transport = RecordingTransport::default();
+        let report = upload_backup_s3(
+            &backup,
+            &transport,
+            &cfg,
+            "bkt",
+            "nightly",
+            Some(2_000_000_000),
+        )
+        .expect("upload_backup_s3");
+        assert_eq!(report.files_uploaded, 2);
+        let urls = transport.urls.lock().unwrap().clone();
+        assert_eq!(urls.len(), 3);
+        assert!(
+            urls.last().unwrap().ends_with("/backup-manifest.json"),
+            "manifest must be uploaded last: {urls:?}"
+        );
+
+        // Tamper a backed-up file -> must refuse BEFORE issuing any PUT.
+        fs::write(backup.join("a.bin"), b"CORRUPTED").expect("tamper");
+        let transport2 = RecordingTransport::default();
+        assert!(upload_backup_s3(&backup, &transport2, &cfg, "bkt", "nightly", None).is_err());
+        assert!(transport2.urls.lock().unwrap().is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

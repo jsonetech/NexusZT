@@ -1112,7 +1112,14 @@ pub async fn export_evidence_pack(
         Ok(v) => v,
         Err(resp) => return resp,
     };
+    let worm_bucket_uri = retention.worm_bucket_uri.clone();
+    let retain_until_unix = retention.min_retain_until_unix;
     let compliance_map = evidence_plane_default_map();
+    let retention_seal_receipt_id = sealed
+        .get("receiptId")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
     let manifest: EvidencePackManifest = EvidencePackManifest {
         schema_version: "1.0".to_owned(),
         system,
@@ -1123,18 +1130,106 @@ pub async fn export_evidence_pack(
             .into_iter()
             .map(|m| m.regulation_id)
             .collect(),
-        retention_seal_receipt_id: sealed
-            .get("receiptId")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned(),
+        retention_seal_receipt_id: retention_seal_receipt_id.clone(),
         exported_at_unix: now,
     };
-    (
-        StatusCode::OK,
-        Json(json!({ "manifest": manifest, "retentionSeal": sealed })),
-    )
-        .into_response()
+
+    let mut body = json!({ "manifest": manifest, "retentionSeal": sealed });
+    if let Some(uri) = worm_bucket_uri
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+    {
+        let (bucket, prefix) = match crate::anchor::worm::parse_s3_uri(uri) {
+            Ok(pair) => pair,
+            Err(detail) => {
+                return err_resp(StatusCode::BAD_REQUEST, "invalid_worm_bucket_uri", detail);
+            }
+        };
+        let cfg = match crate::anchor::worm::S3UploadConfig::from_env() {
+            Ok(Some(cfg)) => cfg,
+            Ok(None) => {
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(json!({
+                        "error": "worm_credentials_missing",
+                        "detail": "worm_bucket_uri is set but NEXUS_S3_* / AWS_* credentials are not configured",
+                        "retentionSealReceiptId": retention_seal_receipt_id,
+                    })),
+                )
+                    .into_response();
+            }
+            Err(detail) => {
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(json!({
+                        "error": "worm_credentials_missing",
+                        "detail": detail,
+                        "retentionSealReceiptId": retention_seal_receipt_id,
+                    })),
+                )
+                    .into_response();
+            }
+        };
+        let pack_bytes = match serde_json::to_vec(&body) {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                return err_resp(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "export_serialize_failed",
+                    err.to_string(),
+                );
+            }
+        };
+        let file_name = format!("{now}-{retention_seal_receipt_id}.json");
+        let key = if prefix.is_empty() {
+            format!("{}/{system_id}/{file_name}", ctx.tenant_id)
+        } else {
+            format!("{prefix}/{}/{system_id}/{file_name}", ctx.tenant_id)
+        };
+        let upload = tokio::task::spawn_blocking(move || {
+            let transport =
+                crate::anchor::worm::ReqwestS3Transport::new(std::time::Duration::from_secs(30))?;
+            crate::anchor::worm::put_worm_object(
+                &transport,
+                &cfg,
+                &bucket,
+                &key,
+                "application/json",
+                &pack_bytes,
+                Some(retain_until_unix),
+            )
+        })
+        .await;
+        match upload {
+            Ok(Ok(receipt)) => {
+                body["wormUpload"] = json!(receipt);
+            }
+            Ok(Err(err)) => {
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(json!({
+                        "error": "worm_upload_failed",
+                        "detail": err.to_string(),
+                        "retentionSealReceiptId": retention_seal_receipt_id,
+                    })),
+                )
+                    .into_response();
+            }
+            Err(err) => {
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(json!({
+                        "error": "worm_upload_failed",
+                        "detail": err.to_string(),
+                        "retentionSealReceiptId": retention_seal_receipt_id,
+                    })),
+                )
+                    .into_response();
+            }
+        }
+    }
+    (StatusCode::OK, Json(body)).into_response()
 }
 
 #[derive(Debug, Serialize)]
