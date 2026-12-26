@@ -330,6 +330,31 @@ fn hex(bytes: &[u8]) -> String {
     nexus_acp::encode_hex(bytes)
 }
 
+/// Standard RFC 4648 base64 encoder (with `=` padding) for S3 checksum headers.
+fn base64_std_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((triple >> 6) & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(triple & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
 /// URI-encodes one path segment exactly once per AWS SigV4 S3 rules
 /// (`unreserved = A-Z a-z 0-9 - _ . ~`).
 fn uri_encode_segment(segment: &str) -> String {
@@ -524,13 +549,17 @@ impl ReqwestS3Transport {
 
 impl S3Transport for ReqwestS3Transport {
     fn put_object(&self, request: &S3Request) -> Result<(), WitnessError> {
-        let mut req = self
-            .client
-            .put(&request.url)
-            .header("Content-Type", "application/json")
-            .body(request.body.clone());
+        let has_content_type = request
+            .headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("content-type"));
+        let mut req = self.client.put(&request.url);
+        if !has_content_type {
+            req = req.header("Content-Type", "application/json");
+        }
+        req = req.body(request.body.clone());
         for (name, value) in &request.headers {
-            if name == "host" {
+            if name.eq_ignore_ascii_case("host") {
                 continue;
             }
             req = req.header(name, value);
@@ -546,6 +575,188 @@ impl S3Transport for ReqwestS3Transport {
         }
         Ok(())
     }
+}
+
+/// Server-side S3/R2/MinIO connection settings for WORM archival and off-site backups.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct S3UploadConfig {
+    /// S3 endpoint URL (e.g. `https://s3.eu-west-1.amazonaws.com` or `http://127.0.0.1:9000`).
+    pub endpoint: String,
+    /// AWS region (defaults to `us-east-1` when unset for MinIO/R2 compatibility).
+    pub region: String,
+    /// Writer access key id.
+    pub access_key_id: String,
+    /// Writer secret access key.
+    pub secret_access_key: String,
+}
+
+fn load_secret_var(primary: &str, fallback: Option<&str>) -> Result<Option<String>, String> {
+    for name in std::iter::once(primary).chain(fallback) {
+        let file_var = format!("{name}_FILE");
+        if let Ok(path) = std::env::var(&file_var) {
+            let trimmed_path = path.trim();
+            if !trimmed_path.is_empty() {
+                let raw = std::fs::read_to_string(trimmed_path)
+                    .map_err(|e| format!("failed to read {file_var} ({trimmed_path}): {e}"))?;
+                let val = raw.trim();
+                if !val.is_empty() {
+                    return Ok(Some(val.to_owned()));
+                }
+            }
+        }
+        if let Ok(val) = std::env::var(name) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() {
+                return Ok(Some(trimmed.to_owned()));
+            }
+        }
+    }
+    Ok(None)
+}
+
+impl S3UploadConfig {
+    /// Loads server-side S3 credentials from `NEXUS_S3_*` (preferring `*_FILE`
+    /// secret mounts), falling back to `AWS_*` where appropriate.
+    ///
+    /// Returns `Ok(None)` when required credentials are not configured.
+    pub fn from_env() -> Result<Option<Self>, String> {
+        let Some(access_key_id) =
+            load_secret_var("NEXUS_S3_ACCESS_KEY_ID", Some("AWS_ACCESS_KEY_ID"))?
+        else {
+            return Ok(None);
+        };
+        let Some(secret_access_key) =
+            load_secret_var("NEXUS_S3_SECRET_ACCESS_KEY", Some("AWS_SECRET_ACCESS_KEY"))?
+        else {
+            return Ok(None);
+        };
+        let region = load_secret_var("NEXUS_S3_REGION", Some("AWS_REGION"))?
+            .unwrap_or_else(|| "us-east-1".to_owned());
+        let endpoint = load_secret_var("NEXUS_S3_ENDPOINT", Some("AWS_ENDPOINT_URL_S3"))?
+            .unwrap_or_else(|| format!("https://s3.{region}.amazonaws.com"));
+        Ok(Some(Self {
+            endpoint: endpoint.trim_end_matches('/').to_owned(),
+            region,
+            access_key_id,
+            secret_access_key,
+        }))
+    }
+}
+
+/// Receipt returned after a successful SigV4 `PutObject` upload.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct S3UploadReceipt {
+    /// Canonical `s3://<bucket>/<key>` URI of the uploaded object.
+    pub uri: String,
+    /// Lowercase hex SHA-256 digest of the uploaded bytes.
+    pub sha256_hex: String,
+    /// Exact byte length uploaded.
+    pub size: u64,
+    /// Optional COMPLIANCE retention deadline (UNIX seconds).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retain_until_unix: Option<u64>,
+    /// Lock mode (`"COMPLIANCE"` when `retain_until_unix` is set).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+}
+
+/// Parses and validates an `s3://<bucket>/<optional-prefix>` URI.
+///
+/// Rejects non-`s3://` schemes, empty buckets, query strings, fragments, and
+/// any `..` traversal segment.
+pub fn parse_s3_uri(uri: &str) -> Result<(String, String), String> {
+    let trimmed = uri.trim();
+    let rest = trimmed
+        .strip_prefix("s3://")
+        .ok_or_else(|| format!("expected s3:// URI, got '{trimmed}'"))?;
+    if rest.contains('?') || rest.contains('#') || rest.contains('\\') {
+        return Err("s3:// URI must not contain query, fragment, or backslash".to_owned());
+    }
+    let (bucket, prefix) = rest.split_once('/').unwrap_or((rest, ""));
+    let bucket = bucket.trim();
+    if bucket.is_empty()
+        || !bucket
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.'))
+    {
+        return Err(format!("invalid S3 bucket name '{bucket}'"));
+    }
+    let prefix = prefix.trim_matches('/');
+    if !prefix.is_empty()
+        && prefix
+            .split('/')
+            .any(|seg| seg.is_empty() || seg == "." || seg == "..")
+    {
+        return Err(format!("unsafe S3 prefix '{prefix}'"));
+    }
+    Ok((bucket.to_owned(), prefix.to_owned()))
+}
+
+/// Uploads one immutable object via SigV4 `PutObject` with
+/// `x-amz-checksum-sha256`, `If-None-Match: *`, and optional `COMPLIANCE`
+/// Object Lock retention.
+pub fn put_worm_object<T: S3Transport>(
+    transport: &T,
+    cfg: &S3UploadConfig,
+    bucket: &str,
+    key: &str,
+    content_type: &str,
+    body: &[u8],
+    retain_until_unix: Option<u64>,
+) -> Result<S3UploadReceipt, WitnessError> {
+    let clean_key = key.trim_start_matches('/');
+    if clean_key.is_empty()
+        || clean_key
+            .split('/')
+            .any(|seg| seg.is_empty() || seg == "." || seg == "..")
+    {
+        return Err(WitnessError::Append(format!(
+            "unsafe S3 object key '{key}'"
+        )));
+    }
+    let url = format!(
+        "{}/{}/{}",
+        cfg.endpoint.trim_end_matches('/'),
+        bucket,
+        clean_key
+    );
+    let digest = Sha256::digest(body);
+    let sha256_hex = hex(&digest);
+    let checksum_b64 = base64_std_encode(&digest);
+    let amz_date = format_rfc3339_utc(unix_now()).replace(['-', ':'], "");
+    let retain_str = retain_until_unix.map(format_rfc3339_utc);
+
+    let mut headers: Vec<(&str, &str)> = vec![
+        ("content-type", content_type),
+        ("x-amz-checksum-sha256", checksum_b64.as_str()),
+        ("if-none-match", "*"),
+    ];
+    if let Some(ref until) = retain_str {
+        headers.push(("x-amz-object-lock-mode", "COMPLIANCE"));
+        headers.push(("x-amz-object-lock-retain-until-date", until.as_str()));
+    }
+
+    let req = sign_s3_request(
+        "PUT",
+        &url,
+        &headers,
+        body,
+        S3SignParams {
+            region: &cfg.region,
+            access_key_id: &cfg.access_key_id,
+            secret_access_key: &cfg.secret_access_key,
+            amz_date: &amz_date,
+        },
+    );
+    transport.put_object(&req)?;
+    Ok(S3UploadReceipt {
+        uri: format!("s3://{bucket}/{clean_key}"),
+        sha256_hex,
+        size: body.len() as u64,
+        retain_until_unix,
+        mode: retain_until_unix.map(|_| "COMPLIANCE".to_owned()),
+    })
 }
 
 /// S3 Object Lock witness implementing [`Witness`] via SigV4 `PutObject`.
@@ -885,5 +1096,70 @@ mod tests {
         assert!(req.contains("x-amz-object-lock-mode: compliance"));
         assert!(req.contains("if-none-match: *"));
         assert!(req.contains("authorization: aws4-hmac-sha256 credential=akiatest/"));
+    }
+
+    #[test]
+    fn parse_s3_uri_validates_bucket_and_rejects_traversal() {
+        assert_eq!(
+            parse_s3_uri("s3://audit-worm-bucket/eu/ai-act/").unwrap(),
+            ("audit-worm-bucket".to_owned(), "eu/ai-act".to_owned())
+        );
+        assert_eq!(
+            parse_s3_uri("s3://audit-worm-bucket").unwrap(),
+            ("audit-worm-bucket".to_owned(), String::new())
+        );
+        assert!(parse_s3_uri("https://example.com/bucket").is_err());
+        assert!(parse_s3_uri("s3://bucket/../escape").is_err());
+        assert!(parse_s3_uri("s3://bucket/a?foo=bar").is_err());
+        assert!(parse_s3_uri("s3:///empty").is_err());
+    }
+
+    #[test]
+    fn put_worm_object_preserves_content_type_checksum_and_compliance_headers() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let srv = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+            let mut buf = vec![0u8; 8192];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]).into_owned();
+            let _ = stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            let _ = stream.flush();
+            req
+        });
+        let cfg = S3UploadConfig {
+            endpoint: format!("http://127.0.0.1:{port}"),
+            region: "eu-west-1".to_owned(),
+            access_key_id: "AKIAWORM".to_owned(),
+            secret_access_key: "SECRETWORM".to_owned(),
+        };
+        let transport = ReqwestS3Transport::new(std::time::Duration::from_secs(3)).expect("client");
+        let until = unix_now() + 86_400;
+        let receipt = put_worm_object(
+            &transport,
+            &cfg,
+            "ev-bucket",
+            "tenant-a/sys-1/pack.bin",
+            "application/octet-stream",
+            b"binary-bytes",
+            Some(until),
+        )
+        .expect("put_worm_object ok");
+        assert_eq!(receipt.uri, "s3://ev-bucket/tenant-a/sys-1/pack.bin");
+        assert_eq!(receipt.mode.as_deref(), Some("COMPLIANCE"));
+        assert_eq!(receipt.size, 12);
+
+        let req = srv.join().expect("join").to_ascii_lowercase();
+        assert!(req.contains("content-type: application/octet-stream"));
+        assert!(req.contains("x-amz-checksum-sha256:"));
+        assert!(req.contains("x-amz-object-lock-mode: compliance"));
+        assert!(req.contains("x-amz-object-lock-retain-until-date:"));
+        assert!(req.contains("if-none-match: *"));
     }
 }

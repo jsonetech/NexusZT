@@ -235,18 +235,80 @@ pub async fn backup_create_handler(
             );
         }
     };
-    match tokio::task::spawn_blocking(move || crate::backup::create_backup(&state_dir, &dest)).await
+    let s3_target = match req
+        .s3_bucket_uri
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
     {
-        Ok(Ok(report)) => (
-            axum::http::StatusCode::OK,
-            Json(json!({
+        Some(uri) => {
+            let (bucket, prefix) = match crate::anchor::worm::parse_s3_uri(uri) {
+                Ok(pair) => pair,
+                Err(detail) => {
+                    return (
+                        axum::http::StatusCode::BAD_REQUEST,
+                        Json(json!({ "error": "invalid_s3_bucket_uri", "detail": detail })),
+                    );
+                }
+            };
+            let cfg = match crate::anchor::worm::S3UploadConfig::from_env() {
+                Ok(Some(cfg)) => cfg,
+                Ok(None) => {
+                    return (
+                        axum::http::StatusCode::BAD_GATEWAY,
+                        Json(json!({
+                            "error": "s3_credentials_missing",
+                            "detail": "s3BucketUri is set but NEXUS_S3_* / AWS_* credentials are not configured",
+                        })),
+                    );
+                }
+                Err(detail) => {
+                    return (
+                        axum::http::StatusCode::BAD_GATEWAY,
+                        Json(json!({ "error": "s3_credentials_missing", "detail": detail })),
+                    );
+                }
+            };
+            Some((cfg, bucket, prefix, req.retain_until_unix))
+        }
+        None => None,
+    };
+    match tokio::task::spawn_blocking(move || {
+        let report = crate::backup::create_backup(&state_dir, &dest)?;
+        let offsite = match s3_target {
+            Some((cfg, bucket, prefix, retain_until_unix)) => {
+                let transport = crate::anchor::worm::ReqwestS3Transport::new(
+                    std::time::Duration::from_secs(30),
+                )
+                .map_err(|e| crate::backup::BackupError::Verify(e.to_string()))?;
+                Some(crate::backup::upload_backup_s3(
+                    &dest,
+                    &transport,
+                    &cfg,
+                    &bucket,
+                    &prefix,
+                    retain_until_unix,
+                )?)
+            }
+            None => None,
+        };
+        Ok::<_, crate::backup::BackupError>((report, offsite))
+    })
+    .await
+    {
+        Ok(Ok((report, offsite))) => {
+            let mut body = json!({
                 "ok": true,
                 "version": report.manifest.version,
                 "createdAtUnixSecs": report.manifest.created_at_unix_secs,
                 "files": report.manifest.entries.len(),
                 "bytes": report.bytes,
-            })),
-        ),
+            });
+            if let Some(offsite) = offsite {
+                body["offsiteBackup"] = json!(offsite);
+            }
+            (axum::http::StatusCode::OK, Json(body))
+        }
         Ok(Err(err)) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(json!({ "error": "backup_failed", "detail": err.to_string() })),
@@ -260,9 +322,16 @@ pub async fn backup_create_handler(
 
 /// Request body for `POST /admin/backup` and `POST /admin/backup/verify`.
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BackupCreateRequest {
     /// Target backup directory path (immutable; must not already contain a manifest).
     pub destination: String,
+    /// Optional `s3://<bucket>/<prefix>` destination for off-site backup upload.
+    #[serde(default)]
+    pub s3_bucket_uri: Option<String>,
+    /// Optional COMPLIANCE Object Lock retention deadline (UNIX seconds).
+    #[serde(default)]
+    pub retain_until_unix: Option<u64>,
 }
 
 /// `POST /admin/backup/verify` — verifies an existing backup directory against its manifest.
