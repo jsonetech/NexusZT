@@ -59,7 +59,7 @@ rusqlite = { version = "0.31", features = ["bundled"] }
 # Cryptography and credential storage
 keyring = "3"
 # Argon2id password hashing (PHC strings) for the gateway authentication store.
-argon2 = "0.5"
+argon2 = { version = "0.5", features = ["std"] }
 
 # Browser automation (native CDP via chromiumoxide). The `fetcher`/`rustls`
 # features are intentionally NOT enabled: they pull `chromiumoxide_fetcher`,

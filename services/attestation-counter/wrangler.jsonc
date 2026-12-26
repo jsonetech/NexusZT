@@ -1,0 +1,38 @@
+{
+  "name": "nexus-zt-attestation-counter",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-26",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "COUNTER_DO",
+        "class_name": "AttestationCounterDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["AttestationCounterDO"]
+    }
+  ],
+  "vars": {
+    "AUTH_MODE": "allowlist",
+    "MAX_SKEW_SECS": "300"
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true,
+      "persist": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "persist": true
+    }
+  }
+}

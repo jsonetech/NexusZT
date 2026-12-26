@@ -359,6 +359,8 @@ pub(crate) fn append_attestation_scoped_with_double_signer(
             idempotency_key = idempotency_key.as_deref().unwrap_or(""),
             "returned the stored response of an earlier seal"
         );
+    } else if let Some(tree_size) = outcome.response.get("treeSize").and_then(Value::as_u64) {
+        crate::counter_reporter::notify_sealed(&signer, tree_size);
     }
     Ok(outcome.response)
 }

@@ -344,6 +344,9 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
     } else {
         state
     };
+    if let Err(err) = crate::counter_reporter::install_global(&state.config) {
+        return Err(anyhow::anyhow!("invalid [telemetry] configuration: {err}"));
+    }
     Ok(state)
 }
 
