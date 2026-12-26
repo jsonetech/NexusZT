@@ -58,10 +58,34 @@ pub async fn get_profile(
     State(state): State<AppState>,
     Extension(context): Extension<AuthContext>,
 ) -> Response {
-    let Some(store) = state.authn.as_ref() else {
-        return authn_unavailable();
+    #[cfg(feature = "postgres")]
+    let profile_id = if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        match pg.get_profile(&context.tenant_id) {
+            Ok(profile_id) => profile_id,
+            Err(error) => {
+                tracing::error!(error = %error, "postgres authentication database error");
+                return internal_server_error();
+            }
+        }
+    } else {
+        let Some(store) = state.authn.as_ref() else {
+            return authn_unavailable();
+        };
+        let store = store.lock().await;
+        match store.get_profile(&context.tenant_id) {
+            Ok(profile_id) => profile_id,
+            Err(error) => {
+                tracing::error!(error = %error, "authentication database error");
+                return internal_server_error();
+            }
+        }
     };
+    #[cfg(not(feature = "postgres"))]
     let profile_id = {
+        let Some(store) = state.authn.as_ref() else {
+            return authn_unavailable();
+        };
         let store = store.lock().await;
         match store.get_profile(&context.tenant_id) {
             Ok(profile_id) => profile_id,
@@ -136,6 +160,19 @@ pub async fn set_tenant_profile(
     let Some(profile) = catalog.get(request.profile_id.trim()) else {
         return bad_request("profile_id must be one of the catalog profiles");
     };
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        if let Err(error) = pg.set_profile(&context.tenant_id, Some(&profile.id)) {
+            tracing::error!(error = %error, "postgres authentication database error");
+            return internal_server_error();
+        }
+        return (
+            StatusCode::OK,
+            Json(json!({ "profileId": &profile.id, "legacy": false, "profile": profile })),
+        )
+            .into_response();
+    }
     let Some(store) = state.authn.as_ref() else {
         return authn_unavailable();
     };

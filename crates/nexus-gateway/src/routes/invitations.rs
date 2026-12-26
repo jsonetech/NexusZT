@@ -64,6 +64,34 @@ pub async fn create_invitation(
     let now = format_rfc3339_utc(now_secs);
     let expires_at = format_rfc3339_utc(now_secs.saturating_add(ttl));
 
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        return match pg.create_invitation(
+            &context.tenant_id,
+            email,
+            role.as_str(),
+            &now,
+            &expires_at,
+        ) {
+            Ok((id, token)) => (
+                StatusCode::CREATED,
+                Json(json!({
+                    "id": id,
+                    "tenantId": context.tenant_id,
+                    "email": email,
+                    "role": role.as_str(),
+                    "token": token,
+                    "expiresAt": expires_at,
+                })),
+            )
+                .into_response(),
+            Err(error) => {
+                tracing::error!(error = %error, "postgres authentication database error");
+                internal_server_error()
+            }
+        };
+    }
     let Some(store) = state.authn.as_ref() else {
         return authn_unavailable();
     };

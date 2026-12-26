@@ -32,6 +32,9 @@ pub struct MigrationReport {
     pub auth_users: usize,
     pub auth_sessions: usize,
     pub auth_api_keys: usize,
+    pub auth_invitations: usize,
+    pub auth_user_layouts: usize,
+    pub auth_role_layouts: usize,
     pub evidence_tenants: usize,
     pub evidence_systems: usize,
     pub evidence_envelopes: usize,
@@ -107,25 +110,28 @@ pub async fn migrate_state_dir(
         let client = pool.get().await.map_err(|e| e.to_string())?;
 
         // tenants
-        if let Ok(mut stmt) = conn.prepare("SELECT id, name, profile_id, created_at FROM tenants") {
+        if let Ok(mut stmt) =
+            conn.prepare("SELECT id, name, slug, profile_id, created_at FROM tenants")
+        {
             let rows = stmt
                 .query_map([], |r| {
                     Ok((
                         r.get::<_, String>(0)?,
                         r.get::<_, String>(1)?,
                         r.get::<_, Option<String>>(2)?,
-                        r.get::<_, String>(3)?,
+                        r.get::<_, Option<String>>(3)?,
+                        r.get::<_, String>(4)?,
                     ))
                 })
                 .map_err(|e| e.to_string())?;
             for row in rows {
-                let (id, name, profile_id, created_at) = row.map_err(|e| e.to_string())?;
+                let (id, name, slug, profile_id, created_at) = row.map_err(|e| e.to_string())?;
                 client
                     .execute(
-                        "INSERT INTO tenants (id, name, profile_id, created_at)
-                         VALUES ($1, $2, $3, $4::text::timestamptz)
+                        "INSERT INTO tenants (id, name, slug, profile_id, created_at)
+                         VALUES ($1, $2, $3, $4, $5::text::timestamptz)
                          ON CONFLICT (id) DO NOTHING",
-                        &[&id, &name, &profile_id, &created_at],
+                        &[&id, &name, &slug, &profile_id, &created_at],
                     )
                     .await
                     .map_err(|e| e.to_string())?;
@@ -225,6 +231,96 @@ pub async fn migrate_state_dir(
                     .await
                     .map_err(|e| e.to_string())?;
                 report.auth_api_keys += 1;
+            }
+        };
+
+        // invitations
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT id, tenant_id, email, role, token_hash, created_at, expires_at, consumed_at FROM invitations",
+        ) {
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, String>(4)?,
+                        r.get::<_, String>(5)?,
+                        r.get::<_, String>(6)?,
+                        r.get::<_, Option<String>>(7)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+            for row in rows {
+                let (id, tid, email, role, th, cat, eat, con) = row.map_err(|e| e.to_string())?;
+                client
+                    .execute(
+                        "INSERT INTO invitations (id, tenant_id, email, role, token_hash, created_at, expires_at, consumed_at, used_at)
+                         VALUES ($1, $2, $3, $4, $5, $6::text::timestamptz, $7::text::timestamptz, $8::text::timestamptz, $8::text::timestamptz)
+                         ON CONFLICT (id) DO NOTHING",
+                        &[&id, &tid, &email, &role, &th, &cat, &eat, &con],
+                    )
+                    .await
+                    .map_err(|e| e.to_string())?;
+                report.auth_invitations += 1;
+            }
+        };
+
+        // user_layouts
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT user_id, profile_id, breakpoint, layout_json, updated_at FROM user_layouts",
+        ) {
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, String>(4)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+            for row in rows {
+                let (uid, pid, bp, json, uat) = row.map_err(|e| e.to_string())?;
+                client
+                    .execute(
+                        "INSERT INTO user_layouts (user_id, profile_id, breakpoint, layout_json, updated_at)
+                         VALUES ($1, $2, $3, $4, $5::text::timestamptz)
+                         ON CONFLICT (user_id, profile_id, breakpoint) DO NOTHING",
+                        &[&uid, &pid, &bp, &json, &uat],
+                    )
+                    .await
+                    .map_err(|e| e.to_string())?;
+                report.auth_user_layouts += 1;
+            }
+        };
+
+        // role_layouts
+        if let Ok(mut stmt) = conn.prepare("SELECT tenant_id, role, layout_json FROM role_layouts")
+        {
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+            for row in rows {
+                let (tid, role, json) = row.map_err(|e| e.to_string())?;
+                client
+                    .execute(
+                        "INSERT INTO role_layouts (tenant_id, role, layout_json)
+                         VALUES ($1, $2, $3)
+                         ON CONFLICT (tenant_id, role) DO NOTHING",
+                        &[&tid, &role, &json],
+                    )
+                    .await
+                    .map_err(|e| e.to_string())?;
+                report.auth_role_layouts += 1;
             }
         };
     }

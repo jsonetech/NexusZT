@@ -455,16 +455,121 @@ pub async fn register(
         return bad_request("password must be at least 10 characters");
     }
 
-    let Some(store) = state.authn.as_ref() else {
-        return authn_unavailable();
-    };
-
-    // Decide the mode under one short lock; Argon2 runs after it, outside.
     let invitation_token = request
         .invitation_token
         .as_deref()
         .map(str::trim)
         .filter(|token| !token.is_empty());
+
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        let now = sessions::now_rfc3339();
+        let mode = if let Some(token) = invitation_token {
+            match pg.find_valid_invitation(&sessions::hash_token(token), &now) {
+                Ok(Some(inv)) => RegistrationMode::Invited(inv),
+                Ok(None) => return invalid_invitation(),
+                Err(error) => {
+                    tracing::error!(error = %error, "postgres authentication database error");
+                    return internal_server_error();
+                }
+            }
+        } else if state.config.gateway.allow_registration {
+            RegistrationMode::Open
+        } else {
+            match pg.count_tenants() {
+                Ok(0) => RegistrationMode::Bootstrap,
+                Ok(_) => return registration_closed(),
+                Err(error) => {
+                    tracing::error!(error = %error, "postgres authentication database error");
+                    return internal_server_error();
+                }
+            }
+        };
+        let tenant_name = request
+            .tenant_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty());
+        if matches!(mode, RegistrationMode::Open | RegistrationMode::Bootstrap)
+            && tenant_name.is_none()
+        {
+            return bad_request("tenant_name must not be empty");
+        }
+        let password_hash = match passwords::hash_password(&request.password) {
+            Ok(hash) => hash,
+            Err(error) => {
+                tracing::error!(error = %error, "could not hash a password");
+                return internal_server_error();
+            }
+        };
+        let (tenant_id, user_id, role) = match mode {
+            RegistrationMode::Invited(invitation) => {
+                if !invitation.email.eq_ignore_ascii_case(&email) {
+                    return invalid_invitation();
+                }
+                match pg.register_invited(
+                    &invitation.id,
+                    &invitation.tenant_id,
+                    &email,
+                    &password_hash,
+                    &invitation.role,
+                    &now,
+                ) {
+                    Ok(user_id) => (invitation.tenant_id, user_id, invitation.role),
+                    Err(crate::ha::pg_auth_store::PgRegisterError::InvalidInvitation) => {
+                        return invalid_invitation()
+                    }
+                    Err(crate::ha::pg_auth_store::PgRegisterError::Conflict) => {
+                        return conflict("the email already exists in the tenant")
+                    }
+                    Err(err) => {
+                        tracing::error!(error = ?err, "postgres registration error");
+                        return internal_server_error();
+                    }
+                }
+            }
+            RegistrationMode::Open | RegistrationMode::Bootstrap => {
+                let tname = tenant_name.expect("validated before hashing");
+                let bootstrap_only = matches!(mode, RegistrationMode::Bootstrap);
+                match pg.register_tenant_and_owner(
+                    tname,
+                    &email,
+                    &password_hash,
+                    &now,
+                    bootstrap_only,
+                ) {
+                    Ok((tid, uid)) => (tid, uid, OWNER_ROLE.to_owned()),
+                    Err(crate::ha::pg_auth_store::PgRegisterError::RegistrationClosed) => {
+                        return registration_closed()
+                    }
+                    Err(crate::ha::pg_auth_store::PgRegisterError::Conflict) => {
+                        return conflict("the email already exists in the tenant")
+                    }
+                    Err(err) => {
+                        tracing::error!(error = ?err, "postgres registration error");
+                        return internal_server_error();
+                    }
+                }
+            }
+        };
+        return (
+            StatusCode::CREATED,
+            Json(json!({
+                "tenantId": tenant_id,
+                "userId": user_id,
+                "email": email,
+                "role": role,
+            })),
+        )
+            .into_response();
+    }
+
+    let Some(store) = state.authn.as_ref() else {
+        return authn_unavailable();
+    };
+
+    // Decide the mode under one short lock; Argon2 runs after it, outside.
     let mode = {
         let store = store.lock().await;
         let conn = store.connection();
@@ -644,9 +749,6 @@ pub async fn login(
     headers: HeaderMap,
     Json(request): Json<LoginRequest>,
 ) -> Response {
-    let Some(store) = state.authn.as_ref() else {
-        return authn_unavailable();
-    };
     let ip = client_ip(
         &headers,
         peer.map(|address| address.ip()),
@@ -654,6 +756,74 @@ pub async fn login(
     );
     let now_secs = sessions::unix_now();
     let now = format_rfc3339_utc(now_secs);
+
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        match pg.check_rate_limit(&ip, &request.email, now_secs) {
+            Ok(Some(retry_after)) => return too_many_requests(retry_after),
+            Ok(None) => {}
+            Err(error) => {
+                tracing::error!(error = %error, "postgres authentication database error");
+                return internal_server_error();
+            }
+        }
+        let credential = match pg.lookup_credential(&request.tenant, &request.email) {
+            Ok(c) => c,
+            Err(error) => {
+                tracing::error!(error = %error, "postgres authentication database error");
+                return internal_server_error();
+            }
+        };
+        let verified = match &credential {
+            Some(c) if !c.disabled => {
+                passwords::verify_password(&request.password, &c.password_hash).unwrap_or_else(
+                    |err| {
+                        tracing::warn!(error = %err, "could not verify a password");
+                        false
+                    },
+                )
+            }
+            _ => false,
+        };
+        let Some(credential) = credential.filter(|_| verified) else {
+            if let Err(error) = pg.record_login_failure(&ip, &request.email, now_secs) {
+                tracing::error!(error = %error, "postgres authentication database error");
+                return internal_server_error();
+            }
+            return invalid_credentials();
+        };
+        if let Err(error) = pg.clear_login_rate_limit(&request.email) {
+            tracing::warn!(error = %error, "could not clear postgres login attempts");
+        }
+        let token = sessions::generate_token();
+        let expires_at = sessions::expires_at(now_secs);
+        if let Err(error) = pg.create_session(
+            &credential.user_id,
+            &sessions::hash_token(&token),
+            &now,
+            &expires_at,
+        ) {
+            tracing::error!(error = %error, "postgres authentication database error");
+            return internal_server_error();
+        }
+        return (
+            StatusCode::OK,
+            Json(json!({
+                "token": token,
+                "userId": credential.user_id,
+                "tenantId": credential.tenant_id,
+                "email": request.email,
+                "role": credential.role,
+                "expiresAt": expires_at,
+            })),
+        )
+            .into_response();
+    }
+
+    let Some(store) = state.authn.as_ref() else {
+        return authn_unavailable();
+    };
 
     // Rate-limit check and credential lookup, under one short lock.
     let credential = {
@@ -734,6 +904,17 @@ pub async fn logout(
     State(state): State<AppState>,
     Extension(context): Extension<AuthContext>,
 ) -> Response {
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        return match pg.revoke_session(&context.session_id, &sessions::now_rfc3339()) {
+            Ok(()) => StatusCode::NO_CONTENT.into_response(),
+            Err(error) => {
+                tracing::error!(error = %error, "postgres authentication database error");
+                internal_server_error()
+            }
+        };
+    }
     let Some(store) = state.authn.as_ref() else {
         return authn_unavailable();
     };
