@@ -956,4 +956,4 @@ The untracked commercial Spanish specification `docs/commercial/NexusZT-especifi
 
 ## License
 
-The entire workspace — including `apps/nexus-desktop/` — is licensed under the **Apache License, Version 2.0** (`LICENSE-APACHE`), copyright `jsonetech`. See [`NOTICE`](NOTICE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for attribution and third-party dependency details. `cargo deny check licenses` enforces the allow-list in `deny.toml` (no `AGPL`, `LicenseRef-Commercial`, or `WTFPL`).
+The entire workspace — including `apps/nexus-desktop/` — is licensed under the **Apache License, Version 2.0** (`LICENSE-APACHE`), copyright `jsonetech`. See [`NOTICE`](NOTICE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for attribution and third-party dependency details, and [`TRADEMARK.md`](TRADEMARK.md) for name and logo usage rules (not granted under Apache-2.0 Section 6). `cargo deny check licenses` enforces the allow-list in `deny.toml` (no `AGPL`, `LicenseRef-Commercial`, or `WTFPL`).
