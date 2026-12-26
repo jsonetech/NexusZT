@@ -9,8 +9,39 @@ use deadpool_postgres::Pool;
 use crate::authn::api_keys::{ApiKeyRow, TOKEN_PREFIX as API_KEY_PREFIX};
 use crate::authn::invitations::{InvitationRow, TOKEN_PREFIX as INVITE_PREFIX};
 use crate::authn::sessions;
+use crate::authn::slug;
 use crate::authn::store::{SessionRow, UserRecord};
 use crate::ha::pg_sync::run_sync;
+use crate::layout::store::StoredLayout;
+use nexus_acp_wire::format_rfc3339_utc;
+
+const ACCOUNT_SCOPE: &str = "*";
+const LOGIN_MAX_ATTEMPTS: i64 = 5;
+const LOGIN_WINDOW_SECS: u64 = 15 * 60;
+const MAX_SLUG_SUFFIX: u32 = 1000;
+
+/// User credential material returned during login.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PgCredential {
+    pub user_id: String,
+    pub tenant_id: String,
+    pub password_hash: String,
+    pub role: String,
+    pub disabled: bool,
+}
+
+/// Outcome of an atomic registration transaction.
+#[derive(Debug)]
+pub enum PgRegisterError {
+    /// Registration is closed (another concurrent bootstrap won).
+    RegistrationClosed,
+    /// Invitation missing, expired, consumed, or mismatched.
+    InvalidInvitation,
+    /// `(tenant_id, email)` already exists.
+    Conflict,
+    /// PostgreSQL driver or pool error.
+    Backend(String),
+}
 
 /// User row joined with its tenant display name (used by `session_auth`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -666,6 +697,449 @@ impl PostgresAuthStore {
                 role: r.get(3),
                 expires_at: r.get(4),
             }))
+        })
+    }
+
+    /// Counts all tenants in the installation (used by bootstrap registration).
+    pub fn count_tenants(&self) -> Result<i64, String> {
+        run_sync(&self.pool, move |pool| async move {
+            let client = pool.get().await.map_err(|e| e.to_string())?;
+            let row = client
+                .query_one("SELECT COUNT(*) FROM tenants", &[])
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(row.get(0))
+        })
+    }
+
+    /// Atomically creates a user from a live invitation and consumes the token.
+    pub fn register_invited(
+        &self,
+        invitation_id: &str,
+        tenant_id: &str,
+        email: &str,
+        password_hash: &str,
+        role: &str,
+        now: &str,
+    ) -> Result<String, PgRegisterError> {
+        let iid = invitation_id.to_owned();
+        let tid = tenant_id.to_owned();
+        let email_c = email.to_owned();
+        let ph = password_hash.to_owned();
+        let role_c = role.to_owned();
+        let now_c = now.to_owned();
+        let user_id = sessions::generate_id();
+        let uid_c = user_id.clone();
+
+        let outcome: Result<Result<String, PgRegisterError>, String> =
+            run_sync(&self.pool, move |pool| async move {
+                let mut client = pool.get().await.map_err(|e| e.to_string())?;
+                let tx = client.transaction().await.map_err(|e| e.to_string())?;
+                let live = tx
+                    .query_opt(
+                        "SELECT 1 FROM invitations
+                         WHERE id = $1
+                           AND consumed_at IS NULL
+                           AND used_at IS NULL
+                           AND expires_at > $2::text::timestamptz
+                         FOR UPDATE",
+                        &[&iid, &now_c],
+                    )
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .is_some();
+                if !live {
+                    return Ok(Err(PgRegisterError::InvalidInvitation));
+                }
+                if let Err(err) = tx
+                    .execute(
+                        "INSERT INTO users (id, tenant_id, email, password_hash, role, created_at)
+                         VALUES ($1, $2, $3, $4, $5, $6::text::timestamptz)",
+                        &[&uid_c, &tid, &email_c, &ph, &role_c, &now_c],
+                    )
+                    .await
+                {
+                    let is_constraint = err
+                        .code()
+                        .is_some_and(|c| matches!(c.code(), "23505" | "23503" | "23514"));
+                    return Ok(Err(if is_constraint {
+                        PgRegisterError::Conflict
+                    } else {
+                        PgRegisterError::Backend(err.to_string())
+                    }));
+                }
+                let consumed = tx
+                    .execute(
+                        "UPDATE invitations
+                         SET consumed_at = $2::text::timestamptz,
+                             used_at     = $2::text::timestamptz
+                         WHERE id = $1 AND consumed_at IS NULL AND used_at IS NULL",
+                        &[&iid, &now_c],
+                    )
+                    .await
+                    .map_err(|e| e.to_string())?;
+                if consumed != 1 {
+                    return Ok(Err(PgRegisterError::InvalidInvitation));
+                }
+                tx.commit().await.map_err(|e| e.to_string())?;
+                Ok(Ok(uid_c))
+            });
+        outcome.map_err(PgRegisterError::Backend)?
+    }
+
+    /// Atomically creates a tenant (with unique slug) and its Owner user.
+    /// When `bootstrap_only` is true, refuses if any tenant already exists.
+    pub fn register_tenant_and_owner(
+        &self,
+        tenant_name: &str,
+        email: &str,
+        password_hash: &str,
+        now: &str,
+        bootstrap_only: bool,
+    ) -> Result<(String, String), PgRegisterError> {
+        let tname = tenant_name.to_owned();
+        let email_c = email.to_owned();
+        let ph = password_hash.to_owned();
+        let now_c = now.to_owned();
+        let tenant_id = sessions::generate_id();
+        let user_id = sessions::generate_id();
+        let tid_c = tenant_id.clone();
+        let uid_c = user_id.clone();
+
+        let outcome: Result<Result<(String, String), PgRegisterError>, String> =
+            run_sync(&self.pool, move |pool| async move {
+                let mut client = pool.get().await.map_err(|e| e.to_string())?;
+                let tx = client.transaction().await.map_err(|e| e.to_string())?;
+                // Serialize bootstrap checks so two first registrations cannot race.
+                if bootstrap_only {
+                    tx.execute("SELECT pg_advisory_xact_lock(789123456)", &[])
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    let existing: i64 = tx
+                        .query_one("SELECT COUNT(*) FROM tenants", &[])
+                        .await
+                        .map_err(|e| e.to_string())?
+                        .get(0);
+                    if existing > 0 {
+                        return Ok(Err(PgRegisterError::RegistrationClosed));
+                    }
+                }
+                let base = slug::slugify(&tname);
+                let mut candidate = base.clone();
+                let mut suffix = 2u32;
+                while tx
+                    .query_opt("SELECT 1 FROM tenants WHERE slug = $1", &[&candidate])
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .is_some()
+                {
+                    if suffix > MAX_SLUG_SUFFIX {
+                        break;
+                    }
+                    candidate = format!("{base}-{suffix}");
+                    suffix += 1;
+                }
+                tx.execute(
+                    "INSERT INTO tenants (id, name, slug, created_at)
+                     VALUES ($1, $2, $3, $4::text::timestamptz)",
+                    &[&tid_c, &tname, &candidate, &now_c],
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+                if let Err(err) = tx
+                    .execute(
+                        "INSERT INTO users (id, tenant_id, email, password_hash, role, created_at)
+                         VALUES ($1, $2, $3, $4, 'owner', $5::text::timestamptz)",
+                        &[&uid_c, &tid_c, &email_c, &ph, &now_c],
+                    )
+                    .await
+                {
+                    let is_constraint = err
+                        .code()
+                        .is_some_and(|c| matches!(c.code(), "23505" | "23503" | "23514"));
+                    return Ok(Err(if is_constraint {
+                        PgRegisterError::Conflict
+                    } else {
+                        PgRegisterError::Backend(err.to_string())
+                    }));
+                }
+                tx.commit().await.map_err(|e| e.to_string())?;
+                Ok(Ok((tid_c, uid_c)))
+            });
+        outcome.map_err(PgRegisterError::Backend)?
+    }
+
+    /// Resolves tenant by exact id -> exact slug -> unique name, then fetches user credentials.
+    pub fn lookup_credential(
+        &self,
+        tenant: &str,
+        email: &str,
+    ) -> Result<Option<PgCredential>, String> {
+        let tenant_c = tenant.to_owned();
+        let email_c = email.to_owned();
+        run_sync(&self.pool, move |pool| async move {
+            let client = pool.get().await.map_err(|e| e.to_string())?;
+            let mut tenant_id: Option<String> = client
+                .query_opt("SELECT id FROM tenants WHERE id = $1", &[&tenant_c])
+                .await
+                .map_err(|e| e.to_string())?
+                .map(|r| r.get(0));
+            if tenant_id.is_none() {
+                tenant_id = client
+                    .query_opt("SELECT id FROM tenants WHERE slug = $1", &[&tenant_c])
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .map(|r| r.get(0));
+            }
+            if tenant_id.is_none() {
+                let by_name = client
+                    .query("SELECT id FROM tenants WHERE name = $1", &[&tenant_c])
+                    .await
+                    .map_err(|e| e.to_string())?;
+                if by_name.len() == 1 {
+                    tenant_id = Some(by_name[0].get(0));
+                }
+            }
+            let Some(tid) = tenant_id else {
+                return Ok(None);
+            };
+            let row = client
+                .query_opt(
+                    "SELECT id, tenant_id, password_hash, role, disabled
+                     FROM users WHERE tenant_id = $1 AND email = $2",
+                    &[&tid, &email_c],
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(row.map(|r| PgCredential {
+                user_id: r.get(0),
+                tenant_id: r.get(1),
+                password_hash: r.get(2),
+                role: r.get(3),
+                disabled: r.get(4),
+            }))
+        })
+    }
+
+    /// Checks `(ip, email)` and account-wide `("*", email)` rate-limit windows.
+    pub fn check_rate_limit(
+        &self,
+        ip: &str,
+        email: &str,
+        now_secs: u64,
+    ) -> Result<Option<u64>, String> {
+        let ip_c = ip.to_owned();
+        let email_c = email.to_owned();
+        run_sync(&self.pool, move |pool| async move {
+            let client = pool.get().await.map_err(|e| e.to_string())?;
+            let mut max_wait: Option<u64> = None;
+            for scope in [ip_c.as_str(), ACCOUNT_SCOPE] {
+                let row = client
+                    .query_opt(
+                        "SELECT EXTRACT(EPOCH FROM window_start)::bigint, count
+                         FROM login_attempts
+                         WHERE ip = $1 AND email = $2",
+                        &[&scope, &email_c],
+                    )
+                    .await
+                    .map_err(|e| e.to_string())?;
+                let Some(row) = row else {
+                    continue;
+                };
+                let window_start_secs: i64 = row.get(0);
+                let count: i64 = row.get(1);
+                let elapsed = if window_start_secs < 0 {
+                    u64::MAX
+                } else {
+                    now_secs.saturating_sub(window_start_secs as u64)
+                };
+                if elapsed >= LOGIN_WINDOW_SECS {
+                    client
+                        .execute(
+                            "DELETE FROM login_attempts WHERE ip = $1 AND email = $2",
+                            &[&scope, &email_c],
+                        )
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    continue;
+                }
+                if count >= LOGIN_MAX_ATTEMPTS {
+                    let wait = (LOGIN_WINDOW_SECS - elapsed).max(1);
+                    max_wait = Some(max_wait.map_or(wait, |m| m.max(wait)));
+                }
+            }
+            Ok(max_wait)
+        })
+    }
+
+    /// Counts one failed login attempt for `(ip, email)` and `("*", email)`.
+    pub fn record_login_failure(&self, ip: &str, email: &str, now_secs: u64) -> Result<(), String> {
+        let ip_c = ip.to_owned();
+        let email_c = email.to_owned();
+        let now_str = format_rfc3339_utc(now_secs);
+        run_sync(&self.pool, move |pool| async move {
+            let client = pool.get().await.map_err(|e| e.to_string())?;
+            for scope in [ip_c.as_str(), ACCOUNT_SCOPE] {
+                client
+                    .execute(
+                        "INSERT INTO login_attempts (ip, email, window_start, count)
+                         VALUES ($1, $2, $3::text::timestamptz, 1)
+                         ON CONFLICT (ip, email) DO UPDATE SET count = login_attempts.count + 1",
+                        &[&scope, &email_c, &now_str],
+                    )
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Clears all failed login attempt rows for `email`.
+    pub fn clear_login_rate_limit(&self, email: &str) -> Result<(), String> {
+        let email_c = email.to_owned();
+        run_sync(&self.pool, move |pool| async move {
+            let client = pool.get().await.map_err(|e| e.to_string())?;
+            client
+                .execute("DELETE FROM login_attempts WHERE email = $1", &[&email_c])
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(())
+        })
+    }
+
+    /// Gets one saved user layout document.
+    pub fn get_user_layout(
+        &self,
+        user_id: &str,
+        profile_id: &str,
+        breakpoint: &str,
+    ) -> Result<Option<StoredLayout>, String> {
+        let uid = user_id.to_owned();
+        let pid = profile_id.to_owned();
+        let bp = breakpoint.to_owned();
+        run_sync(&self.pool, move |pool| async move {
+            let client = pool.get().await.map_err(|e| e.to_string())?;
+            let row = client
+                .query_opt(
+                    "SELECT layout_json,
+                            to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
+                     FROM user_layouts
+                     WHERE user_id = $1 AND profile_id = $2 AND breakpoint = $3",
+                    &[&uid, &pid, &bp],
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(row.map(|r| StoredLayout {
+                layout_json: r.get(0),
+                updated_at: r.get(1),
+            }))
+        })
+    }
+
+    /// Upserts one user layout document.
+    pub fn put_user_layout(
+        &self,
+        user_id: &str,
+        profile_id: &str,
+        breakpoint: &str,
+        layout_json: &str,
+        updated_at: &str,
+    ) -> Result<(), String> {
+        let uid = user_id.to_owned();
+        let pid = profile_id.to_owned();
+        let bp = breakpoint.to_owned();
+        let json = layout_json.to_owned();
+        let uat = updated_at.to_owned();
+        run_sync(&self.pool, move |pool| async move {
+            let client = pool.get().await.map_err(|e| e.to_string())?;
+            client
+                .execute(
+                    "INSERT INTO user_layouts (user_id, profile_id, breakpoint, layout_json, updated_at)
+                     VALUES ($1, $2, $3, $4, $5::text::timestamptz)
+                     ON CONFLICT (user_id, profile_id, breakpoint) DO UPDATE SET
+                         layout_json = EXCLUDED.layout_json,
+                         updated_at  = EXCLUDED.updated_at",
+                    &[&uid, &pid, &bp, &json, &uat],
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(())
+        })
+    }
+
+    /// Deletes one or all breakpoints of a user's layout for `profile_id`.
+    pub fn delete_user_layouts(
+        &self,
+        user_id: &str,
+        profile_id: &str,
+        breakpoint: Option<&str>,
+    ) -> Result<usize, String> {
+        let uid = user_id.to_owned();
+        let pid = profile_id.to_owned();
+        let bp = breakpoint.map(str::to_owned);
+        run_sync(&self.pool, move |pool| async move {
+            let client = pool.get().await.map_err(|e| e.to_string())?;
+            let deleted = match bp {
+                Some(b) => client
+                    .execute(
+                        "DELETE FROM user_layouts
+                             WHERE user_id = $1 AND profile_id = $2 AND breakpoint = $3",
+                        &[&uid, &pid, &b],
+                    )
+                    .await
+                    .map_err(|e| e.to_string())?,
+                None => client
+                    .execute(
+                        "DELETE FROM user_layouts WHERE user_id = $1 AND profile_id = $2",
+                        &[&uid, &pid],
+                    )
+                    .await
+                    .map_err(|e| e.to_string())?,
+            };
+            Ok(deleted as usize)
+        })
+    }
+
+    /// Gets the governance role layout for `(tenant_id, role)`.
+    pub fn get_role_layout(&self, tenant_id: &str, role: &str) -> Result<Option<String>, String> {
+        let tid = tenant_id.to_owned();
+        let role_c = role.to_owned();
+        run_sync(&self.pool, move |pool| async move {
+            let client = pool.get().await.map_err(|e| e.to_string())?;
+            let row = client
+                .query_opt(
+                    "SELECT layout_json FROM role_layouts WHERE tenant_id = $1 AND role = $2",
+                    &[&tid, &role_c],
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(row.map(|r| r.get(0)))
+        })
+    }
+
+    /// Upserts the governance role layout for `(tenant_id, role)`.
+    pub fn put_role_layout(
+        &self,
+        tenant_id: &str,
+        role: &str,
+        layout_json: &str,
+    ) -> Result<(), String> {
+        let tid = tenant_id.to_owned();
+        let role_c = role.to_owned();
+        let json = layout_json.to_owned();
+        run_sync(&self.pool, move |pool| async move {
+            let client = pool.get().await.map_err(|e| e.to_string())?;
+            client
+                .execute(
+                    "INSERT INTO role_layouts (tenant_id, role, layout_json)
+                     VALUES ($1, $2, $3)
+                     ON CONFLICT (tenant_id, role) DO UPDATE SET
+                         layout_json = EXCLUDED.layout_json",
+                    &[&tid, &role_c, &json],
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(())
         })
     }
 }

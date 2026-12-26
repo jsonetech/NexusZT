@@ -168,6 +168,51 @@ async fn load_resolution(
     breakpoint: Breakpoint,
     explicit_profile: Option<&str>,
 ) -> Result<Option<(Profile, ResolvedLayout)>, Response> {
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        let profile_id = match explicit_profile {
+            Some(id) => {
+                if catalog()?.get(id).is_none() {
+                    return Err(bad_request(
+                        "profile_id must be one of the catalog profiles",
+                    ));
+                }
+                id.to_owned()
+            }
+            None => match pg.get_profile(&context.tenant_id).map_err(|e| {
+                tracing::error!(error = %e, "postgres authentication database error");
+                internal_server_error()
+            })? {
+                Some(id) => id,
+                None => return Ok(None),
+            },
+        };
+        let profile = catalog_profile(&profile_id)?;
+        let user_json = pg
+            .get_user_layout(&context.user_id, &profile_id, breakpoint.as_str())
+            .map_err(|e| {
+                tracing::error!(error = %e, "postgres authentication database error");
+                internal_server_error()
+            })?
+            .map(|r| r.layout_json);
+        let role_json = pg
+            .get_role_layout(&context.tenant_id, context.role.as_str())
+            .map_err(|e| {
+                tracing::error!(error = %e, "postgres authentication database error");
+                internal_server_error()
+            })?;
+        let user_document = user_json.as_deref().and_then(stored_document);
+        let role_document = role_json.as_deref().and_then(stored_document);
+        let resolved = resolve(
+            &profile,
+            context.role,
+            breakpoint,
+            user_document.as_ref(),
+            role_document.as_ref(),
+        );
+        return Ok(Some((profile, resolved)));
+    }
     let Some(store) = state.authn.as_ref() else {
         return Err(authn_unavailable());
     };
@@ -283,6 +328,68 @@ async fn save_layout(state: &AppState, context: &AuthContext, body: &[u8]) -> Re
         Ok(document) => document,
         Err(error) => return layout_error(error),
     };
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        let profile_id = match pg.get_profile(&context.tenant_id) {
+            Ok(Some(id)) => id,
+            Ok(None) => return profile_required(),
+            Err(e) => {
+                tracing::error!(error = %e, "postgres authentication database error");
+                return internal_server_error();
+            }
+        };
+        let profile = match catalog_profile(&profile_id) {
+            Ok(profile) => profile,
+            Err(response) => return response,
+        };
+        let role_json = match pg.get_role_layout(&context.tenant_id, context.role.as_str()) {
+            Ok(layout) => layout,
+            Err(e) => {
+                tracing::error!(error = %e, "postgres authentication database error");
+                return internal_server_error();
+            }
+        };
+        let role_document = role_json.as_deref().and_then(stored_document);
+        let capabilities = enabled_capabilities(&profile);
+        let policy = LayoutPolicy {
+            enabled: &capabilities,
+            role: context.role,
+            allowed_widgets: role_document
+                .as_ref()
+                .and_then(|document| document.allowed_widgets.as_deref()),
+            governance: role_document.as_ref(),
+            allow_governance_fields: false,
+        };
+        if let Err(error) = validate_layout(&document, &policy) {
+            return layout_error(error);
+        }
+        let serialized = match serde_json::to_string(&document) {
+            Ok(serialized) => serialized,
+            Err(error) => {
+                tracing::error!(error = %error, "could not serialize a validated layout");
+                return internal_server_error();
+            }
+        };
+        if let Err(e) = pg.put_user_layout(
+            &context.user_id,
+            &profile_id,
+            document.breakpoint.as_str(),
+            &serialized,
+            &sessions::now_rfc3339(),
+        ) {
+            tracing::error!(error = %e, "postgres authentication database error");
+            return internal_server_error();
+        }
+        let resolved = resolve(
+            &profile,
+            context.role,
+            document.breakpoint,
+            Some(&document),
+            role_document.as_ref(),
+        );
+        return (StatusCode::OK, Json(resolved_body(&profile_id, &resolved))).into_response();
+    }
     let Some(store) = state.authn.as_ref() else {
         return authn_unavailable();
     };
@@ -362,6 +469,31 @@ pub async fn reset_layout(
         Ok(breakpoint) => breakpoint,
         Err(response) => return response,
     };
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        let profile_id = match pg.get_profile(&context.tenant_id) {
+            Ok(Some(id)) => id,
+            Ok(None) => return profile_required(),
+            Err(e) => {
+                tracing::error!(error = %e, "postgres authentication database error");
+                return internal_server_error();
+            }
+        };
+        if let Err(e) =
+            pg.delete_user_layouts(&context.user_id, &profile_id, query.breakpoint.as_deref())
+        {
+            tracing::error!(error = %e, "postgres authentication database error");
+            return internal_server_error();
+        }
+        return match load_resolution(&state, &context, breakpoint, Some(&profile_id)).await {
+            Ok(Some((profile, resolved))) => {
+                (StatusCode::OK, Json(resolved_body(&profile.id, &resolved))).into_response()
+            }
+            Ok(None) => profile_required(),
+            Err(response) => response,
+        };
+    }
     let Some(store) = state.authn.as_ref() else {
         return authn_unavailable();
     };

@@ -333,10 +333,34 @@ async fn active_schema(
     tenant_id: &str,
     schema_id: &str,
 ) -> Result<PayloadSchema, ItemError> {
-    let Some(store) = state.authn.as_ref() else {
-        return Err(unavailable_item());
+    #[cfg(feature = "postgres")]
+    let profile_id = if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        match pg.get_profile(tenant_id) {
+            Ok(profile_id) => profile_id,
+            Err(error) => {
+                tracing::error!(error = %error, "postgres authentication database error");
+                return Err(internal_item());
+            }
+        }
+    } else {
+        let Some(store) = state.authn.as_ref() else {
+            return Err(unavailable_item());
+        };
+        let store = store.lock().await;
+        match store.get_profile(tenant_id) {
+            Ok(profile_id) => profile_id,
+            Err(error) => {
+                tracing::error!(error = %error, "authentication database error");
+                return Err(internal_item());
+            }
+        }
     };
+    #[cfg(not(feature = "postgres"))]
     let profile_id = {
+        let Some(store) = state.authn.as_ref() else {
+            return Err(unavailable_item());
+        };
         let store = store.lock().await;
         match store.get_profile(tenant_id) {
             Ok(profile_id) => profile_id,

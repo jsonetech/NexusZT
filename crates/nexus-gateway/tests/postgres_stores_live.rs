@@ -329,6 +329,121 @@ async fn live_postgres_ops_payload_and_auth_stores_roundtrip() {
         auth.get_tenant_name("mig-t1").unwrap().as_deref(),
         Some("Migrated Tenant")
     );
+    // 8. Registration (open + invited), credential lookup, rate limiting, and UI layouts
+    let (reg_tid, reg_uid) = auth
+        .register_tenant_and_owner(
+            "Acme Corp",
+            "ceo@acme.example",
+            "pw-hash-acme",
+            "2026-01-01T00:00:00Z",
+            false,
+        )
+        .expect("register_tenant_and_owner");
+    // Slug uniqueness collision gets -2
+    let (reg_tid2, _) = auth
+        .register_tenant_and_owner(
+            "Acme Corp",
+            "ceo2@acme.example",
+            "pw-hash-acme-2",
+            "2026-01-01T00:00:00Z",
+            false,
+        )
+        .expect("register duplicate name");
+    assert_ne!(reg_tid, reg_tid2);
+    // Lookup by slug resolves unambiguously even when display names collide
+    assert!(auth
+        .lookup_credential("acme-corp", "ceo@acme.example")
+        .unwrap()
+        .is_some());
+    assert!(auth
+        .lookup_credential("acme-corp-2", "ceo2@acme.example")
+        .unwrap()
+        .is_some());
+    // Ambiguous display name returns None
+    assert!(auth
+        .lookup_credential("Acme Corp", "ceo@acme.example")
+        .unwrap()
+        .is_none());
+
+    // Invited registration consumes invitation atomically
+    let (inv_id2, _inv_tok2) = auth
+        .create_invitation(
+            &reg_tid,
+            "analyst@acme.example",
+            "auditor",
+            "2026-01-01T00:00:00Z",
+            "2026-01-10T00:00:00Z",
+        )
+        .expect("create invite for register");
+    let invited_uid = auth
+        .register_invited(
+            &inv_id2,
+            &reg_tid,
+            "analyst@acme.example",
+            "pw-hash-analyst",
+            "auditor",
+            "2026-01-02T00:00:00Z",
+        )
+        .expect("register_invited");
+    assert!(!invited_uid.is_empty());
+    assert!(matches!(
+        auth.register_invited(
+            &inv_id2,
+            &reg_tid,
+            "analyst@acme.example",
+            "pw-hash-analyst",
+            "auditor",
+            "2026-01-02T00:00:00Z",
+        ),
+        Err(nexus_gateway::ha::pg_auth_store::PgRegisterError::InvalidInvitation)
+    ));
+
+    // Login rate limiting (5 failures lock out, clear resets)
+    let now_s = 1_766_700_000u64;
+    for _ in 0..5 {
+        auth.record_login_failure("1.2.3.4", "ceo@acme.example", now_s)
+            .expect("record failure");
+    }
+    assert!(
+        auth.check_rate_limit("9.9.9.9", "ceo@acme.example", now_s + 10)
+            .unwrap()
+            .is_some(),
+        "account-wide scope must throttle even from a new IP"
+    );
+    auth.clear_login_rate_limit("ceo@acme.example")
+        .expect("clear rate limit");
+    assert!(auth
+        .check_rate_limit("1.2.3.4", "ceo@acme.example", now_s + 10)
+        .unwrap()
+        .is_none());
+
+    // User and role UI layout round-trip
+    auth.put_user_layout(
+        &reg_uid,
+        "ai-act",
+        "desktop",
+        r#"{"v":1}"#,
+        "2026-01-02T00:00:00Z",
+    )
+    .expect("put_user_layout");
+    assert_eq!(
+        auth.get_user_layout(&reg_uid, "ai-act", "desktop")
+            .unwrap()
+            .map(|l| l.layout_json),
+        Some(r#"{"v":1}"#.to_owned())
+    );
+    assert_eq!(
+        auth.delete_user_layouts(&reg_uid, "ai-act", Some("desktop"))
+            .unwrap(),
+        1
+    );
+    auth.put_role_layout(&reg_tid, "auditor", r#"{"allowedWidgets":[]}"#)
+        .expect("put_role_layout");
+    assert_eq!(
+        auth.get_role_layout(&reg_tid, "auditor").unwrap(),
+        Some(r#"{"allowedWidgets":[]}"#.to_owned())
+    );
+
     // Second run must be completely idempotent
     let mig_report_2 = nexus_gateway::ha::migrate::migrate_state_dir(tmp.path(), &url)
         .await

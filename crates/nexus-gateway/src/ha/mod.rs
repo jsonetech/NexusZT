@@ -58,6 +58,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         "0006_auth_api_keys_parity",
         include_str!("migrations/0006_auth_api_keys_parity.sql"),
     ),
+    (
+        "0007_login_and_layouts_parity",
+        include_str!("migrations/0007_login_and_layouts_parity.sql"),
+    ),
 ];
 
 /// Errors produced by HA leader election or fenced PostgreSQL writes.

@@ -86,6 +86,20 @@ pub async fn list_users(
     State(state): State<AppState>,
     Extension(context): Extension<AuthContext>,
 ) -> Response {
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        return match pg.list_users(&context.tenant_id) {
+            Ok(users) => {
+                let users: Vec<_> = users.iter().map(user_list_json).collect();
+                (StatusCode::OK, Json(users)).into_response()
+            }
+            Err(error) => {
+                tracing::error!(error = %error, "postgres authentication database error");
+                internal_server_error()
+            }
+        };
+    }
     let Some(store) = state.authn.as_ref() else {
         return authn_unavailable();
     };
@@ -129,6 +143,26 @@ pub async fn create_user(
         }
     };
 
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        return match pg.create_user(
+            &context.tenant_id,
+            &request.email,
+            &password_hash,
+            role.as_str(),
+            &sessions::now_rfc3339(),
+        ) {
+            Ok(user) => (StatusCode::CREATED, Json(user_json(&user))).into_response(),
+            Err(crate::ha::pg_auth_store::PgUserWriteError::Conflict) => {
+                conflict("the email already exists in the tenant")
+            }
+            Err(error) => {
+                tracing::error!(error = %error, "postgres authentication database error");
+                internal_server_error()
+            }
+        };
+    }
     let Some(store) = state.authn.as_ref() else {
         return authn_unavailable();
     };
@@ -168,6 +202,27 @@ pub async fn update_user(
         },
         None => None,
     };
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        return match pg.update_user(
+            &context.tenant_id,
+            &user_id,
+            role.map(Role::as_str),
+            request.disabled,
+            &sessions::now_rfc3339(),
+        ) {
+            Ok(user) => (StatusCode::OK, Json(user_json(&user))).into_response(),
+            Err(crate::ha::pg_auth_store::PgUserWriteError::NotFound) => not_found(),
+            Err(crate::ha::pg_auth_store::PgUserWriteError::LastOwner) => {
+                conflict("the tenant must keep at least one enabled owner")
+            }
+            Err(error) => {
+                tracing::error!(error = %error, "postgres authentication database error");
+                internal_server_error()
+            }
+        };
+    }
     let Some(store) = state.authn.as_ref() else {
         return authn_unavailable();
     };
@@ -198,6 +253,19 @@ pub async fn revoke_user_sessions(
     Extension(context): Extension<AuthContext>,
     Path(user_id): Path<String>,
 ) -> Response {
+    #[cfg(feature = "postgres")]
+    if let Some(pool) = &state.pg_pool {
+        let pg = crate::ha::pg_auth_store::PostgresAuthStore::new(pool.clone());
+        return match pg.revoke_user_sessions(&context.tenant_id, &user_id, &sessions::now_rfc3339())
+        {
+            Ok(revoked) => (StatusCode::OK, Json(json!({ "revoked": revoked }))).into_response(),
+            Err(crate::ha::pg_auth_store::PgUserWriteError::NotFound) => not_found(),
+            Err(error) => {
+                tracing::error!(error = %error, "postgres authentication database error");
+                internal_server_error()
+            }
+        };
+    }
     let Some(store) = state.authn.as_ref() else {
         return authn_unavailable();
     };
