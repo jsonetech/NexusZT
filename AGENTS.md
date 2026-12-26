@@ -9,7 +9,7 @@ The root workspace (`Cargo.toml`) has 27 members (25 crates under `crates/*`, `l
 - **Custody**: `nx-signer-service`.
 - **Binaries**: `nexus-gateway` (network/dashboard) and `nexus-sentinel` (ACP/enforcement) are separate programs; gateway checks never cover Sentinel.
 - **Anchor implementations** never live in `nexus-acp-nexus` (Sentinel links it); `nexus-gateway` hosts `TsaAnchor`, `FileCheckpointAnchor`, the `AnchorAggregator` and the Ed25519 + ML-DSA-65 `DoubleSigner` (`ML-DSA-65` signing itself is in `nexus-crypto::ml_dsa`).
-- **Licenses**: the workspace is MIT; `nexus-acp`, `nexus-acp-wire` and `nexus-acp-nexus` declare `license = "Apache-2.0"` (the `LICENSE-APACHE` text stays packaged because it is tracked), and every source file there starts with `// SPDX-License-Identifier: Apache-2.0` — keep the header on new files.
+- **Licenses**: the entire workspace (`NexusZT` and `apps/nexus-desktop/`) is licensed under **`Apache-2.0`** (`LICENSE-APACHE`, `NOTICE`, and `THIRD_PARTY_NOTICES.md`). `nexus-acp`, `nexus-acp-wire`, and `nexus-acp-nexus` keep their `// SPDX-License-Identifier: Apache-2.0` headers on every source file — keep the header on new files. `deny.toml` enforces purely permissive licenses only (no `AGPL`, `LicenseRef-Commercial`, `WTFPL`, or `MPL-2.0`).
 - **C ABI**: `nexus-acp-ffi` is the only crate with `unsafe` on the ACP path (`nexus-acp` keeps `forbid(unsafe_code)`); its header is hand-written and compiled in CI, and its error-code table is a never-renumber contract.
 - **Gates**: `xtask` runs the architecture and TCK gates.
 

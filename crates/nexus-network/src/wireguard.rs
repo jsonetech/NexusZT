@@ -1,4 +1,4 @@
-//! WireGuard tunnel configuration and validation via `gotatun`.
+//! WireGuard tunnel configuration and validation.
 //!
 //! This build validates the settings only: it never brings a tunnel up, so
 //! [`WireGuardTunnel::is_active`] is always `false` and no request is sent
@@ -47,8 +47,6 @@ impl WireGuardTunnel {
         let peer_public_key: [u8; 32] = pub_bytes.try_into().map_err(|_| {
             NetworkError::InvalidKey("wireguard peer_public_key must be 32 bytes".to_owned())
         })?;
-        // Verify gotatun crate linkage is active for UDP/tunnel packet types.
-        let _ = std::mem::size_of::<gotatun::packet::Packet>();
 
         Ok(Self {
             endpoint,

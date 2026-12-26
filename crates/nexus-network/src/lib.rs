@@ -1,5 +1,5 @@
-//! Network layer: WireGuard (`gotatun`) and Shadowsocks (`shadowsocks-rust`)
-//! settings, and the health of the transports they describe.
+//! Network layer: WireGuard and Shadowsocks configuration validation and the
+//! health of the transports they describe.
 //!
 //! **Settings are validated, traffic is not routed.** Nothing here brings a
 //! tunnel up or connects to a proxy: a configured transport is reported as not

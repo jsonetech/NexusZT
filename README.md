@@ -953,4 +953,4 @@ The untracked commercial Spanish specification `docs/commercial/NexusZT-especifi
 
 ## License
 
-Each crate declares its license in its manifest. The workspace default is `MIT` (`[workspace.package]` in the root `Cargo.toml`); the three ACP crates, `nexus-acp`, `nexus-acp-wire` and `nexus-acp-nexus`, are Apache-2.0 (their manifests use `license-file = "LICENSE-APACHE"`, and each carries a local copy of the text plus a `NOTICE` with the copyright line). The repository root contains `LICENSE-MIT` and `LICENSE-APACHE` with the copyright holder `jsonetech`, and `cargo deny check licenses` runs in CI alongside `bans` and `sources`.
+The entire workspace — including `apps/nexus-desktop/` — is licensed under the **Apache License, Version 2.0** (`LICENSE-APACHE`), copyright `jsonetech`. See [`NOTICE`](NOTICE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for attribution and third-party dependency details. `cargo deny check licenses` enforces the allow-list in `deny.toml` (no `AGPL`, `LicenseRef-Commercial`, or `WTFPL`).
