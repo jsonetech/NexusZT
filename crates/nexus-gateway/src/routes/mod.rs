@@ -1,5 +1,7 @@
 //! HTTP route handlers.
 
+#[cfg(feature = "a2a")]
+pub mod a2a;
 pub mod acp_hub;
 pub mod admin;
 pub mod admin_authn;

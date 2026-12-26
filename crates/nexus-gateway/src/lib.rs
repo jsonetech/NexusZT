@@ -376,6 +376,24 @@ pub fn build_router(state: AppState) -> Router {
         nexus_a2a::agent_card_router_for(&base_url, env!("CARGO_PKG_VERSION"))
     };
 
+    #[cfg(feature = "a2a")]
+    let a2a_protected = {
+        let registry = routes::a2a::registry_for(state.clone());
+        Router::new()
+            .route("/a2a/jsonrpc", post(routes::a2a::jsonrpc_handler))
+            .route(
+                "/a2a/rest/{*path}",
+                axum::routing::any(routes::a2a::rest_handler),
+            )
+            .with_state(registry)
+            .layer(middleware::from_fn(policy::guard))
+            .layer(middleware::from_fn_with_state(state.clone(), session_auth))
+            .layer(middleware::from_fn_with_state(
+                state.clone(),
+                middleware_auth::auth_middleware,
+            ))
+    };
+
     let router = Router::new()
         // Public plane: no credential.
         .route("/", get(routes::ui::root_redirect))
@@ -429,7 +447,7 @@ pub fn build_router(state: AppState) -> Router {
         .with_state(state);
 
     #[cfg(feature = "a2a")]
-    let router = router.merge(a2a_router);
+    let router = router.merge(a2a_router).merge(a2a_protected);
 
     router
 }

@@ -240,6 +240,10 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     tenant("/v1/evidence/retention", ANY_ROLE),
     tenant("/v1/evidence/export/{system_id}", SEAL_ROLES),
     tenant("/v1/evidence/metrics", ANY_ROLE),
+    #[cfg(feature = "a2a")]
+    machine(tenant("/a2a/jsonrpc", SEAL_ROLES)),
+    #[cfg(feature = "a2a")]
+    machine(tenant("/a2a/rest/{*path}", SEAL_ROLES)),
     tenant_legacy("/v1/chat/completions", ANY_ROLE),
     tenant_legacy("/v1/mcp", ANY_ROLE),
 ];
