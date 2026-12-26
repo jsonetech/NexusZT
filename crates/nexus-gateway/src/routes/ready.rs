@@ -29,3 +29,30 @@ pub async fn handler(State(state): State<AppState>) -> (StatusCode, Json<Value>)
         })),
     )
 }
+
+/// Public load-balancer readiness probe (`GET /readyz`) reflecting HA writer
+/// leadership (`200` when active / single-node, `503` when standby).
+pub async fn readyz(State(state): State<AppState>) -> (StatusCode, Json<Value>) {
+    let ha = state
+        .ha_status
+        .read()
+        .map(|g| g.clone())
+        .unwrap_or_else(|_| crate::ha::HaStatus::initial(state.config.ha.as_ref()));
+    let ready = ha.is_writer_ready();
+    let status = if ready {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    };
+    (
+        status,
+        Json(json!({
+            "ready": ready,
+            "mode": ha.mode,
+            "role": ha.role.as_str(),
+            "holderId": ha.holder_id,
+            "fencingEpoch": ha.fencing_epoch,
+            "lastError": ha.last_error,
+        })),
+    )
+}

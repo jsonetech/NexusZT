@@ -110,6 +110,8 @@ pub struct AppState {
     pub double_signer: Option<Arc<DoubleSigner>>,
     /// Compliance maps: regulation ID -> set of trusted receipt kinds.
     pub compliance_maps: Vec<nexus_acp::receipt::ComplianceMap>,
+    /// Active-Passive HA leadership state served by `GET /readyz`.
+    pub ha_status: Arc<RwLock<crate::ha::HaStatus>>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -169,6 +171,9 @@ impl AppState {
         ));
         let budget = Arc::new(BudgetGuard::from_config(&config.budget));
         let compliance_maps = config.gateway.compliance_maps.clone();
+        let ha_status = Arc::new(RwLock::new(crate::ha::HaStatus::initial(
+            config.ha.as_ref(),
+        )));
         let authn = open_authn_store(&config);
         let persisted_anchor = nexus_acp::hub::try_default_state_dir()
             .ok()
@@ -203,6 +208,7 @@ impl AppState {
             last_anchor: Arc::new(RwLock::new(persisted_anchor)),
             double_signer: None,
             compliance_maps,
+            ha_status,
         }
     }
 

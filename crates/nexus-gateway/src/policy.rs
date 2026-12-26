@@ -142,6 +142,7 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     public("/brand/{*path}"),
     public("/assets/{*path}"),
     public("/health"),
+    public("/readyz"),
     public("/v1/auth/register"),
     public("/v1/auth/login"),
     // The account-free verifier: any holder of a bundle may check it.

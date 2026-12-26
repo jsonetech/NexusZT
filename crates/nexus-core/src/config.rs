@@ -128,6 +128,80 @@ pub struct Config {
     pub tsa: Option<TsaConfig>,
     /// Optional external transparency repository publishers for landmarks.
     pub transparency: Option<TransparencyConfig>,
+    /// Optional Active-Passive PostgreSQL high-availability settings.
+    pub ha: Option<HaConfig>,
+}
+
+/// Operating mode for gateway high availability.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum HaMode {
+    /// Default single-node SQLite / local JSONL mode.
+    #[default]
+    SingleNode,
+    /// Multi-node Active-Passive PostgreSQL with advisory-lock fencing.
+    ActivePassivePostgres,
+}
+
+/// Optional Active-Passive PostgreSQL HA settings (`[ha]`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HaConfig {
+    /// High-availability operating mode (defaults to `single_node`).
+    pub mode: HaMode,
+    /// PostgreSQL connection URL (e.g. `${NEXUS_ZT_POSTGRES_URL}`).
+    pub postgres_url: Option<String>,
+    /// Unique identifier for this gateway instance participating in election.
+    pub holder_id: String,
+    /// Advisory-lock heartbeat interval in seconds.
+    pub heartbeat_secs: u64,
+    /// Time after which a missing heartbeat triggers standby promotion.
+    pub lease_timeout_secs: u64,
+    /// Maximum connection pool size for `deadpool-postgres`.
+    pub max_pool_size: usize,
+}
+
+impl Default for HaConfig {
+    fn default() -> Self {
+        Self {
+            mode: HaMode::SingleNode,
+            postgres_url: None,
+            holder_id: "node-1".to_owned(),
+            heartbeat_secs: 2,
+            lease_timeout_secs: 10,
+            max_pool_size: 16,
+        }
+    }
+}
+
+impl HaConfig {
+    /// Validates HA configuration invariants fail-closed.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.mode == HaMode::SingleNode {
+            return Ok(());
+        }
+        let url = self
+            .postgres_url
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or_default();
+        if !(url.starts_with("postgres://") || url.starts_with("postgresql://")) {
+            return Err("ha.postgres_url must start with postgres:// or postgresql://".to_owned());
+        }
+        if self.holder_id.trim().is_empty() {
+            return Err("ha.holder_id must not be empty".to_owned());
+        }
+        if self.heartbeat_secs == 0 {
+            return Err("ha.heartbeat_secs must be >= 1".to_owned());
+        }
+        if self.lease_timeout_secs <= self.heartbeat_secs {
+            return Err("ha.lease_timeout_secs must exceed ha.heartbeat_secs".to_owned());
+        }
+        if self.max_pool_size == 0 {
+            return Err("ha.max_pool_size must be >= 1".to_owned());
+        }
+        Ok(())
+    }
 }
 
 /// RFC 3161 Time-Stamp Authority settings.
