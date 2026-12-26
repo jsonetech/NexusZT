@@ -4,6 +4,13 @@ NexusZT includes an optional, privacy-preserving global counter that aggregates 
 
 It starts at **`0`**. No seed values, demo traffic, or CI/test receipts are ever counted.
 
+**Official live deployment:** `https://nexus-zt-attestation-counter.sonet-bcn.workers.dev`
+
+- JSON: `https://nexus-zt-attestation-counter.sonet-bcn.workers.dev/v1/counter`
+- SSE stream: `https://nexus-zt-attestation-counter.sonet-bcn.workers.dev/v1/counter/stream`
+- WebSocket stream: `wss://nexus-zt-attestation-counter.sonet-bcn.workers.dev/v1/counter/ws`
+- Badge SVG: `https://nexus-zt-attestation-counter.sonet-bcn.workers.dev/v1/counter/badge.svg`
+
 ## Architecture
 
 - **Aggregator service:** `services/attestation-counter/` — standalone Cloudflare Worker + SQLite Durable Object (outside the Rust workspace, zero runtime npm dependencies, native WebCrypto Ed25519 verification).
