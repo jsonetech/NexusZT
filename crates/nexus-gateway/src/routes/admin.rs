@@ -1,11 +1,13 @@
 //! Operational `/admin/errors` and `/admin/arbiter` endpoints.
 
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::authn::context::AuthContext;
 use crate::state::AppState;
+use crate::tenant_scope::TenantScope;
 
 /// Request body for `POST /admin/arbiter/preview`.
 #[derive(Debug, Deserialize)]
@@ -215,6 +217,8 @@ pub async fn overview_handler(State(state): State<AppState>) -> Json<Value> {
 }
 
 pub async fn backup_create_handler(
+    State(_state): State<AppState>,
+    Extension(ctx): Extension<AuthContext>,
     Json(req): Json<BackupCreateRequest>,
 ) -> (axum::http::StatusCode, Json<Value>) {
     let dest = std::path::PathBuf::from(req.destination.trim());
@@ -232,6 +236,15 @@ pub async fn backup_create_handler(
             return (
                 axum::http::StatusCode::SERVICE_UNAVAILABLE,
                 Json(json!({ "error": "state_dir_unavailable", "detail": err.to_string() })),
+            );
+        }
+    };
+    let tenant_scope = match TenantScope::for_tenant(&state_dir, &ctx.tenant_id) {
+        Ok(scope) => scope,
+        Err(err) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "tenant_scope_unavailable", "detail": err.to_string() })),
             );
         }
     };
@@ -274,7 +287,7 @@ pub async fn backup_create_handler(
         None => None,
     };
     match tokio::task::spawn_blocking(move || {
-        let report = crate::backup::create_backup(&state_dir, &dest)?;
+        let report = crate::backup::create_backup(tenant_scope.directory(), &dest)?;
         let offsite = match s3_target {
             Some((cfg, bucket, prefix, retain_until_unix)) => {
                 let transport = crate::anchor::worm::ReqwestS3Transport::new(
@@ -336,9 +349,11 @@ pub struct BackupCreateRequest {
 
 /// `POST /admin/backup/verify` — verifies an existing backup directory against its manifest.
 pub async fn backup_verify_handler(
+    State(_state): State<AppState>,
+    Extension(ctx): Extension<AuthContext>,
     Json(req): Json<BackupCreateRequest>,
 ) -> (axum::http::StatusCode, Json<Value>) {
-    let dir = std::path::PathBuf::from(req.destination.trim());
+    let _dest = std::path::PathBuf::from(req.destination.trim());
     if req.destination.trim().is_empty() {
         return (
             axum::http::StatusCode::BAD_REQUEST,
@@ -347,11 +362,30 @@ pub async fn backup_verify_handler(
             ),
         );
     }
+    let state_dir = match nexus_acp::hub::try_default_state_dir() {
+        Ok(dir) => dir,
+        Err(err) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({ "error": "state_dir_unavailable", "detail": err.to_string() })),
+            );
+        }
+    };
+    let tenant_scope = match TenantScope::for_tenant(&state_dir, &ctx.tenant_id) {
+        Ok(scope) => scope,
+        Err(err) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "tenant_scope_unavailable", "detail": err.to_string() })),
+            );
+        }
+    };
+    let tenant_dir = tenant_scope.directory().to_path_buf();
     let result = tokio::task::spawn_blocking(
         move || -> Result<crate::backup::BackupManifest, crate::backup::BackupError> {
-            let text = std::fs::read_to_string(dir.join(crate::backup::MANIFEST_FILE))?;
+            let text = std::fs::read_to_string(tenant_dir.join(crate::backup::MANIFEST_FILE))?;
             let manifest: crate::backup::BackupManifest = serde_json::from_str(&text)?;
-            manifest.verify(&dir)?;
+            manifest.verify(&tenant_dir)?;
             Ok(manifest)
         },
     )
