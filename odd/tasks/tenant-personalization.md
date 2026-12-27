@@ -39,14 +39,14 @@ The Tool Interceptor (Fase 1) needs a per-tenant `VerifyPolicy` to decide whethe
 - Each tenant has independent receipt log, signing key, data key, payload store
 
 ## Actionable Checklist (stable task IDs)
-- [ ] TP-1: Add `TenantVerifyPolicy` struct + `TenantPolicyEngine` to `nexus-gateway/src/tenant_policy.rs` (roles, actions, receipt_kind, requires_tsa, requires_double_signer, max_amount_bps, human_oversight_threshold_bps)
-- [ ] TP-2: Add `policy.toml` loader for per-tenant policy (from tenant dir or config)
-- [ ] TP-3: Add tenant provisioning routes: `POST /v1/tenants`, `GET /v1/tenants/{id}`, `GET /v1/tenants` (Owner only, `policy.rs`)
-- [ ] TP-4: Add data key rotation endpoint: `POST /v1/tenants/{id}/rotate-data-key`
-- [ ] TP-5: Wire `TenantPolicyEngine` into `AppState` and `bootstrap.rs` startup
-- [ ] TP-6: Unit tests for policy engine (authorized, blocked, pending human oversight, missing policy)
-- [ ] TP-7: Run `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`
-- [ ] TP-8: Commit all changes on feature branch with Conventional Commit
+- [x] TP-1: Add `TenantVerifyPolicy` struct + `TenantPolicyEngine` to `nexus-gateway/src/tenant_policy.rs` (roles, actions, receipt_kind, requires_tsa, requires_double_signer, max_amount_bps, human_oversight_threshold_bps)
+- [x] TP-2: Add `policy.toml` loader for per-tenant policy (from tenant dir or config)
+- [x] TP-3: Add tenant provisioning routes: `POST /v1/tenants`, `GET /v1/tenants/{id}`, `GET /v1/tenants` (Owner only, `policy.rs`)
+- [x] TP-4: Add data key rotation endpoint: `POST /v1/tenants/{id}/rotate-data-key`
+- [x] TP-5: Wire `TenantPolicyEngine` into `AppState` and `bootstrap.rs` startup
+- [x] TP-6: Unit tests for policy engine (authorized, blocked, pending human oversight, missing policy)
+- [x] TP-7: Run `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`
+- [x] TP-8: Commit all changes on feature branch with Conventional Commit (3dd7895)
 
 ## Acceptance Criteria
 - A tenant can be provisioned via API and gets its own directory with signing key + data key
@@ -65,8 +65,18 @@ The Tool Interceptor (Fase 1) needs a per-tenant `VerifyPolicy` to decide whethe
 `crates/nexus-gateway/src/tenant_policy.rs` (new), `crates/nexus-gateway/src/routes/tenants.rs` (new), `crates/nexus-gateway/src/policy.rs` (extend), `crates/nexus-gateway/src/bootstrap.rs` (extend), `crates/nexus-gateway/src/lib.rs`/`main.rs` (wire routes)
 
 ## Progress
-- Created: feature document (this file)
-- Next: TP-1 implementation
+- [x] Feature document created
+- [x] TP-1: TenantVerifyPolicy + TenantPolicyEngine (tenant_policy.rs)
+- [x] TP-2: policy.toml loader (load_from_dir in TenantPolicyEngine)
+- [x] TP-3: Tenant provisioning routes (routes/tenants.rs)
+- [x] TP-4: Data key rotation (POST /v1/tenants/{id}/rotate-data-key)
+- [x] TP-5: Wired into AppState/bootstrap (state.rs, bootstrap.rs, lib.rs)
+- [x] TP-6: Unit tests (7 tests in tenant_policy.rs, all passing)
+- [x] TP-7: fmt ✅, clippy ✅, tests ✅ (372 passed; 1 pre-existing a2a failure unrelated)
+- [x] TP-8: Commit 3dd7895 on feat/tenant-personalization
+
+## Next Step
+Resume at TP-1 for the next task, or continue with Fase 3 (UI/storage specialization) when authorized.
 
 ## Rationale
 Per-tenant policy is the missing link between Fase 1 Tool Interceptor and multi-tenant NAP Core. Without it, every tenant shares the same enforcement rules, which violates the blueprint's "un log y una clave por workspace" principle extended to policy.
