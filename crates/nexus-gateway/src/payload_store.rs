@@ -112,9 +112,11 @@ pub struct RetainedPayload {
 /// The encrypted payload sidecar of one tenant scope.
 pub struct PayloadStore {
     conn: Connection,
-    cipher: SessionCipher,
+    /// Known data keys, current/active first (index 0). New writes seal under
+    /// the current key; decryption tries every key so ciphertexts sealed under
+    /// a previous data key remain readable after rotation.
+    keys: Vec<(String, SessionCipher)>,
     scope: String,
-    dek_id: String,
 }
 
 /// One sidecar connection per database file per process.
@@ -229,7 +231,10 @@ impl PayloadStore {
     /// cannot be used.
     pub fn open(scope: &TenantScope) -> Result<Self, PayloadError> {
         fs::create_dir_all(scope.directory())?;
-        let (cipher, dek_id) = load_or_create_data_key(scope.directory())?;
+        let mut keys = load_all_data_keys(scope.directory())?;
+        if keys.is_empty() {
+            keys.push(create_data_key(scope.directory())?);
+        }
         let conn = Connection::open(scope.payload_store_path())?;
         conn.busy_timeout(STORE_BUSY_TIMEOUT)?;
         conn.execute_batch(
@@ -254,9 +259,8 @@ impl PayloadStore {
         )?;
         Ok(Self {
             conn,
-            cipher,
+            keys,
             scope: scope.label().to_owned(),
-            dek_id,
         })
     }
 
@@ -275,7 +279,7 @@ impl PayloadStore {
             .as_millis() as i64;
         let commitment_hex = nexus_acp::encode_hex(&commitment.commitment);
         let salt_hex_plain = nexus_acp::encode_hex(&commitment.salt);
-        let encrypted_salt = self.cipher.encrypt(
+        let encrypted_salt = self.keys[0].1.encrypt(
             salt_hex_plain.as_bytes(),
             &[&self.scope, "salted_commitment", &commitment_hex],
         )?;
@@ -333,7 +337,7 @@ impl PayloadStore {
             let is_legacy_hex = record.salt_hex.len() == 64
                 && record.salt_hex.bytes().all(|b| b.is_ascii_hexdigit());
             if !is_legacy_hex {
-                let bytes = self.cipher.decrypt(
+                let bytes = self.keys[0].1.decrypt(
                     &record.salt_hex,
                     &[&self.scope, "salted_commitment", &record.commitment_hex],
                 )?;
@@ -363,7 +367,9 @@ impl PayloadStore {
         plaintext.extend_from_slice(salt.as_bytes());
         plaintext.push(b'\n');
         plaintext.extend_from_slice(canonical);
-        let ciphertext = self.cipher.encrypt(&plaintext, &[&self.scope, receipt_id]);
+        let ciphertext = self.keys[0]
+            .1
+            .encrypt(&plaintext, &[&self.scope, receipt_id]);
         // The clear payload is not needed any more: overwrite it before the
         // buffer is released.
         plaintext.fill(0);
@@ -371,7 +377,7 @@ impl PayloadStore {
         self.conn.execute(
             "INSERT INTO payloads (receipt_id, ciphertext, dek_id, created_at_ms) \
              VALUES (?1, ?2, ?3, ?4) ON CONFLICT(receipt_id) DO NOTHING",
-            params![receipt_id, ciphertext, self.dek_id, now_ms()],
+            params![receipt_id, ciphertext, self.keys[0].0, now_ms()],
         )?;
         Ok(())
     }
@@ -396,20 +402,28 @@ impl PayloadStore {
         let Some(ciphertext) = ciphertext else {
             return Ok(None);
         };
-        let mut plaintext = self
-            .cipher
-            .decrypt(&ciphertext, &[&self.scope, receipt_id])?;
-        let split = plaintext.iter().position(|byte| *byte == b'\n');
-        let Some(split) = split else {
-            plaintext.fill(0);
-            return Err(PayloadError::Crypto(AuthError::Decryption(
-                "the retained payload has no salt separator".to_owned(),
-            )));
-        };
-        let canonical = plaintext[split + 1..].to_vec();
-        let salt = String::from_utf8_lossy(&plaintext[..split]).into_owned();
-        plaintext.fill(0);
-        Ok(Some(RetainedPayload { salt, canonical }))
+        let mut last_err = None;
+        for (_, cipher) in &self.keys {
+            match cipher.decrypt(&ciphertext, &[&self.scope, receipt_id]) {
+                Ok(mut plaintext) => {
+                    let split = plaintext.iter().position(|byte| *byte == b'\n');
+                    let Some(split) = split else {
+                        plaintext.fill(0);
+                        return Err(PayloadError::Crypto(AuthError::Decryption(
+                            "the retained payload has no salt separator".to_owned(),
+                        )));
+                    };
+                    let canonical = plaintext[split + 1..].to_vec();
+                    let salt = String::from_utf8_lossy(&plaintext[..split]).into_owned();
+                    plaintext.fill(0);
+                    return Ok(Some(RetainedPayload { salt, canonical }));
+                }
+                Err(err) => last_err = Some(err),
+            }
+        }
+        Err(PayloadError::Crypto(last_err.unwrap_or_else(|| {
+            AuthError::Decryption("no data key available".to_owned())
+        })))
     }
 
     /// Erases the retained payload of `receipt_id`: the row is deleted, freed
@@ -431,34 +445,83 @@ impl PayloadStore {
         Ok(erased > 0)
     }
 
-    /// Identifier of the data key that sealed the rows (a rotation handle).
+    /// Identifier of the current data key that seals new rows (a rotation
+    /// handle). Previous keys remain in `keys` so old ciphertexts can still be
+    /// decrypted.
     #[must_use]
     pub fn dek_id(&self) -> &str {
-        &self.dek_id
+        &self.keys[0].0
+    }
+
+    /// Rotates the tenant's payload data key: generates a new key, preserves
+    /// the previous `acp-data-key.hex` as
+    /// `acp-data-key.hex.<old_dek_id>.prev` so existing ciphertexts remain
+    /// decryptable under the old dek id, and returns the new dek id.
+    ///
+    /// If a data key already exists and `confirm` is false, returns an error
+    /// (the caller should map this to HTTP 409).
+    pub fn rotate_data_key(dir: &Path, confirm: bool) -> Result<String, PayloadError> {
+        let main_path = dir.join(PAYLOAD_DATA_KEY_FILE);
+        let had_existing = main_path.is_file();
+        if had_existing && !confirm {
+            return Err(PayloadError::Io(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "data key already exists; pass confirm=true to replace",
+            )));
+        }
+        if had_existing {
+            let text = fs::read_to_string(&main_path)?;
+            let old_dek_id = sha256_hex(text.trim().as_bytes())[..16].to_owned();
+            let prev_path = dir.join(format!("{PAYLOAD_DATA_KEY_FILE}.{old_dek_id}.prev"));
+            fs::rename(&main_path, &prev_path)?;
+        }
+        let key_text = SessionCipher::generate_key();
+        publish_new_key(&main_path, &key_text)?;
+        let dek_id = sha256_hex(key_text.as_bytes())[..16].to_owned();
+        Ok(dek_id)
     }
 }
 
-/// Loads the tenant data key from `dir`, creating it on first use; returns the
-/// cipher and a short key id.
-pub(crate) fn load_or_create_data_key(dir: &Path) -> Result<(SessionCipher, String), PayloadError> {
+/// Generates a fresh data key, publishes it to `acp-data-key.hex` exclusively
+/// (never replacing an existing file), and returns its dek id and cipher.
+fn create_data_key(dir: &Path) -> Result<(String, SessionCipher), PayloadError> {
+    let key_text = SessionCipher::generate_key();
     let path = dir.join(PAYLOAD_DATA_KEY_FILE);
-    let key_text = match fs::read_to_string(&path) {
-        Ok(raw) => raw.trim().to_owned(),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => {
-            let candidate = SessionCipher::generate_key();
-            match publish_new_key(&path, &candidate) {
-                Ok(()) => candidate,
-                // Another process created it first: use theirs.
-                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
-                    fs::read_to_string(&path)?.trim().to_owned()
+    publish_new_key(&path, &key_text)?;
+    let dek_id = sha256_hex(key_text.as_bytes())[..16].to_owned();
+    Ok((dek_id, SessionCipher::from_key(&key_text)?))
+}
+
+/// Loads every known data key of `dir`: the current `acp-data-key.hex` first,
+/// then any preserved previous keys (`acp-data-key.hex.<dek_id>.prev`).
+fn load_all_data_keys(dir: &Path) -> Result<Vec<(String, SessionCipher)>, PayloadError> {
+    let mut keys: Vec<(String, SessionCipher)> = Vec::new();
+    let main_path = dir.join(PAYLOAD_DATA_KEY_FILE);
+    if main_path.is_file() {
+        let text = fs::read_to_string(&main_path)?;
+        let dek_id = sha256_hex(text.trim().as_bytes())[..16].to_owned();
+        let cipher = SessionCipher::from_key(text.trim())?;
+        keys.push((dek_id, cipher));
+    }
+    let prefix = format!("{PAYLOAD_DATA_KEY_FILE}.");
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file() {
+                let name = match path.file_name().and_then(|n| n.to_str()) {
+                    Some(n) => n.to_owned(),
+                    None => continue,
+                };
+                if name.starts_with(&prefix) && name.ends_with(".prev") {
+                    let text = fs::read_to_string(&path)?;
+                    let dek_id = sha256_hex(text.trim().as_bytes())[..16].to_owned();
+                    let cipher = SessionCipher::from_key(text.trim())?;
+                    keys.push((dek_id, cipher));
                 }
-                Err(err) => return Err(err.into()),
             }
         }
-        Err(err) => return Err(err.into()),
-    };
-    let dek_id = sha256_hex(key_text.as_bytes())[..16].to_owned();
-    Ok((SessionCipher::from_key(&key_text)?, dek_id))
+    }
+    Ok(keys)
 }
 
 /// Stores `key` at `path` without ever replacing an existing file

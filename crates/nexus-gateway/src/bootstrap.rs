@@ -21,6 +21,7 @@ use tokio::sync::Mutex;
 use crate::anchor::double_signer::DoubleSigner;
 use crate::anchor::TsaAnchor;
 use crate::response_cache::ResponseCache;
+use crate::tenant_policy::TenantPolicyEngine;
 use crate::tsa::provider::TsaProvider;
 use crate::AppState;
 use nexus_crypto::ml_dsa::MlDsaSigner;
@@ -124,7 +125,8 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
     // The ACP Hub and receipt endpoints keep their files in this directory for as
     // long as the process runs. Without a home directory it used to be the
     // working directory, which a repository can fill with its own policy.
-    nexus_acp::hub::try_default_state_dir().context("locating the ACP state directory")?;
+    let state_dir =
+        nexus_acp::hub::try_default_state_dir().context("locating the ACP state directory")?;
     let network = build_network(&config)?;
 
     // 1. Install the process-wide crypto provider before any TLS. A second call
@@ -267,7 +269,7 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
     // fails closed on invalid seed hex.
     let ed_seed_hex = load_seed_hex("NEXUS_ZT_ED25519_SEED")?;
     let ml_seed_hex = load_seed_hex("NEXUS_ZT_ML_DSA_SEED")?;
-    let state = if let (Some(ed_seed_hex), Some(ml_seed_hex)) = (ed_seed_hex, ml_seed_hex) {
+    let mut state = if let (Some(ed_seed_hex), Some(ml_seed_hex)) = (ed_seed_hex, ml_seed_hex) {
         let ed_seed: [u8; 32] = parse_hex32(&ed_seed_hex).ok_or_else(|| {
             anyhow::anyhow!("invalid NEXUS_ZT_ED25519_SEED (expected 64 hex chars)")
         })?;
@@ -282,6 +284,20 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
     } else {
         state
     };
+    // Per-tenant verification policies loaded from `<state_dir>/tenants/`.
+    // A malformed policy file aborts start-up (fail-closed).
+    let tenants_dir = state_dir.join(crate::tenant_scope::TENANTS_DIR);
+    match TenantPolicyEngine::load_from_dir(&tenants_dir) {
+        Ok(engine) => {
+            state = state.with_tenant_policy_engine(Arc::new(engine));
+        }
+        Err(err) => {
+            return Err(anyhow::anyhow!(
+                "loading tenant policies from {}: {err}",
+                tenants_dir.display()
+            ));
+        }
+    }
     // Active-Passive PostgreSQL HA: fail closed when configured without the
     // `postgres` feature; otherwise build the TLS pool and apply idempotent
     // schema migrations before serving traffic.

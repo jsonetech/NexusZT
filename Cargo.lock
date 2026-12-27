@@ -3972,6 +3972,7 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
+ "uuid",
  "windows-service",
  "x509-cert",
 ]

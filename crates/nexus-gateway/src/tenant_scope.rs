@@ -184,7 +184,7 @@ impl fmt::Display for TenantScope {
 /// Whether `id` is safe as one path component: 1..=[`MAX_TENANT_ID_LEN`]
 /// ASCII letters, digits, `-` or `_`. No separators, no `.`, so `.` and `..`
 /// are impossible.
-fn is_safe_component(id: &str) -> bool {
+pub(crate) fn is_safe_component(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= MAX_TENANT_ID_LEN
         && id
