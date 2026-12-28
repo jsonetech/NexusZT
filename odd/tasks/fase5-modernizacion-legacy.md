@@ -39,7 +39,7 @@ Roadmap phase F5 ("modernizacion legacy"), mapping the "chop shop / pimp my ride
 - [ ] F5-4: Provenance/mapping doc in `docs/`
 - [ ] F5-5: Verification tests (modernized quorum + self-audit; legacy no-regression; split-view fail-closed)
 - [ ] F5-6: Fixtures (legacy note text + witness directory, CRLF-safe)
-- [ ] F5-7: Gates: cargo test --workspace --locked, clippy -D warnings, fmt --check, cargo deny check bans sources licenses
+- [x] F5-7: Gates: cargo test --workspace --locked, clippy -D warnings, fmt --check, cargo deny check bans sources licenses — ALL GREEN (double-confirmed, two independent runs at e694716)
 
 ## Acceptance Criteria
 - A modernized note passes `verify_cosignatures_with_mldsa` quorum (>=2 distinct operators) and `verify_receipt_self_audit`
@@ -79,7 +79,8 @@ crates/nexus-verify/src/**, crates/nexus-gateway/src/anchor/**, crates/nexus-gat
 - Test fixes (separate commits): policy.rs — removed two `#[cfg(feature = "a2a")]` gates from the a2a ROUTE_POLICIES entries (pre-existing Track A bug: tests/route_policy.rs statically scans lib.rs source text cfg-unaware, so default-feature builds reported the registered a2a routes as missing policy entries; entries are inert when the feature is off since policy_for is only consulted for served routes); tests/ui/contract.test.mjs — added ADMIN_ONLY_ROUTES exclusion for /v1/tenants, /v1/tenants/{id}, /v1/tenants/{id}/rotate-data-key (ours, Fase 2: OWNER_ONLY admin surface deliberately not dashboard-facing). UI contract 7/7 after fix.
 - F5-4/F5-5/F5-6: DEFERRED as follow-ups per user delivery directive (commit + PR + merge session work now). F5-4: document --witness SPEC grammar, file: seed convention, flag collision, idempotency semantics, output files (verify-bundle.sh already understands D2 notes). F5-5: offline verification tests (verify_note_quorum + verify-bundle.sh integration against a modernized note; re-hash source file to compare legacy_note_sha256). F5-6: LF fixtures.
 - Delivery: user directive — single PR to main (fast-forward possible; origin/main at c419ce0), full gates before merge.
-- Next: delivery (full gates, commits, push, PR, merge)
+- Gates: ALL GREEN (double-confirmed via two independent runs at e694716): cargo test --workspace --locked (45 suites, 0 failed, 1 ignored s3_worm_live), clippy --workspace --all-targets --locked -D warnings, fmt --all -- --config newline_style=Windows --check, node --test tests/ui (495 pass / 0 fail), check_wasm_abi ok, xtask arch 9/9 assertions, cargo deny bans/sources/licenses ok.
+- Next: push + PR to main + merge (user directive); follow-ups F5-4..F5-6 remain deferred
 
 ## Rationale
 Fase 5 closes the roadmap: legacy anchored logs gain a canonical modernization path into D2 quorum-attested checkpoints without touching the invariant crypto layer, without disturbing Evidence Plane semantics, and without regressing the legacy reader.
