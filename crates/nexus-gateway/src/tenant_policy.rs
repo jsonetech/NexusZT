@@ -49,9 +49,55 @@ pub struct AgentIntent {
 pub enum RiskTier {
     Prohibited,
     HighRiskAnnexI,
+    /// Explicit rename: serde's `snake_case` would produce `high_risk_annex_i_i_i`.
+    #[serde(rename = "high_risk_annex_iii")]
     HighRiskAnnexIII,
     LimitedArt50,
     Minimal,
+}
+
+/// Canonical default `policy.toml` for a tenant, using only the risk-tier
+/// strings accepted by [`RiskTier`] and ZeroTrust `validRiskTiers`.
+///
+/// The Owner role may act at every non-prohibited risk tier on the standard
+/// actions; `prohibited` is always blocked by the engine regardless of policy.
+#[must_use]
+pub fn default_policy_toml(tenant_id: &str) -> String {
+    // Escape TOML basic-string metacharacters so the generator cannot emit an
+    // invalid document for an unexpected tenant id.
+    let escaped = tenant_id.replace('\\', "\\\\").replace('"', "\\\"");
+    format!(
+        r#"version = 1
+tenant_id = "{escaped}"
+
+[roles.owner]
+allowed_actions = ["trade", "diagnose", "browse", "click"]
+risk_tiers = ["minimal", "limited_art50", "high_risk_annex_i", "high_risk_annex_iii"]
+requires_human_oversight = false
+
+[actions.trade]
+receipt_kind = 9
+requires_tsa = true
+requires_double_signer = true
+max_amount_bps = 5000
+human_oversight_threshold_bps = 3000
+
+[actions.diagnose]
+receipt_kind = 9
+requires_tsa = false
+requires_double_signer = false
+
+[actions.browse]
+receipt_kind = 8
+requires_tsa = false
+requires_double_signer = false
+
+[actions.click]
+receipt_kind = 8
+requires_tsa = false
+requires_double_signer = false
+"#
+    )
 }
 
 /// Result of evaluating an intent against a tenant policy.
@@ -519,5 +565,71 @@ mod tests {
         let engine = TenantPolicyEngine::load_from_dir(&dir).expect("load");
         assert_eq!(engine.policy_count(), 0);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn default_policy_toml_parses_and_loads_from_dir() {
+        let content = default_policy_toml("tenant-a");
+        let policy: TenantVerifyPolicy = toml::from_str(&content).expect("parse default policy");
+        assert_eq!(policy.tenant_id, "tenant-a");
+        assert_eq!(policy.version, 1);
+        let owner = policy.roles.get("owner").expect("owner role");
+        assert_eq!(
+            owner.risk_tiers,
+            vec![
+                RiskTier::Minimal,
+                RiskTier::LimitedArt50,
+                RiskTier::HighRiskAnnexI,
+                RiskTier::HighRiskAnnexIII,
+            ]
+        );
+        assert!(policy.actions.contains_key("trade"));
+        assert!(policy.actions.contains_key("diagnose"));
+        assert!(policy.actions.contains_key("browse"));
+        assert!(policy.actions.contains_key("click"));
+        assert!(policy.log_vkey.is_none());
+
+        // The startup path in bootstrap.rs loads <state_dir>/tenants/*/policy.toml
+        // and aborts on a parse error: the generated file must load cleanly.
+        let dir = tempfile::tempdir().expect("tempdir");
+        let tenant_dir = dir.path().join("tenant-a");
+        std::fs::create_dir_all(&tenant_dir).expect("create tenant dir");
+        std::fs::write(tenant_dir.join("policy.toml"), &content).expect("write policy");
+        let engine = TenantPolicyEngine::load_from_dir(dir.path()).expect("load_from_dir");
+        assert_eq!(engine.policy_count(), 1);
+        assert!(engine.has_policy("tenant-a"));
+        assert_eq!(
+            engine.receipt_kind_for("tenant-a", "trade").expect("ok"),
+            Some(9)
+        );
+        assert_eq!(
+            serde_json::to_string(&RiskTier::HighRiskAnnexIII).expect("serialize"),
+            "\"high_risk_annex_iii\""
+        );
+    }
+
+    #[test]
+    fn invalid_risk_tier_names_fail_closed() {
+        let content = default_policy_toml("tenant-a");
+        for invalid in ["limited_art_50", "high_risk_annex_i_i_i"] {
+            let canonical = if invalid == "limited_art_50" {
+                "limited_art50"
+            } else {
+                "high_risk_annex_iii"
+            };
+            let broken = content.replace(canonical, invalid);
+            assert_ne!(
+                broken, content,
+                "expected canonical tier {canonical} to be present"
+            );
+            assert!(
+                toml::from_str::<TenantVerifyPolicy>(&broken).is_err(),
+                "{invalid} must fail deserialization"
+            );
+            assert!(
+                serde_json::from_str::<RiskTier>(&format!("\"{invalid}\"")).is_err(),
+                "{invalid} must fail direct deserialization"
+            );
+        }
     }
 }

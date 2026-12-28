@@ -226,16 +226,6 @@ pub fn build_router(state: AppState) -> Router {
             "/v1/tenant/api-keys/{id}/revoke",
             post(routes::api_keys::revoke_api_key),
         )
-        // Tenant personalization (Fase 2): provisioning and data-key rotation.
-        .route(
-            "/v1/tenants",
-            post(routes::tenants::create_tenant).get(routes::tenants::list_tenants),
-        )
-        .route("/v1/tenants/{id}", get(routes::tenants::get_tenant))
-        .route(
-            "/v1/tenants/{id}/rotate-data-key",
-            post(routes::tenants::rotate_data_key),
-        )
         // Industry profiles: the tenant's active profile, the catalog any
         // session may read, and the Owner-only switch.
         .route("/v1/profile", get(routes::profile::get_profile))
