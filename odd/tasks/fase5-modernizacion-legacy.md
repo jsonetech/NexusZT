@@ -33,9 +33,9 @@ Roadmap phase F5 ("modernizacion legacy"), mapping the "chop shop / pimp my ride
 - SPDX headers required only in nexus-acp/nexus-acp-wire/nexus-acp-nexus (untouched crates)
 
 ## Actionable Checklist (stable task IDs)
-- [ ] F5-1: Pure legacy->D2 mapping module in `crates/nexus-verify/src/` (+ unit tests)
+- [x] F5-1: Pure legacy->D2 mapping module in `crates/nexus-verify/src/` (+ unit tests) — COMPLETE
 - [x] F5-2: Gateway `ModernizerService` + provenance in `ops_store` (+ tests) — COMPLETE
-- [ ] F5-3: `nexus-bundle modernize` CLI subcommand
+- [x] F5-3: `nexus-bundle modernize` CLI subcommand — COMPLETE
 - [ ] F5-4: Provenance/mapping doc in `docs/`
 - [ ] F5-5: Verification tests (modernized quorum + self-audit; legacy no-regression; split-view fail-closed)
 - [ ] F5-6: Fixtures (legacy note text + witness directory, CRLF-safe)
