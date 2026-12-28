@@ -245,9 +245,11 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     tenant("/v1/evidence/retention", ANY_ROLE),
     tenant("/v1/evidence/export/{system_id}", SEAL_ROLES),
     tenant("/v1/evidence/metrics", ANY_ROLE),
-    #[cfg(feature = "a2a")]
+    // Always compiled: tests/route_policy.rs statically scans lib.rs source text
+    // (cfg-unaware), so gating these entries on the a2a feature made default-feature
+    // test runs report the registered a2a routes as missing a policy entry. Inert
+    // when the feature is off: policy_for is only consulted for served routes.
     machine(tenant("/a2a/jsonrpc", SEAL_ROLES)),
-    #[cfg(feature = "a2a")]
     machine(tenant("/a2a/rest/{*path}", SEAL_ROLES)),
     tenant_legacy("/v1/chat/completions", ANY_ROLE),
     tenant_legacy("/v1/mcp", ANY_ROLE),
