@@ -45,7 +45,7 @@ Fase 1-3 established the Tool Interceptor, per-tenant policies, and Evidence Pla
 - [x] F4-6: Tool Interceptor integration with agent session loop
 - [x] F4-7: Run cargo test --workspace --locked
 - [x] F4-8: Run cargo clippy -D warnings and cargo fmt --check
-- [ ] F4-9: Commit all changes on feature branch
+- [x] F4-9: Commit all changes on feature branch
 
 ## Acceptance Criteria
 - Every agent tool call generates a signed receipt (Kind 8-13)
@@ -130,7 +130,9 @@ crates/nexus-agent/*, crates/nexus-a2a/*, crates/nexus-mcp/*, crates/nexus-verif
   components); WASM ABI check passes; UI tests 494/495 (the single failure is
   the pre-existing tenant-route dashboard contract gap from Fase 2, unrelated
   to this phase).
-- Next: F4-9 (commit)
+- F4-9 done: committed on `feat/tenant-personalization` as `77314d1`
+  (feat(agent): receipt-driven self-audit and Tool Interceptor
+  integration; 18 files, +3640/-45).
 
 ## Rationale
 Fase 4 bridges the agent layer with NexusZT's receipt-driven audit trail, enabling agent-first architecture where every action is cryptographically sealed and self-auditable.
