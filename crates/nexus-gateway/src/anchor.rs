@@ -7,6 +7,7 @@
 pub mod aggregator;
 pub mod checkpoint_note;
 pub mod double_signer;
+pub mod modernizer;
 pub mod transparency;
 pub mod worm;
 

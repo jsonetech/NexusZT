@@ -61,6 +61,15 @@ test("the README lists the metrics the dashboard reads", () => {
 const GATEWAY_LIB = "../../crates/nexus-gateway/src/lib.rs";
 const gateway_routes = [...read(GATEWAY_LIB).matchAll(/\.route\(\s*"([^"]+)"/g)].map((m) => m[1]);
 
+// OWNER_ONLY tenant-management routes: an admin/ops surface deliberately not
+// dashboard-facing. The rename-404 contract does not apply to routes the UI
+// never calls, so they are exempt from the dashboard-reference requirement.
+const ADMIN_ONLY_ROUTES = new Set([
+  "/v1/tenants",
+  "/v1/tenants/{id}",
+  "/v1/tenants/{id}/rotate-data-key",
+]);
+
 test("the gateway router is enumerated (the check below is not vacuous)", () => {
   assert.ok(gateway_routes.length >= 15, `found only ${JSON.stringify(gateway_routes)}`);
   assert.ok(gateway_routes.includes("/v1/models"));
@@ -79,6 +88,9 @@ test("every gateway route is referenced by the dashboard", () => {
   const missing = gateway_routes.filter((route) => {
     if (route === "/" || route === "/ui" || route === "/ui/") {
       return false; // the dashboard serving itself is a degenerate prefix of every path
+    }
+    if (ADMIN_ONLY_ROUTES.has(route)) {
+      return false; // OWNER_ONLY admin surface; the dashboard never calls these routes
     }
     if (route === "/a2a/rest/{*path}") {
       return !/\/a2a\/rest\//.test(ui);

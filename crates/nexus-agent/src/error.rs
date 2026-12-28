@@ -40,6 +40,12 @@ pub enum AgentError {
         /// than the whole ceiling.
         retry_after_secs: Option<u64>,
     },
+
+    /// An agent receipt payload could not be built (serialization or
+    /// zero-float canonicalization failed). Fails closed: the tool call is
+    /// not executed without its sealed receipt.
+    #[error("agent receipt: {0}")]
+    Receipt(String),
 }
 
 /// Errors produced by the session-inspection tool.

@@ -13,6 +13,7 @@ use crate::authn::store::AuthStore;
 use crate::rate_limit::VerifyRateLimiter;
 use crate::response_cache::ResponseCache;
 use crate::session_queue::SessionQueueManager;
+use crate::tenant_policy::TenantPolicyEngine;
 use nexus_acp::spi::Anchor;
 use nexus_agent::{BudgetGuard, NexusAgent};
 use nexus_auth::SessionStore;
@@ -108,6 +109,9 @@ pub struct AppState {
     /// Optional double-signer for checkpoint post-quantum migration.
     /// When `Some`, checkpoints are signed with both Ed25519 and ML-DSA-65.
     pub double_signer: Option<Arc<DoubleSigner>>,
+    /// Per-tenant verification policies loaded from `<state_dir>/tenants/`.
+    /// `None` until `bootstrap` loads them at start-up.
+    pub tenant_policy_engine: Option<Arc<TenantPolicyEngine>>,
     /// Compliance maps: regulation ID -> set of trusted receipt kinds.
     pub compliance_maps: Vec<nexus_acp::receipt::ComplianceMap>,
     /// Active-Passive HA leadership state served by `GET /readyz`.
@@ -211,6 +215,7 @@ impl AppState {
             tsa_anchor: None,
             last_anchor: Arc::new(RwLock::new(persisted_anchor)),
             double_signer: None,
+            tenant_policy_engine: None,
             compliance_maps,
             ha_status,
             #[cfg(feature = "postgres")]
@@ -251,6 +256,13 @@ impl AppState {
     #[must_use]
     pub fn with_double_signer(mut self, signer: Arc<DoubleSigner>) -> Self {
         self.double_signer = Some(signer);
+        self
+    }
+
+    /// Attach the tenant policy engine loaded from `<state_dir>/tenants/`.
+    #[must_use]
+    pub fn with_tenant_policy_engine(mut self, engine: Arc<TenantPolicyEngine>) -> Self {
+        self.tenant_policy_engine = Some(engine);
         self
     }
 

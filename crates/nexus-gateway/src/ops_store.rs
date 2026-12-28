@@ -3,13 +3,14 @@
 //! Persists:
 //! - the most recent `POST /v1/anchor` status snapshot,
 //! - the cumulative `anchor_pending_total` failure counter,
-//! - published MTC landmarks and scheduler status, and
-//! - split-view `(origin, tree_size) -> root_hex` observations.
+//! - published MTC landmarks and scheduler status,
+//! - split-view `(origin, tree_size) -> root_hex` observations, and
+//! - legacy-to-D2 migration provenance (Fase 5, task F5-2).
 
 use std::path::{Path, PathBuf};
 
 use nexus_acp::mtc_leaf::Landmark;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, Row};
 
 use crate::landmark::LandmarkStatus;
 use crate::state::AnchorStatusSnapshot;
@@ -24,6 +25,35 @@ const ANCHOR_PENDING_KEY: &str = "anchor_pending_total";
 #[must_use]
 pub fn ops_store_path(state_dir: &Path) -> PathBuf {
     state_dir.join(OPS_STORE_FILE)
+}
+
+/// One old-to-new origin mapping recorded when a pre-D2 legacy checkpoint
+/// note was modernized and re-published as a D2 note (Fase 5, task F5-2).
+///
+/// The row is the durable provenance link: `old_origin` is the legacy
+/// `nexus-zt.tlog/v1/<log id>` the note carried, `new_origin` the opaque
+/// `nexus-zt.log/<opaque hex>` origin the note was re-published under, and
+/// `legacy_note_sha256` the hex SHA-256 of the original legacy note text,
+/// kept as tamper evidence for auditors.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LegacyMigrationProvenance {
+    /// The pre-D2 origin `nexus-zt.tlog/v1/<legacy log id>`.
+    pub old_origin: String,
+    /// The D2 origin `nexus-zt.log/<opaque hex>` of the published note.
+    pub new_origin: String,
+    /// Hex SHA-256 of the original legacy note text (tamper evidence).
+    pub legacy_note_sha256: String,
+    /// Unix milliseconds when the migration was recorded.
+    pub migrated_at_ms: i64,
+}
+
+fn provenance_row(row: &Row<'_>) -> rusqlite::Result<LegacyMigrationProvenance> {
+    Ok(LegacyMigrationProvenance {
+        old_origin: row.get(0)?,
+        new_origin: row.get(1)?,
+        legacy_note_sha256: row.get(2)?,
+        migrated_at_ms: row.get(3)?,
+    })
 }
 
 /// Thin SQLite wrapper opened per read/write operation (WAL mode, low contention).
@@ -64,6 +94,12 @@ impl OpsStore {
                  tree_size INTEGER NOT NULL,
                  root_hex  TEXT NOT NULL,
                  PRIMARY KEY (origin, tree_size)
+             );
+             CREATE TABLE IF NOT EXISTS legacy_migration_provenance (
+                 old_origin         TEXT PRIMARY KEY,
+                 new_origin         TEXT NOT NULL,
+                 legacy_note_sha256 TEXT NOT NULL,
+                 migrated_at_ms     INTEGER NOT NULL
              );",
         )
         .map_err(|err| err.to_string())?;
@@ -229,6 +265,70 @@ impl OpsStore {
             .map_err(|err| err.to_string())?;
         Ok(())
     }
+
+    /// Records the old-to-new origin provenance of a modernized legacy
+    /// checkpoint note, upserting by `old_origin` so re-recording the same
+    /// migration is idempotent (Fase 5, task F5-2).
+    pub fn save_legacy_migration_provenance(
+        &self,
+        old_origin: &str,
+        new_origin: &str,
+        legacy_note_sha256: &str,
+        migrated_at_ms: i64,
+    ) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT INTO legacy_migration_provenance
+                     (old_origin, new_origin, legacy_note_sha256, migrated_at_ms)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(old_origin) DO UPDATE SET
+                     new_origin = excluded.new_origin,
+                     legacy_note_sha256 = excluded.legacy_note_sha256,
+                     migrated_at_ms = excluded.migrated_at_ms",
+                params![old_origin, new_origin, legacy_note_sha256, migrated_at_ms],
+            )
+            .map_err(|err| err.to_string())?;
+        Ok(())
+    }
+
+    /// Loads the provenance row for `old_origin`, if any.
+    pub fn load_legacy_migration_provenance(
+        &self,
+        old_origin: &str,
+    ) -> Result<Option<LegacyMigrationProvenance>, String> {
+        let row = self
+            .conn
+            .query_row(
+                "SELECT old_origin, new_origin, legacy_note_sha256, migrated_at_ms
+                 FROM legacy_migration_provenance WHERE old_origin = ?1",
+                params![old_origin],
+                provenance_row,
+            )
+            .optional()
+            .map_err(|err| err.to_string())?;
+        Ok(row)
+    }
+
+    /// Loads all provenance rows ordered by `old_origin` ascending.
+    pub fn load_all_legacy_migration_provenance(
+        &self,
+    ) -> Result<Vec<LegacyMigrationProvenance>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT old_origin, new_origin, legacy_note_sha256, migrated_at_ms
+                 FROM legacy_migration_provenance ORDER BY old_origin ASC",
+            )
+            .map_err(|err| err.to_string())?;
+        let rows = stmt
+            .query_map([], provenance_row)
+            .map_err(|err| err.to_string())?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|err| err.to_string())?);
+        }
+        Ok(out)
+    }
 }
 
 #[cfg(test)]
@@ -289,6 +389,48 @@ mod tests {
         assert!(reopened
             .record_seen_root("nexus-zt.log/abcd", 42, &"bb".repeat(32))
             .is_err());
+
+        let _ = std::fs::remove_dir_all(path.parent().expect("parent"));
+    }
+
+    #[test]
+    fn legacy_migration_provenance_round_trips_and_upserts_by_old_origin() {
+        let path = temp_db("provenance");
+        let _ = std::fs::remove_file(&path);
+        let store = OpsStore::open(&path).expect("open");
+
+        let old_origin = "nexus-zt.tlog/v1/tenant-a";
+        let new_origin = "nexus-zt.log/0123456789abcdef0123456789abcdef";
+        let sha = "ab".repeat(32);
+        store
+            .save_legacy_migration_provenance(old_origin, new_origin, &sha, 1_735_140_000_000)
+            .expect("save provenance");
+        // Re-recording the same migration is idempotent: one row, same values.
+        store
+            .save_legacy_migration_provenance(old_origin, new_origin, &sha, 1_735_140_000_000)
+            .expect("re-save provenance");
+        drop(store);
+
+        let reopened = OpsStore::open(&path).expect("reopen");
+        let loaded = reopened
+            .load_legacy_migration_provenance(old_origin)
+            .expect("load provenance")
+            .expect("provenance present");
+        assert_eq!(loaded.old_origin, old_origin);
+        assert_eq!(loaded.new_origin, new_origin);
+        assert_eq!(loaded.legacy_note_sha256, sha);
+        assert_eq!(loaded.migrated_at_ms, 1_735_140_000_000);
+        assert!(reopened
+            .load_legacy_migration_provenance("nexus-zt.tlog/v1/unknown")
+            .expect("load missing")
+            .is_none());
+        assert_eq!(
+            reopened
+                .load_all_legacy_migration_provenance()
+                .expect("list provenance")
+                .len(),
+            1
+        );
 
         let _ = std::fs::remove_dir_all(path.parent().expect("parent"));
     }

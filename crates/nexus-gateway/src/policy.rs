@@ -186,6 +186,10 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     // key: a key that could mint keys would never expire.
     tenant("/v1/tenant/api-keys", OWNER_ONLY),
     tenant("/v1/tenant/api-keys/{id}/revoke", OWNER_ONLY),
+    // Tenant personalization (Fase 2): provisioning and data-key rotation.
+    tenant("/v1/tenants", OWNER_ONLY),
+    tenant("/v1/tenants/{id}", OWNER_ONLY),
+    tenant("/v1/tenants/{id}/rotate-data-key", OWNER_ONLY),
     // The profile read is part of the machine plane: an ingest client needs
     // the active profile's schemas.
     machine(tenant("/v1/profile", ANY_ROLE)),
@@ -241,9 +245,11 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     tenant("/v1/evidence/retention", ANY_ROLE),
     tenant("/v1/evidence/export/{system_id}", SEAL_ROLES),
     tenant("/v1/evidence/metrics", ANY_ROLE),
-    #[cfg(feature = "a2a")]
+    // Always compiled: tests/route_policy.rs statically scans lib.rs source text
+    // (cfg-unaware), so gating these entries on the a2a feature made default-feature
+    // test runs report the registered a2a routes as missing a policy entry. Inert
+    // when the feature is off: policy_for is only consulted for served routes.
     machine(tenant("/a2a/jsonrpc", SEAL_ROLES)),
-    #[cfg(feature = "a2a")]
     machine(tenant("/a2a/rest/{*path}", SEAL_ROLES)),
     tenant_legacy("/v1/chat/completions", ANY_ROLE),
     tenant_legacy("/v1/mcp", ANY_ROLE),

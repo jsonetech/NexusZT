@@ -12,7 +12,7 @@ nexus-acp = { path = "../nexus-acp" }
 nexus-acp-nexus = { path = "../nexus-acp-nexus" }
 nexus-acp-wire = { path = "../nexus-acp-wire" }
 nexus-a2a = { path = "../nexus-a2a", optional = true }
-async-trait = { workspace = true, optional = true }
+async-trait = { workspace = true }
 nexus-verify = { path = "../nexus-verify" }
 nexus-sentinel = { path = "../nexus-sentinel" }
 nx-assurance = { path = "../nx-assurance" }
@@ -40,6 +40,7 @@ sha2.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 toml = { workspace = true }
+uuid = { workspace = true }
 tower = { workspace = true, features = ["util"] }
 tower-http.workspace = true
 tower-resilience = { workspace = true, features = ["circuitbreaker", "retry", "timelimiter"] }
@@ -67,13 +68,16 @@ default = []
 # toolchain). Required when the config sets `crypto.fips_enabled = true`.
 fips = ["nexus-crypto/fips"]
 # Optional A2A v1 discovery & task-event adapter (never linked into nexus-sentinel).
-a2a = ["dep:nexus-a2a", "dep:async-trait"]
+a2a = ["dep:nexus-a2a"]
 # Optional multi-node Active-Passive PostgreSQL HA (tokio-postgres + rustls, zero OpenSSL).
 postgres = ["dep:deadpool-postgres", "dep:tokio-postgres", "dep:tokio-postgres-rustls", "dep:rustls-native-certs"]
 
 [dev-dependencies]
 proptest = "1"
 async-trait.workspace = true
+# Test-only receipt signer for the Evidence-Plane verification tests; the
+# production seal path uses the tenant key via nexus-crypto.
+ed25519-dalek = { workspace = true }
 strands.workspace = true
 tempfile = "3"
 tower = { workspace = true, features = ["util"] }

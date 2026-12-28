@@ -11,9 +11,17 @@
 //! - The [`SessionTools::check_session_status`] tool resolves credentials through
 //!   the F2 [`SecretProvider`](nexus_secrets::SecretProvider) and reports only
 //!   whether a session is active, never the secret itself.
+//! - Fase 4 wires the Tool Interceptor into the session loop:
+//!   [`NexusAgent::new_with_interceptor`] intercepts every tool call before
+//!   execution, seals a receipt for the attempt through the
+//!   [`ToolInterceptorPort`], and blocks high-risk calls on the
+//!   [`OversightGatePort`] until a human approves (Art. 14). [`SelfAuditor`]
+//!   lets the agent verify its own sealed receipts offline through
+//!   `nexus-verify`.
 //!
-//! All failures are typed ([`AgentError`], [`SessionToolError`]); production
-//! paths contain no `unwrap`, `expect`, `panic!`, or `unsafe`.
+//! All failures are typed ([`AgentError`], [`SessionToolError`],
+//! [`InterceptorError`]); production paths contain no `unwrap`, `expect`,
+//! `panic!`, or `unsafe`.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -23,15 +31,30 @@ mod agent;
 mod budget;
 mod context;
 mod error;
+mod interceptor;
+mod receipts;
+mod self_audit;
 mod session_injector;
 mod tools;
 mod toon;
 
 pub use acp_budget::BudgetGuardView;
-pub use agent::NexusAgent;
+pub use agent::{AgentPorts, NexusAgent};
 pub use budget::{BudgetGuard, Reservation};
 pub use context::context_manager_for;
 pub use error::{AgentError, SessionToolError};
+pub use interceptor::{
+    resolve_decision, AgentRiskTier, AgentToolCall, InterceptDecision, InterceptorError,
+    OversightGatePort, OversightOutcome, ReceiptArchivePort, ToolCallAction, ToolInterceptorPort,
+    ToolRiskClassifier,
+};
+pub use receipts::{
+    build_agent_receipt_payload, intent_hash, AgentReceiptOutcome, AgentToolReceipt, INTENT_DOMAIN,
+};
+pub use self_audit::{
+    audit_envelopes, audit_inclusion_proof, CheckpointAudit, SelfAuditFailureItem, SelfAuditReport,
+    SelfAuditor,
+};
 pub use session_injector::{
     value_depth, Injection, InjectionError, InjectionLimits, InjectionMode, SessionInjector,
 };
