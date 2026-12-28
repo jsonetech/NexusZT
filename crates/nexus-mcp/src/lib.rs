@@ -24,6 +24,8 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
 
+use nexus_acp::verify_policy::VerifyPolicy;
+
 use verify::{
     AttestationVerdict, CheckpointVerdict, CorrelationCheckVerdict, CorrelationEventNode,
     ProofVerdict,
@@ -33,14 +35,35 @@ use verify::{
 #[derive(Debug, Clone)]
 pub struct NexusMcp {
     tool_router: ToolRouter<Self>,
+    /// Server-trusted Ed25519 public keys for receipt authenticity. Empty means
+    /// all receipts are reported as `authenticity: "unverified"`.
+    trusted_keys: Vec<[u8; 32]>,
+    /// Server-trusted checkpoint policy. When `None`, `verify_checkpoint`
+    /// returns an error because no policy is configured.
+    trusted_policy: Option<VerifyPolicy>,
 }
 
 impl NexusMcp {
-    /// Builds the server with every verification tool routed.
+    /// Builds the server with every verification tool routed and no trust
+    /// anchors configured.
     #[must_use]
     pub fn new() -> Self {
         Self {
             tool_router: Self::tool_router(),
+            trusted_keys: Vec::new(),
+            trusted_policy: None,
+        }
+    }
+
+    /// Builds the server with the given trusted keys and optional checkpoint
+    /// policy. Receipts are only `authenticity: "verified"` when their embedded
+    /// key matches one of `keys`, and `verify_checkpoint` enforces `policy`.
+    #[must_use]
+    pub fn with_trusted_keys(keys: Vec<[u8; 32]>, policy: Option<VerifyPolicy>) -> Self {
+        Self {
+            tool_router: Self::tool_router(),
+            trusted_keys: keys,
+            trusted_policy: policy,
         }
     }
 }
@@ -100,8 +123,6 @@ pub struct VerifyConsistencyRequest {
 pub struct VerifyCheckpointRequest {
     /// `CheckpointV2` JSON (`tree_size`, `root` as 32 bytes, `signatures`).
     pub checkpoint: Value,
-    /// `VerifyPolicy` JSON (`version`, `trusted_algs`, `min_signatures`).
-    pub policy: Value,
     /// How the host acts on the verdict.
     pub mode: VerifyModeArg,
 }
@@ -161,6 +182,11 @@ impl NexusMcp {
         Json(verify::verify_attestation(
             &request.attestation,
             request.expected_prev_hash.as_deref(),
+            if self.trusted_keys.is_empty() {
+                None
+            } else {
+                Some(&self.trusted_keys)
+            },
         ))
     }
 
@@ -217,7 +243,11 @@ impl NexusMcp {
         &self,
         Parameters(request): Parameters<VerifyCheckpointRequest>,
     ) -> Result<Json<CheckpointVerdict>, ErrorData> {
-        verify::verify_checkpoint(&request.checkpoint, &request.policy, request.mode.into())
+        let policy = self
+            .trusted_policy
+            .as_ref()
+            .ok_or_else(|| invalid_params("no trusted checkpoint policy configured".to_owned()))?;
+        verify::verify_checkpoint(&request.checkpoint, policy, request.mode.into())
             .map(Json)
             .map_err(invalid_params)
     }
@@ -248,18 +278,117 @@ impl ServerHandler for NexusMcp {
 /// # Errors
 ///
 /// Returns an error when the service cannot start or its task fails.
-pub async fn serve_stdio() -> Result<(), Box<dyn std::error::Error>> {
-    let service = NexusMcp::new().serve(rmcp::transport::stdio()).await?;
+pub async fn serve_stdio(server: NexusMcp) -> Result<(), Box<dyn std::error::Error>> {
+    let service = server.serve(rmcp::transport::stdio()).await?;
     service.waiting().await?;
     Ok(())
 }
 
 /// Builds the Streamable HTTP transport service (mount it at `/mcp`).
 #[must_use]
-pub fn streamable_http_service() -> StreamableHttpService<NexusMcp, LocalSessionManager> {
+pub fn streamable_http_service(
+    trusted_keys: Vec<[u8; 32]>,
+    trusted_policy: Option<VerifyPolicy>,
+) -> StreamableHttpService<NexusMcp, LocalSessionManager> {
     StreamableHttpService::new(
-        || Ok(NexusMcp::new()),
+        move || {
+            Ok(NexusMcp::with_trusted_keys(
+                trusted_keys.clone(),
+                trusted_policy.clone(),
+            ))
+        },
         LocalSessionManager::default().into(),
         StreamableHttpServerConfig::default(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nexus_acp::verify_policy::{AlgorithmId, VerifyPolicy};
+    use serde_json::{json, Value};
+    use verify::Decision;
+
+    fn bytes32(val: u8) -> Value {
+        Value::Array(std::iter::repeat_n(json!(val), 32).collect())
+    }
+
+    fn bytes8(val: u8) -> Value {
+        Value::Array(std::iter::repeat_n(json!(val), 8).collect())
+    }
+
+    #[test]
+    fn verify_checkpoint_with_no_trusted_policy_errors() {
+        let server = NexusMcp::new();
+        let result = server.verify_checkpoint(Parameters(VerifyCheckpointRequest {
+            checkpoint: json!({
+                "tree_size": 1,
+                "root": bytes32(0),
+                "signatures": [],
+            }),
+            mode: VerifyModeArg::Enforce,
+        }));
+        assert!(
+            result.is_err(),
+            "verify_checkpoint without a trusted policy must error"
+        );
+    }
+
+    #[test]
+    fn verify_checkpoint_with_trusted_policy_ignores_caller_policy() {
+        let policy = VerifyPolicy {
+            version: 1,
+            trusted_algs: vec![AlgorithmId::Ed25519],
+            min_signatures: 1,
+        };
+        let server = NexusMcp::with_trusted_keys(vec![], Some(policy));
+
+        // A checkpoint with a trusted Ed25519 slot is accepted under the
+        // server's policy.
+        let checkpoint = json!({
+            "tree_size": 3,
+            "root": bytes32(222),
+            "signatures": [
+                {
+                    "alg": 0,
+                    "key_id": bytes32(1),
+                    "signed_at": 1_767_225_600,
+                    "bytes": bytes8(1),
+                }
+            ],
+        });
+        let verdict = server
+            .verify_checkpoint(Parameters(VerifyCheckpointRequest {
+                checkpoint,
+                mode: VerifyModeArg::Enforce,
+            }))
+            .expect("well-formed checkpoint")
+            .0;
+        assert_eq!(verdict.decision, Decision::Accept);
+        assert_eq!(verdict.rule_id, "V1.trusted_algorithm");
+
+        // A checkpoint carrying only an untrusted algorithm is rejected even
+        // though the server policy is the only one that counts.
+        let checkpoint = json!({
+            "tree_size": 3,
+            "root": bytes32(222),
+            "signatures": [
+                {
+                    "alg": 2,
+                    "key_id": bytes32(2),
+                    "signed_at": 1_767_225_600,
+                    "bytes": bytes8(2),
+                }
+            ],
+        });
+        let verdict = server
+            .verify_checkpoint(Parameters(VerifyCheckpointRequest {
+                checkpoint,
+                mode: VerifyModeArg::Enforce,
+            }))
+            .expect("well-formed checkpoint")
+            .0;
+        assert_eq!(verdict.decision, Decision::Reject);
+        assert_eq!(verdict.rule_id, "V1.no_trusted_algorithm");
+    }
 }

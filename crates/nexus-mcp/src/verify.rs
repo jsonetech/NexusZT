@@ -9,7 +9,9 @@
 //! the same strict checks applied to the Evidence-Plane kind set.
 
 use nexus_acp::merkle::{verify_consistency, verify_inclusion};
-use nexus_acp::receipt::{verify_receipt_strict, ReceiptError, SignedReceipt};
+use nexus_acp::receipt::{
+    is_signed_by, verify_receipt_strict, verify_receipt_trusted, ReceiptError, SignedReceipt,
+};
 use nexus_acp::verify_policy::{
     verify_with_mode, CheckpointV2, VerifyDecision, VerifyMode, VerifyPolicy, VerifyVerdict,
 };
@@ -41,6 +43,11 @@ pub struct AttestationVerdict {
     /// Payload SHA-256 carried by the attestation, when it could be parsed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payload_sha256: Option<String>,
+    /// Signature structurally valid against the embedded public key.
+    pub integrity_ok: bool,
+    /// `"verified"` when the embedded key matches a server-trusted anchor,
+    /// otherwise `"unverified"`.
+    pub authenticity: String,
 }
 
 impl AttestationVerdict {
@@ -51,6 +58,8 @@ impl AttestationVerdict {
             error: Some(error),
             kid: None,
             payload_sha256: None,
+            integrity_ok: false,
+            authenticity: "unverified".to_owned(),
         }
     }
 }
@@ -101,10 +110,18 @@ fn evidence_plane_kind_code(signed: &SignedReceipt) -> Option<u32> {
 /// `attestation` is the `SignedReceipt` envelope as a JSON value, or a string
 /// containing its JSON text. A value that is not a signed receipt is reported
 /// as an invalid verdict (`malformed_attestation`), never as a protocol error.
+///
+/// `trusted_keys`, when non-empty, is the server's set of trusted Ed25519
+/// public keys. When set, a receipt whose embedded key matches one of them is
+/// reported with `authenticity: "verified"` and is additionally checked with
+/// [`verify_receipt_trusted`]; when unset or empty, `authenticity` is always
+/// `"unverified"` regardless of structural validity. `valid` always reflects
+/// structural integrity only, never trust.
 #[must_use]
 pub fn verify_attestation(
     attestation: &Value,
     expected_prev_hash: Option<&str>,
+    trusted_keys: Option<&[[u8; 32]]>,
 ) -> AttestationVerdict {
     let parsed = match attestation {
         Value::String(raw) => serde_json::from_str::<Value>(raw),
@@ -127,6 +144,15 @@ pub fn verify_attestation(
 
     let kid = Some(signed.kid.clone());
     let payload_sha256 = Some(signed.payload_sha256.clone());
+
+    // Authenticity: does the embedded key match a server-trusted anchor?
+    let trusted_keys = trusted_keys.unwrap_or(&[]);
+    let key_trusted = trusted_keys.iter().any(|key| is_signed_by(&signed, key));
+    let authenticity = if trusted_keys.is_empty() || !key_trusted {
+        "unverified".to_owned()
+    } else {
+        "verified".to_owned()
+    };
 
     if let Some(code) = evidence_plane_kind_code(&signed) {
         let (valid, code, error) = match audit_agent_receipt_envelope(&parsed) {
@@ -155,6 +181,8 @@ pub fn verify_attestation(
                 error: Some("prevHash chain mismatch".to_owned()),
                 kid,
                 payload_sha256,
+                integrity_ok: false,
+                authenticity,
             };
         }
         return AttestationVerdict {
@@ -163,24 +191,44 @@ pub fn verify_attestation(
             error,
             kid,
             payload_sha256,
+            integrity_ok: valid,
+            authenticity,
         };
     }
 
-    match verify_receipt_strict(&signed, expected_prev_hash) {
-        Ok(()) => AttestationVerdict {
-            valid: true,
-            code: CODE_OK.to_owned(),
-            error: None,
-            kid,
-            payload_sha256,
-        },
-        Err(error) => AttestationVerdict {
-            valid: false,
-            code: receipt_error_code(&error).to_owned(),
-            error: Some(error.to_string()),
-            kid,
-            payload_sha256,
-        },
+    let (integrity_ok, code, error) = if key_trusted {
+        let trusted_key = trusted_keys
+            .iter()
+            .find(|key| is_signed_by(&signed, key))
+            .copied()
+            .expect("a matching trusted key was found");
+        match verify_receipt_trusted(&signed, expected_prev_hash, &trusted_key) {
+            Ok(()) => (true, CODE_OK.to_owned(), None),
+            Err(error) => (
+                false,
+                receipt_error_code(&error).to_owned(),
+                Some(error.to_string()),
+            ),
+        }
+    } else {
+        match verify_receipt_strict(&signed, expected_prev_hash) {
+            Ok(()) => (true, CODE_OK.to_owned(), None),
+            Err(error) => (
+                false,
+                receipt_error_code(&error).to_owned(),
+                Some(error.to_string()),
+            ),
+        }
+    };
+
+    AttestationVerdict {
+        valid: integrity_ok,
+        code,
+        error,
+        kid,
+        payload_sha256,
+        integrity_ok,
+        authenticity,
     }
 }
 
@@ -290,17 +338,15 @@ impl From<VerifyVerdict> for CheckpointVerdict {
 ///
 /// # Errors
 ///
-/// Returns a message when `checkpoint` or `policy` is not the expected JSON shape.
+/// Returns a message when `checkpoint` is not the expected JSON shape.
 pub fn verify_checkpoint(
     checkpoint: &Value,
-    policy: &Value,
+    policy: &VerifyPolicy,
     mode: VerifyMode,
 ) -> Result<CheckpointVerdict, String> {
     let checkpoint: CheckpointV2 = serde_json::from_value(checkpoint.clone())
         .map_err(|error| format!("checkpoint is not a CheckpointV2: {error}"))?;
-    let policy: VerifyPolicy = serde_json::from_value(policy.clone())
-        .map_err(|error| format!("policy is not a VerifyPolicy: {error}"))?;
-    Ok(verify_with_mode(&checkpoint, &policy, mode).into())
+    Ok(verify_with_mode(&checkpoint, policy, mode).into())
 }
 
 /// One correlated protocol event supplied to `get_evidence_correlation_check`.
@@ -479,7 +525,7 @@ mod tests {
             ReceiptKind::RetentionSeal,
         ] {
             let receipt = signed_receipt(&signer, kind, 0, GENESIS_PREV_HASH);
-            let verdict = verify_attestation(&receipt, None);
+            let verdict = verify_attestation(&receipt, None, None);
             assert!(
                 verdict.valid,
                 "kind {} rejected: {:?}",
@@ -499,7 +545,7 @@ mod tests {
         let last = chars.len() - 1;
         chars[last] = if chars[last] == '0' { '1' } else { '0' };
         receipt["signatureHex"] = json!(chars.into_iter().collect::<String>());
-        let verdict = verify_attestation(&receipt, None);
+        let verdict = verify_attestation(&receipt, None, None);
         assert!(!verdict.valid);
         assert_eq!(verdict.code, "invalid_signature");
     }
@@ -510,7 +556,7 @@ mod tests {
         // A `decision` receipt (code 1) is not an Evidence-Plane kind: the
         // frozen strict path decides, exactly as before this fix.
         let receipt = signed_receipt(&signer, ReceiptKind::Decision, 1, GENESIS_PREV_HASH);
-        let verdict = verify_attestation(&receipt, None);
+        let verdict = verify_attestation(&receipt, None, None);
         assert!(verdict.valid, "{:?}", verdict.error);
         assert_eq!(verdict.code, CODE_OK);
     }
@@ -528,9 +574,10 @@ mod tests {
         let ok = verify_attestation(
             &second,
             Some(first["payloadSha256"].as_str().expect("hash")),
+            None,
         );
         assert!(ok.valid, "{:?}", ok.error);
-        let broken = verify_attestation(&second, Some(&"ff".repeat(32)));
+        let broken = verify_attestation(&second, Some(&"ff".repeat(32)), None);
         assert!(!broken.valid);
         assert_eq!(broken.error.as_deref(), Some("prevHash chain mismatch"));
     }
@@ -544,7 +591,7 @@ mod tests {
 
     #[test]
     fn malformed_attestation_is_an_invalid_verdict() {
-        let verdict = verify_attestation(&serde_json::json!("{not json"), None);
+        let verdict = verify_attestation(&serde_json::json!("{not json"), None, None);
         assert!(!verdict.valid);
         assert_eq!(verdict.code, CODE_MALFORMED_ATTESTATION);
         assert!(verdict.error.is_some());
@@ -595,5 +642,55 @@ mod tests {
             .issues
             .iter()
             .any(|i| i.starts_with("cycle_detected:")));
+    }
+
+    #[test]
+    fn verify_attestation_with_no_trusted_keys_is_unverified() {
+        let signer = TestSigner(SigningKey::from_bytes(&[0x61; 32]));
+        let receipt = signed_receipt(&signer, ReceiptKind::Decision, 0, GENESIS_PREV_HASH);
+        let verdict = verify_attestation(&receipt, None, None);
+        assert!(verdict.valid);
+        assert!(verdict.integrity_ok);
+        assert_eq!(verdict.authenticity, "unverified");
+        assert_eq!(verdict.code, CODE_OK);
+    }
+
+    #[test]
+    fn verify_attestation_with_trusted_matching_key_is_verified() {
+        let signer = TestSigner(SigningKey::from_bytes(&[0x62; 32]));
+        let receipt = signed_receipt(&signer, ReceiptKind::Decision, 0, GENESIS_PREV_HASH);
+        let trusted_key = signer.0.verifying_key().to_bytes();
+        let verdict = verify_attestation(&receipt, None, Some(&[trusted_key]));
+        assert!(verdict.valid);
+        assert!(verdict.integrity_ok);
+        assert_eq!(verdict.authenticity, "verified");
+        assert_eq!(verdict.code, CODE_OK);
+    }
+
+    #[test]
+    fn verify_attestation_with_trusted_nonmatching_key_is_unverified() {
+        let signer = TestSigner(SigningKey::from_bytes(&[0x63; 32]));
+        let receipt = signed_receipt(&signer, ReceiptKind::Decision, 0, GENESIS_PREV_HASH);
+        let wrong_key = [0x99u8; 32];
+        let verdict = verify_attestation(&receipt, None, Some(&[wrong_key]));
+        assert!(verdict.valid);
+        assert!(verdict.integrity_ok);
+        assert_eq!(verdict.authenticity, "unverified");
+        assert_eq!(verdict.code, CODE_OK);
+    }
+
+    #[test]
+    fn verify_attestation_with_tampered_signature() {
+        let signer = TestSigner(SigningKey::from_bytes(&[0x64; 32]));
+        let mut receipt = signed_receipt(&signer, ReceiptKind::Decision, 0, GENESIS_PREV_HASH);
+        let signature = receipt["signatureHex"].as_str().expect("sig").to_owned();
+        let mut chars: Vec<char> = signature.chars().collect();
+        let last = chars.len() - 1;
+        chars[last] = if chars[last] == '0' { '1' } else { '0' };
+        receipt["signatureHex"] = json!(chars.into_iter().collect::<String>());
+        let verdict = verify_attestation(&receipt, None, None);
+        assert!(!verdict.valid);
+        assert!(!verdict.integrity_ok);
+        assert_eq!(verdict.authenticity, "unverified");
     }
 }

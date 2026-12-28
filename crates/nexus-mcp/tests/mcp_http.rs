@@ -13,7 +13,8 @@ async fn streamable_http_client_lists_tools_and_gets_verdicts() {
         .await
         .expect("bind an ephemeral port");
     let address = listener.local_addr().expect("local address");
-    let app = axum::Router::new().fallback_service(nexus_mcp::streamable_http_service());
+    let app =
+        axum::Router::new().fallback_service(nexus_mcp::streamable_http_service(Vec::new(), None));
     let server = tokio::spawn(async move { axum::serve(listener, app).await });
 
     let transport = StreamableHttpClientTransport::from_config(
