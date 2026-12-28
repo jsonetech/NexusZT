@@ -147,6 +147,68 @@ key_id = SHA-256(name || 0x0A || type || public_key)[0:4]
 
 `nexus-zt.tlog/v1/<log_id>` parses but is **not witnessed** (`LegacyNotWitnessed`). Legacy lines use `-- ` prefix and bare 64-byte signatures, no blank separator.
 
+### Modernización legacy → D2 (`nexus-bundle modernize`)
+
+`nexus-bundle modernize` vuelve a publicar una nota de checkpoint pre-D2 (origen
+`nexus-zt.tlog/v1/<id>`) como una nota de checkpoint D2 firmada
+(`nexus-zt.log/<opaco hex>`) a través de un quórum de testigos con operadores
+distintos, y registra el mapeo origen-viejo → origen-nuevo en el almacén
+operativo (`<state dir>/gateway-ops.sqlite3`). Véase la fase F5.
+
+#### Gramática de `--witness SPEC`
+
+`--witness` se repite y cada especificación tiene la forma:
+
+```
+witness_id@operator_id@endpoint@seed
+```
+
+donde `seed` son 64 caracteres hexadecimales (la semilla Ed25519 de 32 bytes)
+o `file:PATH` a un archivo que contiene la semilla hexadecimal (forma de
+montaje secreto, como la convención `*_FILE` que usa el arranque del gateway).
+Se requieren al menos dos especificaciones con identificadores de operador
+distintos (quórum D2); los operadores repetidos fallan cerrado.
+
+#### Colisión del nombre de bandera `--witness`
+
+El nombre de bandera `--witness` tiene dos significados distintos según el
+subcomando, y son mecanismos diferentes que no se confunden entre sí:
+
+* `nexus-bundle export --witness PATH`: ruta al archivo JSONL de testigos del
+  agregador (un camino de archivo, opcional).
+* `nexus-bundle modernize --witness SPEC`: especificación de un cosignador
+  testigo (`witness_id@operator_id@endpoint@seed`), repetible y obligatoria
+  al menos dos veces.
+
+#### Idempotencia
+
+Una nota por origen legacy por ejecución. Al volver a ejecutar para un origen
+ya modernizado, el comando imprime el mapeo registrado (origen viejo → origen
+nuevo, `legacy_note_sha256`, `migrated_at_ms`) y no escribe nada; sale con
+código de salida 0.
+
+#### Archivos de salida
+
+En `--out DIR` se escriben:
+
+* `checkpoint.note` — la nota de checkpoint D2, con fin de línea LF y formato
+  estándar (origen opaco, tres líneas de cuerpo, separador en blanco y líneas
+  `— `).
+* `modernization-provenance.json` — registro pequeño para que un auditor tracee
+  el origen modernizado hasta la nota legacy sin abrir el almacén operativo.
+
+#### Entrada CRLF
+
+La nota legacy se lee como bytes verbatim, sin normalización de saltos de
+línea: el parser estricto rechaza CRLF y falla cerrado con `ParseFailure`.
+No se normaliza nada, porque los bytes legacy son evidencia a prueba de
+manipulación (su SHA-256 se registra como proveniencia). Una entrada CRLF no
+crea el directorio de salida.
+
+#### TSA
+
+Fuera de alcance: `nexus-bundle modernize` no toca el TSA RFC 3161.
+
 ## See Also
 
 * [Evidence Chain](../diagrams/receipt-evidence-chain.md)
