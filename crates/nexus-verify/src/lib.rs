@@ -59,6 +59,7 @@ pub mod bundle;
 pub mod checkpoint_note;
 pub mod der;
 pub mod keydir;
+pub mod legacy_modernize;
 pub mod policy;
 pub mod redaction;
 pub mod tsa;
@@ -78,6 +79,7 @@ pub use checkpoint_note::{
     LEGACY_ORIGIN_PREFIX, LOG_ORIGIN_PREFIX, NOTE_VERSION, ORIGIN_PREFIX,
 };
 pub use keydir::{KeyDirectory, KeyDirectoryError, KeyEntry};
+pub use legacy_modernize::{modernize_note_text, LegacyModernization, ModernizeError};
 pub use policy::{Policy, PolicyError, PolicyIssuer, PolicyRequirements, PolicyWitness};
 pub use redaction::{RedactionDescriptor, RedactionField, REDACTED_MARKER};
 pub use tsa::{
