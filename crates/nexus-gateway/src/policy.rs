@@ -186,10 +186,6 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     // key: a key that could mint keys would never expire.
     tenant("/v1/tenant/api-keys", OWNER_ONLY),
     tenant("/v1/tenant/api-keys/{id}/revoke", OWNER_ONLY),
-    // Tenant personalization (Fase 2): provisioning and data-key rotation.
-    tenant("/v1/tenants", OWNER_ONLY),
-    tenant("/v1/tenants/{id}", OWNER_ONLY),
-    tenant("/v1/tenants/{id}/rotate-data-key", OWNER_ONLY),
     // The profile read is part of the machine plane: an ingest client needs
     // the active profile's schemas.
     machine(tenant("/v1/profile", ANY_ROLE)),

@@ -28,6 +28,7 @@ pub enum AgentRiskTier {
     /// High-risk under Annex I.
     HighRiskAnnexI,
     /// High-risk under Annex III: dual control (Art. 14(5)) applies.
+    #[serde(rename = "high_risk_annex_iii")]
     HighRiskAnnexIII,
     /// Limited-risk with Art. 50 transparency duties.
     LimitedArt50,
@@ -406,6 +407,25 @@ mod tests {
             .await
             .expect_err("gate error propagates");
         assert!(matches!(error, InterceptorError::Oversight(_)));
+    }
+
+    #[test]
+    fn risk_tier_serde_uses_canonical_valid_risk_tiers() {
+        let tiers = [
+            (AgentRiskTier::Prohibited, "prohibited"),
+            (AgentRiskTier::HighRiskAnnexI, "high_risk_annex_i"),
+            (AgentRiskTier::HighRiskAnnexIII, "high_risk_annex_iii"),
+            (AgentRiskTier::LimitedArt50, "limited_art50"),
+            (AgentRiskTier::Minimal, "minimal"),
+        ];
+        for (tier, label) in tiers {
+            assert_eq!(tier.as_str(), label);
+            let encoded = serde_json::to_string(&tier).expect("serialize");
+            assert_eq!(encoded, format!("\"{label}\""));
+            let decoded: AgentRiskTier = serde_json::from_str(&encoded).expect("deserialize");
+            assert_eq!(decoded, tier);
+        }
+        assert!(serde_json::from_str::<AgentRiskTier>("\"high_risk_annex_i_i_i\"").is_err());
     }
 
     #[test]
