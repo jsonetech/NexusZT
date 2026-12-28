@@ -425,25 +425,22 @@ fn policy(trusted: Vec<AlgorithmId>, min_signatures: usize) -> VerifyPolicy {
 fn call_checkpoint(
     server: &NexusMcp,
     checkpoint: &CheckpointV2,
-    policy: &VerifyPolicy,
     mode: VerifyMode,
 ) -> CheckpointVerdict {
     server
         .verify_checkpoint(Parameters(VerifyCheckpointRequest {
             checkpoint: serde_json::to_value(checkpoint).expect("checkpoint is JSON"),
-            policy: serde_json::to_value(policy).expect("policy is JSON"),
             mode: match mode {
                 VerifyMode::Observe => VerifyModeArg::Observe,
                 VerifyMode::Enforce => VerifyModeArg::Enforce,
             },
         }))
-        .expect("well-formed checkpoint and policy")
+        .expect("well-formed checkpoint")
         .0
 }
 
 #[test]
 fn checkpoint_tool_matches_nexus_acp() {
-    let server = NexusMcp::new();
     let cases = [
         (
             "trusted ed25519",
@@ -484,9 +481,10 @@ fn checkpoint_tool_matches_nexus_acp() {
     ];
 
     for (name, checkpoint, policy) in cases {
+        let server = NexusMcp::with_trusted_keys(vec![], Some(policy.clone()));
         for mode in [VerifyMode::Enforce, VerifyMode::Observe] {
             let direct = verify_with_mode(&checkpoint, &policy, mode);
-            let tool = call_checkpoint(&server, &checkpoint, &policy, mode);
+            let tool = call_checkpoint(&server, &checkpoint, mode);
             assert_eq!(
                 tool.decision,
                 Decision::from(direct.decision),
@@ -504,9 +502,10 @@ fn checkpoint_tool_matches_nexus_acp() {
         }
     }
 
+    let bad_policy = policy(vec![AlgorithmId::Ed25519], 1);
+    let server = NexusMcp::with_trusted_keys(vec![], Some(bad_policy));
     let bad = server.verify_checkpoint(Parameters(VerifyCheckpointRequest {
         checkpoint: json!({ "nope": true }),
-        policy: serde_json::to_value(policy(vec![AlgorithmId::Ed25519], 1)).expect("policy"),
         mode: VerifyModeArg::Enforce,
     }));
     assert!(
