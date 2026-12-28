@@ -8,6 +8,10 @@ description = "Read-only MCP verifier server for NexusZT attestations, Merkle pr
 [dependencies]
 axum = { workspace = true }
 nexus-acp = { path = "../nexus-acp" }
+# Pure offline verifier: the Evidence-Plane receipt audit (kinds 8..=13) that
+# the frozen `verify_receipt_strict` kind whitelist predates. nexus-verify is
+# dependency-light and WASM-compatible, so the MCP server stays a thin shell.
+nexus-verify = { path = "../nexus-verify" }
 rmcp = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -15,4 +19,5 @@ tokio = { workspace = true }
 tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
+ed25519-dalek = { workspace = true }
 rmcp = { workspace = true, features = ["client", "transport-child-process", "transport-streamable-http-client-reqwest"] }

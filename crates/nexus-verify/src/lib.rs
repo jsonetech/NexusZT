@@ -67,13 +67,15 @@ pub mod verify;
 
 pub use bundle::{Bundle, BundleError};
 pub use checkpoint_note::{
-    b64_decode, b64_encode, cosignature_message, key_id, opaque_log_id, validate_opaque_log_id,
-    verify_bundle_with_quorum, verify_bundle_with_quorum_and_mldsa, verify_cosignatures,
-    verify_cosignatures_with_mldsa, verify_note_quorum, verify_note_quorum_full,
-    verify_note_quorum_with_mldsa, CheckpointNote, Cosignature, CosignatureEvidence, LogSignature,
+    agent_evidence_kind_code, audit_agent_receipt_envelope, b64_decode, b64_encode,
+    cosignature_message, key_id, opaque_log_id, validate_opaque_log_id, verify_bundle_with_quorum,
+    verify_bundle_with_quorum_and_mldsa, verify_cosignatures, verify_cosignatures_with_mldsa,
+    verify_note_quorum, verify_note_quorum_full, verify_note_quorum_with_mldsa,
+    verify_receipt_self_audit, CheckpointNote, Cosignature, CosignatureEvidence, LogSignature,
     LogVkey, MlDsa44Cosignature, MlDsa44Verifier, NoteBody, NoteError, QuorumFailure,
-    QuorumVerdict, SignatureType, WitnessDirectory, WitnessKey, CHECK_WITNESS_QUORUM,
-    DEFAULT_QUORUM, LEGACY_ORIGIN_PREFIX, LOG_ORIGIN_PREFIX, NOTE_VERSION, ORIGIN_PREFIX,
+    QuorumVerdict, SelfAuditFailure, SelfAuditInput, SelfAuditVerdict, SignatureType,
+    WitnessDirectory, WitnessKey, AGENT_EVIDENCE_KINDS, CHECK_WITNESS_QUORUM, DEFAULT_QUORUM,
+    LEGACY_ORIGIN_PREFIX, LOG_ORIGIN_PREFIX, NOTE_VERSION, ORIGIN_PREFIX,
 };
 pub use keydir::{KeyDirectory, KeyDirectoryError, KeyEntry};
 pub use policy::{Policy, PolicyError, PolicyIssuer, PolicyRequirements, PolicyWitness};

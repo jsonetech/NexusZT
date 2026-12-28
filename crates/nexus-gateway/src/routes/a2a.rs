@@ -16,13 +16,14 @@ use axum::http::{Request, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use nexus_a2a::{A2aTaskEvent, EvidenceBridge, TenantA2aRegistry};
-use nexus_acp::receipt::{verify_receipt_strict, ReceiptKind, SignedReceipt};
+use nexus_acp::receipt::{ReceiptKind, SignedReceipt};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
 use crate::authn::context::AuthContext;
 use crate::evidence::{
-    IndexedProtocolEvent, OversightItem, OversightState, DEFAULT_INTERRUPT_TTL_SECS,
+    verify_evidence_receipt, IndexedProtocolEvent, OversightItem, OversightState,
+    DEFAULT_INTERRUPT_TTL_SECS,
 };
 use crate::routes::evidence::{open_tenant_evidence, seal_kind};
 use crate::state::AppState;
@@ -56,15 +57,19 @@ impl EvidenceBridge for GatewayEvidenceBridge {
     ) -> Result<Value, String> {
         let signed: SignedReceipt = serde_json::from_value(receipt_json.clone())
             .map_err(|err| format!("malformed SignedReceipt: {err}"))?;
-        match verify_receipt_strict(&signed, None) {
-            Ok(()) => Ok(json!({
+        // Evidence-Plane receipts (kinds 8..=13) are additive v1.2 kinds the
+        // frozen `verify_receipt_strict` whitelist predates; the Evidence
+        // Plane verifier applies the same strict checks to them.
+        match verify_evidence_receipt(&signed) {
+            Ok(kind) => Ok(json!({
                 "valid": true,
+                "kind": kind,
                 "kid": signed.kid,
                 "payloadSha256": signed.payload_sha256,
             })),
             Err(err) => Ok(json!({
                 "valid": false,
-                "error": err.to_string(),
+                "error": err,
                 "kid": signed.kid,
                 "payloadSha256": signed.payload_sha256,
             })),

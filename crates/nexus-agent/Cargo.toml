@@ -5,9 +5,12 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+async-trait.workspace = true
 nexus-acp = { path = "../nexus-acp" }
 nexus-core = { path = "../nexus-core" }
 nexus-secrets = { path = "../nexus-secrets" }
+nexus-verify = { path = "../nexus-verify" }
+serde.workspace = true
 serde_json.workspace = true
 strands.workspace = true
 thiserror.workspace = true
@@ -15,4 +18,5 @@ toon-format.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+ed25519-dalek = { workspace = true }
 tokio = { workspace = true }

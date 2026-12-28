@@ -5,8 +5,10 @@
 //! index mirrors sealed evidence records for fast correlation, inventory,
 //! oversight queue, and Annex IV queries and can be rebuilt from the log.
 
+pub mod agent_bridge;
 #[cfg(feature = "postgres")]
 pub mod postgres_store;
+pub mod receipt_verify;
 pub mod schema;
 pub mod sqlite_store;
 
@@ -14,6 +16,7 @@ use std::path::Path;
 
 #[cfg(feature = "postgres")]
 pub use postgres_store::PostgresEvidenceStore;
+pub use receipt_verify::verify_evidence_receipt;
 pub use schema::*;
 pub use sqlite_store::SqliteEvidenceStore;
 

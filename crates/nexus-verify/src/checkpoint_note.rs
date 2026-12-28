@@ -55,8 +55,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nexus_acp::receipt::{decode_hex, encode_hex, verify_ed25519_signature};
+use nexus_acp::receipt::{
+    canonical_strict, compute_kid, decode_hex, encode_hex, sha256_hex, verify_ed25519_signature,
+    SignedReceipt, RECEIPT_DOMAIN_V1_2, RECEIPT_VERSION_V1_2,
+};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::bundle::Bundle;
@@ -1764,6 +1768,289 @@ pub trait MlDsa44Verifier: Send + Sync {
     ) -> bool;
 }
 
+// ---------------------------------------------------------------------------
+// Receipt-driven self-audit (Fase 4, F4-1)
+// ---------------------------------------------------------------------------
+
+/// Evidence-Plane receipt kind codes (`8..=13`) an agent may seal per tool
+/// call. Codes are never renumbered, so this set is stable: `8`
+/// `InventoryEntry`, `9` `ProtocolEvent`, `10` `HumanOversight`, `11`
+/// `TestReport`, `12` `ChangeEnvelope`, `13` `RetentionSeal`.
+pub const AGENT_EVIDENCE_KINDS: [u32; 6] = [8, 9, 10, 11, 12, 13];
+
+/// Maps an Evidence-Plane v1.2 `kind` string to its stable wire code
+/// (`8..=13`). Pre-Evidence-Plane kinds and unknown strings are `None`,
+/// never a guess.
+#[must_use]
+pub fn agent_evidence_kind_code(kind: &str) -> Option<u32> {
+    match kind {
+        "inventory_entry" => Some(8),
+        "protocol_event" => Some(9),
+        "human_oversight" => Some(10),
+        "test_report" => Some(11),
+        "change_envelope" => Some(12),
+        "retention_seal" => Some(13),
+        _ => None,
+    }
+}
+
+/// Receipt-side failure classification of a self-audit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SelfAuditFailure {
+    /// The envelope is not a well-formed `SignedReceipt` JSON document, or its
+    /// `kind` string and `finalOutcome.kindCode` disagree.
+    MalformedReceipt,
+    /// The envelope's Ed25519 signature, `kid`, algorithm, or `payload_sha256`
+    /// does not verify.
+    InvalidSignature,
+    /// The receipt kind is not an Evidence-Plane kind (`8..=13`): agent tool
+    /// calls must never masquerade as pre-Evidence-Plane kinds.
+    KindNotAllowed,
+    /// A `RetentionSeal` (kind `13`) receipt lacks a well-formed retention
+    /// commitment (`HMAC-SHA-256` over a 64-hex commitment).
+    RetentionSealInvalid,
+    /// The root the receipt's chain was anchored to does not match the root the
+    /// checkpoint note commits to: a valid note about a different log never
+    /// witnesses this receipt.
+    RootMismatch,
+}
+
+impl SelfAuditFailure {
+    /// Stable snake_case label.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::MalformedReceipt => "malformed_receipt",
+            Self::InvalidSignature => "invalid_signature",
+            Self::KindNotAllowed => "kind_not_allowed",
+            Self::RetentionSealInvalid => "retention_seal_invalid",
+            Self::RootMismatch => "root_mismatch",
+        }
+    }
+}
+
+/// Input of the offline receipt-driven self-audit.
+///
+/// An agent audits a receipt it caused to be sealed by verifying two
+/// independent facts offline: the receipt envelope is strictly valid (signature,
+/// `kid`, payload hash, Evidence-Plane kind), and the D2 checkpoint note that
+/// witnesses the log holding the receipt has a distinct-operator quorum and
+/// commits to the root the agent's chain was anchored to.
+pub struct SelfAuditInput<'a> {
+    /// The sealed receipt envelope: a `SignedReceipt` JSON document.
+    pub receipt: &'a Value,
+    /// The D2 checkpoint note that witnesses the log holding the receipt.
+    pub note: &'a CheckpointNote,
+    /// The witness directory supplying the cosigners' public keys.
+    pub directory: &'a WitnessDirectory,
+    /// Minimum distinct-operator quorum (normally [`DEFAULT_QUORUM`]).
+    pub min_quorum: usize,
+    /// Optional log vkey for the type `0x01` log signature (68-byte payload).
+    pub log_vkey: Option<&'a LogVkey>,
+    /// Optional ML-DSA-44 verifier for the type `0x06` cosignature (2432-byte
+    /// payload). Without one, an ML-DSA-44 cosignature fails the quorum
+    /// ([`QuorumFailure::MlDsa44Unavailable`]).
+    pub mldsa: Option<&'a dyn MlDsa44Verifier>,
+    /// The root the agent's chain was anchored to, as obtained from the
+    /// anchoring service. When `Some`, the note must commit to the same root:
+    /// this is the receipt-to-checkpoint binding. `None` skips the binding.
+    pub anchored_root: Option<[u8; 32]>,
+}
+
+/// Verdict of the receipt-driven self-audit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SelfAuditVerdict {
+    /// True only when every applied check passed. Never a silent pass.
+    pub ok: bool,
+    /// The receipt envelope's signature, `kid`, and payload hash verified.
+    pub receipt_valid: bool,
+    /// The receipt kind code, when the envelope carried a readable one.
+    pub receipt_kind: Option<u32>,
+    /// The D2 checkpoint quorum verdict, including the root binding when
+    /// [`SelfAuditInput::anchored_root`] was supplied.
+    pub quorum: QuorumVerdict,
+    /// The receipt-side failure, or `None` when the envelope passed.
+    pub failure: Option<SelfAuditFailure>,
+    /// Human-readable explanation of the verdict.
+    pub detail: String,
+}
+
+/// Verifies one Evidence-Plane receipt envelope strictly, without a checkpoint
+/// note: the entry point for an agent that self-audits the signatures of its
+/// own receipts offline (F4-4). [`verify_receipt_self_audit`] adds the D2
+/// checkpoint quorum and the anchored-root binding on top.
+///
+/// # Errors
+///
+/// Returns the first [`SelfAuditFailure`] that fails closed.
+pub fn audit_agent_receipt_envelope(receipt: &Value) -> Result<u32, SelfAuditFailure> {
+    audit_receipt_envelope(receipt)
+}
+
+/// Verifies one Evidence-Plane receipt envelope strictly.
+///
+/// Applies the same zero-float canonicalization, `payload_sha256`, `kid`, and
+/// Ed25519-over-domain-bytes checks as `nexus_acp`'s strict verification,
+/// restricted to the Evidence-Plane kinds `8..=13` (an agent receipt is never
+/// a pre-Evidence-Plane kind). A `RetentionSeal` (kind `13`) must also carry a
+/// well-formed retention commitment in `finalOutcome`.
+///
+/// # Errors
+///
+/// Returns the first [`SelfAuditFailure`] that fails closed.
+fn audit_receipt_envelope(receipt: &Value) -> Result<u32, SelfAuditFailure> {
+    let signed: SignedReceipt =
+        serde_json::from_value(receipt.clone()).map_err(|_| SelfAuditFailure::MalformedReceipt)?;
+    if signed.receipt["v"].as_str() != Some(RECEIPT_VERSION_V1_2) {
+        return Err(SelfAuditFailure::MalformedReceipt);
+    }
+    if signed.alg != "Ed25519" || signed.receipt["alg"].as_str() != Some("Ed25519") {
+        return Err(SelfAuditFailure::InvalidSignature);
+    }
+
+    // Kind: prefer `finalOutcome.kindCode` (what the seal path records),
+    // cross-checked against the `kind` string; a disagreement is malformed.
+    let from_outcome = signed.receipt["finalOutcome"]["kindCode"].as_u64();
+    let from_name = signed.receipt["kind"]
+        .as_str()
+        .and_then(agent_evidence_kind_code);
+    let code = match (from_outcome, from_name) {
+        (Some(outcome), Some(name)) if outcome == u64::from(name) => outcome as u32,
+        (Some(outcome), None) => outcome as u32,
+        (None, Some(name)) => name,
+        _ => return Err(SelfAuditFailure::MalformedReceipt),
+    };
+    if !AGENT_EVIDENCE_KINDS.contains(&code) {
+        return Err(SelfAuditFailure::KindNotAllowed);
+    }
+    if code == 13 {
+        // RetentionSeal: the retention commitment is the sealed fact's
+        // integrity anchor; the raw retention fields live in the encrypted
+        // sidecar (hash-only redaction), so the envelope commitment is what an
+        // offline self-audit can check.
+        let alg = signed.receipt["finalOutcome"]["commitmentAlg"].as_str();
+        let commitment = signed.receipt["finalOutcome"]["attestationCommitment"].as_str();
+        let commitment_ok = commitment
+            .is_some_and(|value| value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit()));
+        if alg != Some("HMAC-SHA-256") || !commitment_ok {
+            return Err(SelfAuditFailure::RetentionSealInvalid);
+        }
+    }
+
+    let canon =
+        canonical_strict(&signed.receipt).map_err(|_| SelfAuditFailure::InvalidSignature)?;
+    if sha256_hex(&canon) != signed.payload_sha256 {
+        return Err(SelfAuditFailure::InvalidSignature);
+    }
+    let pk_bytes =
+        decode_hex(&signed.public_key_hex).map_err(|_| SelfAuditFailure::InvalidSignature)?;
+    let pk: [u8; 32] = pk_bytes
+        .try_into()
+        .map_err(|_| SelfAuditFailure::InvalidSignature)?;
+    let expected_kid = compute_kid(&pk);
+    if signed.kid != expected_kid || signed.receipt["kid"].as_str() != Some(expected_kid.as_str()) {
+        return Err(SelfAuditFailure::InvalidSignature);
+    }
+    let sig_bytes =
+        decode_hex(&signed.signature_hex).map_err(|_| SelfAuditFailure::InvalidSignature)?;
+    let sig: [u8; 64] = sig_bytes
+        .try_into()
+        .map_err(|_| SelfAuditFailure::InvalidSignature)?;
+    let mut domain_bytes = Vec::with_capacity(RECEIPT_DOMAIN_V1_2.len() + canon.len());
+    domain_bytes.extend_from_slice(RECEIPT_DOMAIN_V1_2);
+    domain_bytes.extend_from_slice(&canon);
+    verify_ed25519_signature(&pk, &domain_bytes, &sig)
+        .map_err(|_| SelfAuditFailure::InvalidSignature)?;
+    Ok(code)
+}
+
+/// Runs the offline receipt-driven self-audit (F4-1).
+///
+/// Checks, in order, failing closed at the first violation while still
+/// reporting the independent quorum result:
+///
+/// 1. The receipt envelope is a strictly valid Evidence-Plane receipt
+///    (kinds `8..=13`; a `RetentionSeal` carries a well-formed commitment).
+/// 2. The D2 checkpoint note has a witness quorum: at least `min_quorum`
+///    distinct operators cosigned the same body, deduplicated per operator
+///    (two witnesses of one operator count once), with split-view detection
+///    and the log signature (`0x01`, 68-byte payload) verified when a
+///    [`LogVkey`] is supplied. ML-DSA-44 cosignatures (`0x06`, 2432-byte
+///    payload) require an [`MlDsa44Verifier`].
+/// 3. When `anchored_root` is supplied, the note commits to that exact root.
+#[must_use]
+pub fn verify_receipt_self_audit(input: &SelfAuditInput<'_>) -> SelfAuditVerdict {
+    let (receipt_valid, receipt_kind, mut failure) = match audit_receipt_envelope(input.receipt) {
+        Ok(code) => (true, Some(code), None),
+        Err(error) => (false, None, Some(error)),
+    };
+    // The receipt-side kind is still worth reporting when the envelope failed a
+    // later check: re-extract it leniently for the verdict.
+    let receipt_kind = receipt_kind.or_else(|| {
+        input.receipt["finalOutcome"]["kindCode"]
+            .as_u64()
+            .map(|code| code as u32)
+    });
+
+    let mut quorum = verify_note_quorum_full(
+        input.note,
+        input.directory,
+        None,
+        input.min_quorum,
+        input.log_vkey,
+        input.mldsa,
+    );
+    let mut root_mismatch = false;
+    if quorum.ok {
+        if let Some(root) = input.anchored_root {
+            if input.note.body.root != root {
+                root_mismatch = true;
+                quorum.ok = false;
+                quorum.failure = Some(QuorumFailure::CheckpointMismatch);
+                quorum.detail = format!(
+                    "the note commits to root {}, the agent's chain was anchored to {}",
+                    encode_hex(&input.note.body.root),
+                    encode_hex(&root)
+                );
+                quorum.operators.clear();
+                quorum.witnesses.clear();
+                quorum.witnessed = false;
+            }
+        }
+    }
+
+    // A root mismatch on an otherwise valid receipt is reported as the failure
+    // code; a receipt-side failure keeps its own (earlier) code.
+    if root_mismatch && failure.is_none() {
+        failure = Some(SelfAuditFailure::RootMismatch);
+    }
+    let ok = receipt_valid && quorum.ok && failure.is_none();
+    let mut parts = Vec::new();
+    match &failure {
+        None => parts.push(format!(
+            "receipt envelope valid (kind {})",
+            receipt_kind.map_or_else(|| "?".to_owned(), |code| code.to_string())
+        )),
+        Some(error) => parts.push(format!("receipt rejected: {}", error.as_str())),
+    }
+    parts.push(format!("checkpoint quorum: {}", quorum.detail));
+    if root_mismatch {
+        parts.push(
+            "root mismatch: the note does not witness this receipt's anchored log".to_owned(),
+        );
+    }
+    SelfAuditVerdict {
+        ok,
+        receipt_valid,
+        receipt_kind,
+        quorum,
+        failure,
+        detail: parts.join("; "),
+    }
+}
+
 macro_rules! hex_bytes {
     ($module:ident, $len:literal, $ty:ty) => {
         mod $module {
@@ -2463,5 +2750,335 @@ mod tests {
         );
         assert!(verdict.ok, "{verdict:?}");
         assert!(verdict.witnessed);
+    }
+
+    // -----------------------------------------------------------------------
+    // F4-1: receipt-driven self-audit
+    // -----------------------------------------------------------------------
+
+    use nexus_acp::spi::ReceiptSigner;
+
+    struct SelfAuditSigner(ed25519_dalek::SigningKey);
+
+    impl ReceiptSigner for SelfAuditSigner {
+        fn kid(&self) -> String {
+            nexus_acp::receipt::compute_kid(&self.0.verifying_key().to_bytes())
+        }
+        fn public_key_bytes(&self) -> [u8; 32] {
+            self.0.verifying_key().to_bytes()
+        }
+        fn sign(&self, payload: &[u8]) -> Result<Vec<u8>, nexus_acp::spi::SignError> {
+            Ok(self.0.sign(payload).to_bytes().to_vec())
+        }
+    }
+
+    /// Builds and signs a v1.2 Evidence-Plane receipt envelope, exactly like
+    /// the gateway seal path does for agent tool calls.
+    fn agent_receipt_json(kind: nexus_acp::receipt::ReceiptKind) -> Value {
+        let signer = SelfAuditSigner(ed25519_dalek::SigningKey::from_bytes(&seed(0x42)));
+        let receipt = nexus_acp::receipt::build_v1_2(&nexus_acp::receipt::ReceiptV12BuildInput {
+            base: nexus_acp::receipt::ReceiptBuildInput {
+                params: &serde_json::json!({
+                    "sessionId": "agent-session-1",
+                    "toolCall": { "toolCallId": "call-1", "kind": "tool" },
+                }),
+                verdict: &nexus_acp::policy::Verdict {
+                    decision: nexus_acp::policy::Decision::Allow,
+                    option_id: None,
+                    rule_id: "V0.agent_tool_call",
+                },
+                policy_hash: &"a".repeat(64),
+                counters: &nexus_acp::spi::TurnCounters::default(),
+                ts: "2026-12-28T00:00:00Z",
+                kid: &signer.kid(),
+                seq: 0,
+                prev_hash: nexus_acp::receipt::GENESIS_PREV_HASH,
+                decided_by: nexus_acp::receipt::DecidedBy::Agent,
+                final_outcome: serde_json::json!({
+                    "attestationCommitment": "b".repeat(64),
+                    "commitmentAlg": "HMAC-SHA-256",
+                    "kindCode": kind.code(),
+                }),
+                breaker_open: false,
+                redaction: "hash-only",
+            },
+            kind,
+            decision_ref: None,
+            posture_ref: None,
+            gap: None,
+        });
+        let signed =
+            nexus_acp::receipt::sign_with_spi(&signer, receipt).expect("test receipt signs");
+        serde_json::to_value(signed).expect("test receipt serializes")
+    }
+
+    /// A D2 note cosigned by the first `cosigns` witnesses of `directory()`.
+    fn witnessed_note(
+        log: &str,
+        tree_size: u64,
+        root: [u8; 32],
+        cosigns: usize,
+    ) -> (CheckpointNote, WitnessDirectory) {
+        let (directory, keys) = directory();
+        let body = d2_body(log, tree_size, root);
+        let mut note = CheckpointNote::unsigned(body.clone());
+        for (index, key) in keys.iter().enumerate().take(cosigns) {
+            note.cosignatures.push(signed_evidence(
+                index + 1,
+                key,
+                &body,
+                1_700_000_000 + index as u64,
+            ));
+        }
+        (note, directory)
+    }
+
+    #[test]
+    fn self_audit_passes_for_a_valid_agent_receipt_and_witnessed_note() {
+        use nexus_acp::receipt::ReceiptKind;
+        let receipt = agent_receipt_json(ReceiptKind::ProtocolEvent);
+        let (mut note, _ignored) = witnessed_note("tenant-a", 7, [0x42; 32], 2);
+
+        // Add a log signature (type 0x01) and verify it through the vkey.
+        // The keys are deterministic seeds, so this directory holds the same
+        // witness keys the note's cosignatures were made with.
+        let (directory, keys) = directory();
+        let log_public = keys[2].verifying_key().to_bytes();
+        let log_vkey = LogVkey::for_log("tenant-a", log_public);
+        let log_key = SigningKey::from_bytes(&seed(3));
+        note.log_signature = Some(LogSignature::new(
+            note.body.origin.clone(),
+            log_vkey.key_id,
+            log_key
+                .sign(note.body.canonical_text().as_bytes())
+                .to_bytes(),
+        ));
+
+        let verdict = verify_receipt_self_audit(&SelfAuditInput {
+            receipt: &receipt,
+            note: &note,
+            directory: &directory,
+            min_quorum: DEFAULT_QUORUM,
+            log_vkey: Some(&log_vkey),
+            mldsa: None,
+            anchored_root: Some(note.body.root),
+        });
+        assert!(verdict.ok, "{:?}", verdict.detail);
+        assert!(verdict.receipt_valid);
+        assert_eq!(verdict.receipt_kind, Some(9));
+        assert!(verdict.quorum.ok);
+        assert!(verdict.quorum.witnessed);
+        assert_eq!(verdict.quorum.operators.len(), 2);
+        assert_eq!(verdict.failure, None);
+    }
+
+    #[test]
+    fn self_audit_checks_the_retention_seal_commitment() {
+        use nexus_acp::receipt::ReceiptKind;
+        let (note, directory) = witnessed_note("tenant-a", 3, [0x11; 32], 2);
+        let receipt = agent_receipt_json(ReceiptKind::RetentionSeal);
+        let verdict = verify_receipt_self_audit(&SelfAuditInput {
+            receipt: &receipt,
+            note: &note,
+            directory: &directory,
+            min_quorum: DEFAULT_QUORUM,
+            log_vkey: None,
+            mldsa: None,
+            anchored_root: None,
+        });
+        assert!(verdict.ok, "{:?}", verdict.detail);
+        assert_eq!(verdict.receipt_kind, Some(13));
+
+        // A RetentionSeal whose commitment algorithm is not HMAC-SHA-256 fails.
+        // `finalOutcome` lives inside the envelope's `receipt` payload.
+        let mut broken = receipt.clone();
+        broken["receipt"]["finalOutcome"]["commitmentAlg"] = serde_json::json!("SHA-1");
+        let verdict = verify_receipt_self_audit(&SelfAuditInput {
+            receipt: &broken,
+            note: &note,
+            directory: &directory,
+            min_quorum: DEFAULT_QUORUM,
+            log_vkey: None,
+            mldsa: None,
+            anchored_root: None,
+        });
+        assert!(!verdict.ok);
+        assert_eq!(
+            verdict.failure,
+            Some(SelfAuditFailure::RetentionSealInvalid)
+        );
+    }
+
+    #[test]
+    fn self_audit_rejects_a_kind_outside_the_evidence_plane() {
+        use nexus_acp::receipt::ReceiptKind;
+        let receipt = agent_receipt_json(ReceiptKind::Decision);
+        let (note, directory) = witnessed_note("tenant-a", 1, [0x22; 32], 2);
+        let verdict = verify_receipt_self_audit(&SelfAuditInput {
+            receipt: &receipt,
+            note: &note,
+            directory: &directory,
+            min_quorum: DEFAULT_QUORUM,
+            log_vkey: None,
+            mldsa: None,
+            anchored_root: None,
+        });
+        assert!(!verdict.ok);
+        assert!(!verdict.receipt_valid);
+        assert_eq!(verdict.failure, Some(SelfAuditFailure::KindNotAllowed));
+    }
+
+    #[test]
+    fn self_audit_rejects_a_tampered_receipt_signature() {
+        use nexus_acp::receipt::ReceiptKind;
+        let mut receipt = agent_receipt_json(ReceiptKind::ProtocolEvent);
+        let signature = receipt["signatureHex"]
+            .as_str()
+            .expect("signature")
+            .to_owned();
+        let mut chars: Vec<char> = signature.chars().collect();
+        let last = chars.len() - 1;
+        chars[last] = if chars[last] == '0' { '1' } else { '0' };
+        receipt["signatureHex"] = serde_json::json!(chars.into_iter().collect::<String>());
+
+        let (note, directory) = witnessed_note("tenant-a", 1, [0x33; 32], 2);
+        let verdict = verify_receipt_self_audit(&SelfAuditInput {
+            receipt: &receipt,
+            note: &note,
+            directory: &directory,
+            min_quorum: DEFAULT_QUORUM,
+            log_vkey: None,
+            mldsa: None,
+            anchored_root: None,
+        });
+        assert!(!verdict.ok);
+        assert_eq!(verdict.failure, Some(SelfAuditFailure::InvalidSignature));
+    }
+
+    #[test]
+    fn self_audit_rejects_a_root_mismatch_against_the_anchored_log() {
+        use nexus_acp::receipt::ReceiptKind;
+        let receipt = agent_receipt_json(ReceiptKind::ProtocolEvent);
+        let (note, directory) = witnessed_note("tenant-a", 7, [0x42; 32], 2);
+        let verdict = verify_receipt_self_audit(&SelfAuditInput {
+            receipt: &receipt,
+            note: &note,
+            directory: &directory,
+            min_quorum: DEFAULT_QUORUM,
+            log_vkey: None,
+            mldsa: None,
+            anchored_root: Some([0x99; 32]),
+        });
+        assert!(!verdict.ok);
+        assert!(verdict.receipt_valid, "the receipt itself is still valid");
+        assert_eq!(verdict.failure, Some(SelfAuditFailure::RootMismatch));
+        assert_eq!(
+            verdict.quorum.failure,
+            Some(QuorumFailure::CheckpointMismatch)
+        );
+        assert!(!verdict.quorum.witnessed);
+    }
+
+    #[test]
+    fn self_audit_fails_closed_on_insufficient_quorum() {
+        use nexus_acp::receipt::ReceiptKind;
+        let receipt = agent_receipt_json(ReceiptKind::ProtocolEvent);
+        let (note, directory) = witnessed_note("tenant-a", 7, [0x42; 32], 1);
+        let verdict = verify_receipt_self_audit(&SelfAuditInput {
+            receipt: &receipt,
+            note: &note,
+            directory: &directory,
+            min_quorum: DEFAULT_QUORUM,
+            log_vkey: None,
+            mldsa: None,
+            anchored_root: None,
+        });
+        assert!(!verdict.ok);
+        assert!(verdict.receipt_valid);
+        assert_eq!(
+            verdict.quorum.failure,
+            Some(QuorumFailure::InsufficientQuorum)
+        );
+    }
+
+    #[test]
+    fn self_audit_deduplicates_duplicate_cosignatures_from_one_witness() {
+        use nexus_acp::receipt::ReceiptKind;
+        let receipt = agent_receipt_json(ReceiptKind::ProtocolEvent);
+        let (directory, keys) = directory();
+        let body = d2_body("tenant-a", 7, [0x42; 32]);
+        let mut note = CheckpointNote::unsigned(body.clone());
+        // The same witness signs twice: one operator, never a quorum of two.
+        note.cosignatures
+            .push(signed_evidence(1, &keys[0], &body, 1_700_000_001));
+        note.cosignatures
+            .push(signed_evidence(1, &keys[0], &body, 1_700_000_002));
+        let verdict = verify_receipt_self_audit(&SelfAuditInput {
+            receipt: &receipt,
+            note: &note,
+            directory: &directory,
+            min_quorum: DEFAULT_QUORUM,
+            log_vkey: None,
+            mldsa: None,
+            anchored_root: None,
+        });
+        assert!(!verdict.ok);
+        assert_eq!(
+            verdict.quorum.failure,
+            Some(QuorumFailure::InsufficientQuorum)
+        );
+        assert_eq!(verdict.quorum.operators.len(), 0);
+    }
+
+    #[test]
+    fn self_audit_requires_an_mldsa_verifier_for_mldsa_cosignatures() {
+        use nexus_acp::receipt::ReceiptKind;
+        let receipt = agent_receipt_json(ReceiptKind::ProtocolEvent);
+        let (ed_directory, ed_keys) = directory();
+        let ml_dsa_key = [0x66u8; 1312];
+        let body = d2_body("tenant-a", 5, [0x42; 32]);
+        let witness = WitnessKey::with_ml_dsa44(
+            "w-mldsa",
+            "operator-mldsa",
+            ed_keys[2].verifying_key().to_bytes(),
+            ml_dsa_key,
+        );
+        let directory = WitnessDirectory {
+            witnesses: vec![
+                ed_directory.witnesses[0].clone(),
+                ed_directory.witnesses[1].clone(),
+                witness,
+            ],
+        };
+        let note = CheckpointNote {
+            version: NOTE_VERSION,
+            body: body.clone(),
+            log_signature: None,
+            cosignatures: vec![
+                signed_evidence(1, &ed_keys[0], &body, 1_700_000_001),
+                signed_evidence(2, &ed_keys[1], &body, 1_700_000_002),
+                CosignatureEvidence::mldsa44(
+                    "w-mldsa",
+                    body.clone(),
+                    &ml_dsa_key,
+                    1_700_000_003,
+                    [0x11u8; 2420],
+                ),
+            ],
+        };
+        let verdict = verify_receipt_self_audit(&SelfAuditInput {
+            receipt: &receipt,
+            note: &note,
+            directory: &directory,
+            min_quorum: DEFAULT_QUORUM,
+            log_vkey: None,
+            mldsa: None,
+            anchored_root: None,
+        });
+        assert!(!verdict.ok);
+        assert_eq!(
+            verdict.quorum.failure,
+            Some(QuorumFailure::MlDsa44Unavailable)
+        );
     }
 }
