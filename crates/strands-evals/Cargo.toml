@@ -1,0 +1,16 @@
+[package]
+name = "strands-evals"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Wire-compatible Rust evaluation primitives for Strands agents: experiment.json parse/serialize, core evaluation data model, and an Evaluator trait with deterministic reference evaluators."
+
+[dependencies]
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
