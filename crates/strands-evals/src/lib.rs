@@ -19,18 +19,21 @@
 //!
 //! # Scope
 //!
-//! This is the skeleton phase (SS-2..SS-5): core types, the
-//! `experiment.json` wire format, an async [`Evaluator`] trait, and the
-//! deterministic [`Equals`] / [`Contains`] evaluators. Judge-based
-//! evaluators, the experiment runner, the CLI, and the attestation
-//! layer are layered on top in later phases.
+//! Core types, the `experiment.json` wire format, an async [`Evaluator`]
+//! trait, the deterministic [`Equals`] / [`Contains`] evaluators, and the
+//! LLM-based judge evaluators ([`OutputEvaluator`], [`HelpfulnessEvaluator`])
+//! behind the model-SDK-free [`Judge`] seam. The experiment runner, the CLI,
+//! and the attestation layer are layered on top in later phases.
 
 #![forbid(unsafe_code)]
 
 pub mod case;
 pub mod error;
 pub mod evaluator;
+pub mod evaluators;
 pub mod experiment;
+pub mod judge;
+pub mod prompt;
 pub mod report;
 pub mod trace;
 
@@ -39,7 +42,13 @@ pub use error::EvalsError;
 pub use evaluator::{
     is_builtin_evaluator, Contains, Equals, EvaluationInputs, Evaluator, BUILTIN_EVALUATOR_TYPES,
 };
+pub use evaluators::{HelpfulnessEvaluator, HelpfulnessScore, OutputEvaluator};
 pub use experiment::Experiment;
+pub use judge::{parse_judge_output, Judge, DEFAULT_JUDGE_MODEL_ID};
+pub use prompt::{
+    compose_test_prompt, helpfulness_system_prompt, helpfulness_user_prompt,
+    HELPFULNESS_V0_SYSTEM_PROMPT, JUDGE_OUTPUT_TEMPLATE,
+};
 pub use report::{
     all_could_not_evaluate, mean_scorable, EvaluationOutput, EvaluationReport, COULD_NOT_EVALUATE,
     NOT_APPLICABLE,
