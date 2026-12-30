@@ -89,6 +89,7 @@ impl SqliteStorage {
         }
     }
 
+    #[allow(dead_code)]
     fn save_hard_state(&self, hs: &HardState) -> rusqlite::Result<()> {
         let hs_json = HardStateJson {
             term: hs.get_term(),
@@ -135,6 +136,7 @@ impl SqliteStorage {
         }
     }
 
+    #[allow(dead_code)]
     fn save_entry(&self, entry: &Entry) -> rusqlite::Result<()> {
         let entry_json = EntryJson {
             index: entry.get_index(),
@@ -157,6 +159,7 @@ impl SqliteStorage {
         Ok(())
     }
 
+    #[allow(dead_code)]
     fn delete_entries_from(&self, index: u64) -> rusqlite::Result<()> {
         self.conn.execute(
             "DELETE FROM raft_entries WHERE entry_index >= ?1",
