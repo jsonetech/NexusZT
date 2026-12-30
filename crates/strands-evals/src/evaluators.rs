@@ -83,6 +83,10 @@ impl Evaluator for OutputEvaluator {
         "OutputEvaluator"
     }
 
+    fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
     async fn evaluate(&self, inputs: EvaluationInputs<'_>) -> Result<EvaluationOutput, EvalsError> {
         let user_prompt = compose_test_prompt(&inputs, &self.rubric, self.include_inputs)?;
         let system_prompt = self
@@ -232,6 +236,10 @@ impl HelpfulnessEvaluator {
 impl Evaluator for HelpfulnessEvaluator {
     fn evaluator_type(&self) -> &'static str {
         "HelpfulnessEvaluator"
+    }
+
+    fn name(&self) -> Option<&str> {
+        self.name.as_deref()
     }
 
     async fn evaluate(&self, inputs: EvaluationInputs<'_>) -> Result<EvaluationOutput, EvalsError> {
