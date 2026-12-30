@@ -29,6 +29,7 @@ members = [
     "crates/nx-runtime",
     "crates/nx-signer-service",
     "libs/nx-receipt-format",
+    "crates/strands-evals",
     "xtask",
 ]
 
