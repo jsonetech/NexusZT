@@ -47,6 +47,9 @@ tower-resilience = { workspace = true, features = ["circuitbreaker", "retry", "t
 tracing.workspace = true
 tracing-subscriber.workspace = true
 opentelemetry.workspace = true
+raft.workspace = true
+hex = "0.4"
+bytes.workspace = true
 opentelemetry_sdk.workspace = true
 opentelemetry-otlp.workspace = true
 tracing-opentelemetry.workspace = true
