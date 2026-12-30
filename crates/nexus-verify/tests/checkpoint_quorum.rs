@@ -328,6 +328,58 @@ fn an_em_dash_cosignature_for_ml_dsa44_has_its_own_structure() {
     assert!(verdict.ok, "{verdict:?}");
 }
 
+#[test]
+fn duplicate_witness_id_is_rejected_even_with_distinct_keys() {
+    let bundle = valid_basic_bundle();
+    let body = d2_body(&bundle);
+    let (directory, keys) = witness_set();
+    // Two cosignatures claiming the same witness_id but signed by different
+    // keys: a replay / impersonation attempt that must fail closed.
+    let evidence = vec![
+        cosign(&keys[0], "witness-1", &body, 1_700_000_000),
+        cosign(&keys[1], "witness-1", &body, 1_700_000_001),
+    ];
+    let verdict = verify_cosignatures(&evidence, &directory, DEFAULT_QUORUM);
+    assert!(!verdict.ok, "{verdict:?}");
+}
+
+#[test]
+fn invalid_signature_rejects_the_whole_quorum() {
+    let bundle = valid_basic_bundle();
+    let body = d2_body(&bundle);
+    let (directory, keys) = witness_set();
+    // One valid cosignature and one with a corrupted signature byte.
+    let good = cosign(&keys[0], "witness-1", &body, 1_700_000_000);
+    let mut bad = cosign(&keys[1], "witness-2", &body, 1_700_000_001);
+    if let nexus_verify::Cosignature::Ed25519 {
+        ref mut signature, ..
+    } = bad.signature
+    {
+        signature[0] ^= 0xff;
+    }
+    let evidence = vec![good, bad];
+    let verdict = verify_cosignatures(&evidence, &directory, DEFAULT_QUORUM);
+    assert!(!verdict.ok, "{verdict:?}");
+    assert!(
+        matches!(
+            verdict.failure,
+            Some(nexus_verify::QuorumFailure::InvalidSignature)
+        ),
+        "expected InvalidSignature, got {verdict:?}"
+    );
+}
+
+#[test]
+fn timestamp_out_of_range_is_rejected() {
+    let bundle = valid_basic_bundle();
+    let body = d2_body(&bundle);
+    let (directory, keys) = witness_set();
+    // A cosignature with a timestamp far outside the acceptable window.
+    let evidence = vec![cosign(&keys[0], "witness-1", &body, u64::MAX / 2)];
+    let verdict = verify_cosignatures(&evidence, &directory, DEFAULT_QUORUM);
+    assert!(!verdict.ok, "{verdict:?}");
+}
+
 // Tiny base64 helpers so the integration test does not depend on the private
 // module helpers; they mirror the strict RFC 4648 encoder/decoder.
 fn nexus_gateway_b64_encode(bytes: &[u8]) -> String {
