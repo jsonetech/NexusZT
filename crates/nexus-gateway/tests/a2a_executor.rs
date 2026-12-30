@@ -219,3 +219,63 @@ async fn a2a_jsonrpc_seals_events_opens_oversight_and_blocks_cross_tenant_spoofi
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(err["error"], "tenant_mismatch");
 }
+
+#[tokio::test]
+async fn a2a_jsonrpc_rejects_non_json_body() {
+    let _ = state_dir();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let app = TestApp {
+        path: dir.path().join("tenants.sqlite3"),
+        _dir: dir,
+    };
+    let owner_a = seed_session(&app.store(), "tenant-a", "ua-1", "a1@example.com", "owner");
+    let router = app.router();
+
+    let (status, _) = send(
+        &router,
+        Request::builder()
+            .method("POST")
+            .uri("/a2a/jsonrpc")
+            .header(AUTHORIZATION, format!("Bearer {owner_a}"))
+            .header(CONTENT_TYPE, "application/json")
+            .header("A2A-Version", "1.0")
+            .body(Body::from("this is not json{{{"))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a2a_jsonrpc_rejects_unknown_method() {
+    let _ = state_dir();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let app = TestApp {
+        path: dir.path().join("tenants.sqlite3"),
+        _dir: dir,
+    };
+    let owner_a = seed_session(&app.store(), "tenant-a", "ua-1", "a1@example.com", "owner");
+    let router = app.router();
+
+    let rpc_body = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "NonExistentMethod",
+        "params": {}
+    });
+    let (status, rpc_out) = send(
+        &router,
+        Request::builder()
+            .method("POST")
+            .uri("/a2a/jsonrpc")
+            .header(AUTHORIZATION, format!("Bearer {owner_a}"))
+            .header(CONTENT_TYPE, "application/json")
+            .header("A2A-Version", "1.0")
+            .body(Body::from(rpc_body.to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(rpc_out["error"]["code"], -32601);
+    assert_eq!(rpc_out["error"]["message"], "Method not found");
+}
