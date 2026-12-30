@@ -94,6 +94,13 @@ pub trait Evaluator: Send + Sync {
     /// experiment runner converts this into a failing row.
     async fn evaluate(&self, inputs: EvaluationInputs<'_>) -> Result<EvaluationOutput, EvalsError>;
 
+    /// The instance-level name used as the evaluator tag in report rows
+    /// (Python `get_name()` parity). `None` means the evaluator type
+    /// name is used as the tag.
+    fn name(&self) -> Option<&str> {
+        None
+    }
+
     /// Serialize this evaluator's non-default constructor kwargs into
     /// the flat wire form `{ "evaluator_type": ..., ...kwargs }`.
     fn to_wire(&self) -> Value {

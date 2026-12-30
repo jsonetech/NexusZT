@@ -34,4 +34,9 @@ pub enum EvalsError {
     /// JSON (de)serialization failed.
     #[error("json error: {0}")]
     Json(#[from] serde_json::Error),
+
+    /// The model provider throttled the judge or task request. The runner
+    /// retries throttling errors with exponential backoff (see `RetryPolicy`).
+    #[error("throttling error: {0}")]
+    Throttling(String),
 }

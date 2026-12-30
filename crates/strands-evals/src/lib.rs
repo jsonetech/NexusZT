@@ -20,10 +20,11 @@
 //! # Scope
 //!
 //! Core types, the `experiment.json` wire format, an async [`Evaluator`]
-//! trait, the deterministic [`Equals`] / [`Contains`] evaluators, and the
+//! trait, the deterministic [`Equals`] / [`Contains`] evaluators, the
 //! LLM-based judge evaluators ([`OutputEvaluator`], [`HelpfulnessEvaluator`])
-//! behind the model-SDK-free [`Judge`] seam. The experiment runner, the CLI,
-//! and the attestation layer are layered on top in later phases.
+//! behind the model-SDK-free [`Judge`] seam, and the [`Runner`] experiment
+//! runner with bounded concurrency, error isolation, and throttling retry.
+//! The CLI and the attestation layer are layered on top in later phases.
 
 #![forbid(unsafe_code)]
 
@@ -35,6 +36,7 @@ pub mod experiment;
 pub mod judge;
 pub mod prompt;
 pub mod report;
+pub mod runner;
 pub mod trace;
 
 pub use case::{Case, EnvironmentState, Interaction};
@@ -52,6 +54,9 @@ pub use prompt::{
 pub use report::{
     all_could_not_evaluate, mean_scorable, EvaluationOutput, EvaluationReport, COULD_NOT_EVALUATE,
     NOT_APPLICABLE,
+};
+pub use runner::{
+    is_retryable, resolve_evaluator, RetryPolicy, Runner, RunnerOptions, Task, TaskOutcome,
 };
 pub use trace::{
     AgentInvocationSpan, ContentType, InferenceSpan, Message, MessagePart, Role, Session, SpanInfo,

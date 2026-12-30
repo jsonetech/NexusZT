@@ -173,3 +173,49 @@ pub struct EvaluationReport {
     #[serde(default)]
     pub case_summaries: Vec<Option<serde_json::Value>>,
 }
+
+/// Whether a batch of evaluator outputs is applicable (carries a real
+/// judgment). Mirrors the Python `EvaluationReport.is_applicable`:
+///
+/// - A batch where every row `could_not_evaluate` is NOT applicable: the
+///   evaluator never ran, so the 0.0 score is a placeholder, not a
+///   judgment, and it stays out of the mean (its `test_pass` remains
+///   `false`, so pass/fail gates still count it as not passed).
+/// - An empty batch IS applicable: the evaluator returned nothing, which
+///   means it failed to judge; the default aggregator scores it
+///   `test_pass = false`.
+/// - Otherwise the batch is applicable unless EVERY row is both
+///   `not_applicable` AND `test_pass` (declining to judge passes). One
+///   judged row, or one failing not-applicable row, makes the case count.
+#[must_use]
+pub fn is_applicable(outputs: &[EvaluationOutput]) -> bool {
+    if all_could_not_evaluate(outputs) {
+        return false;
+    }
+    if outputs.is_empty() {
+        return true;
+    }
+    outputs
+        .iter()
+        .any(|o| !o.is_not_applicable() || !o.test_pass)
+}
+
+/// The overall score across case rows: the mean of the applicable
+/// scores (see [`is_applicable`]), or 0.0 when there are none.
+///
+/// `scores` and `detailed_results` are aligned by row index. A score
+/// whose index has no matching `detailed_results` entry is always
+/// counted; otherwise the matching detailed results decide applicability.
+#[must_use]
+pub fn calculate_overall_score(scores: &[f64], detailed_results: &[Vec<EvaluationOutput>]) -> f64 {
+    let applicable: Vec<f64> = scores
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i >= detailed_results.len() || is_applicable(&detailed_results[*i]))
+        .map(|(_, s)| *s)
+        .collect();
+    if applicable.is_empty() {
+        return 0.0;
+    }
+    applicable.iter().sum::<f64>() / applicable.len() as f64
+}
