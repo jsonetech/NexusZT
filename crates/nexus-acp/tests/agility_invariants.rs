@@ -80,6 +80,71 @@ fn policies_are_data() {
 }
 
 #[test]
+fn trusted_algorithm_is_required_for_accept() {
+    // A checkpoint signed with Ed25519 is accepted only when Ed25519 is in
+    // the policy's trusted set; dropping it must flip the verdict to Reject.
+    let signing = ed25519_dalek::SigningKey::from_bytes(&[9u8; 32]);
+    let verifying = signing.verifying_key();
+    let mut key_id = [0u8; 32];
+    key_id.copy_from_slice(&Sha256::digest(verifying.to_bytes()));
+
+    let unsigned = CheckpointV2 {
+        tree_size: 7,
+        root: [0x42; 32],
+        signatures: Vec::new(),
+    };
+    let message = unsigned.signing_message();
+    let signature = signing.sign(&message);
+    let signed = CheckpointV2 {
+        signatures: vec![SignatureSlot {
+            alg: AlgorithmId::Ed25519.code(),
+            key_id,
+            signed_at: 1_767_225_600,
+            bytes: signature.to_bytes().to_vec(),
+        }],
+        ..unsigned
+    };
+
+    let ed_policy = VerifyPolicy {
+        version: 1,
+        trusted_algs: vec![AlgorithmId::Ed25519],
+        min_signatures: 1,
+    };
+    assert_eq!(
+        verify_with_mode(&signed, &ed_policy, VerifyMode::Enforce).decision,
+        VerifyDecision::Accept
+    );
+
+    let ml_only_policy = VerifyPolicy {
+        version: 1,
+        trusted_algs: vec![AlgorithmId::MlDsa65],
+        min_signatures: 1,
+    };
+    assert_eq!(
+        verify_with_mode(&signed, &ml_only_policy, VerifyMode::Enforce).decision,
+        VerifyDecision::Reject
+    );
+}
+
+#[test]
+fn min_signatures_is_enforced() {
+    let policy = VerifyPolicy {
+        version: 1,
+        trusted_algs: vec![AlgorithmId::Ed25519, AlgorithmId::MlDsa65],
+        min_signatures: 2,
+    };
+    let signed = CheckpointV2 {
+        tree_size: 1,
+        root: [0x00; 32],
+        signatures: vec![slot(AlgorithmId::Ed25519)], // only 1 of 2 required
+    };
+    assert_eq!(
+        verify_with_mode(&signed, &policy, VerifyMode::Enforce).decision,
+        VerifyDecision::Reject
+    );
+}
+
+#[test]
 fn the_anchor_is_the_time_bridge_not_the_clock() {
     // The signature binds the checkpoint; the policy only decides. A policy
     // verdict alone therefore never proves a checkpoint - the signature check
@@ -132,4 +197,72 @@ fn the_anchor_is_the_time_bridge_not_the_clock() {
     assert!(verifying
         .verify(&rewritten.signing_message(), &signature)
         .is_err());
+}
+
+/// The RustCrypto ASN.1 stack must stay on a single `der` generation:
+/// `cms = "0.2"` is built on `der 0.7` / `spki 0.7` / `x509-cert 0.2`.
+/// Mixing `der 0.8` next to `cms 0.2` makes the CMS `ContentInfo` type
+/// mismatch (two der generations in one signature path). This test guards the
+/// workspace manifest against such a mix by reading `Cargo.toml` directly.
+/// Extracts a pinned crate version from a workspace dependency line, handling
+/// both `crate = "1.2"` and `crate = { version = "1.2", features = [...] }`.
+fn pinned_version(manifest: &str, key: &str) -> Option<String> {
+    let prefix = format!("{key} =");
+    for line in manifest.lines() {
+        let trimmed = line.trim_start();
+        if !trimmed.starts_with(&prefix) {
+            continue;
+        }
+        let rest = trimmed[prefix.len()..].trim();
+        // Inline table form: `crate = { version = "1.2", features = [...] }`
+        if let Some(ver) = extract_inline_version(rest) {
+            return Some(ver);
+        }
+        // Simple string form: `crate = "1.2"`
+        if let Some(ver) = rest.strip_prefix('"').and_then(|v| v.strip_suffix('"')) {
+            return Some(ver.to_string());
+        }
+        return None;
+    }
+    None
+}
+
+/// Extracts `version = "..."` from an inline table remainder like
+/// `{ version = "0.7", features = ["derive"] }`.
+fn extract_inline_version(rest: &str) -> Option<String> {
+    let start = rest.find("version = \"")?;
+    let after = &rest[start + "version = \"".len()..];
+    let end = after.find('"')?;
+    Some(after[..end].to_string())
+}
+
+#[test]
+fn rustcrypto_asn1_generations_do_not_mix() {
+    let manifest_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
+    let manifest = std::fs::read_to_string(&manifest_path)
+        .unwrap_or_else(|_| panic!("cannot read workspace manifest at {manifest_path:?}"));
+
+    // `cms` pins the RustCrypto generation; its value must be 0.2.
+    let cms_version =
+        pinned_version(&manifest, "cms").expect("cms must be pinned in workspace.dependencies");
+    assert_eq!(
+        cms_version, "0.2",
+        "cms must stay on 0.2 (der 0.7 generation); changing it risks a der mismatch"
+    );
+
+    // `der`, `spki`, `x509-cert` must all be on the 0.7 / 0.7 / 0.2 line.
+    for (key, expected) in [("der", "0.7"), ("spki", "0.7"), ("x509-cert", "0.2")] {
+        let found = pinned_version(&manifest, key).unwrap_or_else(|| format!("<{key}: missing>"));
+        assert_eq!(
+            found, expected,
+            "{key} must be {expected} to match the cms 0.2 / der 0.7 generation"
+        );
+    }
+
+    // No `der = "0.8"` anywhere in the manifest: two der generations in one
+    // signature path break CMS types.
+    assert!(
+        !manifest.lines().any(|l| l.contains("der = \"0.8\"")),
+        "der 0.8 must not appear alongside cms 0.2 (der generation mix)"
+    );
 }
