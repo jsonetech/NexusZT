@@ -1,0 +1,15 @@
+[package]
+name = "nexus-eval-factory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Persisted idempotent E1/E2 evolution state machine with hard budget caps and human-approval gating."
+
+[dependencies]
+nexus-eval-core = { path = "../nexus-eval-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
