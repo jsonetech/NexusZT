@@ -1,0 +1,18 @@
+# Example production AnchorConfig snippet with deterministic 2-TSA failover.
+# Merge the `[acp.anchor]` table into your deployment `nexus-zt.toml` and set
+# the environment variables below to your commercial SLA RFC 3161 endpoints.
+#
+# Fail-closed behavior:
+# - Providers are tried strictly in order.
+# - `require_anchor = true` ensures the gateway never silently degrades to an
+#   unsigned local clock if both TSAs are unreachable or fail verification.
+
+[acp.anchor]
+enabled = true
+providers = [
+  "${NEXUS_ZT_TSA_PRIMARY_URL:-https://tsa-primary.example.com/tsr}",
+  "${NEXUS_ZT_TSA_SECONDARY_URL:-https://tsa-secondary.example.com/tsr}",
+]
+roots_file = "${NEXUS_ZT_TSA_ROOTS_FILE:-/etc/nexus-zt/tsa-roots.pem}"
+timeout_secs = 5
+require_anchor = true
