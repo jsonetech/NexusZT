@@ -123,7 +123,9 @@ impl Registry {
     pub fn register(&mut self, tool: Arc<dyn CoreTool>) -> AgentResult<()> {
         let name = tool.name().to_string();
         if self.tools.contains_key(&name) {
-            return Err(AgentError::Internal(format!("duplicate tool registration: {name}")));
+            return Err(AgentError::Internal(format!(
+                "duplicate tool registration: {name}"
+            )));
         }
         self.tools.insert(name, tool);
         Ok(())
@@ -146,6 +148,80 @@ impl Registry {
     /// prompts).
     pub fn all_schemas(&self) -> Vec<serde_json::Value> {
         self.tools.values().map(|t| t.argument_schema()).collect()
+    }
+}
+
+/// Fail-closed adapter connecting [`Registry`] and [`nx_perm::ModeEvaluator`]
+/// to [`nx_agent_core::ToolExecutor`].
+///
+/// Every tool call is evaluated against `nx_perm` before the tool is built or
+/// executed. Both `Action::Deny` and `Action::Ask` fail closed by returning
+/// [`AgentError::InterceptDenied`].
+pub struct PermGatedToolExecutor {
+    registry: Arc<Registry>,
+    evaluator: Arc<nx_perm::ModeEvaluator>,
+    subject_prefix: String,
+}
+
+impl PermGatedToolExecutor {
+    pub fn new(registry: Arc<Registry>, evaluator: Arc<nx_perm::ModeEvaluator>) -> Self {
+        Self {
+            registry,
+            evaluator,
+            subject_prefix: "tool:".to_string(),
+        }
+    }
+
+    pub fn with_subject_prefix(mut self, prefix: impl Into<String>) -> Self {
+        self.subject_prefix = prefix.into();
+        self
+    }
+
+    fn build_context(args: &serde_json::Value) -> BTreeMap<String, String> {
+        let mut ctx = BTreeMap::new();
+        if let Some(obj) = args.as_object() {
+            for (k, v) in obj {
+                let s = match v {
+                    serde_json::Value::String(s) => s.clone(),
+                    other => other.to_string(),
+                };
+                ctx.insert(k.clone(), s);
+            }
+        }
+        ctx
+    }
+}
+
+#[async_trait::async_trait]
+impl nx_agent_core::ToolExecutor for PermGatedToolExecutor {
+    async fn execute(
+        &self,
+        call: &nx_agent_core::ToolCall,
+    ) -> AgentResult<nx_agent_core::ToolResult> {
+        let subject = format!("{}{}", self.subject_prefix, call.name);
+        let ctx = Self::build_context(&call.arguments);
+        let decision = self
+            .evaluator
+            .evaluate(&subject, nx_perm::Action::Allow, &ctx);
+
+        if decision.action != nx_perm::Action::Allow {
+            return Err(AgentError::InterceptDenied(format!(
+                "{subject}: {:?} ({})",
+                decision.action, decision.reason
+            )));
+        }
+
+        let tool = self.registry.get(&call.name)?;
+        let instance = tool.build(call.arguments.clone()).await?;
+        let out = instance.execute().await?;
+        Ok(nx_agent_core::ToolResult {
+            call_id: call.id.clone(),
+            ok: out.ok,
+            output: out
+                .structured
+                .or_else(|| out.output.map(serde_json::Value::String)),
+            error: out.error,
+        })
     }
 }
 
@@ -213,9 +289,9 @@ impl ExecutableTool for ReadInstance {
         let offset = self.offset;
         let limit = self.limit;
         Box::pin(async move {
-            let content = tokio::fs::read_to_string(&path).await.map_err(|e| {
-                AgentError::StoreFailure(format!("read {}: {e}", path.display()))
-            })?;
+            let content = tokio::fs::read_to_string(&path)
+                .await
+                .map_err(|e| AgentError::StoreFailure(format!("read {}: {e}", path.display())))?;
 
             let lines: Vec<&str> = content.lines().collect();
             let start = offset.saturating_sub(1);
@@ -279,10 +355,9 @@ impl CoreTool for WriteTool {
             }
         };
 
-        Box::pin(async move {
-            Ok(Box::new(WriteInstance { path, content })
-                as Box<dyn ExecutableTool>)
-        })
+        Box::pin(
+            async move { Ok(Box::new(WriteInstance { path, content }) as Box<dyn ExecutableTool>) },
+        )
     }
 }
 
@@ -298,9 +373,9 @@ impl ExecutableTool for WriteInstance {
         let content = self.content.clone();
         Box::pin(async move {
             if let Some(parent) = path.parent() {
-                tokio::fs::create_dir_all(parent)
-                    .await
-                    .map_err(|e| AgentError::StoreFailure(format!("create_dir_all {}: {e}", parent.display())))?;
+                tokio::fs::create_dir_all(parent).await.map_err(|e| {
+                    AgentError::StoreFailure(format!("create_dir_all {}: {e}", parent.display()))
+                })?;
             }
 
             tokio::fs::write(&path, &content)
@@ -508,7 +583,9 @@ impl CoreTool for EditTool {
             Some(s) => s.to_string(),
             None => {
                 return Box::pin(async move {
-                    Err(AgentError::InvalidPrompt("Edit requires 'old_string'".into()))
+                    Err(AgentError::InvalidPrompt(
+                        "Edit requires 'old_string'".into(),
+                    ))
                 })
             }
         };
@@ -516,7 +593,9 @@ impl CoreTool for EditTool {
             Some(s) => s.to_string(),
             None => {
                 return Box::pin(async move {
-                    Err(AgentError::InvalidPrompt("Edit requires 'new_string'".into()))
+                    Err(AgentError::InvalidPrompt(
+                        "Edit requires 'new_string'".into(),
+                    ))
                 })
             }
         };
@@ -544,9 +623,9 @@ impl ExecutableTool for EditInstance {
         let old_string = self.old_string.clone();
         let new_string = self.new_string.clone();
         Box::pin(async move {
-            let content = tokio::fs::read_to_string(&path).await.map_err(|e| {
-                AgentError::StoreFailure(format!("read {}: {e}", path.display()))
-            })?;
+            let content = tokio::fs::read_to_string(&path)
+                .await
+                .map_err(|e| AgentError::StoreFailure(format!("read {}: {e}", path.display())))?;
 
             let count = content.matches(&old_string).count();
             if count == 0 {
@@ -567,7 +646,10 @@ impl ExecutableTool for EditInstance {
                 .await
                 .map_err(|e| AgentError::StoreFailure(format!("write {}: {e}", path.display())))?;
 
-            Ok(ToolResult::ok(format!("edited {} ({count} replacement)", path.display())))
+            Ok(ToolResult::ok(format!(
+                "edited {} ({count} replacement)",
+                path.display()
+            )))
         })
     }
 }
@@ -609,9 +691,7 @@ impl CoreTool for LSTool {
             }
         };
 
-        Box::pin(async move {
-            Ok(Box::new(LSInstance { path }) as Box<dyn ExecutableTool>)
-        })
+        Box::pin(async move { Ok(Box::new(LSInstance { path }) as Box<dyn ExecutableTool>) })
     }
 }
 
@@ -692,10 +772,16 @@ fn match_files(root: &Path, pattern: &str) -> Vec<String> {
     let mut stack = vec![root.to_path_buf()];
 
     while let Some(dir) = stack.pop() {
-        let Ok(readdir) = std::fs::read_dir(&dir) else { continue };
+        let Ok(readdir) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         for entry in readdir.flatten() {
             let p = entry.path();
-            let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+            let name = p
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
             if match_name(&name, pattern) {
                 matches.push(p.to_string_lossy().to_string());
             }
@@ -748,10 +834,9 @@ impl CoreTool for GlobTool {
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("."));
 
-        Box::pin(async move {
-            Ok(Box::new(GlobInstance { pattern, path })
-                as Box<dyn ExecutableTool>)
-        })
+        Box::pin(
+            async move { Ok(Box::new(GlobInstance { pattern, path }) as Box<dyn ExecutableTool>) },
+        )
     }
 }
 
@@ -815,10 +900,9 @@ impl CoreTool for GrepTool {
             }
         };
 
-        Box::pin(async move {
-            Ok(Box::new(GrepInstance { pattern, path })
-                as Box<dyn ExecutableTool>)
-        })
+        Box::pin(
+            async move { Ok(Box::new(GrepInstance { pattern, path }) as Box<dyn ExecutableTool>) },
+        )
     }
 }
 
@@ -916,10 +1000,7 @@ mod tests {
             _env: &'a BTreeMap<String, String>,
         ) -> Pin<Box<dyn Future<Output = AgentResult<ShellOutput>> + Send + 'a>> {
             let outputs = self.outputs.lock().unwrap();
-            let idx = outputs
-                .iter()
-                .position(|(c, _)| c == command)
-                .unwrap_or(0);
+            let idx = outputs.iter().position(|(c, _)| c == command).unwrap_or(0);
             let output = outputs[idx].1.clone();
             drop(outputs);
             Box::pin(async move { Ok(output) })

@@ -7,13 +7,15 @@ license = "Apache-2.0"
 
 [dependencies]
 # Workspace dependencies (already resolved in Cargo.lock — cargo --offline safe)
+async-trait = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 
-# nx-agent-core is a workspace member
+# Internal workspace crates
 nx-agent-core = { path = "../nx-agent-core" }
+nx-perm = { path = "../nx-perm" }
 
 # std-only crate (apart from tokio): no FFI, no unsafe_code.
 # `forbid(unsafe_code)` enforced via lib.rs attribute.
