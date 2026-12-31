@@ -25,7 +25,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use nexus_artex_store::{ArtexFinding, ArtexFindingTraffic, FindingStore};
+use nexus_artex_store::{ArtexFinding, ArtexFindingTraffic};
 use nexus_artex_traffic::TrafficStore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -223,6 +223,146 @@ impl FindingAnchor for NoopFindingAnchor {
     }
 }
 
+/// Real [`FindingAnchor`] backed by [`nexus_acp::spi::Anchor`] and validated
+/// with `nx-receipt-format` control-char rejection plus RFC 9162 Merkle roots.
+///
+/// Fail-closed:
+/// - Rejects control characters in `boundary_id` (mitigates ACGS-class evasion).
+/// - Rejects mismatched checkpoints returned by the underlying anchor provider.
+/// - Rejects unknown, empty, tampered, or `noop-finding-anchor` refs in
+///   [`Self::verify_anchor`].
+pub struct SpiFindingAnchor {
+    anchor: Arc<dyn nexus_acp::spi::Anchor>,
+    state: Mutex<SpiAnchorState>,
+}
+
+#[derive(Default)]
+struct SpiAnchorState {
+    leaves: Vec<[u8; 32]>,
+    receipts: BTreeMap<String, nexus_acp::spi::AnchorReceipt>,
+}
+
+impl SpiFindingAnchor {
+    pub fn new(anchor: Arc<dyn nexus_acp::spi::Anchor>) -> Self {
+        Self {
+            anchor,
+            state: Mutex::new(SpiAnchorState::default()),
+        }
+    }
+
+    /// Number of anchored leaves recorded by this adapter.
+    pub fn tree_size(&self) -> u64 {
+        self.state.lock().unwrap().leaves.len() as u64
+    }
+
+    /// Build a canonical, control-character-validated receipt payload for a finding
+    /// using `nx_receipt_format` schema metadata and `nexus_acp::receipt::canonical_strict`.
+    pub fn build_receipt_payload(
+        finding: &FindingRecord,
+        boundary_id: &str,
+    ) -> FindingResult<Vec<u8>> {
+        nx_receipt_format::canonical::reject_control_chars("boundary_id", boundary_id)
+            .map_err(|e| FindingError::InvalidFinding(e.to_string()))?;
+        nx_receipt_format::canonical::reject_control_chars("title", &finding.title)
+            .map_err(|e| FindingError::InvalidFinding(e.to_string()))?;
+
+        let value = serde_json::json!({
+            "v": nx_receipt_format::ReceiptVersion::V1_2,
+            "kind": nx_receipt_format::ReceiptKind::Observation,
+            "boundaryId": boundary_id,
+            "findingId": finding.id.to_string(),
+            "taskId": finding.task_id.to_string(),
+            "severity": finding.severity.to_string(),
+            "status": finding.status.to_string(),
+            "title": finding.title,
+        });
+        nexus_acp::receipt::canonical_strict(&value)
+            .map_err(|e| FindingError::InvalidFinding(e.to_string()))
+    }
+}
+
+impl FindingAnchor for SpiFindingAnchor {
+    fn anchor_receipt<'a>(
+        &'a self,
+        boundary_id: &'a str,
+        hash: &'a [u8],
+    ) -> Pin<Box<dyn Future<Output = FindingResult<String>> + Send + 'a>> {
+        let boundary_id = boundary_id.to_owned();
+        let hash = hash.to_vec();
+        Box::pin(async move {
+            nx_receipt_format::canonical::reject_control_chars("boundary_id", &boundary_id)
+                .map_err(|e| FindingError::InvalidFinding(e.to_string()))?;
+
+            let mut leaf_input = Vec::with_capacity(boundary_id.len() + 1 + hash.len());
+            leaf_input.extend_from_slice(boundary_id.as_bytes());
+            leaf_input.push(0x00);
+            leaf_input.extend_from_slice(&hash);
+            let leaf = nexus_acp::merkle::leaf_hash_bytes(&leaf_input);
+
+            let (checkpoint, next_leaves) = {
+                let state = self.state.lock().unwrap();
+                let mut leaves = state.leaves.clone();
+                leaves.push(leaf);
+                let root = nexus_acp::merkle::merkle_root(&leaves);
+                (
+                    nexus_acp::spi::Checkpoint {
+                        tree_size: leaves.len() as u64,
+                        root,
+                    },
+                    leaves,
+                )
+            };
+
+            let receipt = self
+                .anchor
+                .publish(&checkpoint)
+                .map_err(|e| FindingError::AnchorFailure(e.to_string()))?;
+
+            if receipt.checkpoint != checkpoint {
+                return Err(FindingError::AnchorFailure(
+                    "anchor returned mismatched checkpoint".to_string(),
+                ));
+            }
+
+            let root_hex = nexus_acp::receipt::sha256_hex(&receipt.checkpoint.root);
+            let token_hex = nexus_acp::receipt::sha256_hex(&receipt.token);
+            let anchor_ref = format!(
+                "acp-anchor:{}:{}:{}",
+                receipt.checkpoint.tree_size,
+                &root_hex[..16],
+                &token_hex[..16]
+            );
+
+            let mut state = self.state.lock().unwrap();
+            state.leaves = next_leaves;
+            state.receipts.insert(anchor_ref.clone(), receipt);
+            Ok(anchor_ref)
+        })
+    }
+
+    fn verify_anchor<'a>(
+        &'a self,
+        anchor_ref: &'a str,
+    ) -> Pin<Box<dyn Future<Output = FindingResult<bool>> + Send + 'a>> {
+        let anchor_ref = anchor_ref.to_owned();
+        Box::pin(async move {
+            let state = self.state.lock().unwrap();
+            let Some(receipt) = state.receipts.get(&anchor_ref) else {
+                return Ok(false);
+            };
+            let root_hex = nexus_acp::receipt::sha256_hex(&receipt.checkpoint.root);
+            let token_hex = nexus_acp::receipt::sha256_hex(&receipt.token);
+            let expected = format!(
+                "acp-anchor:{}:{}:{}",
+                receipt.checkpoint.tree_size,
+                &root_hex[..16],
+                &token_hex[..16]
+            );
+            Ok(anchor_ref == expected)
+        })
+    }
+}
+
 // ===========================================================================
 // Finding receipt (links finding → Merkle log)
 // ===========================================================================
@@ -379,7 +519,10 @@ impl FindingManager {
         self.finding_store.create_finding(&artex_finding).await?;
 
         // Store locally.
-        self.findings.lock().unwrap().insert(finding.id, finding.clone());
+        self.findings
+            .lock()
+            .unwrap()
+            .insert(finding.id, finding.clone());
 
         debug!(
             task_id = ?task_id,
@@ -393,11 +536,7 @@ impl FindingManager {
 
     /// Bind a traffic exchange to a finding as evidence.
     #[instrument(skip(self), fields(finding_id, exchange_id))]
-    pub async fn bind_for_task(
-        &self,
-        finding_id: Uuid,
-        exchange_id: Uuid,
-    ) -> FindingResult<Uuid> {
+    pub async fn bind_for_task(&self, finding_id: Uuid, exchange_id: Uuid) -> FindingResult<Uuid> {
         // Verify the exchange exists.
         let exchange = self
             .traffic_store
@@ -406,9 +545,10 @@ impl FindingManager {
             .ok_or_else(|| FindingError::NotFound(format!("exchange {exchange_id}")))?;
 
         // Verify the finding exists and owns the same task as the exchange (I6).
-        let finding = self.get_finding(finding_id).await?.ok_or_else(|| {
-            FindingError::NotFound(format!("finding {finding_id}"))
-        })?;
+        let finding = self
+            .get_finding(finding_id)
+            .await?
+            .ok_or_else(|| FindingError::NotFound(format!("finding {finding_id}")))?;
         if exchange.task_id != finding.task_id {
             return Err(FindingError::InvalidFinding(format!(
                 "cross-task traffic binding rejected: finding {finding_id} belongs to task {} but exchange {exchange_id} belongs to task {}",
@@ -463,7 +603,11 @@ impl FindingManager {
 
     /// Check if traffic exists globally.
     pub async fn traffic_exists(&self, exchange_id: Uuid) -> FindingResult<bool> {
-        Ok(self.traffic_store.get_exchange(exchange_id).await?.is_some())
+        Ok(self
+            .traffic_store
+            .get_exchange(exchange_id)
+            .await?
+            .is_some())
     }
 
     /// Anchor a finding as a receipt in the Merkle log.
@@ -473,9 +617,10 @@ impl FindingManager {
         finding_id: Uuid,
         boundary_id: &str,
     ) -> FindingResult<String> {
-        let finding = self.get_finding(finding_id).await?.ok_or_else(|| {
-            FindingError::NotFound(format!("finding {finding_id}"))
-        })?;
+        let finding = self
+            .get_finding(finding_id)
+            .await?
+            .ok_or_else(|| FindingError::NotFound(format!("finding {finding_id}")))?;
 
         // Check if already anchored.
         if finding.receipt_id.is_some() {
@@ -498,24 +643,32 @@ impl FindingManager {
         // Update the receipt.
         let mut receipt = receipt;
         receipt.anchor_ref = Some(anchor_ref.clone());
-        self.receipts.lock().unwrap().insert(receipt.id, receipt.clone());
+        self.receipts
+            .lock()
+            .unwrap()
+            .insert(receipt.id, receipt.clone());
 
         // Update the finding to reference the receipt.
         let mut finding = finding;
         finding.receipt_id = Some(receipt.id);
         finding.status = FindingStatus::Open; // finding remains open, now anchored
         let finding_clone = finding.clone();
-        self.finding_store.update_finding(&ArtexFinding {
-            id: finding_clone.id,
-            task_id: finding_clone.task_id,
-            title: finding_clone.title.clone(),
-            severity: finding_clone.severity.to_string(),
-            status: finding_clone.status.to_string(),
-            receipt_id: Some(receipt.id),
-        }).await?;
+        self.finding_store
+            .update_finding(&ArtexFinding {
+                id: finding_clone.id,
+                task_id: finding_clone.task_id,
+                title: finding_clone.title.clone(),
+                severity: finding_clone.severity.to_string(),
+                status: finding_clone.status.to_string(),
+                receipt_id: Some(receipt.id),
+            })
+            .await?;
 
         // Update local finding.
-        self.findings.lock().unwrap().insert(finding_clone.id, finding_clone);
+        self.findings
+            .lock()
+            .unwrap()
+            .insert(finding_clone.id, finding_clone);
 
         debug!(
             finding_id = ?finding_id,
@@ -533,10 +686,7 @@ impl FindingManager {
     }
 
     /// List findings for a task.
-    pub async fn list_findings_for_task(
-        &self,
-        task_id: Uuid,
-    ) -> FindingResult<Vec<FindingRecord>> {
+    pub async fn list_findings_for_task(&self, task_id: Uuid) -> FindingResult<Vec<FindingRecord>> {
         Ok(self
             .findings
             .lock()
@@ -548,13 +698,11 @@ impl FindingManager {
     }
 
     /// Verify a finding's anchor (chain integrity).
-    pub async fn verify_finding_anchor(
-        &self,
-        finding_id: Uuid,
-    ) -> FindingResult<bool> {
-        let finding = self.get_finding(finding_id).await?.ok_or_else(|| {
-            FindingError::NotFound(format!("finding {finding_id}"))
-        })?;
+    pub async fn verify_finding_anchor(&self, finding_id: Uuid) -> FindingResult<bool> {
+        let finding = self
+            .get_finding(finding_id)
+            .await?
+            .ok_or_else(|| FindingError::NotFound(format!("finding {finding_id}")))?;
 
         let receipt_id = finding.receipt_id.ok_or_else(|| {
             FindingError::InvalidFinding(format!("finding {finding_id} has no receipt"))
@@ -591,9 +739,10 @@ impl FindingManager {
         &self,
         finding_id: Uuid,
     ) -> FindingResult<Option<FindingReceipt>> {
-        let finding = self.get_finding(finding_id).await?.ok_or_else(|| {
-            FindingError::NotFound(format!("finding {finding_id}"))
-        })?;
+        let finding = self
+            .get_finding(finding_id)
+            .await?
+            .ok_or_else(|| FindingError::NotFound(format!("finding {finding_id}")))?;
         match finding.receipt_id {
             Some(receipt_id) => Ok(self.receipts.lock().unwrap().get(&receipt_id).cloned()),
             None => Ok(None),
@@ -671,11 +820,10 @@ mod tests {
         fn get_finding<'a>(
             &'a self,
             id: Uuid,
-        ) -> Pin<Box<dyn Future<Output = FindingResult<Option<ArtexFinding>>> + Send + 'a>> {
+        ) -> Pin<Box<dyn Future<Output = FindingResult<Option<ArtexFinding>>> + Send + 'a>>
+        {
             let findings = self.findings.lock().unwrap().clone();
-            Box::pin(async move {
-                Ok(findings.get(&id).cloned())
-            })
+            Box::pin(async move { Ok(findings.get(&id).cloned()) })
         }
 
         fn list_findings_for_task<'a>(
@@ -718,7 +866,8 @@ mod tests {
         fn list_traffic_for_finding<'a>(
             &'a self,
             finding_id: Uuid,
-        ) -> Pin<Box<dyn Future<Output = FindingResult<Vec<ArtexFindingTraffic>>> + Send + 'a>> {
+        ) -> Pin<Box<dyn Future<Output = FindingResult<Vec<ArtexFindingTraffic>>> + Send + 'a>>
+        {
             let traffic_bindings = self.traffic_bindings.lock().unwrap().clone();
             Box::pin(async move {
                 Ok(traffic_bindings
@@ -732,8 +881,7 @@ mod tests {
 
     #[tokio::test]
     async fn record_and_get_finding() {
-        let finding_store: Arc<dyn FindingStorePort> =
-            Arc::new(TestFindingStore::new());
+        let finding_store: Arc<dyn FindingStorePort> = Arc::new(TestFindingStore::new());
         let traffic_store: Arc<dyn TrafficStore> =
             Arc::new(nexus_artex_traffic::MemoryTrafficStore::new());
         let anchor: Arc<dyn FindingAnchor> = Arc::new(NoopFindingAnchor);
@@ -758,8 +906,7 @@ mod tests {
 
     #[tokio::test]
     async fn bind_traffic_to_finding() {
-        let finding_store: Arc<dyn FindingStorePort> =
-            Arc::new(TestFindingStore::new());
+        let finding_store: Arc<dyn FindingStorePort> = Arc::new(TestFindingStore::new());
         let traffic_store: Arc<dyn TrafficStore> =
             Arc::new(nexus_artex_traffic::MemoryTrafficStore::new());
         let anchor: Arc<dyn FindingAnchor> = Arc::new(NoopFindingAnchor);
@@ -791,13 +938,15 @@ mod tests {
         assert!(!binding_id.is_nil());
 
         // Verify traffic exists for task.
-        assert!(mgr.traffic_exists_for_task(task_id, exchange_id).await.unwrap());
+        assert!(mgr
+            .traffic_exists_for_task(task_id, exchange_id)
+            .await
+            .unwrap());
     }
 
     #[tokio::test]
     async fn anchor_finding_creates_receipt() {
-        let finding_store: Arc<dyn FindingStorePort> =
-            Arc::new(TestFindingStore::new());
+        let finding_store: Arc<dyn FindingStorePort> = Arc::new(TestFindingStore::new());
         let traffic_store: Arc<dyn TrafficStore> =
             Arc::new(nexus_artex_traffic::MemoryTrafficStore::new());
         let anchor: Arc<dyn FindingAnchor> = Arc::new(NoopFindingAnchor);
@@ -805,7 +954,12 @@ mod tests {
 
         let task_id = Uuid::new_v4();
         let finding_id = mgr
-            .record_finding(task_id, "test".into(), "desc".into(), FindingSeverity::Medium)
+            .record_finding(
+                task_id,
+                "test".into(),
+                "desc".into(),
+                FindingSeverity::Medium,
+            )
             .await
             .unwrap();
 
@@ -822,8 +976,7 @@ mod tests {
 
     #[tokio::test]
     async fn finding_not_found() {
-        let finding_store: Arc<dyn FindingStorePort> =
-            Arc::new(TestFindingStore::new());
+        let finding_store: Arc<dyn FindingStorePort> = Arc::new(TestFindingStore::new());
         let traffic_store: Arc<dyn TrafficStore> =
             Arc::new(nexus_artex_traffic::MemoryTrafficStore::new());
         let anchor: Arc<dyn FindingAnchor> = Arc::new(NoopFindingAnchor);
@@ -835,8 +988,7 @@ mod tests {
 
     #[tokio::test]
     async fn count_findings_for_task() {
-        let finding_store: Arc<dyn FindingStorePort> =
-            Arc::new(TestFindingStore::new());
+        let finding_store: Arc<dyn FindingStorePort> = Arc::new(TestFindingStore::new());
         let traffic_store: Arc<dyn TrafficStore> =
             Arc::new(nexus_artex_traffic::MemoryTrafficStore::new());
         let anchor: Arc<dyn FindingAnchor> = Arc::new(NoopFindingAnchor);

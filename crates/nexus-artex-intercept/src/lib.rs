@@ -96,7 +96,10 @@ impl InterceptRule {
     }
 
     pub fn matches(&self, subject: &str, context: &BTreeMap<String, String>) -> bool {
-        if !self.subject.is_empty() && self.subject != subject && !subject.starts_with(&self.subject) {
+        if !self.subject.is_empty()
+            && self.subject != subject
+            && !subject.starts_with(&self.subject)
+        {
             return false;
         }
         for (k, v) in &self.context {
@@ -114,18 +117,13 @@ impl InterceptRule {
 // ===========================================================================
 
 /// Decision on a pending ask.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PendingDecision {
+    #[default]
     Pending,
     Approved,
     Denied,
-}
-
-impl Default for PendingDecision {
-    fn default() -> Self {
-        Self::Pending
-    }
 }
 
 /// A pending ask awaiting human approval.
@@ -268,6 +266,122 @@ impl InterceptPolicy for DenyAllPolicy {
     }
 }
 
+/// Real [`InterceptPolicy`] backed by [`nexus_acp::spi::PolicySource`] — the
+/// pure ACP policy engine shared with `nexus-sentinel` (keeps the workspace
+/// acyclic without linking the Sentinel binary crate).
+///
+/// Fail-closed:
+/// - Returns `Deny` when the policy source snapshot is unavailable (`None`).
+/// - Rejects unknown or already-decided pending approval IDs.
+pub struct AcpPolicyAdapter {
+    policy_source: Arc<dyn nexus_acp::spi::PolicySource>,
+    counters: nexus_acp::spi::TurnCounterStore,
+    pending: Mutex<BTreeMap<Uuid, InterceptPending>>,
+}
+
+impl AcpPolicyAdapter {
+    pub fn new(policy_source: Arc<dyn nexus_acp::spi::PolicySource>) -> Self {
+        Self {
+            policy_source,
+            counters: nexus_acp::spi::TurnCounterStore::new(),
+            pending: Mutex::new(BTreeMap::new()),
+        }
+    }
+}
+
+impl InterceptPolicy for AcpPolicyAdapter {
+    fn evaluate<'a>(
+        &'a self,
+        subject: &'a str,
+        action: &'a str,
+        context: &'a BTreeMap<String, String>,
+    ) -> Pin<Box<dyn Future<Output = InterceptResult<InterceptAction>> + Send + 'a>> {
+        let subject = subject.to_owned();
+        let action = action.to_owned();
+        let context = context.clone();
+        Box::pin(async move {
+            let Some((policy, _hash)) = self.policy_source.snapshot() else {
+                return Ok(InterceptAction::Deny);
+            };
+
+            let kind = context
+                .get("kind")
+                .map(String::as_str)
+                .unwrap_or(action.as_str());
+            let is_execute = kind == "execute";
+            let counters = self.counters.increment("artex", &subject, 0, is_execute);
+
+            let mut locations = Vec::new();
+            if let Some(path) = context.get("path").or_else(|| context.get("location")) {
+                locations.push(serde_json::json!({ "path": path }));
+            }
+
+            let params = serde_json::json!({
+                "toolCall": {
+                    "kind": kind,
+                    "locations": locations,
+                },
+                "options": [
+                    { "optionId": "allow-once", "kind": "allow_once" },
+                    { "optionId": "reject-once", "kind": "reject_once" }
+                ]
+            });
+
+            let verdict = nexus_acp::policy::decide(&params, &counters, false, &policy);
+            Ok(match verdict.decision {
+                nexus_acp::policy::Decision::Allow => InterceptAction::Allow,
+                nexus_acp::policy::Decision::Ask => InterceptAction::Ask,
+                nexus_acp::policy::Decision::Deny | nexus_acp::policy::Decision::Cancelled => {
+                    InterceptAction::Deny
+                }
+            })
+        })
+    }
+
+    fn create_pending<'a>(
+        &'a self,
+        rule_id: Uuid,
+        call_id: String,
+        subject: String,
+        context: BTreeMap<String, String>,
+    ) -> Pin<Box<dyn Future<Output = InterceptResult<Uuid>> + Send + 'a>> {
+        Box::pin(async move {
+            let id = Uuid::new_v4();
+            let record = InterceptPending::new(id, rule_id, call_id, subject, context);
+            self.pending.lock().unwrap().insert(id, record);
+            Ok(id)
+        })
+    }
+
+    fn decide_pending<'a>(
+        &'a self,
+        pending_id: Uuid,
+        decision: PendingDecision,
+    ) -> Pin<Box<dyn Future<Output = InterceptResult<()>> + Send + 'a>> {
+        Box::pin(async move {
+            let mut pending = self.pending.lock().unwrap();
+            let record = pending
+                .get_mut(&pending_id)
+                .ok_or(InterceptError::PendingNotFound(pending_id))?;
+            if record.decision != PendingDecision::Pending {
+                return Err(InterceptError::InvalidRule(format!(
+                    "pending approval {pending_id} already decided"
+                )));
+            }
+            record.decision = decision;
+            record.decided_at = Some(now_seconds());
+            Ok(())
+        })
+    }
+
+    fn get_pending<'a>(
+        &'a self,
+        id: Uuid,
+    ) -> Pin<Box<dyn Future<Output = InterceptResult<Option<InterceptPending>>> + Send + 'a>> {
+        Box::pin(async move { Ok(self.pending.lock().unwrap().get(&id).cloned()) })
+    }
+}
+
 // ===========================================================================
 // Interceptor
 // ===========================================================================
@@ -322,48 +436,64 @@ impl Interceptor {
         action: &str,
         context: &BTreeMap<String, String>,
     ) -> InterceptResult<InterceptAction> {
-        let rules = self.rules.lock().unwrap();
+        let matched = {
+            let rules = self.rules.lock().unwrap();
 
-        // Stage 1: deny rules (deny-priority).
-        for rule in rules.values() {
-            if rule.action == InterceptAction::Deny && rule.matches(subject, context) {
-                debug!(
-                    subject,
-                    action,
-                    rule_id = ?rule.id,
-                    "intercept: deny rule matched"
-                );
-                return Ok(InterceptAction::Deny);
+            // Stage 1: deny rules (deny-priority).
+            let mut found = None;
+            for rule in rules.values() {
+                if rule.action == InterceptAction::Deny && rule.matches(subject, context) {
+                    debug!(
+                        subject,
+                        action,
+                        rule_id = ?rule.id,
+                        "intercept: deny rule matched"
+                    );
+                    found = Some(InterceptAction::Deny);
+                    break;
+                }
             }
+
+            // Stage 2: allow rules.
+            if found.is_none() {
+                for rule in rules.values() {
+                    if rule.action == InterceptAction::Allow && rule.matches(subject, context) {
+                        debug!(
+                            subject,
+                            action,
+                            rule_id = ?rule.id,
+                            "intercept: allow rule matched"
+                        );
+                        found = Some(InterceptAction::Allow);
+                        break;
+                    }
+                }
+            }
+
+            // Stage 3: ask rules.
+            if found.is_none() {
+                for rule in rules.values() {
+                    if rule.action == InterceptAction::Ask && rule.matches(subject, context) {
+                        debug!(
+                            subject,
+                            action,
+                            rule_id = ?rule.id,
+                            "intercept: ask rule matched"
+                        );
+                        found = Some(InterceptAction::Ask);
+                        break;
+                    }
+                }
+            }
+
+            found
+        };
+
+        if let Some(decision) = matched {
+            return Ok(decision);
         }
 
-        // Stage 2: allow rules.
-        for rule in rules.values() {
-            if rule.action == InterceptAction::Allow && rule.matches(subject, context) {
-                debug!(
-                    subject,
-                    action,
-                    rule_id = ?rule.id,
-                    "intercept: allow rule matched"
-                );
-                return Ok(InterceptAction::Allow);
-            }
-        }
-
-        // Stage 3: ask rules.
-        for rule in rules.values() {
-            if rule.action == InterceptAction::Ask && rule.matches(subject, context) {
-                debug!(
-                    subject,
-                    action,
-                    rule_id = ?rule.id,
-                    "intercept: ask rule matched"
-                );
-                return Ok(InterceptAction::Ask);
-            }
-        }
-
-        // Stage 4: delegate to policy (e.g. Sentinel).
+        // Stage 4: delegate to policy after the mutex guard is released.
         self.policy.evaluate(subject, action, context).await
     }
 
@@ -375,7 +505,9 @@ impl Interceptor {
         subject: String,
         context: BTreeMap<String, String>,
     ) -> InterceptResult<Uuid> {
-        self.policy.create_pending(rule_id, call_id, subject, context).await
+        self.policy
+            .create_pending(rule_id, call_id, subject, context)
+            .await
     }
 
     /// Decide a pending ask (approve/deny).
@@ -415,10 +547,7 @@ impl MemoryPendingStore {
 }
 
 impl MemoryPendingStore {
-    async fn create(
-        &self,
-        pending: InterceptPending,
-    ) -> InterceptResult<Uuid> {
+    async fn create(&self, pending: InterceptPending) -> InterceptResult<Uuid> {
         let id = pending.id;
         self.pendings.lock().unwrap().insert(id, pending);
         Ok(id)
@@ -428,11 +557,7 @@ impl MemoryPendingStore {
         Ok(self.pendings.lock().unwrap().get(&id).cloned())
     }
 
-    async fn decide(
-        &self,
-        id: Uuid,
-        decision: PendingDecision,
-    ) -> InterceptResult<()> {
+    async fn decide(&self, id: Uuid, decision: PendingDecision) -> InterceptResult<()> {
         let mut pendings = self.pendings.lock().unwrap();
         if let Some(p) = pendings.get_mut(&id) {
             p.decision = decision;
@@ -487,13 +612,7 @@ impl InterceptorWithStore {
         subject: String,
         context: BTreeMap<String, String>,
     ) -> InterceptResult<Uuid> {
-        let pending = InterceptPending::new(
-            Uuid::new_v4(),
-            rule_id,
-            call_id,
-            subject,
-            context,
-        );
+        let pending = InterceptPending::new(Uuid::new_v4(), rule_id, call_id, subject, context);
         let id = pending.id;
         self.pending.create(pending).await?;
         Ok(id)
@@ -514,6 +633,18 @@ impl InterceptorWithStore {
     pub fn rule_count(&self) -> usize {
         self.interceptor.rule_count()
     }
+}
+
+// ===========================================================================
+// Helpers
+// ===========================================================================
+
+/// Current time in seconds since Unix epoch.
+fn now_seconds() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 // ===========================================================================
@@ -541,7 +672,10 @@ mod tests {
             .unwrap();
 
         let ctx = BTreeMap::new();
-        let action = interceptor.intercept("tool:Bash", "run", &ctx).await.unwrap();
+        let action = interceptor
+            .intercept("tool:Bash", "run", &ctx)
+            .await
+            .unwrap();
         assert_eq!(action, InterceptAction::Deny);
     }
 
@@ -572,7 +706,10 @@ mod tests {
             .unwrap();
 
         let ctx = BTreeMap::new();
-        let action = interceptor.intercept("tool:Bash", "run", &ctx).await.unwrap();
+        let action = interceptor
+            .intercept("tool:Bash", "run", &ctx)
+            .await
+            .unwrap();
         assert_eq!(action, InterceptAction::Deny);
     }
 
@@ -593,7 +730,10 @@ mod tests {
             .unwrap();
 
         let ctx = BTreeMap::new();
-        let action = interceptor.intercept("tool:Read", "read", &ctx).await.unwrap();
+        let action = interceptor
+            .intercept("tool:Read", "read", &ctx)
+            .await
+            .unwrap();
         assert_eq!(action, InterceptAction::Allow);
     }
 
@@ -603,7 +743,10 @@ mod tests {
         let interceptor = InterceptorWithStore::new(policy);
 
         let ctx = BTreeMap::new();
-        let action = interceptor.intercept("tool:Bash", "run", &ctx).await.unwrap();
+        let action = interceptor
+            .intercept("tool:Bash", "run", &ctx)
+            .await
+            .unwrap();
         assert_eq!(action, InterceptAction::Deny);
     }
 
@@ -624,7 +767,10 @@ mod tests {
             .unwrap();
 
         let ctx = BTreeMap::new();
-        let action = interceptor.intercept("tool:Bash", "run", &ctx).await.unwrap();
+        let action = interceptor
+            .intercept("tool:Bash", "run", &ctx)
+            .await
+            .unwrap();
         assert_eq!(action, InterceptAction::Ask);
 
         let pending_id = interceptor
@@ -658,7 +804,10 @@ mod tests {
             .unwrap();
 
         let ctx = BTreeMap::new();
-        interceptor.intercept("tool:Bash", "run", &ctx).await.unwrap();
+        interceptor
+            .intercept("tool:Bash", "run", &ctx)
+            .await
+            .unwrap();
 
         let pending_id = interceptor
             .create_pending(
@@ -705,7 +854,10 @@ mod tests {
             .unwrap();
         assert_eq!(action_dev, InterceptAction::Deny);
 
-        let action_prod = interceptor.intercept("tool:Bash", "run", &ctx).await.unwrap();
+        let action_prod = interceptor
+            .intercept("tool:Bash", "run", &ctx)
+            .await
+            .unwrap();
         assert_eq!(action_prod, InterceptAction::Allow);
     }
 
@@ -727,24 +879,18 @@ mod tests {
 
         let ctx = BTreeMap::new();
         assert!(matches!(
-            interceptor.intercept("tool:Bash", "run", &ctx).await.unwrap(),
+            interceptor
+                .intercept("tool:Bash", "run", &ctx)
+                .await
+                .unwrap(),
             InterceptAction::Allow
         ));
         assert!(matches!(
-            interceptor.intercept("tool:Read", "read", &ctx).await.unwrap(),
+            interceptor
+                .intercept("tool:Read", "read", &ctx)
+                .await
+                .unwrap(),
             InterceptAction::Allow
         ));
     }
-}
-
-// ===========================================================================
-// Helpers
-// ===========================================================================
-
-/// Current time in seconds since Unix epoch.
-fn now_seconds() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
 }
