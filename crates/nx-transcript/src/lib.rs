@@ -295,15 +295,7 @@ impl Anchor for SpiTranscriptAnchor {
 // ===========================================================================
 
 /// Lowercase hex encode of a byte slice (manual, no `hex` crate dependency).
-fn hex_encode(bytes: &[u8]) -> String {
-    const CHARS: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for &b in bytes {
-        out.push(CHARS[(b >> 4) as usize] as char);
-        out.push(CHARS[(b & 0x0f) as usize] as char);
-    }
-    out
-}
+use nexus_acp::receipt::encode_hex as hex_encode;
 
 /// Compute the hash for a transcript entry: SHA-256(hash_prev || payload ||
 /// turn_id || timestamp).
