@@ -1,3 +1,8 @@
 #!/usr/bin/env sh
 set -eu
-echo 'VERIFY_PUBLIC_VECTORS task=csharp-format lang=csharp family=format'
+echo "Running Harbor verification for csharp-format (2c4a8f9)"
+if [ ! -d "verifier/csharp" ]; then
+  echo "ERROR: verifier/csharp directory missing" >&2
+  exit 2
+fi
+dotnet test verifier/csharp --no-restore

@@ -1,3 +1,9 @@
 #!/usr/bin/env sh
 set -eu
-echo 'APPLY_ORACLE_PATCH task=python-failopen commit=2c4a8f9'
+PATCH_PATH="defects/python/failopen.patch"
+if [ ! -f "$PATCH_PATH" ]; then
+  echo "ERROR: oracle patch not found at $PATCH_PATH" >&2
+  exit 1
+fi
+git apply --reverse --check "$PATCH_PATH"
+git apply --reverse "$PATCH_PATH"

@@ -1,3 +1,11 @@
-# Pinned base image digest must be filled before live M4 execution.
-FROM scratch
-LABEL nexuszt.task="typescript-quorum" nexuszt.zerotrust_commit="2c4a8f9"
+# Pin BASE_IMAGE_DIGEST via `docker buildx imagetools inspect node:22-alpine` before live M4 execution.
+ARG BASE_IMAGE="node:22-alpine"
+ARG BASE_IMAGE_DIGEST=""
+FROM ${BASE_IMAGE}${BASE_IMAGE_DIGEST:+@${BASE_IMAGE_DIGEST}}
+WORKDIR /workspace
+COPY --chown=65534:65534 verifier/ ./verifier/
+USER 65534:65534
+LABEL nexuszt.task="typescript-quorum" \
+      nexuszt.language="typescript" \
+      nexuszt.family="quorum" \
+      nexuszt.zerotrust_commit="2c4a8f9"

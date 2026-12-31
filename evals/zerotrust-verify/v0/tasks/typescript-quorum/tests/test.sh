@@ -1,3 +1,8 @@
 #!/usr/bin/env sh
 set -eu
-echo 'VERIFY_PUBLIC_VECTORS task=typescript-quorum lang=typescript family=quorum'
+echo "Running Harbor verification for typescript-quorum (2c4a8f9)"
+if [ ! -d "verifier/typescript" ]; then
+  echo "ERROR: verifier/typescript directory missing" >&2
+  exit 2
+fi
+cd verifier/typescript && npm test

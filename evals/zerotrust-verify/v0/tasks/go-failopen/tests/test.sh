@@ -1,3 +1,8 @@
 #!/usr/bin/env sh
 set -eu
-echo 'VERIFY_PUBLIC_VECTORS task=go-failopen lang=go family=failopen'
+echo "Running Harbor verification for go-failopen (2c4a8f9)"
+if [ ! -d "verifier/go" ]; then
+  echo "ERROR: verifier/go directory missing" >&2
+  exit 2
+fi
+cd verifier/go && go test ./...
