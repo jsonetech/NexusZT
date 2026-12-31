@@ -3,10 +3,13 @@
 
 use nexus_artex_core::{CapabilityPayload, CapabilityStatus, EdgeRel, FactSubtype, NodeKind};
 use nexus_artex_store::{
-    ArtexAsset, ArtexCapability, ArtexEdge, ArtexExchange, ArtexExploration, ArtexFact,
-    ArtexFinding, ArtexFindingTraffic, ArtexGoal, ArtexIntent, ArtexNode, ArtexTask, AssetStore,
-    CapabilityStore, EdgeStore, ExchangeStore, ExplorationStore, FactStore, FindingStore,
-    FindingTrafficStore, GoalStore, IntentStore, NodeStore, SqliteStore, TaskStore,
+    ArtexAsset, ArtexBudget, ArtexBudgetCharge, ArtexCapability, ArtexEdge, ArtexExchange,
+    ArtexExploration, ArtexFact, ArtexFinding, ArtexFindingTraffic, ArtexGoal, ArtexIntent,
+    ArtexInterceptPending, ArtexInterceptRule, ArtexLesson, ArtexNode, ArtexReceiptAnchor,
+    ArtexSession, ArtexTask, ArtexUser, AssetStore, BudgetStore, CapabilityStore, EdgeStore,
+    ExchangeStore, ExplorationStore, FactStore, FindingStore, FindingTrafficStore, GoalStore,
+    IntentStore, InterceptPendingStore, InterceptRuleStore, LessonStore, NodeStore,
+    ReceiptAnchorStore, SessionStore, SqliteStore, TaskStore, UserStore,
 };
 use tempfile::TempDir;
 use uuid::Uuid;
@@ -27,6 +30,14 @@ async fn sqlite_store_persists_across_reopen_and_enforces_fks() {
     let fact_id = Uuid::new_v4();
     let asset_id = Uuid::new_v4();
     let cap_id = Uuid::new_v4();
+    let rule_id = Uuid::new_v4();
+    let pending_id = Uuid::new_v4();
+    let budget_id = Uuid::new_v4();
+    let charge_id = Uuid::new_v4();
+    let lesson_id = Uuid::new_v4();
+    let anchor_id = Uuid::new_v4();
+    let user_id = Uuid::new_v4();
+    let session_id = Uuid::new_v4();
     let finding_id = Uuid::new_v4();
     let receipt_id = Uuid::new_v4();
     let binding_id = Uuid::new_v4();
@@ -34,7 +45,7 @@ async fn sqlite_store_persists_across_reopen_and_enforces_fks() {
 
     {
         let store = SqliteStore::new(db_str).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 2);
+        assert_eq!(store.schema_version().unwrap(), 3);
 
         let task = ArtexTask {
             id: task_id,
@@ -130,6 +141,91 @@ async fn sqlite_store_persists_across_reopen_and_enforces_fks() {
         };
         store.create_capability(&cap).await.unwrap();
 
+        let rule = ArtexInterceptRule {
+            id: rule_id,
+            task_id,
+            priority: 10,
+            action: "ask".into(),
+            subject: "tool:Bash".into(),
+            context: serde_json::json!({"env": "prod"}),
+        };
+        store.create_rule(&rule).await.unwrap();
+
+        let pending = ArtexInterceptPending {
+            id: pending_id,
+            rule_id,
+            call_id: "call-1".into(),
+            decision: None,
+        };
+        store.create_pending(&pending).await.unwrap();
+        store
+            .decide_pending(pending_id, "approved".into())
+            .await
+            .unwrap();
+        assert!(store
+            .decide_pending(Uuid::new_v4(), "denied".into())
+            .await
+            .is_err());
+
+        let budget = ArtexBudget {
+            id: budget_id,
+            task_id,
+            tokens: 100_000,
+            turns: 50,
+            cost_micros: 5_000_000,
+        };
+        store.create_budget(&budget).await.unwrap();
+        store
+            .charge_budget(&ArtexBudgetCharge {
+                id: charge_id,
+                budget_id,
+                tokens: 1_200,
+                turns: 1,
+                cost_micros: 50_000,
+                charged_at: 2000,
+            })
+            .await
+            .unwrap();
+
+        store
+            .create_lesson(&ArtexLesson {
+                id: lesson_id,
+                task_id,
+                title: "always validate aud".into(),
+                content: "jwt aud check prevents cross-service replay".into(),
+            })
+            .await
+            .unwrap();
+
+        store
+            .create_anchor(&ArtexReceiptAnchor {
+                id: anchor_id,
+                task_id,
+                receipt_hash: "abc123".into(),
+                anchor_ref: "acp-anchor:1:deadbeef".into(),
+            })
+            .await
+            .unwrap();
+
+        store
+            .create_user(&ArtexUser {
+                id: user_id,
+                name: "operator".into(),
+                email: Some("op@example.com".into()),
+            })
+            .await
+            .unwrap();
+
+        store
+            .create_session(&ArtexSession {
+                id: session_id,
+                user_id,
+                task_id: Some(task_id),
+                created_at: 3000,
+            })
+            .await
+            .unwrap();
+
         let finding = ArtexFinding {
             id: finding_id,
             task_id,
@@ -171,7 +267,7 @@ async fn sqlite_store_persists_across_reopen_and_enforces_fks() {
 
     // Reopen the same file and verify durable persistence + idempotent migration.
     let reopened = SqliteStore::new(db_str).unwrap();
-    assert_eq!(reopened.schema_version().unwrap(), 2);
+    assert_eq!(reopened.schema_version().unwrap(), 3);
 
     let got_task = reopened.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(got_task.goal, "audit auth");
@@ -239,6 +335,32 @@ async fn sqlite_store_persists_across_reopen_and_enforces_fks() {
     assert_eq!(caps.len(), 1);
     assert_eq!(caps[0].payload.verb, "read_enrolment");
     assert!(caps[0].payload.verified);
+
+    let rules = reopened.list_rules_for_task(task_id).await.unwrap();
+    assert_eq!(rules.len(), 1);
+    assert_eq!(rules[0].subject, "tool:Bash");
+
+    let got_pending = reopened.get_pending(pending_id).await.unwrap().unwrap();
+    assert_eq!(got_pending.decision.as_deref(), Some("approved"));
+
+    let got_budget = reopened.get_budget(budget_id).await.unwrap().unwrap();
+    assert_eq!(got_budget.tokens, 100_000);
+
+    let lessons = reopened.list_lessons_for_task(task_id).await.unwrap();
+    assert_eq!(lessons.len(), 1);
+
+    let got_anchor = reopened
+        .get_anchor_for_task(task_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(got_anchor.anchor_ref, "acp-anchor:1:deadbeef");
+
+    let got_user = reopened.get_user(user_id).await.unwrap().unwrap();
+    assert_eq!(got_user.name, "operator");
+
+    let got_session = reopened.get_session(session_id).await.unwrap().unwrap();
+    assert_eq!(got_session.user_id, user_id);
 
     let got_finding = reopened.get_finding(finding_id).await.unwrap().unwrap();
     assert_eq!(got_finding.receipt_id, Some(receipt_id));
