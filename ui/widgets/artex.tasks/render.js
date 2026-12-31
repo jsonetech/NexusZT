@@ -4,6 +4,10 @@
 const DEFAULT_ENDPOINT = "/api/artex/tasks";
 
 function clearChildren(node) {
+  if (typeof node.replaceChildren === "function") {
+    node.replaceChildren();
+    return;
+  }
   while (node.firstChild) {
     node.removeChild(node.firstChild);
   }
@@ -130,15 +134,25 @@ export function mount(container, ctx = {}) {
   root.appendChild(header);
 
   const formEl = makeEl(doc, "form", "artex-form");
+  const goalLabel = makeEl(doc, "label", "artex-label", "Goal");
+  goalLabel.setAttribute("for", "artex-tasks-goal");
   const goalInput = makeEl(doc, "input", "artex-input");
+  goalInput.id = "artex-tasks-goal";
   goalInput.type = "text";
   goalInput.placeholder = "Goal (e.g. audit auth)";
+  goalInput.setAttribute("aria-label", "Goal");
+  const scopeLabel = makeEl(doc, "label", "artex-label", "Scope");
+  scopeLabel.setAttribute("for", "artex-tasks-scope");
   const scopeInput = makeEl(doc, "input", "artex-input");
+  scopeInput.id = "artex-tasks-scope";
   scopeInput.type = "text";
   scopeInput.placeholder = "Scope (e.g. example.com)";
+  scopeInput.setAttribute("aria-label", "Scope");
   const submitBtn = makeEl(doc, "button", "artex-submit", "Create");
   submitBtn.type = "submit";
+  formEl.appendChild(goalLabel);
   formEl.appendChild(goalInput);
+  formEl.appendChild(scopeLabel);
   formEl.appendChild(scopeInput);
   formEl.appendChild(submitBtn);
   root.appendChild(formEl);
@@ -148,14 +162,23 @@ export function mount(container, ctx = {}) {
   container.appendChild(root);
 
   const formRefs = { goalInput, scopeInput };
-  refreshBtn.addEventListener("click", () => {
+  const onRefresh = () => {
     void refreshArtexTasks(listEl, ctx.api, endpoint);
-  });
-  formEl.addEventListener("submit", (event) => {
+  };
+  const onSubmit = (event) => {
     event.preventDefault();
     void submitArtexTask(formRefs, listEl, ctx.api, endpoint);
-  });
+  };
+  refreshBtn.addEventListener("click", onRefresh);
+  formEl.addEventListener("submit", onSubmit);
 
   renderTaskList(listEl, { status: "empty" });
-  return { refresh: () => refreshArtexTasks(listEl, ctx.api, endpoint) };
+  return {
+    refresh: () => refreshArtexTasks(listEl, ctx.api, endpoint),
+    destroy: () => {
+      refreshBtn.removeEventListener("click", onRefresh);
+      formEl.removeEventListener("submit", onSubmit);
+      clearChildren(container);
+    },
+  };
 }

@@ -137,20 +137,20 @@ mod tests {
 
     #[test]
     fn constant_time_eq_matches_identical_bytes() {
-        assert!(constant_time_eq(b"secret", b"secret"));
-        assert!(constant_time_eq(b"", b""));
+        assert!(nx_crypto_ct::ct_eq(b"secret", b"secret"));
+        assert!(nx_crypto_ct::ct_eq(b"", b""));
     }
 
     #[test]
     fn constant_time_eq_rejects_different_lengths() {
-        assert!(!constant_time_eq(b"secret", b"secre"));
-        assert!(!constant_time_eq(b"", b"secret"));
+        assert!(!nx_crypto_ct::ct_eq(b"secret", b"secre"));
+        assert!(!nx_crypto_ct::ct_eq(b"", b"secret"));
     }
 
     #[test]
     fn constant_time_eq_rejects_differing_bytes() {
-        assert!(!constant_time_eq(b"secret", b"secreT"));
-        assert!(!constant_time_eq(b"aaaa", b"aaab"));
+        assert!(!nx_crypto_ct::ct_eq(b"secret", b"secreT"));
+        assert!(!nx_crypto_ct::ct_eq(b"aaaa", b"aaab"));
     }
 
     #[test]
