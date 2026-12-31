@@ -189,9 +189,6 @@ console = "0.16"
 # demand: Rust prompt library (input/select/multiselect/confirm/dialog/spinner) for nexus-sentinel interactive mode.
 demand = "2"
 
-# v5.0 Raft consensus for evidence log replication across gateway replicas
-# (raft-rs 0.7.0, exact upstream snapshot tikv/raft-rs, zero Anthropic patches).
-raft = "0.7.0"
 bytes = "1"
 
 [profile.release]

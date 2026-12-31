@@ -22,8 +22,6 @@ pub mod otel;
 pub mod payload_store;
 pub mod policy;
 pub mod profile;
-#[cfg(feature = "raft")]
-pub mod raft_storage;
 pub mod rate_limit;
 mod receipt_ledger;
 pub mod resilience;
