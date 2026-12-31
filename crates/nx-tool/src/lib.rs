@@ -79,6 +79,10 @@ impl ToolResult {
 /// Tool names are unique within a `Registry`. Registered names follow the
 /// Norma convention: `Read`, `Write`, `Edit`, `MultiEdit`, `LS`, `Glob`,
 /// `Grep`, `Bash` (PTY shell).
+/// Boxed future returning a built [`ExecutableTool`].
+pub type BuildToolFuture =
+    Pin<Box<dyn Future<Output = AgentResult<Box<dyn ExecutableTool>>> + Send>>;
+
 pub trait CoreTool: Send + Sync + fmt::Debug {
     /// Unique tool name (e.g. "Read", "Write", "Bash").
     fn name(&self) -> &str;
@@ -87,11 +91,9 @@ pub trait CoreTool: Send + Sync + fmt::Debug {
     fn argument_schema(&self) -> serde_json::Value;
 
     /// Build a concrete tool instance from raw JSON arguments.
+    ///
     /// Fail-closed: malformed arguments → `AgentError::InvalidPrompt`.
-    fn build(
-        &self,
-        args: serde_json::Value,
-    ) -> Pin<Box<dyn Future<Output = AgentResult<Box<dyn ExecutableTool>>> + Send>>;
+    fn build(&self, args: serde_json::Value) -> BuildToolFuture;
 }
 
 /// An executable tool instance: arguments validated, ready to run.
