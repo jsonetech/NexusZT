@@ -4217,6 +4217,8 @@ dependencies = [
  "nexus-acp-nexus",
  "nexus-acp-wire",
  "nexus-agent",
+ "nexus-artex-api",
+ "nexus-artex-store",
  "nexus-auth",
  "nexus-context",
  "nexus-core",
