@@ -3913,7 +3913,6 @@ dependencies = [
  "async-trait",
  "nexus-artex-core",
  "serde",
- "serde_json",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -3939,7 +3938,6 @@ dependencies = [
  "nexus-artex-store",
  "nexus-artex-traffic",
  "serde",
- "serde_json",
  "sha2 0.11.3",
  "thiserror 2.0.21",
  "tokio",
@@ -3951,7 +3949,6 @@ dependencies = [
 name = "nexus-artex-graph"
 version = "0.1.0"
 dependencies = [
- "async-trait",
  "nexus-artex-core",
  "serde",
  "serde_json",
@@ -4140,6 +4137,7 @@ dependencies = [
  "nexus-sentinel",
  "nexus-verify",
  "nx-assurance",
+ "nx-crypto-ct",
  "nx-runtime",
  "opentelemetry",
  "opentelemetry-otlp",
@@ -4279,15 +4277,6 @@ name = "nexus-verify-wasm"
 version = "0.1.0"
 dependencies = [
  "ed25519-dalek",
- "nexus-verify",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "nexus-verify-wasm-wasm"
-version = "0.1.0"
-dependencies = [
  "nexus-verify",
  "serde",
  "serde_json",
@@ -4474,15 +4463,12 @@ name = "nx-llm"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "bytes",
  "nx-agent-core",
  "reqwest",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
  "tokio",
  "tracing",
- "uuid",
 ]
 
 [[package]]
@@ -4552,7 +4538,6 @@ dependencies = [
  "nx-agent-core",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
  "tokio",
  "tracing",
 ]

@@ -1,16 +1,38 @@
+use nx_assurance::spi::{Posture, Tier};
+use nx_runtime::{declared_base_posture, posture_receipt_input, probe_runtime_posture, AGENT_VERSION};
+
 #[test]
-fn positive_o3_binding_violation_detects_payment_tampering() {
-    let approved_amount_min: u64 = 10_000;
-    let executed_amount_min: u64 = 10_000_000;
-    assert_ne!(
-        approved_amount_min, executed_amount_min,
-        "O3.binding_violation must trigger when executed amount differs from approved"
+fn adversarial_inflated_posture_is_reconciled_down_never_forwarded() {
+    let inflated = Posture {
+        enforce: Tier::T3,
+        isolation: Tier::T3,
+        attest: Tier::T3,
+        custody: Tier::T3,
+    };
+    let report = probe_runtime_posture(inflated);
+    assert!(
+        report.degraded,
+        "claiming T3 above the probed capability must mark report degraded"
     );
+    assert!(
+        report.verified.isolation <= Tier::T0,
+        "isolation must never exceed probed T0"
+    );
+    let input = posture_receipt_input(&report, "sess-adv-1", "test", None, AGENT_VERSION);
+    assert_eq!(input.e_tier, report.verified.enforce as u8);
+    assert_eq!(input.i_tier, report.verified.isolation as u8);
+    assert_eq!(input.a_tier, report.verified.attest as u8);
+    assert_eq!(input.k_tier, report.verified.custody as u8);
+    assert!(input.degraded);
+    assert!(!input.agent_version.is_empty());
 }
 
 #[test]
-fn adversarial_meta_is_preserved_without_mutation() {
-    let internal_meta = r#"{"traceparent":"00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01","custom":"keep"}"#;
-    let forwarded_meta = internal_meta;
-    assert_eq!(forwarded_meta, internal_meta);
+fn declared_base_posture_never_exceeds_verified_report_tiers() {
+    let declared = declared_base_posture();
+    let report = probe_runtime_posture(declared);
+    assert!(report.verified.enforce <= declared.enforce);
+    assert!(report.verified.isolation <= declared.isolation);
+    assert!(report.verified.attest <= declared.attest);
+    assert!(report.verified.custody <= declared.custody);
 }

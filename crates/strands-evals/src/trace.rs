@@ -307,10 +307,3 @@ impl Session {
         }
     }
 }
-
-// Keep the standalone content constructors available for callers that
-// build message parts by hand (they are not part of the wire format).
-#[allow(dead_code)]
-fn _unused(text: &str) -> TextContent {
-    TextContent::new(text)
-}
