@@ -750,6 +750,23 @@ The root workspace has 27 members (25 crates plus `libs/nx-receipt-format` and `
 | [`nx-receipt-format`](libs/nx-receipt-format) | Canonical receipt format and posture schema for NEXUS-SENTINEL: receipt versions 1.1/1.2, receipt kinds, posture payloads and canonical encoding. |
 | [`xtask`](xtask) | Workspace tasks: the architecture gate (`arch`: acyclicity, Sentinel linkage, crate isolation, `no_std`, BINSEC eligibility) and the ACP TCK runner (`tck`). |
 
+### ARTEX — Autonomous Pentesting Layer (clean-room Rust rewrite)
+
+`nexus-artex-*` is a clean-room Rust rewrite of the ARTEX autonomous penetration-testing platform (original AGPL-3.0 Go codebase at `github.com/Autumn-27/artex`, ~2,431 Go files across ~50 packages). Because `deny.toml` bans AGPL, ARTEX was **reimplemented from scratch in Rust** — no Go source was copied, linked, or vendored. Only concepts (goal/intent/fact/finding/hint/digest node kinds, `spawns`/`derived_from`/`yields`/`proves`/`covers` edge relations, hierarchical budgets, allow/deny/ask intercept, capabilty ledger, MITM traffic recording) were reimagined in Rust.
+
+| Crate | Responsibility |
+| --- | --- |
+| [`nexus-artex-core`](crates/nexus-artex-core) | Domain types: `NodeKind` (goal/intent/fact/finding/hint/digest), `EdgeRel`, `FactSubtype`, `Budget` (hierarchical tokens/turns/cost with wrap-up reserve), `CapabilityPayload` (held/required/closed), `ExplorationNode`, `ExplorationEdge`, `CoreError`. `forbid(unsafe_code)`. |
+| [`nexus-artex-store`](crates/nexus-artex-store) | Persistence layer: 18 clean-room PostgreSQL tables (task, goal, exploration, node, edge, intent, fact, asset, exchange, finding, finding_traffic, capability, intercept_rule, intercept_pending, budget, budget_charge, lesson, receipt_anchor, user, session) with `MemoryStore` (tests/dev) and `SqliteStore` stub. |
+| [`nexus-artex-graph`](crates/nexus-artex-graph) | Exploration DAG (`nexus_artex_graph::ExplorationGraph` with cycle detection, frontier, diff compaction into `DigestNode`, Merkle root hash), asset graphs (`AssetGraph` with control-path BFS), and `GraphAnchor` port for Merkle-log anchoring. |
+| [`nexus-artex-traffic`](crates/nexus-artex-traffic) | Recording proxy (MITM), hash-chained `Exchange` records, `CaptureCA`/`CaptureToken` plumbing, `TrafficRecorder` with `verify_chain()` tamper-evidence, and `TrafficRef` evidence linking. |
+| [`nexus-artex-budget`](crates/nexus-artex-budget`) | Hierarchical budgets (planner → task → intent), micro-unit accounting (tokens/turns/cost), 5% wrap-up reserve, fail-closed exhaustion gating, and `HierarchicalBudgetManager` with cost propagation upward. |
+| [`nexus-artex-intercept`](crates/nexus-artex-intercept`) | Allow/deny/ask tool-call rules with deny-priority, `InterceptPending` approval queue, and `InterceptPolicy` port wired to Sentinel enforcement. |
+| [`nexus-artex-capability`](crates/nexus-artex-capability`) | Capability ledger (held/required/closed status), proving references, traffic refs, `satisfies_goal()` gate, and `CapabilityManager`. |
+| [`nexus-artex-finding`](crates/nexus-artex-finding`)` | `FindingRecorder` → `nx-receipt-format` receipts, host-owned atomic write, finding↔traffic binding (`bind_for_task`/`bind_better_for_task`), and Merkle anchoring via `FindingAnchor`. |
+
+The ARTEX track is built **after** the Norma/Norman core layer (`nx-agent-core`, `nx-llm`, `nx-tool`, `nx-perm`, `nx-transcript`, `nx-compact`) — Layer 1 Norma is a prerequisite for Layer 2 ARTEX per the architecture gate (`xtask arch`).
+
 ### Desktop shell (separate workspace)
 
 [`apps/nexus-desktop`](apps/nexus-desktop) is a Tauri 2 desktop shell (Windows WebView2) for the gateway, with its own Cargo workspace and `Cargo.lock`; root `--workspace` commands do not touch it. It serves the Control Center (`ui/`) and exposes commands to start, stop and inspect the `nexus-gateway` process.

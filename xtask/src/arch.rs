@@ -3,6 +3,23 @@ use cargo_metadata::{Metadata, MetadataCommand, Package};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
+/// Forbidden byte tokens for the ARTEX clean-room license guard (roadmap
+/// §2.4 / §10). Matched case-insensitively against every file under
+/// `crates/nexus-artex-*/`:
+///
+/// - `autumn-27` — the ARTEX copyright holder and its Go module path token
+///   (`github.com/Autumn-27/artex`), so both the import path and any
+///   copyright header carrying the holder name are caught.
+/// - `github.com/baarai` — the upstream ARTEX repository host/path.
+/// - `spdx-license-identifier: agpl` — any AGPL SPDX identifier (all AGPL
+///   variants share this prefix); AGPL is banned workspace-wide by `deny.toml`
+///   and must never appear inside a NexusZT crate.
+const ARTEX_FORBIDDEN_TOKENS: [&str; 3] = [
+    "autumn-27",
+    "github.com/baarai",
+    "spdx-license-identifier: agpl",
+];
+
 pub fn run_all() -> Result<()> {
     let meta = MetadataCommand::new()
         .no_deps()
@@ -40,8 +57,132 @@ pub fn run_all() -> Result<()> {
         assert_crate_root_no_std(&meta, crate_name)?;
         assert_no_std_paths(&meta, crate_name)?;
     }
+    assert_no_artex_license_contamination(&full_meta)?;
 
     println!("xtask arch: all purity assertions passed");
+    Ok(())
+}
+
+/// ARTEX clean-room license guard (roadmap ART-0-03, §2.4 / §10).
+///
+/// Fails when any file under `crates/nexus-artex-*/` carries an ARTEX
+/// copyright header, an ARTEX import path (`github.com/Autumn-27/artex`),
+/// an upstream-repository reference, or an AGPL SPDX identifier. Passes
+/// trivially while no `nexus-artex-*` crate exists yet.
+fn assert_no_artex_license_contamination(meta: &Metadata) -> Result<()> {
+    let crates_dir = meta.workspace_root.as_std_path().join("crates");
+    let mut scanned_dirs = 0_usize;
+    let mut scanned_files = 0_usize;
+
+    let entries = match std::fs::read_dir(&crates_dir) {
+        Ok(entries) => entries,
+        Err(_) => {
+            // No `crates/` directory at all: nothing to scan.
+            println!("xtask arch: license guard: no `crates/` directory; nothing to scan");
+            return Ok(());
+        }
+    };
+
+    let mut artex_dirs: Vec<PathBuf> = Vec::new();
+    for entry in entries {
+        let entry = entry.context("failed to read a `crates/` directory entry")?;
+        let path = entry.path();
+        let is_dir = std::fs::metadata(&path)
+            .with_context(|| format!("failed to inspect `{}`", path.display()))?
+            .is_dir();
+        if !is_dir {
+            continue;
+        }
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("nexus-artex-") {
+            artex_dirs.push(path);
+        }
+    }
+    artex_dirs.sort();
+
+    for dir in &artex_dirs {
+        scanned_dirs += 1;
+        let mut files = Vec::new();
+        collect_all_files(dir, &mut files).with_context(|| {
+            format!(
+                "failed to enumerate `{}` for the license guard",
+                dir.display()
+            )
+        })?;
+        for file in files {
+            scanned_files += 1;
+            let content = std::fs::read(&file).with_context(|| {
+                format!("failed to read `{}` for the license guard", file.display())
+            })?;
+            if let Some(reason) = artex_license_violation(&content) {
+                bail!(
+                    "license contamination violation: `{}` under `crates/nexus-artex-*/` {}",
+                    file.display(),
+                    reason
+                );
+            }
+        }
+    }
+
+    if scanned_dirs == 0 {
+        println!(
+            "xtask arch: license guard: no `crates/nexus-artex-*/` crates found; guard trivially satisfied"
+        );
+    } else {
+        println!(
+            "xtask arch: license guard: scanned {scanned_files} file(s) under {scanned_dirs} `nexus-artex-*` crate(s); no ARTEX copyright, import path, or AGPL identifier found"
+        );
+    }
+    Ok(())
+}
+
+/// Returns `Some(reason)` when `content` carries an ARTEX copyright header,
+/// an ARTEX/upstream import path, or an AGPL SPDX identifier; `None` when the
+/// content is clean. Pure and side-effect free so it is unit-testable.
+///
+/// All tokens are ASCII, so the scan lowercases the content lossily and
+/// searches the text; non-UTF-8 files are handled without error.
+pub(crate) fn artex_license_violation(content: &[u8]) -> Option<String> {
+    let lowered = String::from_utf8_lossy(content).to_ascii_lowercase();
+
+    for token in ARTEX_FORBIDDEN_TOKENS {
+        if lowered.contains(token) {
+            return Some(format!("contains the forbidden token `{token}`"));
+        }
+    }
+
+    // Line-level check: a copyright notice naming ARTEX (in any comment style,
+    // including SPDX-adjacent headers and block comments). Lowercasing does
+    // not change the line structure, so line numbers are preserved.
+    for (index, line) in lowered.lines().enumerate() {
+        if line.contains("copyright") && line.contains("artex") {
+            return Some(format!(
+                "line {} carries an ARTEX copyright header",
+                index + 1
+            ));
+        }
+    }
+
+    None
+}
+
+fn collect_all_files(dir: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
+    for entry in std::fs::read_dir(dir)
+        .with_context(|| format!("failed to read directory `{}`", dir.display()))?
+    {
+        let entry = entry.with_context(|| {
+            format!("failed to read a directory entry under `{}`", dir.display())
+        })?;
+        let path = entry.path();
+        let metadata = std::fs::metadata(&path)
+            .with_context(|| format!("failed to inspect path `{}`", path.display()))?;
+        if metadata.is_dir() {
+            collect_all_files(&path, files)?;
+        } else if metadata.is_file() {
+            files.push(path);
+        }
+    }
     Ok(())
 }
 
@@ -822,4 +963,56 @@ fn probe_has_real_detection(body: &str) -> bool {
         || body.contains("std::process::")
         || body.contains("#[cfg(")
         || body.contains("cfg!(")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::artex_license_violation;
+
+    fn violation(content: &str) -> Option<String> {
+        artex_license_violation(content.as_bytes())
+    }
+
+    #[test]
+    fn clean_content_has_no_violation() {
+        assert!(
+            violation("// SPDX-License-Identifier: Apache-2.0\n\npub fn core_types() {}\n")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn detects_artex_import_path() {
+        let hit = violation("// see github.com/Autumn-27/artex/agent for the original\n");
+        assert!(hit.is_some());
+        assert!(hit.unwrap().contains("autumn-27"));
+    }
+
+    #[test]
+    fn detects_copyright_holder_token() {
+        assert!(violation("// Copyright (c) Autumn-27 contributors\n").is_some());
+    }
+
+    #[test]
+    fn detects_artex_copyright_line() {
+        assert!(violation("// Copyright (c) 2025 the ARTEX authors\n").is_some());
+    }
+
+    #[test]
+    fn detects_upstream_repo_reference() {
+        assert!(violation("// derived from github.com/BaaRai/ARTEX\n").is_some());
+    }
+
+    #[test]
+    fn detects_agpl_spdx_identifier() {
+        assert!(violation("// SPDX-License-Identifier: AGPL-3.0-or-later\n").is_some());
+    }
+
+    #[test]
+    fn plain_artex_mention_without_copyright_is_allowed() {
+        // Concept-level mentions of the upstream project name in our own
+        // prose are not copyright contamination; only copyright lines and the
+        // forbidden tokens above fail the guard.
+        assert!(violation("//! Clean-room rewrite of the ARTEX planner concept.\n").is_none());
+    }
 }

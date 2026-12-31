@@ -153,7 +153,7 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
     let agent_cfg = config.agent.clone().unwrap_or_default();
     let model_id =
         std::env::var("NEXUS_ZT_MODEL_ID").unwrap_or_else(|_| DEFAULT_MODEL_ID.to_owned());
-    let agent = NexusAgent::new(&agent_cfg, Arc::clone(&secrets), model_id)
+    let agent = NexusAgent::new(&agent_cfg, Arc::clone(&secrets), model_id.clone())
         .context("building the agent engine")?;
     let agent = Arc::new(agent);
 

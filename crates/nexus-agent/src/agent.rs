@@ -18,7 +18,7 @@
 //! [`OversightGatePort`] — no oversight gate means the call is cancelled
 //! (fail closed). Only an authorized (or human-approved) call executes.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tokio::sync::Mutex as AsyncMutex;

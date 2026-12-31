@@ -37,6 +37,7 @@ mod self_audit;
 mod session_injector;
 mod tools;
 mod toon;
+mod nx_core_adapter;
 
 pub use acp_budget::BudgetGuardView;
 pub use agent::{AgentPorts, NexusAgent};
@@ -60,3 +61,4 @@ pub use session_injector::{
 };
 pub use tools::{SessionTools, UserId};
 pub use toon::{FormattedContext, Representation, ToonContextFormatter, ToonFormatError};
+pub use nx_core_adapter::{CoreAgentError, CoreAgentResult, CoreSessionId, NexusAgentCoreLoop};

@@ -47,7 +47,7 @@ tower-resilience = { workspace = true, features = ["circuitbreaker", "retry", "t
 tracing.workspace = true
 tracing-subscriber.workspace = true
 opentelemetry.workspace = true
-raft.workspace = true
+raft = { workspace = true, optional = true }
 hex = "0.4"
 bytes.workspace = true
 opentelemetry_sdk.workspace = true
@@ -74,6 +74,8 @@ fips = ["nexus-crypto/fips"]
 a2a = ["dep:nexus-a2a"]
 # Optional multi-node Active-Passive PostgreSQL HA (tokio-postgres + rustls, zero OpenSSL).
 postgres = ["dep:deadpool-postgres", "dep:tokio-postgres", "dep:tokio-postgres-rustls", "dep:rustls-native-certs"]
+# Optional Raft consensus for evidence-log replication (requires protoc; pulls in protobuf 2.28.0).
+raft = ["dep:raft"]
 
 [dev-dependencies]
 proptest = "1"

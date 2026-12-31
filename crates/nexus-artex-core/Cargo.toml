@@ -1,0 +1,18 @@
+[package]
+name = "nexus-artex-core"
+version = "0.1.0"
+edition = "2021"
+description = "NexusZT ARTEX core domain types: exploration graph nodes/edges, budget, capabilities. Concept-level clean-room design (no AGPL source copied)."
+license = "Apache-2.0"
+
+[dependencies]
+# Workspace dependencies (already resolved in Cargo.lock — cargo --offline safe)
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true, features = ["v4", "serde"] }
+
+# std-only crate: no FFI, no unsafe_code.
+# `forbid(unsafe_code)` enforced via lib.rs attribute.
+
+[dev-dependencies]
