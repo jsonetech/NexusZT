@@ -10,7 +10,6 @@ license = "Apache-2.0"
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-tracing = { workspace = true }
 uuid = { workspace = true, features = ["v4", "serde"] }
 async-trait = { workspace = true }
 rusqlite = { workspace = true }

@@ -16,20 +16,15 @@
 
 #![forbid(unsafe_code)]
 
-use std::collections::BTreeMap;
-use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use async_trait::async_trait;
-use nexus_artex_core::{EdgeRel, FactSubtype, NodeKind};
-use nexus_artex_store::{ArtexEdge, ArtexFact, ArtexIntent, FactStore, MemoryStore, NodeStore, EdgeStore};
-use nexus_tool::{CoreTool, ExecutableTool, ToolError, ToolOutput, ToolResult};
+use nexus_artex_store::{ArtexIntent, MemoryStore};
+use nx_tool::CoreTool;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use tracing::{debug, instrument};
+use tracing::debug;
 use uuid::Uuid;
 
 // ===========================================================================
@@ -168,9 +163,9 @@ impl Worker {
         self.intent_store.claim_intent(intent.id, self.id).await?;
 
         // Execute the intent using registered tools.
-        let mut facts_written = Vec::new();
-        let mut errors = Vec::new();
-        let mut status = WorkerStatus::Completed;
+        let facts_written = Vec::new();
+        let errors = Vec::new();
+        let status = WorkerStatus::Completed;
 
         // For now, the intent has no steps (ArtexIntent doesn't have a steps field yet).
         // In a full implementation, this would iterate over intent steps and execute
@@ -206,6 +201,9 @@ impl Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nx_tool::{BuildToolFuture, ExecutableTool, ToolResult};
+    use std::collections::BTreeMap;
+    use std::fmt;
     use std::sync::Mutex;
 
     // Test intent claim store.
@@ -240,9 +238,10 @@ mod tests {
                 if claimed.contains_key(&intent_id) {
                     return Err(WorkerError::IntentAlreadyClaimed(intent_id));
                 }
-                Ok(intents.get(&intent_id).cloned().ok_or_else(|| {
-                    WorkerError::NotFound(format!("intent {intent_id}"))
-                })?)
+                Ok(intents
+                    .get(&intent_id)
+                    .cloned()
+                    .ok_or_else(|| WorkerError::NotFound(format!("intent {intent_id}")))?)
             })
         }
 
@@ -314,14 +313,11 @@ mod tests {
             })
         }
 
-        fn build(
-            &self,
-            args: serde_json::Value,
-        ) -> ToolResult<Box<dyn ExecutableTool>> {
+        fn build(&self, args: serde_json::Value) -> BuildToolFuture {
             let content = args["content"].as_str().unwrap_or("").to_string();
-            Ok(Box::new(EchoInstance {
-                content,
-            }) as Box<dyn ExecutableTool>)
+            Box::pin(
+                async move { Ok(Box::new(EchoInstance { content }) as Box<dyn ExecutableTool>) },
+            )
         }
     }
 
@@ -337,28 +333,23 @@ mod tests {
         }
     }
 
-    #[async_trait::async_trait]
     impl ExecutableTool for EchoInstance {
-        async fn execute(&self) -> ToolResult<ToolOutput> {
-            Ok(ToolOutput::ok(self.content.clone()))
+        fn execute(
+            &self,
+        ) -> Pin<Box<dyn Future<Output = nx_agent_core::AgentResult<ToolResult>> + Send>> {
+            let content = self.content.clone();
+            Box::pin(async move { Ok(ToolResult::ok(content)) })
         }
     }
 
     #[tokio::test]
     async fn worker_creation() {
         // Just verify the worker can be created.
-        let intent_store: Arc<dyn IntentClaimStore> =
-            Arc::new(TestIntentStore::new());
+        let intent_store: Arc<dyn IntentClaimStore> = Arc::new(TestIntentStore::new());
         let store: Arc<MemoryStore> = Arc::new(MemoryStore::new());
-        let tool_registry: Arc<dyn ToolRegistry> =
-            Arc::new(TestToolRegistry::new());
+        let tool_registry: Arc<dyn ToolRegistry> = Arc::new(TestToolRegistry::new());
 
-        let worker = Worker::new(
-            Uuid::new_v4(),
-            intent_store,
-            store,
-            tool_registry,
-        );
+        let worker = Worker::new(Uuid::new_v4(), intent_store, store, tool_registry);
 
         assert_eq!(worker.id, worker.id); // trivially true
     }
@@ -368,6 +359,7 @@ mod tests {
         let tool = Arc::new(EchoTool);
         let exec = tool
             .build(serde_json::json!({ "content": "hello world" }))
+            .await
             .unwrap();
         let result = exec.execute().await.unwrap();
         assert!(result.ok);

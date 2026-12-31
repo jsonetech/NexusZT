@@ -18,7 +18,8 @@ uuid = { workspace = true, features = ["v4", "serde"] }
 # Internal workspace crates
 nexus-artex-core = { path = "../nexus-artex-core" }
 nexus-artex-store = { path = "../nexus-artex-store" }
-nexus-tool = { path = "../nexus-tool" }
+nx-agent-core = { path = "../nx-agent-core" }
+nx-tool = { path = "../nx-tool" }
 
 # std-only crate: no FFI, no unsafe_code.
 # `forbid(unsafe_code)` enforced via lib.rs attribute.
