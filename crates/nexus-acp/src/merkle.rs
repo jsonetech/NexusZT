@@ -58,6 +58,12 @@ pub fn node_hash(left: &[u8; 32], right: &[u8; 32]) -> [u8; 32] {
     hasher.finalize().into()
 }
 
+/// Minimum subtree size to spawn a scoped worker thread in [`merkle_root_parallel`].
+const PARALLEL_MERKLE_THRESHOLD: usize = 1024;
+
+/// Maximum fork depth for [`merkle_root_parallel`] (caps spawned threads at 2^3 = 8).
+const PARALLEL_MERKLE_MAX_DEPTH: usize = 3;
+
 /// Computes the RFC 9162 Merkle Tree Hash of `leaf_hashes`.
 ///
 /// `leaf_hashes` are already leaf-hashed values (see [`leaf_hash`]). The empty
@@ -75,6 +81,34 @@ pub fn merkle_root(leaf_hashes: &[[u8; 32]]) -> [u8; 32] {
             )
         }
     }
+}
+
+/// Computes the RFC 9162 Merkle Tree Hash using bounded `std::thread::scope`
+/// parallelism (zero external dependencies) for large trees.
+///
+/// Produces the exact same root as [`merkle_root`] for every input length.
+#[must_use]
+pub fn merkle_root_parallel(leaf_hashes: &[[u8; 32]]) -> [u8; 32] {
+    merkle_root_parallel_inner(leaf_hashes, PARALLEL_MERKLE_MAX_DEPTH)
+}
+
+fn merkle_root_parallel_inner(leaf_hashes: &[[u8; 32]], depth_remaining: usize) -> [u8; 32] {
+    let n = leaf_hashes.len();
+    if n < PARALLEL_MERKLE_THRESHOLD || depth_remaining == 0 {
+        return merkle_root(leaf_hashes);
+    }
+    let k = largest_power_of_two_less_than(n);
+    let (left_slice, right_slice) = leaf_hashes.split_at(k);
+    let next_depth = depth_remaining - 1;
+    let (left, right) = std::thread::scope(|s| {
+        let left_handle = s.spawn(move || merkle_root_parallel_inner(left_slice, next_depth));
+        let right = merkle_root_parallel_inner(right_slice, next_depth);
+        let left = left_handle
+            .join()
+            .unwrap_or_else(|_| merkle_root(left_slice));
+        (left, right)
+    });
+    node_hash(&left, &right)
 }
 
 /// Builds the RFC 9162 §2.1.3.1 inclusion proof for the leaf at `seq`.
@@ -480,6 +514,18 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn merkle_root_parallel_matches_sequential_across_boundaries() {
+        for &n in &[0usize, 1, 2, 1023, 1024, 1025, 2048, 3000, 4097] {
+            let leaves: Vec<[u8; 32]> = (0..n).map(|i| leaf_hash_bytes(&i.to_le_bytes())).collect();
+            assert_eq!(
+                merkle_root_parallel(&leaves),
+                merkle_root(&leaves),
+                "parallel merkle root mismatch for n={n}"
+            );
         }
     }
 }
