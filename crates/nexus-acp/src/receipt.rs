@@ -445,6 +445,8 @@ fn check_no_duplicate_keys(raw: &str) -> Result<(), ReceiptError> {
                         i += 1;
                     }
                 }
+                // A trailing `\` in an unterminated string steps past the end.
+                i = i.min(bytes.len());
                 if let Some(Frame::Obj { keys, expect_key }) = stack.last_mut() {
                     if *expect_key {
                         let key_slice = &raw[start..i];
@@ -1299,8 +1301,11 @@ pub fn ed25519_kat() -> bool {
 ///
 /// The line goes out in a single `write`, so concurrent appenders (several proxies
 /// sharing one log) cannot interleave inside a line. If the file does not end with
-/// a newline (a crash or a full disk left a torn line behind) the new line starts
-/// on a fresh one, so a torn fragment never swallows a good receipt.
+/// a newline (a crash or a full disk left a torn line behind), an incomplete
+/// fragment is moved to `<path>.torn` and cut off, so it can never end up in the
+/// middle of the log; a complete record that only lacks its newline is kept.
+/// Writers serialize on `<path>.lock`, so the repair never cuts a line another
+/// writer is still producing.
 ///
 /// # Errors
 ///
@@ -1311,6 +1316,14 @@ pub fn append_line_durably(path: &Path, line: &[u8]) -> std::io::Result<()> {
             fs::create_dir_all(parent)?;
         }
     }
+    // A sidecar, not the log itself: Windows locks are mandatory and would
+    // block readers of the log. Released when the handle is dropped.
+    let lock = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(sidecar(path, ".lock"))?;
+    lock.lock()?;
     let mut file = OpenOptions::new()
         .create(true)
         .read(true)
@@ -1322,7 +1335,7 @@ pub fn append_line_durably(path: &Path, line: &[u8]) -> std::io::Result<()> {
         file.seek(SeekFrom::End(-1))?;
         let mut last = [0u8; 1];
         file.read_exact(&mut last)?;
-        if last[0] != b'\n' {
+        if last[0] != b'\n' && !cut_torn_tail(path, &mut file)? {
             buf.push(b'\n');
         }
     }
@@ -1331,6 +1344,56 @@ pub fn append_line_durably(path: &Path, line: &[u8]) -> std::io::Result<()> {
 
     file.write_all(&buf)?;
     file.sync_data()
+}
+
+fn sidecar(path: &Path, suffix: &str) -> std::path::PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    name.into()
+}
+
+/// Whether `line`, read from the log with its terminator, is the fragment of an
+/// interrupted write: not newline-terminated and not a complete JSON value.
+#[must_use]
+pub fn is_torn_tail(line: &[u8]) -> bool {
+    !line.ends_with(b"\n") && serde_json::from_slice::<serde_json::Value>(line).is_err()
+}
+
+/// Cuts an incomplete last line, keeping a copy in `<path>.torn`. Returns `false`
+/// when the last line is a complete record. The caller holds the log lock.
+fn cut_torn_tail(path: &Path, file: &mut fs::File) -> std::io::Result<bool> {
+    let mut start = file.metadata()?.len();
+    let mut chunk = [0u8; 4096];
+    let mut tail = Vec::new();
+    while start > 0 {
+        let step = start.min(chunk.len() as u64);
+        start -= step;
+        file.seek(SeekFrom::Start(start))?;
+        let part = &mut chunk[..step as usize];
+        file.read_exact(part)?;
+        let newline = part.iter().rposition(|&b| b == b'\n');
+        let from = newline.map_or(0, |i| i + 1);
+        tail.splice(0..0, part[from..].iter().copied());
+        if newline.is_some() {
+            start += from as u64;
+            break;
+        }
+    }
+    if !is_torn_tail(&tail) {
+        return Ok(false);
+    }
+    let mut kept = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(sidecar(path, ".torn"))?;
+    kept.write_all(&tail)?;
+    kept.write_all(b"\n")?;
+    kept.sync_data()?;
+    // An append-only handle cannot truncate on Windows.
+    let writer = OpenOptions::new().write(true).open(path)?;
+    writer.set_len(start)?;
+    writer.sync_data()?;
+    Ok(true)
 }
 
 /// Calls `visit(line_number, text)` for every non-blank line of the JSON-lines file at

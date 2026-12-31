@@ -328,10 +328,15 @@ impl Ledger {
         };
         self.heads.insert(session.to_owned(), head.clone());
 
+        // Fail closed before appending if any complete line in the log is corrupt
+        // (same rule as bundle export: only an incomplete final line is a torn tail).
+        let scanned =
+            scan_log(&self.log_path, session).map_err(|err| AppendError::Chain(err.to_string()))?;
+
         let position = SealPosition {
             seq: head.next_seq,
             prev_hash: &head.terminal_hash,
-            line_count: head.line_count,
+            line_count: scanned.lines,
         };
         let (signed, response) = build(&position)?;
         let receipt_id = signed.payload_sha256.clone();
@@ -492,9 +497,10 @@ struct ScannedLog {
     receipts: Vec<(u64, String)>,
 }
 
-/// Reads the log the same way [`nexus_acp::ReceiptStore::recover_chains`]
-/// does: line by line, non-blank lines counted, unparseable lines ignored (a
-/// torn write never joined a chain).
+/// Reads the log strictly with the same torn-tail rule as bundle export:
+/// only an incomplete final line (no trailing `\n`) is ignored. Any complete
+/// non-blank line that fails UTF-8 or `SignedReceipt` parsing returns an error
+/// naming the offending 1-based line number.
 fn scan_log(log_path: &Path, session: &str) -> std::io::Result<ScannedLog> {
     let mut scanned = ScannedLog {
         lines: 0,
@@ -507,20 +513,30 @@ fn scan_log(log_path: &Path, session: &str) -> std::io::Result<ScannedLog> {
     };
     let mut reader = BufReader::new(file);
     let mut raw = Vec::new();
+    let mut line_no = 0u64;
     loop {
         raw.clear();
-        if reader.read_until(b'\n', &mut raw)? == 0 {
+        if reader.read_until(b'\n', &mut raw)? == 0 || nexus_acp::receipt::is_torn_tail(&raw) {
             return Ok(scanned);
         }
-        let text = String::from_utf8_lossy(&raw);
+        line_no += 1;
+        let text = std::str::from_utf8(&raw).map_err(|err| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("corrupt receipt at line {line_no}: invalid UTF-8: {err}"),
+            )
+        })?;
         let text = text.trim();
         if text.is_empty() {
             continue;
         }
+        let signed = serde_json::from_str::<SignedReceipt>(text).map_err(|err| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("corrupt receipt at line {line_no}: {err}"),
+            )
+        })?;
         scanned.lines += 1;
-        let Ok(signed) = serde_json::from_str::<SignedReceipt>(text) else {
-            continue;
-        };
         if signed.receipt["sessionId"].as_str() != Some(session) {
             continue;
         }
@@ -619,6 +635,111 @@ mod tests {
             Ok((signed, json!({ "seq": position.seq })))
         })?;
         Ok(outcome.response)
+    }
+
+    fn seal_in(
+        ledger: &Mutex<Ledger>,
+        state_dir: &Path,
+        session: &str,
+    ) -> Result<Value, AppendError> {
+        let signer = signing_key::load_or_create_signer(state_dir)
+            .map(CryptoReceiptSigner::new)
+            .map_err(|err| AppendError::Signer(err.to_string()))?;
+        let mut ledger = lock_unpoisoned(ledger);
+        let outcome = ledger.seal(session, None, "", |position| {
+            let ts = "2026-12-22T00:00:00Z";
+            let kid = signer.kid();
+            let params = json!({
+                "sessionId": session,
+                "toolCall": { "toolCallId": format!("t-{}", position.seq), "kind": "attestation" },
+            });
+            let verdict = Verdict {
+                decision: Decision::Allow,
+                option_id: None,
+                rule_id: "V0.test",
+            };
+            let receipt = build_v1_2(&ReceiptV12BuildInput {
+                base: ReceiptBuildInput {
+                    params: &params,
+                    verdict: &verdict,
+                    policy_hash: "test",
+                    counters: &TurnCounters::default(),
+                    ts,
+                    kid: &kid,
+                    seq: position.seq,
+                    prev_hash: position.prev_hash,
+                    decided_by: DecidedBy::Protocol,
+                    final_outcome: json!({ "attestation": { "seq": position.seq }, "kindCode": 6 }),
+                    breaker_open: false,
+                    redaction: "hash-only",
+                },
+                kind: ReceiptKind::VerifiedCook,
+                decision_ref: None,
+                posture_ref: None,
+                gap: None,
+            });
+            let signed = sign_with_spi(&signer, receipt)
+                .map_err(|err| AppendError::Append(err.to_string()))?;
+            Ok((signed, json!({ "leafIndex": position.line_count })))
+        })?;
+        Ok(outcome.response)
+    }
+
+    fn leaf(response: Value) -> u64 {
+        response["leafIndex"].as_u64().unwrap()
+    }
+
+    fn append_raw(log: &Path, bytes: &[u8]) {
+        use std::io::Write as _;
+        let mut file = fs::OpenOptions::new().append(true).open(log).unwrap();
+        file.write_all(bytes).unwrap();
+    }
+
+    #[test]
+    fn leaf_index_counts_the_receipts_of_every_session() {
+        let dir = tempdir().unwrap();
+        let log = dir.path().join("acp-receipts.jsonl");
+        let ledger = Mutex::new(Ledger::open(&log).unwrap());
+        for (expected, session) in ["a", "b", "a", "b", "a"].into_iter().enumerate() {
+            let got = leaf(seal_in(&ledger, dir.path(), session).unwrap());
+            assert_eq!(got, expected as u64, "session {session}");
+        }
+    }
+
+    #[test]
+    fn a_corrupt_line_stops_sealing_and_writes_nothing() {
+        for when in ["before startup", "while running"] {
+            let dir = tempdir().unwrap();
+            let log = dir.path().join("acp-receipts.jsonl");
+            let first = Mutex::new(Ledger::open(&log).unwrap());
+            seal_in(&first, dir.path(), "a").unwrap();
+            append_raw(&log, b"{\"receipt\"\n");
+            let before = fs::read(&log).unwrap();
+            let restarted = Mutex::new(Ledger::open(&log).unwrap());
+            let ledger = if when == "while running" {
+                &first
+            } else {
+                &restarted
+            };
+            for session in ["a", "new"] {
+                let err = seal_in(ledger, dir.path(), session)
+                    .unwrap_err()
+                    .to_string();
+                assert!(err.contains("line 2"), "{when}: {err}");
+            }
+            assert_eq!(fs::read(&log).unwrap(), before, "{when}");
+        }
+    }
+
+    #[test]
+    fn an_interrupted_last_write_does_not_stop_sealing() {
+        let dir = tempdir().unwrap();
+        let log = dir.path().join("acp-receipts.jsonl");
+        let ledger = Mutex::new(Ledger::open(&log).unwrap());
+        seal_in(&ledger, dir.path(), "a").unwrap();
+        append_raw(&log, b"{\"receipt\"");
+        assert_eq!(leaf(seal_in(&ledger, dir.path(), "a").unwrap()), 1);
+        assert_eq!(leaf(seal_in(&ledger, dir.path(), "a").unwrap()), 2);
     }
 
     #[test]

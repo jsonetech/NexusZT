@@ -163,6 +163,14 @@ impl SafeFileResolver {
                             "NUL byte rejected".to_string(),
                         ));
                     }
+                    // Symlinks first: `write_atomically` treats every other
+                    // error as "safe to use the original path".
+                    let candidate = current.join(name);
+                    if std::fs::symlink_metadata(&candidate)
+                        .is_ok_and(|m| m.file_type().is_symlink())
+                    {
+                        return Err(SafeFileError::SymlinkRejected(candidate));
+                    }
                     if name_str.starts_with('.') {
                         return Err(SafeFileError::HiddenFile(current.join(name).to_path_buf()));
                     }
