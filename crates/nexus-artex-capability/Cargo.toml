@@ -21,3 +21,4 @@ nexus-artex-core = { path = "../nexus-artex-core" }
 # `forbid(unsafe_code)` enforced via lib.rs attribute.
 
 [dev-dependencies]
+proptest = "1"

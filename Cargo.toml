@@ -47,6 +47,7 @@ members = [
     "crates/nexus-eval-core",
     "crates/nexus-eval-attest",
     "crates/nexus-eval-runner",
+    "crates/nexus-eval-cli",
     "xtask",
 ]
 

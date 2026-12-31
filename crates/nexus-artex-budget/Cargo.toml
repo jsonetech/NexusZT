@@ -17,4 +17,5 @@ async-trait = { workspace = true }
 # `forbid(unsafe_code)` enforced via lib.rs attribute.
 
 [dev-dependencies]
+proptest = "1"
 tokio = { workspace = true }

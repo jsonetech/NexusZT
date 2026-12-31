@@ -1,0 +1,16 @@
+[package]
+name = "nexus-eval-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CLI binary `nexus-eval` for verifying lineages (V1-V8) and evaluating G1-G7 gates."
+
+[[bin]]
+name = "nexus-eval"
+path = "src/main.rs"
+
+[dependencies]
+nexus-eval-attest = { path = "../nexus-eval-attest" }
+nexus-eval-core = { path = "../nexus-eval-core" }
+nexus-verify = { path = "../nexus-verify" }
+serde_json = { workspace = true }
