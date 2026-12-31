@@ -11,4 +11,11 @@ nx-platform = { path = "../nx-platform" }
 nexus-acp = { path = "../nexus-acp" }
 nexus-acp-wire = { path = "../nexus-acp-wire" }
 serde_json = { workspace = true }
-thiserror = { workspace = true }
+
+[[test]]
+name = "derived_bounded_queue_pressure"
+path = "tests/derived/bounded_queue_pressure.rs"
+
+[[test]]
+name = "derived_posture_no_inflation"
+path = "tests/derived/posture_no_inflation.rs"

@@ -787,10 +787,10 @@ fn shortcut_detect(text: &str) -> Format {
     if serde_json::from_str::<serde_json::Value>(text).is_ok() {
         return Format::Json;
     }
-    if let Ok(value) = serde_yaml::from_str::<serde_yaml::Value>(text) {
+    if let Ok(value) = serde_saphyr::from_str::<serde_json::Value>(text) {
         if matches!(
             value,
-            serde_yaml::Value::Mapping(_) | serde_yaml::Value::Sequence(_)
+            serde_json::Value::Object(_) | serde_json::Value::Array(_)
         ) {
             return Format::Yaml;
         }

@@ -3,13 +3,18 @@
 //! The unit tests all use well-formed fixtures; these generate arbitrary
 //! values so a panic, an index error or a broken round-trip in
 //! `canonical_strict` surfaces without a hand-written case.
+//!
+//! Extended with adversarial YAML-shaped inputs (duplicate-key lookalikes,
+//! numeric-key ambiguity, deep nesting) to prove `canonical_strict` is
+//! fail-closed even on hostile payloads.
 
-use nexus_acp::receipt::canonical_strict;
-use nexus_acp::receipt::MAX_CANONICAL_DEPTH;
+use nexus_acp::receipt::{
+    canonical_strict, canonical_strict_str, ReceiptError, MAX_CANONICAL_DEPTH,
+};
 use proptest::prelude::*;
-use serde_json::{Map, Value};
+use serde_json::{json, Value};
 
-fn arbitrary_json() -> impl Strategy<Value = Value> {
+fn arbitrary_json() -> BoxedStrategy<Value> {
     let leaf = prop_oneof![
         Just(Value::Null),
         any::<bool>().prop_map(Value::Bool),
@@ -20,10 +25,30 @@ fn arbitrary_json() -> impl Strategy<Value = Value> {
     leaf.prop_recursive(4, 64, 6, |inner| {
         prop_oneof![
             prop::collection::vec(inner.clone(), 0..4).prop_map(Value::Array),
-            prop::collection::hash_map("[a-z]{1,8}", inner, 0..4)
-                .prop_map(|map| Value::Object(map.into_iter().collect::<Map<String, Value>>())),
+            prop::collection::hash_map("[a-z]{1,8}", inner, 0..4).prop_map(|map| {
+                use serde_json::Map;
+                Value::Object(map.into_iter().collect::<Map<String, Value>>())
+            }),
         ]
     })
+    .boxed()
+}
+
+/// Adversarial YAML-shaped inputs: anchors, aliases, merge keys, numeric-key
+/// ambiguity, bare words. `canonical_strict` is JSON-only, so these are fed as
+/// raw strings and must be handled fail-closed (never panic).
+fn adversarial_yaml_input() -> BoxedStrategy<String> {
+    prop_oneof![
+        Just(r#"{"0xB":1,"11":2}"#.to_string()),
+        Just(r#"{"<<": {"a": 1}}"#.to_string()),
+        Just(r#"{"&anchor": 1, "*anchor": 2}"#.to_string()),
+        Just(r#"{"key": !!str 123}"#.to_string()),
+        Just(r#"{"unquoted: colon}"#.to_string()),
+        Just("{}".to_string()),
+        Just(r#"{"deep":{}}"#.to_string()),
+        any::<String>().prop_map(|s| format!("{{\"k\":{}}}", s)),
+    ]
+    .boxed()
 }
 
 proptest! {
@@ -37,6 +62,76 @@ proptest! {
         let back: Value = serde_json::from_slice(&bytes).expect("the canonical form is JSON");
         prop_assert_eq!(back, value);
     }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    /// Adversarial YAML-shaped inputs must never panic: they are either
+    /// rejected cleanly or canonicalized deterministically.
+    #[test]
+    fn adversarial_yaml_shaped_inputs_never_panic(input in adversarial_yaml_input()) {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            canonical_strict_str(&input)
+        }));
+        match result {
+            Ok(Ok(_)) => {}, // canonicalized fine
+            Ok(Err(ReceiptError::DuplicateKey(_))) => {},
+            Ok(Err(ReceiptError::FloatForbidden)) => {},
+            Ok(Err(ReceiptError::Json(_))) => {},
+            Ok(Err(ReceiptError::NestingTooDeep { .. })) => {},
+            Ok(Err(ReceiptError::InvalidHex(_))) => {},
+            Ok(Err(ReceiptError::InvalidLength { .. })) => {},
+            Ok(Err(ReceiptError::VerificationFailed(_))) => {},
+            Ok(Err(ReceiptError::ChainFork(_))) => {},
+            Ok(Err(ReceiptError::Io(_))) => {},
+            Err(_panic) => {
+                prop_assert!(false, "canonical_strict_str panicked on adversarial input: {input:?}")
+            }
+        }
+    }
+}
+
+/// Deeply nested input must be refused with `NestingTooDeep`, never overflow
+/// the stack or recurse without bound.
+#[test]
+fn extreme_nesting_is_refused_not_overflowed() {
+    let mut s = String::from("[");
+    for _ in 0..(MAX_CANONICAL_DEPTH + 10) {
+        s.push('[');
+    }
+    for _ in 0..(MAX_CANONICAL_DEPTH + 10) {
+        s.push(']');
+    }
+    s.push(']');
+
+    let result =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| canonical_strict_str(&s)));
+    match result {
+        // Either canonical_strict's own depth guard, or serde_json's parse
+        // limit (serde_json refuses deeper input first — both are fail-closed).
+        Ok(Err(ReceiptError::NestingTooDeep { limit })) if limit == MAX_CANONICAL_DEPTH => {}
+        Ok(Err(ReceiptError::Json(_))) => {}
+        other => panic!("expected NestingTooDeep or Json(recursion limit), got {other:?}"),
+    }
+}
+
+/// Serialized output never contains whitespace and is stable across repeated
+/// calls on the same value (fail-closed determinism under mutation pressure).
+#[test]
+fn canonical_output_is_whitespace_free_and_stable() {
+    let value = json!({
+        "zeta": 1,
+        "alpha": [2, 3, {"nested": true}],
+        "M": {"b": 2, "a": 1},
+    });
+    let first = canonical_strict(&value).expect("canonicalizable");
+    let second = canonical_strict(&value).expect("canonicalizable");
+    assert_eq!(first, second);
+    assert!(
+        !first.iter().any(|b| b.is_ascii_whitespace()),
+        "canonical output must contain no whitespace"
+    );
 }
 
 #[test]

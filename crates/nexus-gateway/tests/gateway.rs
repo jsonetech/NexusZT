@@ -1745,3 +1745,33 @@ async fn mcp_endpoint_initialize_list_and_call_tools() {
     let call_json = json_body(call_res).await;
     assert_eq!(call_json["result"]["isError"], false);
 }
+
+#[tokio::test]
+async fn empty_bearer_token_is_rejected() {
+    let response = build_router(test_state("secret"))
+        .oneshot(request("GET", "/ready", Some("")))
+        .await
+        .expect("router should respond");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn malformed_authorization_header_is_rejected() {
+    let mut builder = Request::builder().method("GET").uri("/ready");
+    builder = builder.header(AUTHORIZATION, "NotBearer secret");
+    let response = build_router(test_state("secret"))
+        .oneshot(builder.body(Body::empty()).expect("request should build"))
+        .await
+        .expect("router should respond");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn valid_token_on_unknown_route_is_not_found_not_authorized() {
+    // An unknown path must not leak an auth decision: 404, not 401.
+    let response = build_router(test_state("secret"))
+        .oneshot(request("GET", "/v1/nonexistent", Some("secret")))
+        .await
+        .expect("router should respond");
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}

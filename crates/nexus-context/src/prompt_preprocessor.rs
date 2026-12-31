@@ -132,7 +132,16 @@ impl PromptPreprocessor {
             return None;
         }
         let value: Value = serde_json::from_str(payload).ok().or_else(|| {
-            let yaml = serde_yaml::from_str::<Value>(payload).ok()?;
+            let options = serde_saphyr::options! {
+                duplicate_keys: serde_saphyr::DuplicateKeyPolicy::Error,
+                require_indent: serde_saphyr::RequireIndent::Even,
+                budget: serde_saphyr::budget! {
+                    max_events: 1_000_000,
+                    max_aliases: 50_000,
+                    max_anchors: 50_000,
+                },
+            };
+            let yaml = serde_saphyr::from_str_with_options::<Value>(payload, options).ok()?;
             matches!(yaml, Value::Object(_) | Value::Array(_)).then_some(yaml)
         })?;
         if !is_beneficial(&value, self.min_array_len) {

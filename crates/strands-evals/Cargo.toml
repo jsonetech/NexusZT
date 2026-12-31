@@ -16,3 +16,19 @@ uuid = { workspace = true }
 [dev-dependencies]
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }
+
+[[test]]
+name = "derived_runner_adversarial"
+path = "tests/derived/runner_adversarial.rs"
+
+[[test]]
+name = "derived_judge_adversarial"
+path = "tests/derived/judge_adversarial.rs"
+
+[[test]]
+name = "derived_async_evaluate_cancel"
+path = "tests/derived/async_evaluate_cancel.rs"
+
+[[test]]
+name = "derived_wire_compat_divergence"
+path = "tests/derived/wire_compat_divergence.rs"

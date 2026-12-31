@@ -16,7 +16,6 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 criterion = "0.8"
-hex = "0.4"
 proptest = "1"
 
 [[bench]]

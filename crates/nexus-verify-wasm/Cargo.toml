@@ -16,3 +16,7 @@ serde_json.workspace = true
 [dev-dependencies]
 ed25519-dalek = { workspace = true }
 serde.workspace = true
+
+[[test]]
+name = "derived_conformance_wasm_attack"
+path = "tests/derived/conformance_wasm_attack.rs"
