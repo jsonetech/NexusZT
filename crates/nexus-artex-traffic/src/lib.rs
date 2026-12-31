@@ -19,13 +19,9 @@
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
-use std::fmt;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
@@ -292,12 +288,24 @@ impl RecordingProxy {
             return Ok(());
         }
 
-        // Sort by timestamp ascending.
-        let mut ordered: Vec<Exchange> = exchanges;
-        ordered.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+        // Reconstruct the unique chain order by following `hash_prev` links
+        // starting from the genesis entry (`hash_prev == ""`), avoiding flaky
+        // ties when multiple exchanges share the same 1-second timestamp.
+        let mut by_prev: BTreeMap<String, Exchange> = BTreeMap::new();
+        for ex in exchanges {
+            if by_prev.contains_key(&ex.hash_prev) {
+                return Err(TrafficError::InvalidExchange(format!(
+                    "forked hash chain at prev `{}`",
+                    ex.hash_prev
+                )));
+            }
+            by_prev.insert(ex.hash_prev.clone(), ex);
+        }
 
+        let total = by_prev.len();
         let mut expected_hash = String::new();
-        for exchange in &ordered {
+        let mut visited = 0usize;
+        while let Some(exchange) = by_prev.remove(&expected_hash) {
             let computed = compute_exchange_hash(
                 &exchange.hash_prev,
                 &exchange.request_hash,
@@ -310,13 +318,13 @@ impl RecordingProxy {
                     exchange.id
                 )));
             }
-            if exchange.hash_prev != expected_hash {
-                return Err(TrafficError::InvalidExchange(format!(
-                    "hash chain broken at exchange {}",
-                    exchange.id
-                )));
-            }
-            expected_hash = exchange.hash_self.clone();
+            expected_hash = exchange.hash_self;
+            visited += 1;
+        }
+        if visited != total {
+            return Err(TrafficError::InvalidExchange(
+                "hash chain broken: disconnected exchange(s)".into(),
+            ));
         }
 
         Ok(())

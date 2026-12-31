@@ -25,10 +25,8 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use async_trait::async_trait;
-use nexus_artex_core::FactSubtype;
 use nexus_artex_store::{ArtexFinding, ArtexFindingTraffic, FindingStore};
-use nexus_artex_traffic::{Exchange, TrafficStore};
+use nexus_artex_traffic::TrafficStore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;

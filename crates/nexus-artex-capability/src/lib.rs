@@ -16,14 +16,12 @@
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
-use std::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use nexus_artex_core::{CapabilityPayload, CapabilityStatus};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use tracing::{debug, instrument};
 use uuid::Uuid;
 
 // ===========================================================================
