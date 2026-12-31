@@ -9,8 +9,10 @@ description = "Isolated Docker sandbox builder, fresh-container verifier, and So
 async-trait = { workspace = true }
 nexus-acp = { workspace = true }
 nexus-eval-core = { path = "../nexus-eval-core" }
+reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
