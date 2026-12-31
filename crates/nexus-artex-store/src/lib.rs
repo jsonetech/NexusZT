@@ -17,19 +17,17 @@
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
-use std::fmt;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use tracing::debug;
 use uuid::Uuid;
 
 // ===========================================================================
 // Domain types (re-exported from nexus-artex-core where relevant)
 // ===========================================================================
 
-use nexus_artex_core::{Budget, CapabilityPayload, EdgeRel, FactSubtype, NodeKind};
+use nexus_artex_core::{CapabilityPayload, EdgeRel, FactSubtype, NodeKind};
 
 // ===========================================================================
 // Store errors
