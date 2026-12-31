@@ -90,7 +90,8 @@ pub struct TextContent {
 }
 
 impl TextContent {
-    fn new(text: impl Into<String>) -> Self {
+    /// Create a text content part.
+    pub fn new(text: impl Into<String>) -> Self {
         Self {
             content_type: ContentType::Text,
             text: text.into(),
@@ -306,11 +307,4 @@ impl Session {
             session_id: session_id.into(),
         }
     }
-}
-
-// Keep the standalone content constructors available for callers that
-// build message parts by hand (they are not part of the wire format).
-#[allow(dead_code)]
-fn _unused(text: &str) -> TextContent {
-    TextContent::new(text)
 }

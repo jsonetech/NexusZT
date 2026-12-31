@@ -14,6 +14,7 @@
 //! - Non-finite floats (NaN / infinity) are rejected, matching
 //!   `allow_nan=False`.
 
+use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde_json::{Map, Value};
 
 use crate::case::Case;
@@ -116,7 +117,8 @@ impl Experiment {
     }
 
     /// Serialize the experiment to the wire string: 2-space indent,
-    /// UTF-8, LF, no trailing newline.
+    /// UTF-8, LF, no trailing newline, preserving explicit declaration
+    /// key order (`cases`, then `evaluators`).
     ///
     /// # Errors
     ///
@@ -125,7 +127,7 @@ impl Experiment {
     pub fn to_json_string(&self) -> Result<String, EvalsError> {
         let value = self.to_json_value();
         ensure_finite(&value)?;
-        serde_json::to_string_pretty(&value).map_err(|e| EvalsError::Serialization(e.to_string()))
+        serde_json::to_string_pretty(self).map_err(|e| EvalsError::Serialization(e.to_string()))
     }
 
     /// Write the experiment to a byte vector using the wire encoding
@@ -136,6 +138,15 @@ impl Experiment {
     /// See [`Experiment::to_json_string`].
     pub fn to_json_bytes(&self) -> Result<Vec<u8>, EvalsError> {
         Ok(self.to_json_string()?.into_bytes())
+    }
+}
+
+impl Serialize for Experiment {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(2))?;
+        map.serialize_entry("cases", &self.cases)?;
+        map.serialize_entry("evaluators", &self.evaluators)?;
+        map.end()
     }
 }
 

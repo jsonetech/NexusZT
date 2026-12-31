@@ -20,23 +20,6 @@ use crate::{
     state::AppState,
 };
 
-/// Compare two byte strings in time proportional only to their length.
-///
-/// Length mismatches are rejected before comparison. Equal-length inputs are
-/// always scanned in full, so a differing byte cannot short-circuit the loop
-/// and leak its position through timing.
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-
-    let mut diff = 0u8;
-    for (left, right) in a.iter().zip(b) {
-        diff |= left ^ right;
-    }
-    diff == 0
-}
-
 /// The non-empty bearer value of an `Authorization` header.
 fn bearer_token(header: Option<&HeaderValue>) -> Option<&str> {
     header?
@@ -57,7 +40,7 @@ fn bearer_token_valid(header: Option<&HeaderValue>, expected: &str) -> bool {
         return false;
     };
 
-    constant_time_eq(provided.as_bytes(), expected.as_bytes())
+    nx_crypto_ct::ct_eq(provided.as_bytes(), expected.as_bytes())
 }
 
 /// Whether `token` is a live session token in the authentication store.

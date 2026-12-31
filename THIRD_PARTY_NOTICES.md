@@ -12,6 +12,12 @@ via `cargo deny check licenses`.
 
 All resolved crates in `Cargo.lock` are under purely permissive licenses (`MIT`, `Apache-2.0`, `BSD`, `ISC`, `Zlib`, `CC0-1.0`, `Unlicense`, `Unicode-3.0`, `0BSD`, `CDLA-Permissive-2.0`).
 
+## Adapted / Derived Source Material
+
+| Source | License | Target | Notes |
+|---|---|---|---|
+| `strands-agents/evals` (v1.14.0) | `Apache-2.0` | `crates/strands-evals/src/prompt.rs` | Prompt templates (`judge_output_template`, `helpfulness/` v0) and `compose_test_prompt` layout adapted faithfully for wire compatibility. |
+
 ## Removed Copyleft / Non-Standard Dependencies
 
 The following previously referenced crates were removed from `Cargo.toml` and

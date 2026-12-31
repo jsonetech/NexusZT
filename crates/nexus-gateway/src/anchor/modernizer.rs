@@ -45,11 +45,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use nexus_acp::encode_hex;
 use nexus_acp::spi::Checkpoint;
 use nexus_verify::checkpoint_note::{CheckpointNote, LEGACY_ORIGIN_PREFIX};
 use nexus_verify::legacy_modernize::{modernize_note_text, LegacyModernization, ModernizeError};
-use sha2::{Digest, Sha256};
 
 use crate::anchor::checkpoint_note::{QuorumCheckpointPublisher, QuorumError, WitnessCosigner};
 use crate::ops_store::OpsStore;
@@ -94,7 +92,7 @@ pub fn legacy_origin_for(log_id: &str) -> String {
 }
 
 fn sha256_hex(text: &str) -> String {
-    encode_hex(&Sha256::digest(text.as_bytes()))
+    nexus_acp::receipt::sha256_hex(text.as_bytes())
 }
 
 fn now_unix_ms() -> i64 {

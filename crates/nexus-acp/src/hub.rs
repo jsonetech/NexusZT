@@ -922,8 +922,7 @@ fn write_atomically(path: &Path, contents: &[u8]) -> std::io::Result<()> {
         match SafeFileResolver::new(parent).and_then(|r| r.resolve(name)) {
             Ok(p) => p,
             Err(SafeFileError::SymlinkRejected(_)) => {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::Other,
+                return Err(std::io::Error::other(
                     "symlink rejected: path is a symbolic link",
                 ));
             }

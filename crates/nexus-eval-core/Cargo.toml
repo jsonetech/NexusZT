@@ -1,0 +1,16 @@
+[package]
+name = "nexus-eval-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure contracts, canonical digests, Wilson/McNemar statistics, and G1-G7 gates for NexusZT Eval."
+
+[dependencies]
+nexus-acp = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+proptest = "1"

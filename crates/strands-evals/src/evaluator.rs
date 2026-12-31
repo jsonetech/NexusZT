@@ -152,10 +152,8 @@ impl Evaluator for Equals {
         let mut map = serde_json::Map::new();
         map.insert("evaluator_type".to_string(), json!("Equals"));
         map.insert("value".to_string(), self.value.clone());
-        // `case_sensitive` is written only when non-default (false).
-        if !self.case_sensitive {
-            map.insert("case_sensitive".to_string(), json!(false));
-        }
+        // Upstream Strands Evals 1.14.0 `Equals` does not accept `case_sensitive`;
+        // emitting it causes Python load() to raise TypeError (defect C2).
         Value::Object(map)
     }
 }
@@ -188,17 +186,27 @@ impl Evaluator for Contains {
     }
 
     async fn evaluate(&self, inputs: EvaluationInputs<'_>) -> Result<EvaluationOutput, EvalsError> {
-        let needle = &self.value;
-        let contains = match (inputs.actual_output, needle) {
-            (Value::String(actual), Value::String(needle)) => {
-                if self.case_sensitive {
-                    actual.contains(needle.as_str())
-                } else {
-                    actual.to_lowercase().contains(&needle.to_lowercase())
-                }
+        let needle_owned = match &self.value {
+            Value::String(s) => s.clone(),
+            other => match py_str(other) {
+                Some(s) => s,
+                None => return Ok(EvaluationOutput::could_not_evaluate("unsupported_value_type")),
+            },
+        };
+        let haystack = match py_str(inputs.actual_output) {
+            Some(s) => s,
+            None => {
+                return Ok(EvaluationOutput::could_not_evaluate(
+                    "unsupported_actual_output_type",
+                ))
             }
-            (Value::Array(items), _) => items.iter().any(|item| item == needle),
-            (actual, _) => actual == needle,
+        };
+        let contains = if self.case_sensitive {
+            haystack.contains(needle_owned.as_str())
+        } else {
+            haystack
+                .to_lowercase()
+                .contains(&needle_owned.to_lowercase())
         };
         Ok(if contains {
             EvaluationOutput::pass(1.0)
@@ -226,4 +234,74 @@ fn normalize_case(value: &Value) -> Value {
         Value::String(s) => Value::String(s.to_lowercase()),
         other => other.clone(),
     }
+}
+
+/// Format a JSON value matching Python's `str(value)` for `Contains` parity (C3).
+/// Returns `None` for floats or unsupported values so callers emit `could_not_evaluate`.
+fn py_str(value: &Value) -> Option<String> {
+    match value {
+        Value::String(s) => Some(s.clone()),
+        Value::Null => Some("None".to_string()),
+        Value::Bool(true) => Some("True".to_string()),
+        Value::Bool(false) => Some("False".to_string()),
+        Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Some(i.to_string())
+            } else if let Some(u) = n.as_u64() {
+                Some(u.to_string())
+            } else {
+                // Floats are rejected for cross-language determinism.
+                None
+            }
+        }
+        Value::Array(items) => {
+            let mut parts = Vec::with_capacity(items.len());
+            for item in items {
+                parts.push(py_repr(item)?);
+            }
+            Some(format!("[{}]", parts.join(", ")))
+        }
+        Value::Object(map) => {
+            let mut parts = Vec::with_capacity(map.len());
+            for (k, v) in map {
+                parts.push(format!("{}: {}", py_repr_str(k), py_repr(v)?));
+            }
+            Some(format!("{{{}}}", parts.join(", ")))
+        }
+    }
+}
+
+fn py_repr(value: &Value) -> Option<String> {
+    match value {
+        Value::String(s) => Some(py_repr_str(s)),
+        other => py_str(other),
+    }
+}
+
+fn py_repr_str(s: &str) -> String {
+    let quote = if s.contains('\'') && !s.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push(quote);
+    for ch in s.chars() {
+        if ch == '\\' {
+            out.push_str("\\\\");
+        } else if ch == quote {
+            out.push('\\');
+            out.push(quote);
+        } else if ch == '\n' {
+            out.push_str("\\n");
+        } else if ch == '\r' {
+            out.push_str("\\r");
+        } else if ch == '\t' {
+            out.push_str("\\t");
+        } else {
+            out.push(ch);
+        }
+    }
+    out.push(quote);
+    out
 }

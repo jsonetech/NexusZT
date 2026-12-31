@@ -8,7 +8,6 @@ license = "Apache-2.0"
 [dependencies]
 # Workspace dependencies (already resolved in Cargo.lock — cargo --offline safe)
 serde = { workspace = true, features = ["derive"] }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }

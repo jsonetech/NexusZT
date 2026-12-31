@@ -33,14 +33,14 @@ pub struct EvaluationOutput {
     /// Whether the case passed (required).
     pub test_pass: bool,
     /// Optional human-readable reason.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub reason: Option<String>,
     /// Optional label (for example `correct`, `met`, or
     /// [`NOT_APPLICABLE`]).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub label: Option<String>,
     /// Optional free-form metadata.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub metadata: Option<serde_json::Value>,
 }
 

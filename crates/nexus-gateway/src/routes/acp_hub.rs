@@ -100,7 +100,7 @@ pub async fn get_config_handler() -> Json<Value> {
             "path": path.to_string_lossy(),
             "config": Value::Null,
             "error": err.to_string(),
-            "raw": std::fs::read_to_string(&path).ok(),
+            "raw": tokio::fs::read_to_string(&path).await.ok(),
         })),
     }
 }
@@ -137,7 +137,7 @@ pub async fn sync_registry_handler() -> (StatusCode, Json<Value>) {
         .map_or(0, |d| d.as_secs());
 
     let cache_path = state_dir.join("registry-cache.json");
-    if let Ok(raw_cache) = std::fs::read_to_string(&cache_path) {
+    if let Ok(raw_cache) = tokio::fs::read_to_string(&cache_path).await {
         if let Ok(cached) = serde_json::from_str::<nexus_acp::hub::CachedRegistry>(&raw_cache) {
             if now.saturating_sub(cached.fetched_at_secs) < REGISTRY_SYNC_TTL_SECS {
                 return (
