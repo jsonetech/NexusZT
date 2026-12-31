@@ -291,6 +291,11 @@ pub fn build_router(state: AppState) -> Router {
             "/v1/records/salted-commitments",
             get(routes::salted::list_commitments),
         )
+        // Clean-room ARTEX task API (tenant-scoped SQLite).
+        .route(
+            "/api/artex/tasks",
+            get(routes::artex::list_tasks).post(routes::artex::create_task),
+        )
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.
         .route(

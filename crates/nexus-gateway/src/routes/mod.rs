@@ -7,6 +7,7 @@ pub mod admin;
 pub mod admin_authn;
 pub mod anchor;
 pub mod api_keys;
+pub mod artex;
 pub mod authn;
 pub mod chat;
 pub mod evidence;
