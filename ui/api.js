@@ -483,3 +483,30 @@ export async function a2aRest(path, options = {}) {
   if (!headers.has("A2A-Version")) headers.set("A2A-Version", "1.0");
   return gwRequest(`/a2a/rest/${clean}`, { ...options, headers });
 }
+
+// --- Clean-room ARTEX API (/api/artex/*) ---
+
+export async function listArtexFindingTraffic(taskId, findingId) {
+  return gwRequest(
+    `/api/artex/tasks/${encodeURIComponent(taskId)}/findings/${encodeURIComponent(findingId)}/traffic`,
+  );
+}
+
+export async function createArtexExchange(taskId, payload) {
+  return gwRequest(`/api/artex/tasks/${encodeURIComponent(taskId)}/exchanges`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getArtexExchange(exchangeId) {
+  return gwRequest(`/api/artex/exchanges/${encodeURIComponent(exchangeId)}`);
+}
+
+export async function getArtexAnchor(taskId) {
+  return gwRequest(`/api/artex/tasks/${encodeURIComponent(taskId)}/anchor`);
+}
+
+export function artexEventsUrl() {
+  return "/api/artex/events";
+}

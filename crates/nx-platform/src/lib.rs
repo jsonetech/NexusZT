@@ -1,5 +1,6 @@
 pub mod e2;
 pub mod fs_attest;
+pub mod pty;
 
 use nx_assurance::spi::{
     EnforceError, EnforcementPort, EntropyError, EntropySource, PolicyDecision, ProbeError, Scope,

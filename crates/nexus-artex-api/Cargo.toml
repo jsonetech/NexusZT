@@ -6,8 +6,10 @@ description = "NexusZT ARTEX API facade: strict request/response DTOs and health
 license = "Apache-2.0"
 
 [dependencies]
+nexus-artex-core = { path = "../nexus-artex-core" }
 nexus-artex-store = { path = "../nexus-artex-store" }
 serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 uuid = { workspace = true, features = ["v4", "serde"] }
 

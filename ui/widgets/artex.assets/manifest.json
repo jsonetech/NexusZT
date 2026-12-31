@@ -1,0 +1,49 @@
+{
+  "id": "artex.assets",
+  "capability": "attestation.history",
+  "titleKey": "widget.artex.assets.title",
+  "category": "data",
+  "defaultSize": {
+    "w": 6,
+    "h": 4
+  },
+  "minSize": {
+    "w": 4,
+    "h": 3
+  },
+  "roles": [
+    "Owner",
+    "Operator",
+    "Verifier",
+    "Auditor"
+  ],
+  "data": [
+    {
+      "source": "receipts.list",
+      "refresh": "on-action"
+    }
+  ],
+  "actions": [],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "endpoint": {
+        "type": "string"
+      },
+      "taskId": {
+        "type": "string"
+      }
+    },
+    "additionalProperties": false
+  },
+  "states": [
+    "empty",
+    "loading",
+    "error",
+    "data"
+  ],
+  "telemetry": [
+    "render_ms",
+    "data_ms"
+  ]
+}

@@ -291,11 +291,52 @@ pub fn build_router(state: AppState) -> Router {
             "/v1/records/salted-commitments",
             get(routes::salted::list_commitments),
         )
-        // Clean-room ARTEX task API (tenant-scoped SQLite).
+        // Clean-room ARTEX API (tenant-scoped SQLite + SSE).
         .route(
             "/api/artex/tasks",
             get(routes::artex::list_tasks).post(routes::artex::create_task),
         )
+        .route(
+            "/api/artex/tasks/{task_id}/goals",
+            get(routes::artex::list_goals).post(routes::artex::create_goal),
+        )
+        .route(
+            "/api/artex/tasks/{task_id}/findings",
+            get(routes::artex::list_findings).post(routes::artex::create_finding),
+        )
+        .route(
+            "/api/artex/tasks/{task_id}/findings/{finding_id}/traffic",
+            get(routes::artex::list_finding_traffic),
+        )
+        .route(
+            "/api/artex/tasks/{task_id}/exchanges",
+            post(routes::artex::create_exchange),
+        )
+        .route(
+            "/api/artex/exchanges/{exchange_id}",
+            get(routes::artex::get_exchange),
+        )
+        .route(
+            "/api/artex/tasks/{task_id}/assets",
+            get(routes::artex::list_assets).post(routes::artex::create_asset),
+        )
+        .route(
+            "/api/artex/tasks/{task_id}/capabilities",
+            get(routes::artex::list_capabilities),
+        )
+        .route(
+            "/api/artex/tasks/{task_id}/intercept-rules",
+            get(routes::artex::list_intercept_rules).post(routes::artex::create_intercept_rule),
+        )
+        .route(
+            "/api/artex/tasks/{task_id}/lessons",
+            get(routes::artex::list_lessons).post(routes::artex::create_lesson),
+        )
+        .route(
+            "/api/artex/tasks/{task_id}/anchor",
+            get(routes::artex::get_anchor),
+        )
+        .route("/api/artex/events", get(routes::artex::events))
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.
         .route(

@@ -507,6 +507,65 @@ fn parse_tool_calls(text: &str) -> AgentResult<Vec<ToolCall>> {
     Ok(calls)
 }
 
+/// Thread-safe cooperative cancellation handle for [`Loop::run_with_cancel`].
+#[derive(Debug, Clone, Default)]
+pub struct CancelFlag {
+    cancelled: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl CancelFlag {
+    /// Create an uncancelled flag.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Signal cancellation to any loop polling this flag.
+    pub fn cancel(&self) {
+        self.cancelled
+            .store(true, std::sync::atomic::Ordering::Release);
+    }
+
+    /// Returns `true` once [`Self::cancel`] has been called.
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(std::sync::atomic::Ordering::Acquire)
+    }
+}
+
+impl<E: LlmProvider, T: ToolExecutor> Loop<E, T> {
+    /// Drive `session_id` turn-by-turn, streaming each emitted [`Event`] to
+    /// `on_event` and stopping immediately when `cancel` is triggered,
+    /// `max_steps` is reached, or no further progress is produced.
+    pub async fn run_with_cancel(
+        &mut self,
+        session_id: SessionId,
+        cancel: &CancelFlag,
+        max_steps: usize,
+        mut on_event: impl FnMut(&Event),
+    ) -> AgentResult<Vec<Event>> {
+        let mut collected = Vec::new();
+        for _ in 0..max_steps {
+            if cancel.is_cancelled() {
+                break;
+            }
+            let events = self.run_once(session_id).await?;
+            if events.is_empty() {
+                break;
+            }
+            let exhausted = events
+                .iter()
+                .any(|e| matches!(e, Event::BudgetExhausted { .. }));
+            for ev in &events {
+                on_event(ev);
+            }
+            collected.extend(events);
+            if exhausted || cancel.is_cancelled() {
+                break;
+            }
+        }
+        Ok(collected)
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------

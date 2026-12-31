@@ -16,7 +16,14 @@
 
 import { mount as mountAdminUsers } from "./admin.users/render.js";
 import { mount as mountAnchorStatus } from "./anchor.status/render.js";
+import { mount as mountArtexAssets } from "./artex.assets/render.js";
+import { mount as mountArtexCapabilities } from "./artex.capabilities/render.js";
+import { mount as mountArtexFindings } from "./artex.findings/render.js";
+import { mount as mountArtexGoals } from "./artex.goals/render.js";
+import { mount as mountArtexIntercept } from "./artex.intercept/render.js";
+import { mount as mountArtexLessons } from "./artex.lessons/render.js";
 import { mount as mountArtexTasks } from "./artex.tasks/render.js";
+import { mount as mountArtexTraffic } from "./artex.traffic/render.js";
 import { mount as mountAuditExport } from "./audit.export/render.js";
 import { mount as mountCaptureQuick } from "./capture.quick/render.js";
 import { mount as mountEvidenceAnnex4 } from "./evidence.annex4/render.js";
@@ -80,7 +87,16 @@ export function createEvidenceRenderers() {
 
 /** The clean-room ARTEX widgets. */
 export function createArtexRenderers() {
-  return new Map([["artex.tasks", mountArtexTasks]]);
+  return new Map([
+    ["artex.assets", mountArtexAssets],
+    ["artex.capabilities", mountArtexCapabilities],
+    ["artex.findings", mountArtexFindings],
+    ["artex.goals", mountArtexGoals],
+    ["artex.intercept", mountArtexIntercept],
+    ["artex.lessons", mountArtexLessons],
+    ["artex.tasks", mountArtexTasks],
+    ["artex.traffic", mountArtexTraffic],
+  ]);
 }
 
 /** Every renderer this build ships; what the application wires. */

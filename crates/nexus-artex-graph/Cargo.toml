@@ -15,6 +15,7 @@ uuid = { workspace = true, features = ["v4", "serde"] }
 sha2 = { workspace = true }
 
 # Internal workspace crates
+nexus-acp = { path = "../nexus-acp" }
 nexus-artex-core = { path = "../nexus-artex-core" }
 
 # Anchor SPI for Merkle-log anchoring is defined locally (GraphAnchor trait);
