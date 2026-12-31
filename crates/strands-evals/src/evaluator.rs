@@ -190,7 +190,11 @@ impl Evaluator for Contains {
             Value::String(s) => s.clone(),
             other => match py_str(other) {
                 Some(s) => s,
-                None => return Ok(EvaluationOutput::could_not_evaluate("unsupported_value_type")),
+                None => {
+                    return Ok(EvaluationOutput::could_not_evaluate(
+                        "unsupported_value_type",
+                    ))
+                }
             },
         };
         let haystack = match py_str(inputs.actual_output) {
@@ -247,11 +251,9 @@ fn py_str(value: &Value) -> Option<String> {
         Value::Number(n) => {
             if let Some(i) = n.as_i64() {
                 Some(i.to_string())
-            } else if let Some(u) = n.as_u64() {
-                Some(u.to_string())
             } else {
                 // Floats are rejected for cross-language determinism.
-                None
+                n.as_u64().map(|u| u.to_string())
             }
         }
         Value::Array(items) => {
