@@ -20,12 +20,13 @@
 //!
 //! # Example
 //!
-//! ```rust
+//! ```rust,no_run
+//! use std::path::Path;
 //! use nexus_acp::safe_resolver::SafeFileResolver;
-//! let resolver = SafeFileResolver::new("/var/lib/nexus-acp/hub").unwrap();
-//! let safe = resolver.resolve("agents/foo.json").unwrap();
-//! assert!(resolver.resolve("/etc/passwd").is_err());
-//! assert!(resolver.resolve("../secret.json").is_err());
+//! let resolver = SafeFileResolver::new(Path::new("/var/lib/nexus-acp/hub")).unwrap();
+//! let safe = resolver.resolve(Path::new("agents/foo.json")).unwrap();
+//! assert!(resolver.resolve(Path::new("/etc/passwd")).is_err());
+//! assert!(resolver.resolve(Path::new("../secret.json")).is_err());
 //! ```
 
 use std::path::{Component, Path, PathBuf};
@@ -225,10 +226,44 @@ fn fs_symlink_metadata(path: &Path) -> std::io::Result<std::fs::Metadata> {
 mod tests {
     use super::*;
     use std::fs::{self, File};
+    #[cfg(unix)]
     use std::os::unix::fs::symlink;
-    use tempfile::TempDir;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
-    fn make_resolver_with_file(dir: &TempDir, name: &str) -> (SafeFileResolver, PathBuf) {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    struct TestTempDir(PathBuf);
+
+    impl TestTempDir {
+        fn new() -> std::io::Result<Self> {
+            let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir().join(format!(
+                "nexus-acp-safe-resolver-{}-{id}",
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir)?;
+            Ok(Self(dir))
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+
+        fn into_path(self) -> PathBuf {
+            let p = self.0.clone();
+            std::mem::forget(self);
+            p
+        }
+    }
+
+    impl Drop for TestTempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn make_resolver_with_file(dir: &TestTempDir, name: &str) -> (SafeFileResolver, PathBuf) {
         File::create(dir.path().join(name)).unwrap();
         let resolver = SafeFileResolver::new(dir.path()).unwrap();
         (resolver, dir.path().to_path_buf())
@@ -236,74 +271,74 @@ mod tests {
 
     #[test]
     fn relative_path_within_root_resolves() {
-        let dir = TempDir::new().unwrap();
-        let (_resolver, root) = make_resolver_with_file(&dir, "agents.json");
-        let resolver = SafeFileResolver::new(&root).unwrap();
-        let resolved = resolver.resolve("agents.json").unwrap();
-        assert_eq!(resolved, root.join("agents.json"));
+        let dir = TestTempDir::new().unwrap();
+        let (_resolver, _root) = make_resolver_with_file(&dir, "agents.json");
+        let resolver = SafeFileResolver::new(dir.path()).unwrap();
+        let resolved = resolver.resolve(Path::new("agents.json")).unwrap();
+        assert_eq!(resolved, resolver.root().join("agents.json"));
         assert!(resolved.starts_with(resolver.root()));
     }
 
     #[test]
     fn nested_relative_path_resolves() {
-        let dir = TempDir::new().unwrap();
+        let dir = TestTempDir::new().unwrap();
         fs::create_dir_all(dir.path().join("agents/foo")).unwrap();
         File::create(dir.path().join("agents/foo/bar.json")).unwrap();
         let resolver = SafeFileResolver::new(dir.path()).unwrap();
-        let resolved = resolver.resolve("agents/foo/bar.json").unwrap();
-        assert_eq!(resolved, dir.path().join("agents/foo/bar.json"));
+        let resolved = resolver.resolve(Path::new("agents/foo/bar.json")).unwrap();
+        assert_eq!(resolved, resolver.root().join("agents/foo/bar.json"));
     }
 
     #[test]
     fn absolute_path_is_rejected() {
-        let dir = TempDir::new().unwrap();
+        let dir = TestTempDir::new().unwrap();
         let resolver = SafeFileResolver::new(dir.path()).unwrap();
         assert!(matches!(
-            resolver.resolve("/etc/passwd"),
+            resolver.resolve(Path::new("/etc/passwd")),
             Err(SafeFileError::AbsolutePath(_))
         ));
     }
 
     #[test]
     fn dotdot_escape_is_rejected() {
-        let dir = TempDir::new().unwrap();
+        let dir = TestTempDir::new().unwrap();
         let resolver = SafeFileResolver::new(dir.path()).unwrap();
         assert!(matches!(
-            resolver.resolve("../secret.json"),
+            resolver.resolve(Path::new("../secret.json")),
             Err(SafeFileError::PathEscapesRoot(_))
         ));
     }
 
     #[test]
     fn hidden_file_is_rejected() {
-        let dir = TempDir::new().unwrap();
+        let dir = TestTempDir::new().unwrap();
         File::create(dir.path().join(".env")).unwrap();
         let resolver = SafeFileResolver::new(dir.path()).unwrap();
         assert!(matches!(
-            resolver.resolve(".env"),
+            resolver.resolve(Path::new(".env")),
             Err(SafeFileError::HiddenFile(_))
         ));
     }
 
+    #[cfg(unix)]
     #[test]
     fn symlink_is_rejected() {
-        if cfg!(windows) {
-            // symlink() is not universally available on Windows in this sandbox.
-            return;
-        }
-        let dir = TempDir::new().unwrap();
+        let dir = TestTempDir::new().unwrap();
         File::create(dir.path().join("target.json")).unwrap();
         symlink(dir.path().join("target.json"), dir.path().join("link.json")).unwrap();
         let resolver = SafeFileResolver::new(dir.path()).unwrap();
         assert!(matches!(
-            resolver.resolve("link.json"),
+            resolver.resolve(Path::new("link.json")),
             Err(SafeFileError::SymlinkRejected(_))
         ));
     }
 
     #[test]
     fn invalid_root_is_rejected() {
-        let nonexistent = TempDir::new().unwrap().into_path().join("does_not_exist");
+        let nonexistent = TestTempDir::new()
+            .unwrap()
+            .into_path()
+            .join("does_not_exist");
         assert!(matches!(
             SafeFileResolver::new(&nonexistent),
             Err(SafeFileError::InvalidRoot(..))
@@ -312,13 +347,13 @@ mod tests {
 
     #[test]
     fn is_within_root_matches_resolve() {
-        let dir = TempDir::new().unwrap();
+        let dir = TestTempDir::new().unwrap();
         File::create(dir.path().join("ok.json")).unwrap();
         let resolver = SafeFileResolver::new(dir.path()).unwrap();
         assert_eq!(
-            resolver.is_within_root("ok.json"),
-            resolver.resolve("ok.json").is_ok()
+            resolver.is_within_root(Path::new("ok.json")),
+            resolver.resolve(Path::new("ok.json")).is_ok()
         );
-        assert!(!resolver.is_within_root("../escape.json"));
+        assert!(!resolver.is_within_root(Path::new("../escape.json")));
     }
 }
