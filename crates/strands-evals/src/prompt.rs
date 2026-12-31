@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+//
+// Attribution: The prompt templates in this file are adapted from Strands Evals
+// (`strands-agents/evals` v1.14.0, Apache-2.0). See `THIRD_PARTY_NOTICES.md`.
 
 //! Judge prompt construction, wire-compatible with Strands Evals v1.14.0.
 //!
