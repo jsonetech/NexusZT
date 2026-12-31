@@ -209,15 +209,24 @@ impl ReceiptSelection {
 pub(crate) fn read_receipts(log_path: &Path) -> Result<Vec<SignedReceipt>, BundleError> {
     let file = std::fs::File::open(log_path)?;
     let mut receipts = Vec::new();
-    for (number, line) in BufReader::new(file).lines().enumerate() {
-        let line = line?;
+    let mut reader = BufReader::new(file);
+    let mut raw = Vec::new();
+    let mut number = 0;
+    loop {
+        raw.clear();
+        // Bytes, not `String`: a cut can split a UTF-8 character.
+        if reader.read_until(b'\n', &mut raw)? == 0 || nexus_acp::receipt::is_torn_tail(&raw) {
+            break;
+        }
+        number += 1;
+        let line = String::from_utf8_lossy(&raw);
         let line = line.trim();
         if line.is_empty() {
             continue;
         }
         let signed: SignedReceipt =
             serde_json::from_str(line).map_err(|error| BundleError::InvalidLine {
-                line: number + 1,
+                line: number,
                 detail: error.to_string(),
             })?;
         receipts.push(signed);

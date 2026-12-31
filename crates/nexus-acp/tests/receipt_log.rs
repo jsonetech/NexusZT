@@ -158,7 +158,7 @@ fn a_missing_log_recovers_nothing() {
 }
 
 #[test]
-fn torn_writes_are_skipped_and_reported_and_never_swallow_the_next_receipt() {
+fn a_torn_line_is_set_aside_before_the_next_receipt_and_reported_at_the_end() {
     let dir = scratch("torn");
     let path = dir.join("r.jsonl");
     let store = ReceiptStore::new(&path);
@@ -167,13 +167,15 @@ fn torn_writes_are_skipped_and_reported_and_never_swallow_the_next_receipt() {
     store.append(&receipts[0]).unwrap();
     // A crash in the middle of the next write leaves a fragment without a newline...
     append_raw(&path, br#"{"receipt":{"v":"1.1","sessionId":"s1""#);
-    // ...and the receipt written after the restart must still land on a line of its own.
+    // ...and the next append moves it out of the log before writing.
     store.append(&receipts[1]).unwrap();
-    // A fragment at the very end of the log is skipped as well.
+    let kept = std::fs::read_to_string(dir.join("r.jsonl.torn")).unwrap();
+    assert!(kept.starts_with("{\"receipt\""), "{kept}");
+    // A fragment still at the end of the log is skipped and reported.
     append_raw(&path, b"{\"receipt\"");
 
     let recovery = store.recover_chains().unwrap();
-    assert_eq!(recovery.skipped_lines, vec![2, 4]);
+    assert_eq!(recovery.skipped_lines, vec![3]);
     assert_eq!(
         recovery.chains.get("s1"),
         Some(&(2, receipts[1].payload_sha256.clone()))
@@ -197,7 +199,10 @@ fn a_write_torn_inside_a_multibyte_character_is_a_torn_line_and_not_an_io_error(
     let recovery = store
         .recover_chains()
         .expect("a torn line is not corruption");
-    assert_eq!(recovery.skipped_lines, vec![2]);
+    assert!(recovery.skipped_lines.is_empty());
+    assert!(std::fs::read(dir.join("r.jsonl.torn"))
+        .unwrap()
+        .starts_with(b"{\"note\":\"caf\xC3"));
     assert_eq!(
         recovery.chains.get("s1"),
         Some(&(2, receipts[1].payload_sha256.clone()))

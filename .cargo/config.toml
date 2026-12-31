@@ -12,8 +12,7 @@
 
 [target.x86_64-pc-windows-msvc]
 linker = "link.exe"
-
-[build]
+# Scoped to this target: under [build] it also reached the Linux linker.
 rustflags = ["-C", "link-arg=/LIBPATH:C:\\Program Files (x86)\\Microsoft Visual Studio\\18\\BuildTools\\VC\\Tools\\MSVC\\14.52.37025\\lib\\x64"]
 
 [env]
