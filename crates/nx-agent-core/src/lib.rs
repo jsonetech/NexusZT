@@ -32,14 +32,18 @@ use uuid::Uuid;
 // ---------------------------------------------------------------------------
 
 /// Unique identifier for an agent session.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
 pub struct SessionId(pub Uuid);
 
 impl SessionId {
     pub fn new() -> Self {
         Self(Uuid::new_v4())
+    }
+}
+
+impl Default for SessionId {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -50,14 +54,18 @@ impl fmt::Display for SessionId {
 }
 
 /// Unique identifier for a turn within a session.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
 pub struct TurnId(pub Uuid);
 
 impl TurnId {
     pub fn new() -> Self {
         Self(Uuid::new_v4())
+    }
+}
+
+impl Default for TurnId {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -153,7 +161,9 @@ pub struct NoopProvider;
 #[async_trait]
 impl LlmProvider for NoopProvider {
     async fn complete(&self, _prompts: &[Prompt]) -> AgentResult<String> {
-        Err(AgentError::ProviderUnavailable("no provider configured".into()))
+        Err(AgentError::ProviderUnavailable(
+            "no provider configured".into(),
+        ))
     }
 }
 
@@ -229,7 +239,7 @@ impl Session {
             .ok_or_else(|| AgentError::InvalidPrompt("no active turn".into()))?;
         self.turns
             .get_mut(&id)
-            .ok_or_else(|| AgentError::SessionNotFound(self.id))
+            .ok_or(AgentError::SessionNotFound(self.id))
     }
 
     pub fn turn_count(&self) -> usize {
@@ -250,7 +260,10 @@ impl Session {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Event {
     /// A new turn was started (human steer or graph change).
-    TurnStarted { session_id: SessionId, turn_id: TurnId },
+    TurnStarted {
+        session_id: SessionId,
+        turn_id: TurnId,
+    },
     /// The model produced a completion.
     CompletionProduced { turn_id: TurnId, text: String },
     /// A tool call was requested by the model.
@@ -320,7 +333,7 @@ impl<E: LlmProvider, T: ToolExecutor> Loop<E, T> {
     pub fn session_mut(&mut self, id: SessionId) -> AgentResult<&mut Session> {
         self.sessions
             .get_mut(&id)
-            .ok_or_else(|| AgentError::SessionNotFound(id))
+            .ok_or(AgentError::SessionNotFound(id))
     }
 
     /// Advance a single turn: if the session has an active turn with no
@@ -344,7 +357,7 @@ impl<E: LlmProvider, T: ToolExecutor> Loop<E, T> {
                     let turn = session
                         .turns
                         .get(&tid)
-                        .ok_or_else(|| AgentError::SessionNotFound(session_id))?;
+                        .ok_or(AgentError::SessionNotFound(session_id))?;
                     if turn.completion.is_none() && turn.tool_results.is_empty() {
                         (Some(tid), Some(turn.prompt.clone()))
                     } else {
@@ -370,7 +383,7 @@ impl<E: LlmProvider, T: ToolExecutor> Loop<E, T> {
                         let turn = session
                             .turns
                             .get_mut(&turn_id.unwrap())
-                            .ok_or_else(|| AgentError::SessionNotFound(session_id))?;
+                            .ok_or(AgentError::SessionNotFound(session_id))?;
                         turn.completion = Some(text.clone());
                         let completion_ev = Event::CompletionProduced {
                             turn_id: turn_id.unwrap(),
@@ -431,7 +444,7 @@ impl<E: LlmProvider, T: ToolExecutor> Loop<E, T> {
         let turn = session
             .turns
             .get_mut(&turn_id)
-            .ok_or_else(|| AgentError::SessionNotFound(session_id))?;
+            .ok_or(AgentError::SessionNotFound(session_id))?;
 
         if !turn.tool_calls.iter().any(|c| c.id == call_id) {
             return Err(AgentError::UnknownTool(format!(
@@ -459,7 +472,7 @@ impl<E: LlmProvider, T: ToolExecutor> Loop<E, T> {
         let turn = session
             .turns
             .get_mut(&turn_id)
-            .ok_or_else(|| AgentError::SessionNotFound(session_id))?;
+            .ok_or(AgentError::SessionNotFound(session_id))?;
         turn.completion = Some(turn.completion.take().unwrap_or_default());
         let ev = Event::TurnCompleted { turn_id };
         (self.event_sink)(ev);
@@ -505,7 +518,7 @@ mod tests {
 
     #[async_trait]
     impl LlmProvider for RecordingProvider {
-        async fn complete(&self, prompts: &[Prompt]) -> AgentResult<String> {
+        async fn complete(&self, _prompts: &[Prompt]) -> AgentResult<String> {
             let mut r = self.responses.lock().unwrap();
             Ok(r.remove(0))
         }
@@ -582,16 +595,17 @@ mod tests {
             .start_turn("hi".into(), None);
 
         let evs = loop_.run_once(sid).await.unwrap();
-        assert!(evs.iter().any(|e| matches!(e, Event::BudgetExhausted { .. })));
+        assert!(evs
+            .iter()
+            .any(|e| matches!(e, Event::BudgetExhausted { .. })));
     }
 
     #[test]
     fn parse_tool_calls_rejects_malformed() {
         assert!(parse_tool_calls("TOOL_CALL: {not json}").is_err());
-        assert!(parse_tool_calls(
-            "TOOL_CALL: {\"id\":\"1\",\"name\":\"x\",\"arguments\":{}}"
-        )
-        .is_ok());
+        assert!(
+            parse_tool_calls("TOOL_CALL: {\"id\":\"1\",\"name\":\"x\",\"arguments\":{}}").is_ok()
+        );
     }
 
     #[test]
