@@ -90,7 +90,8 @@ pub struct TextContent {
 }
 
 impl TextContent {
-    fn new(text: impl Into<String>) -> Self {
+    /// Create a text content part.
+    pub fn new(text: impl Into<String>) -> Self {
         Self {
             content_type: ContentType::Text,
             text: text.into(),

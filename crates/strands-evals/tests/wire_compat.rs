@@ -162,17 +162,39 @@ fn could_not_evaluate_detection() {
 }
 
 #[test]
-fn equals_to_wire_omits_default_case_sensitive() {
+fn equals_to_wire_never_emits_case_sensitive() {
     let eq = Equals::new(json!("Paris"), true);
     let wire = eq.to_wire();
     assert_eq!(wire["evaluator_type"], json!("Equals"));
     assert_eq!(wire["value"], json!("Paris"));
-    // case_sensitive true is the default -> omitted.
     assert!(wire.get("case_sensitive").is_none());
 
+    // Upstream Strands Evals 1.14.0 rejects `case_sensitive` with TypeError (C2).
     let eq_cs = Equals::new(json!("Paris"), false);
     let wire_cs = eq_cs.to_wire();
-    assert_eq!(wire_cs["case_sensitive"], json!(false));
+    assert!(wire_cs.get("case_sensitive").is_none());
+}
+
+#[test]
+fn evaluation_output_always_serializes_nullable_fields() {
+    let out = EvaluationOutput::pass(1.0);
+    let json = serde_json::to_value(&out).expect("serialize");
+    let obj = json.as_object().expect("object");
+    assert!(obj.contains_key("reason"));
+    assert!(obj.contains_key("label"));
+    assert!(obj.contains_key("metadata"));
+    assert_eq!(obj["reason"], json!(null));
+    assert_eq!(obj["label"], json!(null));
+    assert_eq!(obj["metadata"], json!(null));
+}
+
+#[test]
+fn experiment_to_json_string_emits_cases_before_evaluators() {
+    let exp = Experiment::new(vec![], vec![json!({"evaluator_type": "Equals", "value": "x"})]);
+    let s = exp.to_json_string().expect("serialize");
+    let cases_pos = s.find("\"cases\"").expect("cases key");
+    let evals_pos = s.find("\"evaluators\"").expect("evaluators key");
+    assert!(cases_pos < evals_pos, "cases must precede evaluators");
 }
 
 #[test]
