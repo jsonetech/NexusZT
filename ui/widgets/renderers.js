@@ -16,6 +16,7 @@
 
 import { mount as mountAdminUsers } from "./admin.users/render.js";
 import { mount as mountAnchorStatus } from "./anchor.status/render.js";
+import { mount as mountArtexTasks } from "./artex.tasks/render.js";
 import { mount as mountAuditExport } from "./audit.export/render.js";
 import { mount as mountCaptureQuick } from "./capture.quick/render.js";
 import { mount as mountEvidenceAnnex4 } from "./evidence.annex4/render.js";
@@ -77,6 +78,11 @@ export function createEvidenceRenderers() {
   ]);
 }
 
+/** The clean-room ARTEX widgets. */
+export function createArtexRenderers() {
+  return new Map([["artex.tasks", mountArtexTasks]]);
+}
+
 /** Every renderer this build ships; what the application wires. */
 export function createAllRenderers() {
   return new Map([
@@ -84,5 +90,6 @@ export function createAllRenderers() {
     ...createS2Renderers(),
     ...createProfileRenderers(),
     ...createEvidenceRenderers(),
+    ...createArtexRenderers(),
   ]);
 }
