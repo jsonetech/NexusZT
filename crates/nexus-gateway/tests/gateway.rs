@@ -14,7 +14,6 @@ use nexus_gateway::{build_app, build_router, AppState};
 use nexus_secrets::StaticSecretProvider;
 use serde_json::{json, Value};
 use strands::testing::MockModel;
-use tokio::sync::Mutex;
 use tower::ServiceExt;
 
 /// A durable backend that runs the step body directly, with no network or disk.
@@ -150,15 +149,27 @@ async fn chat_invokes_agent_and_records_durable_step() {
         "token",
         b"audit",
     ));
-    let agent = NexusAgent::new(
-        &AgentConfig::default(),
-        secrets,
-        MockModel::from_turns(["Hello from gateway"]),
-    )
-    .expect("agent should build");
+    let agent = Arc::new(
+        NexusAgent::new(
+            &AgentConfig::default(),
+            Arc::clone(&secrets),
+            MockModel::from_turns(["Hello from gateway"]),
+        )
+        .expect("agent should build"),
+    );
     let state = AppState::new(config)
         .with_durable(Arc::new(FakeDurable))
-        .with_agent(Arc::new(Mutex::new(agent)));
+        .with_agent(
+            Arc::clone(&agent),
+            AgentConfig::default(),
+            "mock".to_owned(),
+            secrets,
+        );
+    state
+        .session_agents
+        .try_lock()
+        .expect("fresh state")
+        .insert("user-1".to_owned(), agent);
 
     let response = build_router(state)
         .oneshot(json_request(
@@ -193,15 +204,27 @@ fn agent_state_with(
         "token",
         b"audit",
     ));
-    let agent = NexusAgent::new(
-        &AgentConfig::default(),
+    let agent = Arc::new(
+        NexusAgent::new(
+            &AgentConfig::default(),
+            Arc::clone(&secrets),
+            MockModel::from_turns(turns),
+        )
+        .expect("agent should build"),
+    );
+    let state = AppState::new(config).with_durable(durable).with_agent(
+        Arc::clone(&agent),
+        AgentConfig::default(),
+        "mock".to_owned(),
         secrets,
-        MockModel::from_turns(turns),
-    )
-    .expect("agent should build");
-    AppState::new(config)
-        .with_durable(durable)
-        .with_agent(Arc::new(Mutex::new(agent)))
+    );
+    {
+        let mut sessions = state.session_agents.try_lock().expect("fresh state");
+        for user in ["user-1", "default", "alice", "bob", "carol"] {
+            sessions.insert(user.to_owned(), Arc::clone(&agent));
+        }
+    }
+    state
 }
 
 #[tokio::test]
@@ -1550,18 +1573,28 @@ async fn fallback_chain_rotates_and_response_cache_hits() {
         "token",
         b"audit",
     ));
-    let agent = Arc::new(Mutex::new(
+    let agent = Arc::new(
         NexusAgent::new(
             &AgentConfig::default(),
-            secrets,
+            Arc::clone(&secrets),
             MockModel::from_turns(["fallback agent reply"]),
         )
         .expect("agent should build"),
-    ));
+    );
     let state = AppState::new(cfg)
         .with_durable(Arc::new(FakeDurable))
-        .with_agent(agent)
+        .with_agent(
+            Arc::clone(&agent),
+            AgentConfig::default(),
+            "mock".to_owned(),
+            secrets,
+        )
         .with_response_cache(cache);
+    state
+        .session_agents
+        .try_lock()
+        .expect("fresh state")
+        .insert("nexus-operator".to_owned(), agent);
     let router = build_router(state);
 
     // 1. claude-web has no capture -> rotates via fallback_chains["claude-web"] to nexus-agent.
@@ -1628,18 +1661,28 @@ async fn chat_cache_is_scoped_to_the_whole_conversation() {
         "token",
         b"audit",
     ));
-    let agent = Arc::new(Mutex::new(
+    let agent = Arc::new(
         NexusAgent::new(
             &AgentConfig::default(),
-            secrets,
+            Arc::clone(&secrets),
             MockModel::from_turns(["reply one", "reply two"]),
         )
         .expect("agent should build"),
-    ));
+    );
     let state = AppState::new(cfg)
         .with_durable(Arc::new(FakeDurable))
-        .with_agent(agent)
+        .with_agent(
+            Arc::clone(&agent),
+            AgentConfig::default(),
+            "mock".to_owned(),
+            secrets,
+        )
         .with_response_cache(cache);
+    state
+        .session_agents
+        .try_lock()
+        .expect("fresh state")
+        .insert("context-user".to_owned(), agent);
     let router = build_router(state);
 
     let ask = |system: &str| {
@@ -1773,10 +1816,11 @@ async fn malformed_authorization_header_is_rejected() {
 
 #[tokio::test]
 async fn valid_token_on_unknown_route_is_not_found_not_authorized() {
-    // An unknown path must not leak an auth decision: 404, not 401.
+    // `policy::guard` is deny-by-default: an unmatched path has no `MatchedPath`
+    // entry, so it fails closed with 403 instead of leaking route existence.
     let response = build_router(test_state("secret"))
         .oneshot(request("GET", "/v1/nonexistent", Some("secret")))
         .await
         .expect("router should respond");
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }
