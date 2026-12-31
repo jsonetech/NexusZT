@@ -10,8 +10,11 @@
 
 #![forbid(unsafe_code)]
 
+pub mod nvidia_solver;
 pub mod runner;
 pub mod sandbox;
+
+pub use nvidia_solver::{NvidiaSolver, NvidiaSolverConfig, DEFAULT_NVIDIA_BASE_URL};
 
 use thiserror::Error;
 
