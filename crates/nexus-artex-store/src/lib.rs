@@ -739,19 +739,384 @@ impl SessionStore for MemoryStore {
 }
 
 // ===========================================================================
-// SqliteStore (stub)
+// SqliteStore (WAL + idempotent migrations, rusqlite 0.31 workspace pin)
 // ===========================================================================
+
+const SQLITE_SCHEMA_V1: &str = r#"
+CREATE TABLE IF NOT EXISTS artex_schema_version (
+    version INTEGER PRIMARY KEY
+);
+INSERT OR IGNORE INTO artex_schema_version (version) VALUES (1);
+
+CREATE TABLE IF NOT EXISTS artex_tasks (
+    id         TEXT PRIMARY KEY,
+    goal       TEXT NOT NULL,
+    scope      TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    status     TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS artex_goals (
+    id         TEXT PRIMARY KEY,
+    task_id    TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    vuln_class TEXT NOT NULL,
+    FOREIGN KEY(task_id) REFERENCES artex_tasks(id)
+);
+
+CREATE TABLE IF NOT EXISTS artex_findings (
+    id         TEXT PRIMARY KEY,
+    task_id    TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    severity   TEXT NOT NULL,
+    status     TEXT NOT NULL,
+    receipt_id TEXT,
+    FOREIGN KEY(task_id) REFERENCES artex_tasks(id)
+);
+
+CREATE TABLE IF NOT EXISTS artex_finding_traffic (
+    id          TEXT PRIMARY KEY,
+    finding_id  TEXT NOT NULL,
+    exchange_id TEXT NOT NULL,
+    FOREIGN KEY(finding_id) REFERENCES artex_findings(id)
+);
+
+CREATE TABLE IF NOT EXISTS artex_assets (
+    id      TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    kind    TEXT NOT NULL,
+    value   TEXT NOT NULL,
+    FOREIGN KEY(task_id) REFERENCES artex_tasks(id)
+);
+
+CREATE TABLE IF NOT EXISTS artex_exchanges (
+    id            TEXT PRIMARY KEY,
+    task_id       TEXT NOT NULL,
+    request_hash  TEXT NOT NULL,
+    response_hash TEXT NOT NULL,
+    hash_prev     TEXT NOT NULL,
+    hash_self     TEXT NOT NULL,
+    FOREIGN KEY(task_id) REFERENCES artex_tasks(id)
+);
+"#;
+
+fn map_sqlite_err(err: rusqlite::Error) -> StoreError {
+    StoreError::StoreFailure(err.to_string())
+}
+
+fn parse_uuid(s: &str) -> StoreResult<Uuid> {
+    Uuid::parse_str(s).map_err(|e| StoreError::StoreFailure(format!("invalid uuid `{s}`: {e}")))
+}
 
 #[derive(Debug)]
 pub struct SqliteStore {
-    _db_path: String,
+    conn: Mutex<rusqlite::Connection>,
 }
 
 impl SqliteStore {
-    pub fn new(_db_path: &str) -> StoreResult<Self> {
-        Err(StoreError::StoreFailure(
-            "SqliteStore not yet implemented; use MemoryStore for dev/tests".into(),
-        ))
+    /// Open or create a file-backed SQLite store with WAL mode and foreign keys.
+    pub fn new(db_path: &str) -> StoreResult<Self> {
+        let conn = rusqlite::Connection::open(db_path).map_err(map_sqlite_err)?;
+        Self::init_conn(conn)
+    }
+
+    /// Open an isolated in-memory SQLite store (for fast integration tests).
+    pub fn in_memory() -> StoreResult<Self> {
+        let conn = rusqlite::Connection::open_in_memory().map_err(map_sqlite_err)?;
+        Self::init_conn(conn)
+    }
+
+    fn init_conn(conn: rusqlite::Connection) -> StoreResult<Self> {
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;
+             PRAGMA foreign_keys = ON;
+             PRAGMA busy_timeout = 5000;",
+        )
+        .map_err(map_sqlite_err)?;
+        conn.execute_batch(SQLITE_SCHEMA_V1)
+            .map_err(map_sqlite_err)?;
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
+    }
+
+    /// Return the current schema version integer.
+    pub fn schema_version(&self) -> StoreResult<i64> {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            "SELECT MAX(version) FROM artex_schema_version",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(map_sqlite_err)
+    }
+}
+
+#[async_trait::async_trait]
+impl TaskStore for SqliteStore {
+    async fn create_task(&self, task: &ArtexTask) -> StoreResult<Uuid> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO artex_tasks (id, goal, scope, created_at, updated_at, status)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            rusqlite::params![
+                task.id.to_string(),
+                task.goal,
+                task.scope,
+                task.created_at as i64,
+                task.updated_at as i64,
+                task.status,
+            ],
+        )
+        .map_err(map_sqlite_err)?;
+        Ok(task.id)
+    }
+
+    async fn get_task(&self, id: Uuid) -> StoreResult<Option<ArtexTask>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, goal, scope, created_at, updated_at, status
+                 FROM artex_tasks WHERE id = ?1",
+            )
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![id.to_string()])
+            .map_err(map_sqlite_err)?;
+        match rows.next().map_err(map_sqlite_err)? {
+            Some(r) => {
+                let id_s: String = r.get(0).map_err(map_sqlite_err)?;
+                Ok(Some(ArtexTask {
+                    id: parse_uuid(&id_s)?,
+                    goal: r.get(1).map_err(map_sqlite_err)?,
+                    scope: r.get(2).map_err(map_sqlite_err)?,
+                    created_at: r.get::<_, i64>(3).map_err(map_sqlite_err)? as u64,
+                    updated_at: r.get::<_, i64>(4).map_err(map_sqlite_err)? as u64,
+                    status: r.get(5).map_err(map_sqlite_err)?,
+                }))
+            }
+            None => Ok(None),
+        }
+    }
+
+    async fn list_tasks(&self) -> StoreResult<Vec<ArtexTask>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, goal, scope, created_at, updated_at, status
+                 FROM artex_tasks ORDER BY created_at ASC, id ASC",
+            )
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt.query([]).map_err(map_sqlite_err)?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().map_err(map_sqlite_err)? {
+            let id_s: String = r.get(0).map_err(map_sqlite_err)?;
+            out.push(ArtexTask {
+                id: parse_uuid(&id_s)?,
+                goal: r.get(1).map_err(map_sqlite_err)?,
+                scope: r.get(2).map_err(map_sqlite_err)?,
+                created_at: r.get::<_, i64>(3).map_err(map_sqlite_err)? as u64,
+                updated_at: r.get::<_, i64>(4).map_err(map_sqlite_err)? as u64,
+                status: r.get(5).map_err(map_sqlite_err)?,
+            });
+        }
+        Ok(out)
+    }
+
+    async fn update_task(&self, task: &ArtexTask) -> StoreResult<()> {
+        let conn = self.conn.lock().unwrap();
+        let changed = conn
+            .execute(
+                "UPDATE artex_tasks SET goal=?2, scope=?3, updated_at=?4, status=?5 WHERE id=?1",
+                rusqlite::params![
+                    task.id.to_string(),
+                    task.goal,
+                    task.scope,
+                    task.updated_at as i64,
+                    task.status,
+                ],
+            )
+            .map_err(map_sqlite_err)?;
+        if changed == 0 {
+            return Err(StoreError::NotFound(format!("task {}", task.id)));
+        }
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl GoalStore for SqliteStore {
+    async fn create_goal(&self, goal: &ArtexGoal) -> StoreResult<Uuid> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO artex_goals (id, task_id, text, vuln_class) VALUES (?1, ?2, ?3, ?4)",
+            rusqlite::params![
+                goal.id.to_string(),
+                goal.task_id.to_string(),
+                goal.text,
+                goal.vuln_class,
+            ],
+        )
+        .map_err(map_sqlite_err)?;
+        Ok(goal.id)
+    }
+
+    async fn get_goal(&self, id: Uuid) -> StoreResult<Option<ArtexGoal>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT id, task_id, text, vuln_class FROM artex_goals WHERE id = ?1")
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![id.to_string()])
+            .map_err(map_sqlite_err)?;
+        match rows.next().map_err(map_sqlite_err)? {
+            Some(r) => Ok(Some(ArtexGoal {
+                id: parse_uuid(&r.get::<_, String>(0).map_err(map_sqlite_err)?)?,
+                task_id: parse_uuid(&r.get::<_, String>(1).map_err(map_sqlite_err)?)?,
+                text: r.get(2).map_err(map_sqlite_err)?,
+                vuln_class: r.get(3).map_err(map_sqlite_err)?,
+            })),
+            None => Ok(None),
+        }
+    }
+
+    async fn list_goals_for_task(&self, task_id: Uuid) -> StoreResult<Vec<ArtexGoal>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, task_id, text, vuln_class FROM artex_goals WHERE task_id = ?1 ORDER BY id ASC",
+            )
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![task_id.to_string()])
+            .map_err(map_sqlite_err)?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().map_err(map_sqlite_err)? {
+            out.push(ArtexGoal {
+                id: parse_uuid(&r.get::<_, String>(0).map_err(map_sqlite_err)?)?,
+                task_id: parse_uuid(&r.get::<_, String>(1).map_err(map_sqlite_err)?)?,
+                text: r.get(2).map_err(map_sqlite_err)?,
+                vuln_class: r.get(3).map_err(map_sqlite_err)?,
+            });
+        }
+        Ok(out)
+    }
+}
+
+#[async_trait::async_trait]
+impl FindingStore for SqliteStore {
+    async fn create_finding(&self, finding: &ArtexFinding) -> StoreResult<Uuid> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO artex_findings (id, task_id, title, severity, status, receipt_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            rusqlite::params![
+                finding.id.to_string(),
+                finding.task_id.to_string(),
+                finding.title,
+                finding.severity,
+                finding.status,
+                finding.receipt_id.map(|u| u.to_string()),
+            ],
+        )
+        .map_err(map_sqlite_err)?;
+        Ok(finding.id)
+    }
+
+    async fn get_finding(&self, id: Uuid) -> StoreResult<Option<ArtexFinding>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, task_id, title, severity, status, receipt_id
+                 FROM artex_findings WHERE id = ?1",
+            )
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![id.to_string()])
+            .map_err(map_sqlite_err)?;
+        match rows.next().map_err(map_sqlite_err)? {
+            Some(r) => {
+                let rec: Option<String> = r.get(5).map_err(map_sqlite_err)?;
+                Ok(Some(ArtexFinding {
+                    id: parse_uuid(&r.get::<_, String>(0).map_err(map_sqlite_err)?)?,
+                    task_id: parse_uuid(&r.get::<_, String>(1).map_err(map_sqlite_err)?)?,
+                    title: r.get(2).map_err(map_sqlite_err)?,
+                    severity: r.get(3).map_err(map_sqlite_err)?,
+                    status: r.get(4).map_err(map_sqlite_err)?,
+                    receipt_id: rec.map(|s| parse_uuid(&s)).transpose()?,
+                }))
+            }
+            None => Ok(None),
+        }
+    }
+
+    async fn list_findings_for_task(&self, task_id: Uuid) -> StoreResult<Vec<ArtexFinding>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, task_id, title, severity, status, receipt_id
+                 FROM artex_findings WHERE task_id = ?1 ORDER BY id ASC",
+            )
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![task_id.to_string()])
+            .map_err(map_sqlite_err)?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().map_err(map_sqlite_err)? {
+            let rec: Option<String> = r.get(5).map_err(map_sqlite_err)?;
+            out.push(ArtexFinding {
+                id: parse_uuid(&r.get::<_, String>(0).map_err(map_sqlite_err)?)?,
+                task_id: parse_uuid(&r.get::<_, String>(1).map_err(map_sqlite_err)?)?,
+                title: r.get(2).map_err(map_sqlite_err)?,
+                severity: r.get(3).map_err(map_sqlite_err)?,
+                status: r.get(4).map_err(map_sqlite_err)?,
+                receipt_id: rec.map(|s| parse_uuid(&s)).transpose()?,
+            });
+        }
+        Ok(out)
+    }
+}
+
+#[async_trait::async_trait]
+impl FindingTrafficStore for SqliteStore {
+    async fn create_finding_traffic(&self, binding: &ArtexFindingTraffic) -> StoreResult<Uuid> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO artex_finding_traffic (id, finding_id, exchange_id) VALUES (?1, ?2, ?3)",
+            rusqlite::params![
+                binding.id.to_string(),
+                binding.finding_id.to_string(),
+                binding.exchange_id.to_string(),
+            ],
+        )
+        .map_err(map_sqlite_err)?;
+        Ok(binding.id)
+    }
+
+    async fn list_traffic_for_finding(
+        &self,
+        finding_id: Uuid,
+    ) -> StoreResult<Vec<ArtexFindingTraffic>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, finding_id, exchange_id FROM artex_finding_traffic WHERE finding_id = ?1 ORDER BY id ASC",
+            )
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![finding_id.to_string()])
+            .map_err(map_sqlite_err)?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().map_err(map_sqlite_err)? {
+            out.push(ArtexFindingTraffic {
+                id: parse_uuid(&r.get::<_, String>(0).map_err(map_sqlite_err)?)?,
+                finding_id: parse_uuid(&r.get::<_, String>(1).map_err(map_sqlite_err)?)?,
+                exchange_id: parse_uuid(&r.get::<_, String>(2).map_err(map_sqlite_err)?)?,
+            });
+        }
+        Ok(out)
     }
 }
 
@@ -894,8 +1259,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn sqlite_store_not_implemented() {
-        let err = SqliteStore::new(":memory:").unwrap_err();
-        assert!(matches!(err, StoreError::StoreFailure(_)));
+    async fn sqlite_store_in_memory_opens_and_migrates() {
+        let store = SqliteStore::in_memory().unwrap();
+        assert_eq!(store.schema_version().unwrap(), 1);
     }
 }

@@ -13,10 +13,12 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true, features = ["v4", "serde"] }
 async-trait = { workspace = true }
+rusqlite = { workspace = true }
 nexus-artex-core = { path = "../nexus-artex-core" }
 
 # std-only crate: no FFI, no unsafe_code.
 # `forbid(unsafe_code)` enforced via lib.rs attribute.
 
 [dev-dependencies]
+tempfile = "3"
 tokio = { workspace = true }
