@@ -4339,6 +4339,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexus-skill-guard"
+version = "0.1.0"
+dependencies = [
+ "aho-corasick",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror",
+]
+
+[[package]]
 name = "nexus-verify"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,13 @@
+[package]
+name = "nexus-skill-guard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Clean-room agent skill governance: agentskills.io frontmatter validator, NVIDIA Skill Card gate, Aho-Corasick static scanner (SkillSpector-inspired) with OWASP ASI/LLM & MITRE ATLAS tags, and OpenSSF OMS verification SPI."
+
+[dependencies]
+aho-corasick = "1.1.5"
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }

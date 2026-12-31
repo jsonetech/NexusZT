@@ -1,0 +1,29 @@
+{
+  "schema": "nexuszt.skill-pack.v1",
+  "skills": [
+    {
+      "name": "skill-card-generator",
+      "source": "nvidia-local-skills",
+      "path": "skills/nvidia-curated/skill-card-generator",
+      "skill_md_present": true,
+      "skill_card_present": true,
+      "sha256": "e68094388de3a770fddebca6de166c52488f31659d384acc62c4bab81173d4a7"
+    },
+    {
+      "name": "nemoclaw-user-guide",
+      "source": "nvidia-local-skills",
+      "path": "skills/nvidia-curated/nemoclaw-user-guide",
+      "skill_md_present": true,
+      "skill_card_present": true,
+      "sha256": "2377813ef821b880e79b246ea251c7a1a64bf4be599f28a2047b0d6ee8ef4b28"
+    },
+    {
+      "name": "nvat-corim-attestation",
+      "source": "nvidia-local-skills",
+      "path": "skills/nvidia-curated/nvat-corim-attestation",
+      "skill_md_present": true,
+      "skill_card_present": true,
+      "sha256": "d56e95c4fdc9918e203c231616f637d054c2b128c3cc2fb592836111f03e4060"
+    }
+  ]
+}
