@@ -1,0 +1,16 @@
+[package]
+name = "nexus-artex-agent"
+version = "0.1.0"
+edition = "2021"
+description = "NexusZT ARTEX agent coordinator: connects planner intents with fail-closed intercept enforcement."
+license = "Apache-2.0"
+
+[dependencies]
+nexus-artex-intercept = { path = "../nexus-artex-intercept" }
+nexus-artex-planner = { path = "../nexus-artex-planner" }
+serde = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
+uuid = { workspace = true, features = ["v4", "serde"] }
+
+[dev-dependencies]
+tokio = { workspace = true }

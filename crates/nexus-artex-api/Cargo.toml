@@ -1,0 +1,15 @@
+[package]
+name = "nexus-artex-api"
+version = "0.1.0"
+edition = "2021"
+description = "NexusZT ARTEX API facade: strict request/response DTOs and health/status surface."
+license = "Apache-2.0"
+
+[dependencies]
+nexus-artex-store = { path = "../nexus-artex-store" }
+serde = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
+uuid = { workspace = true, features = ["v4", "serde"] }
+
+[dev-dependencies]
+tokio = { workspace = true }

@@ -3895,6 +3895,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexus-artex-agent"
+version = "0.1.0"
+dependencies = [
+ "nexus-artex-intercept",
+ "nexus-artex-planner",
+ "serde",
+ "thiserror 2.0.21",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "nexus-artex-api"
+version = "0.1.0"
+dependencies = [
+ "nexus-artex-store",
+ "serde",
+ "thiserror 2.0.21",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "nexus-artex-budget"
 version = "0.1.0"
 dependencies = [
@@ -3981,6 +4004,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexus-artex-planner"
+version = "0.1.0"
+dependencies = [
+ "nexus-artex-budget",
+ "serde",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
+name = "nexus-artex-sandbox"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "nexus-artex-store"
 version = "0.1.0"
 dependencies = [
@@ -4006,6 +4047,16 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "nexus-artex-wire"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
  "uuid",
 ]
 

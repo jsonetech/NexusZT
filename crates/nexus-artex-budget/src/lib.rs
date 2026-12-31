@@ -424,7 +424,7 @@ impl HierarchicalBudgetManager {
                 .store
                 .get_budget(id)
                 .await?
-                .ok_or_else(|| BudgetError::NotFound(id))?;
+                .ok_or(BudgetError::NotFound(id))?;
             current_id = budget.parent_id;
             chain.push(budget);
         }
