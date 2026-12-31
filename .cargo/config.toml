@@ -1,0 +1,21 @@
+# Cargo configuration for NexusZT workspace
+#
+# Windows/MSVC build: Configure cargo to use the MSVC toolchain for the
+# x86_64-pc-windows-msvc target. This ensures aws-lc-sys (and its C
+# dependency jitterentropy) compile correctly via cl.exe rather than failing
+# on an unconfigured toolchain.
+#
+# Before running cargo on Windows, execute the MSVC environment script:
+#   pwsh -File scripts/windows-msvc-env.ps1 -- cargo check -p nexus-gateway
+# or source the environment manually:
+#   "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvarsall.bat" x64
+
+[target.x86_64-pc-windows-msvc]
+linker = "link.exe"
+
+[build]
+rustflags = ["-C", "link-arg=/LIBPATH:C:\\Program Files (x86)\\Microsoft Visual Studio\\18\\BuildTools\\VC\\Tools\\MSVC\\14.52.37025\\lib\\x64"]
+
+[env]
+# Skip jitterentropy compilation in aws-lc-sys on Windows when supported.
+AWS_LC_SYS_NO_JITTER_ENTROPY = "1"

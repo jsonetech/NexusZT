@@ -202,7 +202,7 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
 
     let state = AppState::new(config)
         .with_network(network)
-        .with_secrets(secrets)
+        .with_secrets(Arc::clone(&secrets))
         .with_agent(
             agent,
             agent_cfg.clone(),
