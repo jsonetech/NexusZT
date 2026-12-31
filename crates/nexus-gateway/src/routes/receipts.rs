@@ -759,10 +759,22 @@ mod tests {
 
     #[test]
     fn rfc3339_matches_known_instants() {
-        assert_eq!(rfc3339_from_unix(0), "1970-01-01T00:00:00Z");
-        assert_eq!(rfc3339_from_unix(1_767_225_600), "2026-01-01T00:00:00Z");
-        assert_eq!(rfc3339_from_unix(951_782_400), "2000-02-29T00:00:00Z");
-        assert_eq!(rfc3339_from_unix(4_102_444_800), "2100-01-01T00:00:00Z");
+        assert_eq!(
+            nexus_acp_wire::format_rfc3339_utc(0),
+            "1970-01-01T00:00:00Z"
+        );
+        assert_eq!(
+            nexus_acp_wire::format_rfc3339_utc(1_767_225_600),
+            "2026-01-01T00:00:00Z"
+        );
+        assert_eq!(
+            nexus_acp_wire::format_rfc3339_utc(951_782_400),
+            "2000-02-29T00:00:00Z"
+        );
+        assert_eq!(
+            nexus_acp_wire::format_rfc3339_utc(4_102_444_800),
+            "2100-01-01T00:00:00Z"
+        );
     }
 
     #[test]

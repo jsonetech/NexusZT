@@ -92,6 +92,8 @@ const WIDGETS_ADMIN_USERS_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/admin.users/render.js");
 const WIDGETS_ANCHOR_STATUS_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/anchor.status/render.js");
+const WIDGETS_ARTEX_TASKS_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/artex.tasks/render.js");
 const WIDGETS_AUDIT_EXPORT_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/audit.export/render.js");
 const WIDGETS_CAPTURE_QUICK_RENDER_JS: &str =
@@ -426,6 +428,10 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
         "widgets/anchor.status/render.js" => asset_response(
             "application/javascript; charset=utf-8",
             WIDGETS_ANCHOR_STATUS_RENDER_JS.as_bytes(),
+        ),
+        "widgets/artex.tasks/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_ARTEX_TASKS_RENDER_JS.as_bytes(),
         ),
         "widgets/audit.export/render.js" => asset_response(
             "application/javascript; charset=utf-8",
