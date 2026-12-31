@@ -241,6 +241,22 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     tenant("/v1/evidence/retention", ANY_ROLE),
     tenant("/v1/evidence/export/{system_id}", SEAL_ROLES),
     tenant("/v1/evidence/metrics", ANY_ROLE),
+    // Clean-room ARTEX API (tenant-scoped SQLite + SSE).
+    tenant("/api/artex/tasks", ANY_ROLE),
+    tenant("/api/artex/tasks/{task_id}/goals", ANY_ROLE),
+    tenant("/api/artex/tasks/{task_id}/findings", ANY_ROLE),
+    tenant(
+        "/api/artex/tasks/{task_id}/findings/{finding_id}/traffic",
+        ANY_ROLE,
+    ),
+    tenant("/api/artex/tasks/{task_id}/exchanges", SEAL_ROLES),
+    tenant("/api/artex/exchanges/{exchange_id}", ANY_ROLE),
+    tenant("/api/artex/tasks/{task_id}/assets", ANY_ROLE),
+    tenant("/api/artex/tasks/{task_id}/capabilities", ANY_ROLE),
+    tenant("/api/artex/tasks/{task_id}/intercept-rules", ANY_ROLE),
+    tenant("/api/artex/tasks/{task_id}/lessons", ANY_ROLE),
+    tenant("/api/artex/tasks/{task_id}/anchor", ANY_ROLE),
+    tenant("/api/artex/events", ANY_ROLE),
     // Always compiled: tests/route_policy.rs statically scans lib.rs source text
     // (cfg-unaware), so gating these entries on the a2a feature made default-feature
     // test runs report the registered a2a routes as missing a policy entry. Inert

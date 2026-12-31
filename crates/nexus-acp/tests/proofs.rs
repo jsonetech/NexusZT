@@ -40,6 +40,41 @@ fn known_tool_kinds_never_fall_through() {
     assert_eq!(StrictToolKind::Execute.idem_class(), IdemClass::NonIdem);
 }
 
+#[test]
+fn i2_merkle_inclusion_and_single_bit_tamper_rejected() {
+    use nexus_acp::merkle::{inclusion_proof, leaf_hash_bytes, merkle_root, verify_inclusion};
+    let leaves: Vec<[u8; 32]> = (0..4u8).map(|i| leaf_hash_bytes(&[i])).collect();
+    let root = merkle_root(&leaves);
+    for idx in 0..leaves.len() {
+        let proof = inclusion_proof(&leaves, idx as u64).expect("valid proof");
+        assert!(verify_inclusion(
+            &leaves[idx],
+            idx as u64,
+            leaves.len() as u64,
+            &proof,
+            &root,
+        ));
+        let mut bad_leaf = leaves[idx];
+        bad_leaf[0] ^= 0x01;
+        assert!(!verify_inclusion(
+            &bad_leaf,
+            idx as u64,
+            leaves.len() as u64,
+            &proof,
+            &root,
+        ));
+    }
+}
+
+#[test]
+fn i2_merkle_root_parallel_matches_sequential() {
+    use nexus_acp::merkle::{leaf_hash_bytes, merkle_root, merkle_root_parallel};
+    for count in [0usize, 1, 2, 3, 4, 17] {
+        let leaves: Vec<[u8; 32]> = (0..count).map(|i| leaf_hash_bytes(&i.to_le_bytes())).collect();
+        assert_eq!(merkle_root(&leaves), merkle_root_parallel(&leaves));
+    }
+}
+
 #[cfg(kani)]
 mod kani_proofs {
     use super::*;
@@ -51,5 +86,25 @@ mod kani_proofs {
         if let Ok(a) = AmountMin::parse(u, d) {
             kani::assert(a.decimals() <= 18, "decimals must be <= 18");
         }
+    }
+
+    #[kani::proof]
+    fn kani_i2_merkle_single_bit_flip_detected() {
+        use nexus_acp::merkle::{inclusion_proof, leaf_hash_bytes, merkle_root, verify_inclusion};
+        let b0: u8 = kani::any();
+        let b1: u8 = kani::any();
+        let leaves = [leaf_hash_bytes(&[b0]), leaf_hash_bytes(&[b1])];
+        let root = merkle_root(&leaves);
+        let proof = inclusion_proof(&leaves, 0).unwrap();
+        kani::assert(
+            verify_inclusion(&leaves[0], 0, 2, &proof, &root),
+            "valid proof must verify",
+        );
+        let mut tampered = leaves[0];
+        tampered[0] ^= 0x01;
+        kani::assert(
+            !verify_inclusion(&tampered, 0, 2, &proof, &root),
+            "1-bit flip must fail",
+        );
     }
 }

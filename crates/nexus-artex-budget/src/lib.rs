@@ -628,4 +628,53 @@ mod tests {
         let charges = mgr.store.list_charges_for_budget(id).await.unwrap();
         assert_eq!(charges.len(), 2);
     }
+
+    #[tokio::test]
+    async fn dispatch_gate_fails_closed_when_exhausted() {
+        let store: Arc<MemoryBudgetStore> = Arc::new(MemoryBudgetStore::new());
+        let mgr = Arc::new(HierarchicalBudgetManager::new(store));
+        let id = mgr
+            .create_budget(Uuid::new_v4(), None, BudgetLevel::Task, 100, 10, 1000)
+            .await
+            .unwrap();
+        let gate = BudgetDispatchGate::new(mgr);
+        // 5% reserve => 95 tokens available.
+        gate.check_and_reserve(id, 50, 1, 100, "turn-1")
+            .await
+            .unwrap();
+        let err = gate
+            .check_and_reserve(id, 50, 1, 100, "turn-2")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, BudgetError::Exhausted { .. }));
+    }
+}
+
+/// Fail-closed pre-dispatch gate wrapping [`HierarchicalBudgetManager`] for
+/// ACP tool/LLM dispatch callers.
+pub struct BudgetDispatchGate {
+    manager: Arc<HierarchicalBudgetManager>,
+}
+
+impl BudgetDispatchGate {
+    /// Create a dispatch gate backed by `manager`.
+    pub fn new(manager: Arc<HierarchicalBudgetManager>) -> Self {
+        Self { manager }
+    }
+
+    /// Atomically verify available budget (respecting wrap-up reserve) and
+    /// charge the requested amounts before dispatching an ACP call.
+    pub async fn check_and_reserve(
+        &self,
+        budget_id: Uuid,
+        tokens: u64,
+        turns: u64,
+        cost_micros: u64,
+        reason: &str,
+    ) -> BudgetResult<()> {
+        self.manager
+            .charge(budget_id, tokens, turns, cost_micros, reason.to_owned())
+            .await
+            .map(|_| ())
+    }
 }

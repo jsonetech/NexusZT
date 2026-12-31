@@ -58,6 +58,96 @@ pub trait GraphAnchor: Send + Sync {
 /// No-op anchor for tests.
 pub struct NoopAnchor;
 
+/// Merkle-log-backed [`GraphAnchor`] adapter delegating to [`nexus_acp::spi::Anchor`].
+pub struct SpiGraphAnchor {
+    anchor: std::sync::Arc<dyn nexus_acp::spi::Anchor>,
+    state: std::sync::Mutex<SpiGraphAnchorState>,
+}
+
+#[derive(Default)]
+struct SpiGraphAnchorState {
+    leaves: Vec<[u8; 32]>,
+    receipts: BTreeMap<String, nexus_acp::spi::AnchorReceipt>,
+}
+
+impl SpiGraphAnchor {
+    /// Wrap an ACP [`Anchor`](nexus_acp::spi::Anchor) SPI implementation.
+    pub fn new(anchor: std::sync::Arc<dyn nexus_acp::spi::Anchor>) -> Self {
+        Self {
+            anchor,
+            state: std::sync::Mutex::new(SpiGraphAnchorState::default()),
+        }
+    }
+
+    /// Number of anchored graph roots recorded by this adapter.
+    pub fn tree_size(&self) -> u64 {
+        self.state.lock().unwrap().leaves.len() as u64
+    }
+}
+
+impl GraphAnchor for SpiGraphAnchor {
+    fn anchor<'a>(
+        &'a self,
+        boundary_id: &'a str,
+        hash: &'a [u8],
+    ) -> Pin<Box<dyn Future<Output = GraphResult<String>> + Send + 'a>> {
+        let boundary_id = boundary_id.to_owned();
+        let hash = hash.to_vec();
+        Box::pin(async move {
+            if boundary_id.trim().is_empty() {
+                return Err(GraphError::AnchorFailure(
+                    "boundary_id must be non-empty".into(),
+                ));
+            }
+            let mut leaf_input = Vec::with_capacity(boundary_id.len() + 1 + hash.len());
+            leaf_input.extend_from_slice(boundary_id.as_bytes());
+            leaf_input.push(0x00);
+            leaf_input.extend_from_slice(&hash);
+            let leaf = nexus_acp::merkle::leaf_hash_bytes(&leaf_input);
+
+            let (checkpoint, next_leaves) = {
+                let state = self.state.lock().unwrap();
+                let mut leaves = state.leaves.clone();
+                leaves.push(leaf);
+                let root = nexus_acp::merkle::merkle_root(&leaves);
+                (
+                    nexus_acp::spi::Checkpoint {
+                        tree_size: leaves.len() as u64,
+                        root,
+                    },
+                    leaves,
+                )
+            };
+
+            let receipt = self
+                .anchor
+                .publish(&checkpoint)
+                .map_err(|e| GraphError::AnchorFailure(e.to_string()))?;
+            let anchor_ref = format!(
+                "merkle:{}:{}:{}",
+                checkpoint.tree_size,
+                nexus_acp::receipt::encode_hex(&checkpoint.root),
+                boundary_id
+            );
+            let mut state = self.state.lock().unwrap();
+            state.leaves = next_leaves;
+            state.receipts.insert(anchor_ref.clone(), receipt);
+            Ok(anchor_ref)
+        })
+    }
+
+    fn verify<'a>(
+        &'a self,
+        anchor_ref: &'a str,
+    ) -> Pin<Box<dyn Future<Output = GraphResult<bool>> + Send + 'a>> {
+        let anchor_ref = anchor_ref.to_owned();
+        Box::pin(async move {
+            let state = self.state.lock().unwrap();
+            Ok(state.receipts.contains_key(&anchor_ref))
+        })
+    }
+}
+
 impl GraphAnchor for NoopAnchor {
     fn anchor<'a>(
         &'a self,
@@ -705,6 +795,38 @@ mod tests {
         let anchor = NoopAnchor;
         let ref_ = graph.anchor_root(&anchor, "boundary-1").await.unwrap();
         assert!(!ref_.is_empty());
+    }
+
+    #[tokio::test]
+    async fn spi_graph_anchor_anchors_and_verifies_merkle_root() {
+        struct MemAnchor;
+        impl nexus_acp::spi::Anchor for MemAnchor {
+            fn publish(
+                &self,
+                cp: &nexus_acp::spi::Checkpoint,
+            ) -> Result<nexus_acp::spi::AnchorReceipt, nexus_acp::spi::AnchorError> {
+                Ok(nexus_acp::spi::AnchorReceipt {
+                    checkpoint: cp.clone(),
+                    token: vec![0x42],
+                })
+            }
+        }
+
+        let mut graph = ExplorationGraph::new();
+        graph
+            .add_node(ExplorationNode::new(
+                Uuid::new_v4(),
+                NodeKind::Goal,
+                "active".into(),
+                serde_json::json!({}),
+            ))
+            .unwrap();
+        let spi = SpiGraphAnchor::new(std::sync::Arc::new(MemAnchor));
+        let anchor_ref = graph.anchor_root(&spi, "task-1").await.unwrap();
+        assert!(anchor_ref.starts_with("merkle:1:"));
+        assert_eq!(spi.tree_size(), 1);
+        assert!(spi.verify(&anchor_ref).await.unwrap());
+        assert!(!spi.verify("merkle:99:missing").await.unwrap());
     }
 
     #[tokio::test]

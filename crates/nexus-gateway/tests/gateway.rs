@@ -1084,8 +1084,43 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
             "application/javascript; charset=utf-8",
         ),
         (
+            "/ui/widgets/artex.assets/render.js",
+            "widgets/artex.assets/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/artex.capabilities/render.js",
+            "widgets/artex.capabilities/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/artex.findings/render.js",
+            "widgets/artex.findings/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/artex.goals/render.js",
+            "widgets/artex.goals/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/artex.intercept/render.js",
+            "widgets/artex.intercept/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/artex.lessons/render.js",
+            "widgets/artex.lessons/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
             "/ui/widgets/artex.tasks/render.js",
             "widgets/artex.tasks/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/widgets/artex.traffic/render.js",
+            "widgets/artex.traffic/render.js",
             "application/javascript; charset=utf-8",
         ),
         (

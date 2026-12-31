@@ -97,6 +97,300 @@
       ],
       "titleKey": "widget.anchor.title"
     },
+    "artex.assets": {
+      "actions": [],
+      "capability": "attestation.history",
+      "category": "data",
+      "configSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "data": [
+        {
+          "refresh": "on-action",
+          "source": "receipts.list"
+        }
+      ],
+      "defaultSize": {
+        "h": 4,
+        "w": 6
+      },
+      "id": "artex.assets",
+      "minSize": {
+        "h": 3,
+        "w": 4
+      },
+      "roles": [
+        "Owner",
+        "Operator",
+        "Verifier",
+        "Auditor"
+      ],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "data"
+      ],
+      "telemetry": [
+        "render_ms",
+        "data_ms"
+      ],
+      "titleKey": "widget.artex.assets.title"
+    },
+    "artex.capabilities": {
+      "actions": [],
+      "capability": "attestation.history",
+      "category": "data",
+      "configSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "data": [
+        {
+          "refresh": "on-action",
+          "source": "receipts.list"
+        }
+      ],
+      "defaultSize": {
+        "h": 4,
+        "w": 6
+      },
+      "id": "artex.capabilities",
+      "minSize": {
+        "h": 3,
+        "w": 4
+      },
+      "roles": [
+        "Owner",
+        "Operator",
+        "Verifier",
+        "Auditor"
+      ],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "data"
+      ],
+      "telemetry": [
+        "render_ms",
+        "data_ms"
+      ],
+      "titleKey": "widget.artex.capabilities.title"
+    },
+    "artex.findings": {
+      "actions": [],
+      "capability": "attestation.history",
+      "category": "data",
+      "configSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "data": [
+        {
+          "refresh": "on-action",
+          "source": "receipts.list"
+        }
+      ],
+      "defaultSize": {
+        "h": 4,
+        "w": 6
+      },
+      "id": "artex.findings",
+      "minSize": {
+        "h": 3,
+        "w": 4
+      },
+      "roles": [
+        "Owner",
+        "Operator",
+        "Verifier",
+        "Auditor"
+      ],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "data"
+      ],
+      "telemetry": [
+        "render_ms",
+        "data_ms"
+      ],
+      "titleKey": "widget.artex.findings.title"
+    },
+    "artex.goals": {
+      "actions": [],
+      "capability": "attestation.history",
+      "category": "data",
+      "configSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "data": [
+        {
+          "refresh": "on-action",
+          "source": "receipts.list"
+        }
+      ],
+      "defaultSize": {
+        "h": 4,
+        "w": 6
+      },
+      "id": "artex.goals",
+      "minSize": {
+        "h": 3,
+        "w": 4
+      },
+      "roles": [
+        "Owner",
+        "Operator",
+        "Verifier",
+        "Auditor"
+      ],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "data"
+      ],
+      "telemetry": [
+        "render_ms",
+        "data_ms"
+      ],
+      "titleKey": "widget.artex.goals.title"
+    },
+    "artex.intercept": {
+      "actions": [],
+      "capability": "attestation.history",
+      "category": "data",
+      "configSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "data": [
+        {
+          "refresh": "on-action",
+          "source": "receipts.list"
+        }
+      ],
+      "defaultSize": {
+        "h": 4,
+        "w": 6
+      },
+      "id": "artex.intercept",
+      "minSize": {
+        "h": 3,
+        "w": 4
+      },
+      "roles": [
+        "Owner",
+        "Operator",
+        "Verifier",
+        "Auditor"
+      ],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "data"
+      ],
+      "telemetry": [
+        "render_ms",
+        "data_ms"
+      ],
+      "titleKey": "widget.artex.intercept.title"
+    },
+    "artex.lessons": {
+      "actions": [],
+      "capability": "attestation.history",
+      "category": "data",
+      "configSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "data": [
+        {
+          "refresh": "on-action",
+          "source": "receipts.list"
+        }
+      ],
+      "defaultSize": {
+        "h": 4,
+        "w": 6
+      },
+      "id": "artex.lessons",
+      "minSize": {
+        "h": 3,
+        "w": 4
+      },
+      "roles": [
+        "Owner",
+        "Operator",
+        "Verifier",
+        "Auditor"
+      ],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "data"
+      ],
+      "telemetry": [
+        "render_ms",
+        "data_ms"
+      ],
+      "titleKey": "widget.artex.lessons.title"
+    },
     "artex.tasks": {
       "actions": [],
       "capability": "attestation.history",
@@ -142,6 +436,55 @@
         "data_ms"
       ],
       "titleKey": "widget.artex.tasks.title"
+    },
+    "artex.traffic": {
+      "actions": [],
+      "capability": "attestation.history",
+      "category": "data",
+      "configSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "data": [
+        {
+          "refresh": "on-action",
+          "source": "receipts.list"
+        }
+      ],
+      "defaultSize": {
+        "h": 4,
+        "w": 6
+      },
+      "id": "artex.traffic",
+      "minSize": {
+        "h": 3,
+        "w": 4
+      },
+      "roles": [
+        "Owner",
+        "Operator",
+        "Verifier",
+        "Auditor"
+      ],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "data"
+      ],
+      "telemetry": [
+        "render_ms",
+        "data_ms"
+      ],
+      "titleKey": "widget.artex.traffic.title"
     },
     "audit.export": {
       "actions": [
