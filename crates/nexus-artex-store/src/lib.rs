@@ -299,7 +299,10 @@ pub trait FindingStore: Send + Sync {
 #[async_trait::async_trait]
 pub trait FindingTrafficStore: Send + Sync {
     async fn create_finding_traffic(&self, binding: &ArtexFindingTraffic) -> StoreResult<Uuid>;
-    async fn list_traffic_for_finding(&self, finding_id: Uuid) -> StoreResult<Vec<ArtexFindingTraffic>>;
+    async fn list_traffic_for_finding(
+        &self,
+        finding_id: Uuid,
+    ) -> StoreResult<Vec<ArtexFindingTraffic>>;
 }
 
 #[async_trait::async_trait]
@@ -584,10 +587,16 @@ impl FindingStore for MemoryStore {
 impl FindingTrafficStore for MemoryStore {
     async fn create_finding_traffic(&self, binding: &ArtexFindingTraffic) -> StoreResult<Uuid> {
         let id = binding.id;
-        self.finding_traffic.lock().unwrap().insert(id, binding.clone());
+        self.finding_traffic
+            .lock()
+            .unwrap()
+            .insert(id, binding.clone());
         Ok(id)
     }
-    async fn list_traffic_for_finding(&self, finding_id: Uuid) -> StoreResult<Vec<ArtexFindingTraffic>> {
+    async fn list_traffic_for_finding(
+        &self,
+        finding_id: Uuid,
+    ) -> StoreResult<Vec<ArtexFindingTraffic>> {
         Ok(self
             .finding_traffic
             .lock()
@@ -622,7 +631,10 @@ impl CapabilityStore for MemoryStore {
 impl InterceptRuleStore for MemoryStore {
     async fn create_rule(&self, rule: &ArtexInterceptRule) -> StoreResult<Uuid> {
         let id = rule.id;
-        self.intercept_rules.lock().unwrap().insert(id, rule.clone());
+        self.intercept_rules
+            .lock()
+            .unwrap()
+            .insert(id, rule.clone());
         Ok(id)
     }
     async fn list_rules_for_task(&self, task_id: Uuid) -> StoreResult<Vec<ArtexInterceptRule>> {
@@ -641,7 +653,10 @@ impl InterceptRuleStore for MemoryStore {
 impl InterceptPendingStore for MemoryStore {
     async fn create_pending(&self, pending: &ArtexInterceptPending) -> StoreResult<Uuid> {
         let id = pending.id;
-        self.intercept_pending.lock().unwrap().insert(id, pending.clone());
+        self.intercept_pending
+            .lock()
+            .unwrap()
+            .insert(id, pending.clone());
         Ok(id)
     }
     async fn get_pending(&self, id: Uuid) -> StoreResult<Option<ArtexInterceptPending>> {
@@ -670,7 +685,10 @@ impl BudgetStore for MemoryStore {
     }
     async fn charge_budget(&self, charge: &ArtexBudgetCharge) -> StoreResult<Uuid> {
         let id = charge.id;
-        self.budget_charges.lock().unwrap().insert(id, charge.clone());
+        self.budget_charges
+            .lock()
+            .unwrap()
+            .insert(id, charge.clone());
         Ok(id)
     }
 }
@@ -698,7 +716,10 @@ impl LessonStore for MemoryStore {
 impl ReceiptAnchorStore for MemoryStore {
     async fn create_anchor(&self, anchor: &ArtexReceiptAnchor) -> StoreResult<Uuid> {
         let id = anchor.id;
-        self.receipt_anchors.lock().unwrap().insert(id, anchor.clone());
+        self.receipt_anchors
+            .lock()
+            .unwrap()
+            .insert(id, anchor.clone());
         Ok(id)
     }
     async fn get_anchor_for_task(&self, task_id: Uuid) -> StoreResult<Option<ArtexReceiptAnchor>> {
@@ -793,10 +814,66 @@ CREATE TABLE IF NOT EXISTS artex_exchanges (
     task_id       TEXT NOT NULL,
     request_hash  TEXT NOT NULL,
     response_hash TEXT NOT NULL,
-    hash_prev     TEXT NOT NULL,
-    hash_self     TEXT NOT NULL,
+    hash_prev     TEXT NOT NULL DEFAULT '',
+    hash_self     TEXT NOT NULL DEFAULT '',
+    timestamp     INTEGER NOT NULL DEFAULT 0,
     FOREIGN KEY(task_id) REFERENCES artex_tasks(id)
 );
+"#;
+
+const SQLITE_SCHEMA_V2: &str = r#"
+CREATE TABLE IF NOT EXISTS artex_explorations (
+    id           TEXT PRIMARY KEY,
+    task_id      TEXT NOT NULL,
+    root_node_id TEXT,
+    FOREIGN KEY(task_id) REFERENCES artex_tasks(id)
+);
+
+CREATE TABLE IF NOT EXISTS artex_nodes (
+    id             TEXT PRIMARY KEY,
+    exploration_id TEXT NOT NULL,
+    kind           TEXT NOT NULL,
+    state          TEXT NOT NULL,
+    payload        TEXT NOT NULL,
+    fact_subtype   TEXT,
+    FOREIGN KEY(exploration_id) REFERENCES artex_explorations(id)
+);
+
+CREATE TABLE IF NOT EXISTS artex_edges (
+    id             TEXT PRIMARY KEY,
+    exploration_id TEXT NOT NULL,
+    rel            TEXT NOT NULL,
+    source_id      TEXT NOT NULL,
+    target_id      TEXT NOT NULL,
+    payload        TEXT NOT NULL,
+    FOREIGN KEY(exploration_id) REFERENCES artex_explorations(id)
+);
+
+CREATE TABLE IF NOT EXISTS artex_intents (
+    id             TEXT PRIMARY KEY,
+    exploration_id TEXT NOT NULL,
+    goal_text      TEXT NOT NULL,
+    status         TEXT NOT NULL,
+    FOREIGN KEY(exploration_id) REFERENCES artex_explorations(id)
+);
+
+CREATE TABLE IF NOT EXISTS artex_facts (
+    id             TEXT PRIMARY KEY,
+    exploration_id TEXT NOT NULL,
+    intent_id      TEXT,
+    subtype        TEXT,
+    payload        TEXT NOT NULL,
+    FOREIGN KEY(exploration_id) REFERENCES artex_explorations(id)
+);
+
+CREATE TABLE IF NOT EXISTS artex_capabilities (
+    id      TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    FOREIGN KEY(task_id) REFERENCES artex_tasks(id)
+);
+
+INSERT OR IGNORE INTO artex_schema_version (version) VALUES (2);
 "#;
 
 fn map_sqlite_err(err: rusqlite::Error) -> StoreError {
@@ -805,6 +882,18 @@ fn map_sqlite_err(err: rusqlite::Error) -> StoreError {
 
 fn parse_uuid(s: &str) -> StoreResult<Uuid> {
     Uuid::parse_str(s).map_err(|e| StoreError::StoreFailure(format!("invalid uuid `{s}`: {e}")))
+}
+
+fn to_json_str<T: Serialize>(value: &T) -> StoreResult<String> {
+    serde_json::to_string(value).map_err(|e| StoreError::StoreFailure(e.to_string()))
+}
+
+fn from_json_str<T: for<'de> Deserialize<'de>>(raw: &str) -> StoreResult<T> {
+    serde_json::from_str(raw).map_err(|e| StoreError::StoreFailure(e.to_string()))
+}
+
+fn parse_opt_uuid(opt: Option<String>) -> StoreResult<Option<Uuid>> {
+    opt.map(|s| parse_uuid(&s)).transpose()
 }
 
 #[derive(Debug)]
@@ -835,19 +924,45 @@ impl SqliteStore {
         .map_err(map_sqlite_err)?;
         conn.execute_batch(SQLITE_SCHEMA_V1)
             .map_err(map_sqlite_err)?;
+        Self::ensure_exchange_timestamp_col(&conn)?;
+        conn.execute_batch(SQLITE_SCHEMA_V2)
+            .map_err(map_sqlite_err)?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
     }
 
+    fn ensure_exchange_timestamp_col(conn: &rusqlite::Connection) -> StoreResult<()> {
+        let mut stmt = conn
+            .prepare("PRAGMA table_info(artex_exchanges)")
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt.query([]).map_err(map_sqlite_err)?;
+        let mut has_timestamp = false;
+        while let Some(r) = rows.next().map_err(map_sqlite_err)? {
+            let name: String = r.get(1).map_err(map_sqlite_err)?;
+            if name == "timestamp" {
+                has_timestamp = true;
+                break;
+            }
+        }
+        drop(rows);
+        drop(stmt);
+        if !has_timestamp {
+            conn.execute(
+                "ALTER TABLE artex_exchanges ADD COLUMN timestamp INTEGER NOT NULL DEFAULT 0",
+                [],
+            )
+            .map_err(map_sqlite_err)?;
+        }
+        Ok(())
+    }
+
     /// Return the current schema version integer.
     pub fn schema_version(&self) -> StoreResult<i64> {
         let conn = self.conn.lock().unwrap();
-        conn.query_row(
-            "SELECT MAX(version) FROM artex_schema_version",
-            [],
-            |r| r.get(0),
-        )
+        conn.query_row("SELECT MAX(version) FROM artex_schema_version", [], |r| {
+            r.get(0)
+        })
         .map_err(map_sqlite_err)
     }
 }
@@ -1118,6 +1233,444 @@ impl FindingTrafficStore for SqliteStore {
     }
 }
 
+#[async_trait::async_trait]
+impl ExplorationStore for SqliteStore {
+    async fn create_exploration(&self, exp: &ArtexExploration) -> StoreResult<Uuid> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO artex_explorations (id, task_id, root_node_id) VALUES (?1, ?2, ?3)",
+            rusqlite::params![
+                exp.id.to_string(),
+                exp.task_id.to_string(),
+                exp.root_node_id.map(|u| u.to_string()),
+            ],
+        )
+        .map_err(map_sqlite_err)?;
+        Ok(exp.id)
+    }
+
+    async fn get_exploration(&self, id: Uuid) -> StoreResult<Option<ArtexExploration>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT id, task_id, root_node_id FROM artex_explorations WHERE id = ?1")
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![id.to_string()])
+            .map_err(map_sqlite_err)?;
+        match rows.next().map_err(map_sqlite_err)? {
+            Some(r) => Ok(Some(ArtexExploration {
+                id: parse_uuid(&r.get::<_, String>(0).map_err(map_sqlite_err)?)?,
+                task_id: parse_uuid(&r.get::<_, String>(1).map_err(map_sqlite_err)?)?,
+                root_node_id: parse_opt_uuid(r.get(2).map_err(map_sqlite_err)?)?,
+            })),
+            None => Ok(None),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl NodeStore for SqliteStore {
+    async fn create_node(&self, node: &ArtexNode) -> StoreResult<Uuid> {
+        let conn = self.conn.lock().unwrap();
+        let kind_s = to_json_str(&node.kind)?;
+        let payload_s = to_json_str(&node.payload)?;
+        let subtype_s = node.fact_subtype.as_ref().map(to_json_str).transpose()?;
+        conn.execute(
+            "INSERT INTO artex_nodes (id, exploration_id, kind, state, payload, fact_subtype)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            rusqlite::params![
+                node.id.to_string(),
+                node.exploration_id.to_string(),
+                kind_s,
+                node.state,
+                payload_s,
+                subtype_s,
+            ],
+        )
+        .map_err(map_sqlite_err)?;
+        Ok(node.id)
+    }
+
+    async fn get_node(&self, id: Uuid) -> StoreResult<Option<ArtexNode>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, exploration_id, kind, state, payload, fact_subtype
+                 FROM artex_nodes WHERE id = ?1",
+            )
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![id.to_string()])
+            .map_err(map_sqlite_err)?;
+        match rows.next().map_err(map_sqlite_err)? {
+            Some(r) => {
+                let subtype_raw: Option<String> = r.get(5).map_err(map_sqlite_err)?;
+                Ok(Some(ArtexNode {
+                    id: parse_uuid(&r.get::<_, String>(0).map_err(map_sqlite_err)?)?,
+                    exploration_id: parse_uuid(&r.get::<_, String>(1).map_err(map_sqlite_err)?)?,
+                    kind: from_json_str(&r.get::<_, String>(2).map_err(map_sqlite_err)?)?,
+                    state: r.get(3).map_err(map_sqlite_err)?,
+                    payload: from_json_str(&r.get::<_, String>(4).map_err(map_sqlite_err)?)?,
+                    fact_subtype: subtype_raw.map(|s| from_json_str(&s)).transpose()?,
+                }))
+            }
+            None => Ok(None),
+        }
+    }
+
+    async fn list_nodes_for_exploration(&self, exp_id: Uuid) -> StoreResult<Vec<ArtexNode>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, exploration_id, kind, state, payload, fact_subtype
+                 FROM artex_nodes WHERE exploration_id = ?1 ORDER BY id ASC",
+            )
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![exp_id.to_string()])
+            .map_err(map_sqlite_err)?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().map_err(map_sqlite_err)? {
+            let subtype_raw: Option<String> = r.get(5).map_err(map_sqlite_err)?;
+            out.push(ArtexNode {
+                id: parse_uuid(&r.get::<_, String>(0).map_err(map_sqlite_err)?)?,
+                exploration_id: parse_uuid(&r.get::<_, String>(1).map_err(map_sqlite_err)?)?,
+                kind: from_json_str(&r.get::<_, String>(2).map_err(map_sqlite_err)?)?,
+                state: r.get(3).map_err(map_sqlite_err)?,
+                payload: from_json_str(&r.get::<_, String>(4).map_err(map_sqlite_err)?)?,
+                fact_subtype: subtype_raw.map(|s| from_json_str(&s)).transpose()?,
+            });
+        }
+        Ok(out)
+    }
+}
+
+#[async_trait::async_trait]
+impl EdgeStore for SqliteStore {
+    async fn create_edge(&self, edge: &ArtexEdge) -> StoreResult<Uuid> {
+        let conn = self.conn.lock().unwrap();
+        let rel_s = to_json_str(&edge.rel)?;
+        let payload_s = to_json_str(&edge.payload)?;
+        conn.execute(
+            "INSERT INTO artex_edges (id, exploration_id, rel, source_id, target_id, payload)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            rusqlite::params![
+                edge.id.to_string(),
+                edge.exploration_id.to_string(),
+                rel_s,
+                edge.source_id.to_string(),
+                edge.target_id.to_string(),
+                payload_s,
+            ],
+        )
+        .map_err(map_sqlite_err)?;
+        Ok(edge.id)
+    }
+
+    async fn get_edge(&self, id: Uuid) -> StoreResult<Option<ArtexEdge>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, exploration_id, rel, source_id, target_id, payload
+                 FROM artex_edges WHERE id = ?1",
+            )
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![id.to_string()])
+            .map_err(map_sqlite_err)?;
+        match rows.next().map_err(map_sqlite_err)? {
+            Some(r) => Ok(Some(ArtexEdge {
+                id: parse_uuid(&r.get::<_, String>(0).map_err(map_sqlite_err)?)?,
+                exploration_id: parse_uuid(&r.get::<_, String>(1).map_err(map_sqlite_err)?)?,
+                rel: from_json_str(&r.get::<_, String>(2).map_err(map_sqlite_err)?)?,
+                source_id: parse_uuid(&r.get::<_, String>(3).map_err(map_sqlite_err)?)?,
+                target_id: parse_uuid(&r.get::<_, String>(4).map_err(map_sqlite_err)?)?,
+                payload: from_json_str(&r.get::<_, String>(5).map_err(map_sqlite_err)?)?,
+            })),
+            None => Ok(None),
+        }
+    }
+
+    async fn list_edges_for_exploration(&self, exp_id: Uuid) -> StoreResult<Vec<ArtexEdge>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, exploration_id, rel, source_id, target_id, payload
+                 FROM artex_edges WHERE exploration_id = ?1 ORDER BY id ASC",
+            )
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![exp_id.to_string()])
+            .map_err(map_sqlite_err)?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().map_err(map_sqlite_err)? {
+            out.push(ArtexEdge {
+                id: parse_uuid(&r.get::<_, String>(0).map_err(map_sqlite_err)?)?,
+                exploration_id: parse_uuid(&r.get::<_, String>(1).map_err(map_sqlite_err)?)?,
+                rel: from_json_str(&r.get::<_, String>(2).map_err(map_sqlite_err)?)?,
+                source_id: parse_uuid(&r.get::<_, String>(3).map_err(map_sqlite_err)?)?,
+                target_id: parse_uuid(&r.get::<_, String>(4).map_err(map_sqlite_err)?)?,
+                payload: from_json_str(&r.get::<_, String>(5).map_err(map_sqlite_err)?)?,
+            });
+        }
+        Ok(out)
+    }
+}
+
+#[async_trait::async_trait]
+impl IntentStore for SqliteStore {
+    async fn create_intent(&self, intent: &ArtexIntent) -> StoreResult<Uuid> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO artex_intents (id, exploration_id, goal_text, status)
+             VALUES (?1, ?2, ?3, ?4)",
+            rusqlite::params![
+                intent.id.to_string(),
+                intent.exploration_id.to_string(),
+                intent.goal_text,
+                intent.status,
+            ],
+        )
+        .map_err(map_sqlite_err)?;
+        Ok(intent.id)
+    }
+
+    async fn get_intent(&self, id: Uuid) -> StoreResult<Option<ArtexIntent>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, exploration_id, goal_text, status FROM artex_intents WHERE id = ?1",
+            )
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![id.to_string()])
+            .map_err(map_sqlite_err)?;
+        match rows.next().map_err(map_sqlite_err)? {
+            Some(r) => Ok(Some(ArtexIntent {
+                id: parse_uuid(&r.get::<_, String>(0).map_err(map_sqlite_err)?)?,
+                exploration_id: parse_uuid(&r.get::<_, String>(1).map_err(map_sqlite_err)?)?,
+                goal_text: r.get(2).map_err(map_sqlite_err)?,
+                status: r.get(3).map_err(map_sqlite_err)?,
+            })),
+            None => Ok(None),
+        }
+    }
+
+    async fn list_intents_for_exploration(&self, exp_id: Uuid) -> StoreResult<Vec<ArtexIntent>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, exploration_id, goal_text, status
+                 FROM artex_intents WHERE exploration_id = ?1 ORDER BY id ASC",
+            )
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![exp_id.to_string()])
+            .map_err(map_sqlite_err)?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().map_err(map_sqlite_err)? {
+            out.push(ArtexIntent {
+                id: parse_uuid(&r.get::<_, String>(0).map_err(map_sqlite_err)?)?,
+                exploration_id: parse_uuid(&r.get::<_, String>(1).map_err(map_sqlite_err)?)?,
+                goal_text: r.get(2).map_err(map_sqlite_err)?,
+                status: r.get(3).map_err(map_sqlite_err)?,
+            });
+        }
+        Ok(out)
+    }
+}
+
+#[async_trait::async_trait]
+impl FactStore for SqliteStore {
+    async fn create_fact(&self, fact: &ArtexFact) -> StoreResult<Uuid> {
+        let conn = self.conn.lock().unwrap();
+        let subtype_s = fact.subtype.as_ref().map(to_json_str).transpose()?;
+        let payload_s = to_json_str(&fact.payload)?;
+        conn.execute(
+            "INSERT INTO artex_facts (id, exploration_id, intent_id, subtype, payload)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            rusqlite::params![
+                fact.id.to_string(),
+                fact.exploration_id.to_string(),
+                fact.intent_id.map(|u| u.to_string()),
+                subtype_s,
+                payload_s,
+            ],
+        )
+        .map_err(map_sqlite_err)?;
+        Ok(fact.id)
+    }
+
+    async fn get_fact(&self, id: Uuid) -> StoreResult<Option<ArtexFact>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, exploration_id, intent_id, subtype, payload
+                 FROM artex_facts WHERE id = ?1",
+            )
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![id.to_string()])
+            .map_err(map_sqlite_err)?;
+        match rows.next().map_err(map_sqlite_err)? {
+            Some(r) => {
+                let subtype_raw: Option<String> = r.get(3).map_err(map_sqlite_err)?;
+                Ok(Some(ArtexFact {
+                    id: parse_uuid(&r.get::<_, String>(0).map_err(map_sqlite_err)?)?,
+                    exploration_id: parse_uuid(&r.get::<_, String>(1).map_err(map_sqlite_err)?)?,
+                    intent_id: parse_opt_uuid(r.get(2).map_err(map_sqlite_err)?)?,
+                    subtype: subtype_raw.map(|s| from_json_str(&s)).transpose()?,
+                    payload: from_json_str(&r.get::<_, String>(4).map_err(map_sqlite_err)?)?,
+                }))
+            }
+            None => Ok(None),
+        }
+    }
+
+    async fn list_facts_for_exploration(&self, exp_id: Uuid) -> StoreResult<Vec<ArtexFact>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, exploration_id, intent_id, subtype, payload
+                 FROM artex_facts WHERE exploration_id = ?1 ORDER BY id ASC",
+            )
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![exp_id.to_string()])
+            .map_err(map_sqlite_err)?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().map_err(map_sqlite_err)? {
+            let subtype_raw: Option<String> = r.get(3).map_err(map_sqlite_err)?;
+            out.push(ArtexFact {
+                id: parse_uuid(&r.get::<_, String>(0).map_err(map_sqlite_err)?)?,
+                exploration_id: parse_uuid(&r.get::<_, String>(1).map_err(map_sqlite_err)?)?,
+                intent_id: parse_opt_uuid(r.get(2).map_err(map_sqlite_err)?)?,
+                subtype: subtype_raw.map(|s| from_json_str(&s)).transpose()?,
+                payload: from_json_str(&r.get::<_, String>(4).map_err(map_sqlite_err)?)?,
+            });
+        }
+        Ok(out)
+    }
+}
+
+#[async_trait::async_trait]
+impl AssetStore for SqliteStore {
+    async fn create_asset(&self, asset: &ArtexAsset) -> StoreResult<Uuid> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO artex_assets (id, task_id, kind, value) VALUES (?1, ?2, ?3, ?4)",
+            rusqlite::params![
+                asset.id.to_string(),
+                asset.task_id.to_string(),
+                asset.kind,
+                asset.value,
+            ],
+        )
+        .map_err(map_sqlite_err)?;
+        Ok(asset.id)
+    }
+
+    async fn list_assets_for_task(&self, task_id: Uuid) -> StoreResult<Vec<ArtexAsset>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, task_id, kind, value FROM artex_assets WHERE task_id = ?1 ORDER BY id ASC",
+            )
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![task_id.to_string()])
+            .map_err(map_sqlite_err)?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().map_err(map_sqlite_err)? {
+            out.push(ArtexAsset {
+                id: parse_uuid(&r.get::<_, String>(0).map_err(map_sqlite_err)?)?,
+                task_id: parse_uuid(&r.get::<_, String>(1).map_err(map_sqlite_err)?)?,
+                kind: r.get(2).map_err(map_sqlite_err)?,
+                value: r.get(3).map_err(map_sqlite_err)?,
+            });
+        }
+        Ok(out)
+    }
+}
+
+#[async_trait::async_trait]
+impl ExchangeStore for SqliteStore {
+    async fn create_exchange(&self, ex: &ArtexExchange) -> StoreResult<Uuid> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO artex_exchanges (id, task_id, request_hash, response_hash, hash_prev, hash_self, timestamp)
+             VALUES (?1, ?2, ?3, ?4, '', '', ?5)",
+            rusqlite::params![
+                ex.id.to_string(),
+                ex.task_id.to_string(),
+                ex.request_hash,
+                ex.response_hash,
+                ex.timestamp as i64,
+            ],
+        )
+        .map_err(map_sqlite_err)?;
+        Ok(ex.id)
+    }
+
+    async fn get_exchange(&self, id: Uuid) -> StoreResult<Option<ArtexExchange>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, task_id, request_hash, response_hash, timestamp
+                 FROM artex_exchanges WHERE id = ?1",
+            )
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![id.to_string()])
+            .map_err(map_sqlite_err)?;
+        match rows.next().map_err(map_sqlite_err)? {
+            Some(r) => Ok(Some(ArtexExchange {
+                id: parse_uuid(&r.get::<_, String>(0).map_err(map_sqlite_err)?)?,
+                task_id: parse_uuid(&r.get::<_, String>(1).map_err(map_sqlite_err)?)?,
+                request_hash: r.get(2).map_err(map_sqlite_err)?,
+                response_hash: r.get(3).map_err(map_sqlite_err)?,
+                timestamp: r.get::<_, i64>(4).map_err(map_sqlite_err)? as u64,
+            })),
+            None => Ok(None),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl CapabilityStore for SqliteStore {
+    async fn create_capability(&self, cap: &ArtexCapability) -> StoreResult<Uuid> {
+        let conn = self.conn.lock().unwrap();
+        let payload_s = to_json_str(&cap.payload)?;
+        conn.execute(
+            "INSERT INTO artex_capabilities (id, task_id, payload) VALUES (?1, ?2, ?3)",
+            rusqlite::params![cap.id.to_string(), cap.task_id.to_string(), payload_s],
+        )
+        .map_err(map_sqlite_err)?;
+        Ok(cap.id)
+    }
+
+    async fn list_capabilities_for_task(&self, task_id: Uuid) -> StoreResult<Vec<ArtexCapability>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, task_id, payload FROM artex_capabilities WHERE task_id = ?1 ORDER BY id ASC",
+            )
+            .map_err(map_sqlite_err)?;
+        let mut rows = stmt
+            .query(rusqlite::params![task_id.to_string()])
+            .map_err(map_sqlite_err)?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().map_err(map_sqlite_err)? {
+            out.push(ArtexCapability {
+                id: parse_uuid(&r.get::<_, String>(0).map_err(map_sqlite_err)?)?,
+                task_id: parse_uuid(&r.get::<_, String>(1).map_err(map_sqlite_err)?)?,
+                payload: from_json_str(&r.get::<_, String>(2).map_err(map_sqlite_err)?)?,
+            });
+        }
+        Ok(out)
+    }
+}
+
 // ===========================================================================
 // Tests
 // ===========================================================================
@@ -1259,6 +1812,6 @@ mod tests {
     #[tokio::test]
     async fn sqlite_store_in_memory_opens_and_migrates() {
         let store = SqliteStore::in_memory().unwrap();
-        assert_eq!(store.schema_version().unwrap(), 1);
+        assert_eq!(store.schema_version().unwrap(), 2);
     }
 }
