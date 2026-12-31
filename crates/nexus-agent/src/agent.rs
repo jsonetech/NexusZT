@@ -18,8 +18,10 @@
 //! [`OversightGatePort`] — no oversight gate means the call is cancelled
 //! (fail closed). Only an authorized (or human-approved) call executes.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use tokio::sync::Mutex as AsyncMutex;
 
 use nexus_core::config::AgentConfig;
 use nexus_secrets::SecretProvider;
@@ -65,8 +67,14 @@ pub struct AgentPorts {
 }
 
 /// A configured Strands agent with NEXUS-ZT tools, hooks, and context management.
+///
+/// The inner Strands [`Agent`] is held behind an async mutex so that
+/// [`invoke`](Self::invoke) can take `&self` and still mutate the agent across
+/// `.await` points. This removes the need for callers to wrap the whole agent
+/// in an `Arc<Mutex<NexusAgent>>`, enabling per-session agents without a
+/// global lock bottleneck.
 pub struct NexusAgent {
-    agent: Agent,
+    agent: AsyncMutex<Agent>,
     max_iterations: u64,
     /// Last receipt id sealed in this agent's session (the chain link carried
     /// into the next receipt payload). Shared with the interceptor hook.
@@ -96,7 +104,7 @@ impl NexusAgent {
     ) -> Result<Self, AgentError> {
         let (agent, max_iterations) = build_agent(cfg, secrets, model)?;
         Ok(Self {
-            agent,
+            agent: AsyncMutex::new(agent),
             max_iterations,
             chain: Arc::new(Mutex::new(None)),
         })
@@ -126,7 +134,7 @@ impl NexusAgent {
         let chain = Arc::new(Mutex::new(None));
         register_interceptor_hook(&agent, ports, Arc::clone(&chain));
         Ok(Self {
-            agent,
+            agent: AsyncMutex::new(agent),
             max_iterations,
             chain,
         })
@@ -159,8 +167,9 @@ impl NexusAgent {
     /// # Errors
     ///
     /// Returns [`AgentError::Strands`] if the invocation fails.
-    pub async fn invoke(&mut self, prompt: &str, user_id: &str) -> Result<String, AgentError> {
-        self.agent.messages_mut().clear();
+    pub async fn invoke(&self, prompt: &str, user_id: &str) -> Result<String, AgentError> {
+        let mut agent = self.agent.lock().await;
+        agent.messages_mut().clear();
 
         let state = InvocationState::new();
         let _ = state.insert(UserId(user_id.to_owned()));
@@ -174,7 +183,7 @@ impl NexusAgent {
             ..InvokeOptions::default()
         };
 
-        let result = self.agent.invoke_with(prompt, options).await?;
+        let result = agent.invoke_with(prompt, options).await?;
         Ok(result.to_string())
     }
 }

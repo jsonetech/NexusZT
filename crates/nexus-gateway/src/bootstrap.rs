@@ -16,7 +16,6 @@ use nexus_durable::{AgentscopeDurableBackend, DurableBackend};
 use nexus_network::NetworkManager;
 use nexus_providers::NvidiaKimiClient;
 use nexus_secrets::{BasilSecretProvider, SecretProvider, StaticSecretProvider};
-use tokio::sync::Mutex;
 
 use crate::anchor::double_signer::DoubleSigner;
 use crate::anchor::TsaAnchor;
@@ -156,7 +155,7 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
         std::env::var("NEXUS_ZT_MODEL_ID").unwrap_or_else(|_| DEFAULT_MODEL_ID.to_owned());
     let agent = NexusAgent::new(&agent_cfg, Arc::clone(&secrets), model_id)
         .context("building the agent engine")?;
-    let agent = Arc::new(Mutex::new(agent));
+    let agent = Arc::new(agent);
 
     // 4. Durable backend (self-hosted SQLite only in this profile).
     let durable_cfg = config.durable.clone().unwrap_or_default();
@@ -204,7 +203,12 @@ pub fn build_state(config: Config) -> anyhow::Result<AppState> {
     let state = AppState::new(config)
         .with_network(network)
         .with_secrets(secrets)
-        .with_agent(agent)
+        .with_agent(
+            agent,
+            agent_cfg.clone(),
+            model_id.clone(),
+            Arc::clone(&secrets),
+        )
         .with_durable(durable);
     let state = match provider {
         Some(provider) => state.with_provider(provider),
