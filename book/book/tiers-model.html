@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-7bb78dba.js";
+            window.path_to_searchindex_js = "searchindex-c148f57d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f4a08095.js"></script>
@@ -184,7 +184,7 @@
 <tr><th>Tier</th><th>E · Enforcement</th><th>I · Isolation</th><th>A · Attestation</th><th>K · Key custody</th></tr>
 </thead>
 <tbody>
-<tr><td><strong>3</strong></td><td>Authoritative kernel: eBPF LSM / WFP+minifilter+ObCallbacks / ESF</td><td>Unikernel microVM (Unikraft+KVM)</td><td>Confidential TEE: SEV-SNP / TDX</td><td>External HSM, threshold shares</td></tr>
+<tr><td><strong>3</strong></td><td>Authoritative kernel: eBPF LSM / WFP+minifilter+ObCallbacks / ESF</td><td>Hardware-isolated microVM / dedicated host <em>(unikernel track retired)</em></td><td>Confidential TEE: SEV-SNP / TDX</td><td>External HSM, threshold shares</td></tr>
 <tr><td><strong>2</strong></td><td>Authoritative OS sandbox: seccomp+Landlock+ns / AppContainer+Job+RestrictedToken+WDAC / Sandbox profile</td><td>Hardware VM: Firecracker / Hyper-V / Virtualization.framework</td><td>Hardware-root quote: TPM 2.0 / Secure Enclave / VBS</td><td>Hardware-bound key: TPM-sealed / SE-wrapped / VBS</td></tr>
 <tr><td><strong>1</strong></td><td>Protocol mediation (what <code>nexus-acp-wire</code> does today)</td><td>Process sandbox</td><td>Measured image hash + signed manifest</td><td>OS store: Keychain / Credential Manager / keyring</td></tr>
 <tr><td><strong>0</strong></td><td>Observation only (<code>Observe</code>)</td><td>None</td><td>None</td><td>File + argon2id</td></tr>
@@ -213,7 +213,7 @@
 <tr><td><strong>E3</strong> kernel</td><td>eBPF LSM (Aya) — needs <code>CONFIG_BPF_LSM</code> + <code>lsm=bpf</code></td><td>WFP callout + minifilter + ObRegisterCallbacks — needs EV cert and Microsoft attestation signing</td><td>Endpoint Security Framework — needs an Apple-approved entitlement</td></tr>
 <tr><td><strong>E2</strong> sandbox</td><td>seccomp-bpf + Landlock (≥5.13) + namespaces + cgroup v2</td><td>AppContainer + Job Objects + Restricted Token + WDAC — no driver</td><td>Sandbox (seatbelt) profile + entitlements — no ESF</td></tr>
 <tr><td><strong>E1</strong> protocol</td><td><code>nexus-acp-wire</code> ✅</td><td><code>nexus-acp-wire</code> ✅</td><td><code>nexus-acp-wire</code> ✅</td></tr>
-<tr><td><strong>I3</strong> unikernel</td><td>Unikraft + KVM</td><td>Not native</td><td>Not native</td></tr>
+<tr><td><strong>I3</strong> dedicated</td><td>Retired (unikernels discarded)</td><td>Not native</td><td>Not native</td></tr>
 <tr><td><strong>I2</strong> VM</td><td>Firecracker + KVM</td><td>Hyper-V / WHVP — not on Windows Home</td><td>Virtualization.framework (macOS 11+)</td></tr>
 <tr><td><strong>I1</strong> process</td><td>ns + cgroups</td><td>AppContainer + Job</td><td>Sandbox profile</td></tr>
 <tr><td><strong>A3</strong> TEE</td><td>SEV-SNP (AMD EPYC) / TDX (Intel)</td><td>VBS/HVCI if hardware and edition allow</td><td>—</td></tr>

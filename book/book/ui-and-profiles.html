@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-7bb78dba.js";
+            window.path_to_searchindex_js = "searchindex-c148f57d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f4a08095.js"></script>
@@ -218,8 +218,8 @@ choices plus the tie, hint and fallback branches.</p>
 <tr><th>Gate</th><th>Command</th><th>Result (F1)</th></tr>
 </thead>
 <tbody>
-<tr><td>UI suite</td><td><code>node --test tests/ui</code></td><td>464 tests, 0 failed</td></tr>
-<tr><td>Registry</td><td><code>node scripts/ui/build-registry.mjs --check</code></td><td>14 widgets, up to date</td></tr>
+<tr><td>UI suite</td><td><code>node --test tests/ui/*.test.mjs</code></td><td>498 tests, 0 failed</td></tr>
+<tr><td>Registry</td><td><code>node scripts/ui/build-registry.mjs --check</code></td><td>19 widgets, up to date (incl. <code>artex.tasks</code>)</td></tr>
 <tr><td>TFR</td><td><code>node --test tests/ui/today-tfr.test.mjs</code></td><td>16.9 ms in the mini-DOM harness (budget 1000 ms)</td></tr>
 </tbody>
 </table>

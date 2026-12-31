@@ -44,8 +44,8 @@ choices plus the tie, hint and fallback branches.
 
 | Gate | Command | Result (F1) |
 |---|---|---|
-| UI suite | `node --test tests/ui` | 464 tests, 0 failed |
-| Registry | `node scripts/ui/build-registry.mjs --check` | 14 widgets, up to date |
+| UI suite | `node --test tests/ui/*.test.mjs` | 498 tests, 0 failed |
+| Registry | `node scripts/ui/build-registry.mjs --check` | 19 widgets, up to date (incl. `artex.tasks`) |
 | TFR | `node --test tests/ui/today-tfr.test.mjs` | 16.9 ms in the mini-DOM harness (budget 1000 ms) |
 
 The TFR is the CPU path of the Today screen's first paint (title row, four

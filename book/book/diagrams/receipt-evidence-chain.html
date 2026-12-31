@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-7bb78dba.js";
+            window.path_to_searchindex_js = "../searchindex-c148f57d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-f4a08095.js"></script>
@@ -197,9 +197,13 @@
 <p>Source: <code>docs/diagrams/receipt-evidence-chain.puml</code></p>
 <pre><code class="language-plantuml">@startuml receipt-evidence-chain
 !include _theme.puml
-title Receipt Evidence Chain — Hash Chain, Merkle Log, TSA, D2/C2SP &amp; Landmarks
+title Receipt Evidence Chain — Fail-Closed Sealing, Merkle Log, TSA, D2/C2SP &amp; Landmarks
 
 left to right direction
+
+package "Serialized Fail-Closed Sealing (receipt_ledger.rs)" #FFF8E1 {
+  component "Pre-Seal Log Scan\n- Rejects any corrupt complete line\n  (names 1-based line number)\n- Tolerates trailing torn tail\n  (saves &lt;log&gt;.torn, truncates)\n- Live shared leafIndex across sessions" as scan
+}
 
 package "Hash-Chained Receipts (Ed25519 + ML-DSA-65)" #F1F8E9 {
   component "Receipt seq=0\nprevHash = GENESIS\npayload_sha256 = H0\nsignature_slots" as r0
@@ -210,22 +214,23 @@ package "Hash-Chained Receipts (Ed25519 + ML-DSA-65)" #F1F8E9 {
 
 package "RFC 9162 Merkle Log (nexus-acp::merkle)" #EDE7F6 {
   component "Leaves\nSHA-256(0x00 || canonical_strict)" as leaves
-  component "Internal Nodes\nSHA-256(0x01 || left || right)\ninclusion_proof / consistency_proof" as nodes
+  component "Internal Nodes\nSHA-256(0x01 || left || right)\nmerkle_root_parallel (-32.1% @ 16k)\ninclusion_proof / consistency_proof" as nodes
   component "Checkpoint\n{tree_size, root: [u8; 32]}" as cp
 }
 
 package "External Trust &amp; Transparency (nexus-gateway)" #FFF3E0 {
   component "TsaAnchor (RFC 3161)\nverify_attached_token (fail-closed)\nPOST /v1/anchor\nGET /v1/anchor/status" as tsa
-  component "D2/C2SP checkpoint.note\n0x01 log (68B)\n0x04 Ed25519 (64B)\n0x06 ML-DSA-44 (2432B)\nkey_id = SHA-256(name||0x0A||type||pk)[0:4]" as d2
+  component "D2/C2SP checkpoint.note\n0x01 log (68B)\n0x04 Ed25519 cosig (76B:\n  key_id[4]||ts[8]||sig[64])\n0x06 ML-DSA-44 (2432B)\nkey_id = SHA-256(name||0x0A||type||pk)[0:4]" as d2
   component "LandmarkScheduler\nperiodic interval\nDoubleSigner + transparency.rs\nGET /v1/landmarks/status" as sched
   component "FileCheckpointAnchor\nJSONL {treeSize, root}" as file_anchor
 }
 
 package "Offline Verifiers" #E3F2FD {
   component "nexus-verify / WASM\nCHECK_RECEIPT_SIGNATURE = Ok\npq_signature = NotChecked\n(MlDsaUnavailable)" as wasm
-  component "ZeroTrust (Go 1.27)\ncrypto/mldsa ML-DSA-44\nQuorum 2-of-3 distinct ops" as zt
+  component "ZeroTrust (Go 1.27, 7 langs + 7 MCP)\ncrypto/mldsa ML-DSA-44\nQuorum 2-of-3 distinct ops\nStrict A3 fail/unverified exit 17" as zt
 }
 
+scan --&gt; rk : valid log only
 r0 --&gt; r1 : prevHash=H0
 r1 --&gt; rk : chain
 rk --&gt; send : close

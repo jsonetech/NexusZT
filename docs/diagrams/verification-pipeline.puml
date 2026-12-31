@@ -1,28 +1,31 @@
 @startuml verification-pipeline
 !include _theme.puml
-title Verification Pipeline — Architecture, Formal Proofs, WASM, UI & CI Gates
+title Verification Pipeline — Architecture, Proofs, Benchmarks, Harbor M3, WASM & UI
 
 |Static & Arch Gates|
 start
-:cargo fmt --all --check\n+ apps/nexus-desktop fmt;
-:cargo clippy --workspace\n--all-targets --locked -D warnings;
-:cargo run -p xtask -- arch\n(acyclic, P2-09 Sentinel linkage,\ndependency-free nexus-acp,\nno_std nx-crypto-ct/nx-assurance,\nBINSEC eligibility);
+:cargo fmt --all --config newline_style=Windows --check;
+:cargo clippy --workspace --all-targets --locked -D warnings;
+:cargo run -p xtask -- arch\n(9/9: acyclic, P2-09 Sentinel linkage,\ndependency-free nexus-acp,\nno_std nx-crypto-ct/nx-assurance,\nBINSEC eligibility);
 
-|Formal & Fuzz|
+|Formal, Property & Scale|
 :Kani proofs (WSL2)\n- kill monotonicity (6 checks)\n- posture reconciliation (5 checks);
-:Proptest suites\n(canonical_fuzz, tsa_fuzz, CUSUM, EWMA);
+:Proptest + derived regression suites\n(canonical_strict, torn-write 1,111 cuts,\nmerkle, safe_resolver, I3 deny monotonicity);
+:100k-leaf Merkle proofs\n(proofs_large_scale.rs: 0.13s --release)\nCriterion: CanaryScanner ~143,400x,\nmerkle_root_parallel -32.1% @ 16k;
 
-|Protocol & Vectors|
-:Frozen ACP vectors\nverify_acp_vectors.py (18/18);
-:xtask tck\nLanes A (direct), B (conductor),\nC (proxy) — diff B->C regressions;
+|Protocol, Evals & Vectors|
+:Frozen ACP vectors + xtask tck\nLanes A (direct), B (conductor), C (proxy);
+:Harbor M3 (evals/zerotrust-verify/v0/)\n28 pinned @sha256: tasks x 28 defect patches\n(7 ZeroTrust verifier languages);
+:Python parity & TSA WP2.3\ndiff_python.py (strands-agents-evals==1.14.0)\nverify_tsa_wp23.sh (FreeTSA RFC 3161 OK);
 
-|WASM & Frontend|
+|Gateway, WASM & Frontend|
+:cargo test -p nexus-gateway --lib (394 pass)\ncargo test -p nexus-gateway --test gateway (33/33);
 :node scripts/ci/check_wasm_abi.mjs;
-:node --test tests/ui/*.test.mjs\n(479 tests, 59 WASM conformance vectors,\nREQUIRED_WASM_EXPORTS parity);
+:node --test tests/ui/*.test.mjs\n(498 tests, 19 widgets incl. artex.tasks,\n59 WASM conformance vectors);
 
 |Docs & Supply Chain|
 :bash scripts/docs/check-diagrams.sh\n(PlantUML structure + optional -checkonly);
 :bash scripts/docs/check-docs-sync.sh --all\n(links, SUMMARY.md, AGENTS.md drift);
-:cargo deny check bans sources licenses;
+:cargo deny check bans sources licenses\n(0 Dependabot alerts; protobuf 2.28.0 removed);
 stop
 @enduml

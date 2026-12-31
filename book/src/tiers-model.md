@@ -8,7 +8,7 @@ Source: `docs/NEW-DEV-SPEC-00.md` §1, §4, §5.
 
 | Tier | E · Enforcement | I · Isolation | A · Attestation | K · Key custody |
 |---|---|---|---|---|
-| **3** | Authoritative kernel: eBPF LSM / WFP+minifilter+ObCallbacks / ESF | Unikernel microVM (Unikraft+KVM) | Confidential TEE: SEV-SNP / TDX | External HSM, threshold shares |
+| **3** | Authoritative kernel: eBPF LSM / WFP+minifilter+ObCallbacks / ESF | Hardware-isolated microVM / dedicated host *(unikernel track retired)* | Confidential TEE: SEV-SNP / TDX | External HSM, threshold shares |
 | **2** | Authoritative OS sandbox: seccomp+Landlock+ns / AppContainer+Job+RestrictedToken+WDAC / Sandbox profile | Hardware VM: Firecracker / Hyper-V / Virtualization.framework | Hardware-root quote: TPM 2.0 / Secure Enclave / VBS | Hardware-bound key: TPM-sealed / SE-wrapped / VBS |
 | **1** | Protocol mediation (what `nexus-acp-wire` does today) | Process sandbox | Measured image hash + signed manifest | OS store: Keychain / Credential Manager / keyring |
 | **0** | Observation only (`Observe`) | None | None | File + argon2id |
@@ -35,7 +35,7 @@ Same conceptual binary, same chain, same policy, different **verified guarantee*
 | **E3** kernel | eBPF LSM (Aya) — needs `CONFIG_BPF_LSM` + `lsm=bpf` | WFP callout + minifilter + ObRegisterCallbacks — needs EV cert and Microsoft attestation signing | Endpoint Security Framework — needs an Apple-approved entitlement |
 | **E2** sandbox | seccomp-bpf + Landlock (≥5.13) + namespaces + cgroup v2 | AppContainer + Job Objects + Restricted Token + WDAC — no driver | Sandbox (seatbelt) profile + entitlements — no ESF |
 | **E1** protocol | `nexus-acp-wire` ✅ | `nexus-acp-wire` ✅ | `nexus-acp-wire` ✅ |
-| **I3** unikernel | Unikraft + KVM | Not native | Not native |
+| **I3** dedicated | Retired (unikernels discarded) | Not native | Not native |
 | **I2** VM | Firecracker + KVM | Hyper-V / WHVP — not on Windows Home | Virtualization.framework (macOS 11+) |
 | **I1** process | ns + cgroups | AppContainer + Job | Sandbox profile |
 | **A3** TEE | SEV-SNP (AMD EPYC) / TDX (Intel) | VBS/HVCI if hardware and edition allow | — |

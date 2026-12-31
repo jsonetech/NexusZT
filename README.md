@@ -711,9 +711,9 @@ flowchart LR
 
 ## Workspace Crates
 
-The root workspace has 27 members (25 crates plus `libs/nx-receipt-format` and `xtask`, `Cargo.toml`). Each responsibility below comes from the crate's own manifest, docs or public API.
+The root workspace has **54 members** (`52` crates under `crates/`, plus `libs/nx-receipt-format` and `xtask`, `Cargo.toml`). `apps/nexus-desktop/` is a separate Tauri 2 workspace with its own `Cargo.lock`. Each responsibility below comes from the crate's own manifest, docs or public API.
 
-### Gateway, agent and ACP crates
+### Gateway, agent, A2A and ACP crates (20)
 
 | Crate | Responsibility |
 | --- | --- |
@@ -736,6 +736,7 @@ The root workspace has 27 members (25 crates plus `libs/nx-receipt-format` and `
 | [`nexus-acp-nexus`](crates/nexus-acp-nexus) | The NEXUS side of the ACP ports (budget view, receipt signer and file sink, the persisted signing key, the SQLite correlation store) and the `nexus-acp-proxy` binary. |
 | [`nexus-acp-ffi`](crates/nexus-acp-ffi) | C ABI so a native app can verify attestations locally: inclusion/consistency proofs, receipt verification and checkpoint policy checks, with a stable error-code table and a hand-written header compiled in CI. `nexus-acp` keeps `forbid(unsafe_code)`; the bounded `unsafe` lives only here. |
 | [`nexus-mcp`](crates/nexus-mcp) | Native MCP server integration for the gateway. |
+| [`nexus-a2a`](crates/nexus-a2a) | Agent-to-Agent (A2A) protocol support for gateway routes (`/a2a/*`). |
 
 ### SENTINEL, invariant, mechanism and custody crates
 
@@ -750,22 +751,59 @@ The root workspace has 27 members (25 crates plus `libs/nx-receipt-format` and `
 | [`nx-receipt-format`](libs/nx-receipt-format) | Canonical receipt format and posture schema for NEXUS-SENTINEL: receipt versions 1.1/1.2, receipt kinds, posture payloads and canonical encoding. |
 | [`xtask`](xtask) | Workspace tasks: the architecture gate (`arch`: acyclicity, Sentinel linkage, crate isolation, `no_std`, BINSEC eligibility) and the ACP TCK runner (`tck`). |
 
-### ARTEX — Autonomous Pentesting Layer (clean-room Rust rewrite)
+### Layer 1 — Agent Core (`nx-*`, 6 crates)
 
-`nexus-artex-*` is a clean-room Rust rewrite of the ARTEX autonomous penetration-testing platform (original AGPL-3.0 Go codebase at `github.com/Autumn-27/artex`, ~2,431 Go files across ~50 packages). Because `deny.toml` bans AGPL, ARTEX was **reimplemented from scratch in Rust** — no Go source was copied, linked, or vendored. Only concepts (goal/intent/fact/finding/hint/digest node kinds, `spawns`/`derived_from`/`yields`/`proves`/`covers` edge relations, hierarchical budgets, allow/deny/ask intercept, capabilty ledger, MITM traffic recording) were reimagined in Rust.
+| Crate | Responsibility |
+| --- | --- |
+| [`nx-agent-core`](crates/nx-agent-core) | Core agent execution loop (`Loop::execute_tool`) and trait abstractions (`LlmProvider`, tool executors). |
+| [`nx-llm`](crates/nx-llm) | LLM provider adapter implementing `nx-agent-core::LlmProvider`. |
+| [`nx-tool`](crates/nx-tool) | Tool execution runtime, including fail-closed `PermGatedToolExecutor` bridging `nx-perm` and `nx-agent-core`. Replaces the removed orphaned `crates/nexus-tool` crate. |
+| [`nx-perm`](crates/nx-perm) | Permission engine with exhaustively verified deny-monotonicity truth table (`I3`). |
+| [`nx-transcript`](crates/nx-transcript) | Hash-chained transcript store with `SpiTranscriptAnchor` wired to the `nexus-acp` Merkle log. |
+| [`nx-compact`](crates/nx-compact) | Context compaction and deterministic digest tracking. |
+
+### Layer 2 — ARTEX Autonomous Pentesting (`nexus-artex-*`, 14 crates)
+
+`nexus-artex-*` is a clean-room Rust rewrite of the ARTEX autonomous penetration-testing platform (original AGPL-3.0 Go codebase at `github.com/Autumn-27/artex`). Because `deny.toml` bans AGPL, ARTEX was **reimplemented from scratch in Rust** — no Go source was copied, linked, or vendored. Only concepts (goal/intent/fact/finding/hint/digest node kinds, `spawns`/`derived_from`/`yields`/`proves`/`covers` edge relations, hierarchical budgets, allow/deny/ask intercept, capability ledger, MITM traffic recording) were reimagined in Rust.
 
 | Crate | Responsibility |
 | --- | --- |
 | [`nexus-artex-core`](crates/nexus-artex-core) | Domain types: `NodeKind` (goal/intent/fact/finding/hint/digest), `EdgeRel`, `FactSubtype`, `Budget` (hierarchical tokens/turns/cost with wrap-up reserve), `CapabilityPayload` (held/required/closed), `ExplorationNode`, `ExplorationEdge`, `CoreError`. `forbid(unsafe_code)`. |
-| [`nexus-artex-store`](crates/nexus-artex-store) | Persistence layer: 18 clean-room PostgreSQL tables (task, goal, exploration, node, edge, intent, fact, asset, exchange, finding, finding_traffic, capability, intercept_rule, intercept_pending, budget, budget_charge, lesson, receipt_anchor, user, session) with `MemoryStore` (tests/dev) and `SqliteStore` stub. |
+| [`nexus-artex-store`](crates/nexus-artex-store) | Persistence layer: `MemoryStore` (tests/dev) and real `SqliteStore` (WAL + schema v3, 19/19 trait parity with `rusqlite 0.31`). |
 | [`nexus-artex-graph`](crates/nexus-artex-graph) | Exploration DAG (`nexus_artex_graph::ExplorationGraph` with cycle detection, frontier, diff compaction into `DigestNode`, Merkle root hash), asset graphs (`AssetGraph` with control-path BFS), and `GraphAnchor` port for Merkle-log anchoring. |
-| [`nexus-artex-traffic`](crates/nexus-artex-traffic) | Recording proxy (MITM), hash-chained `Exchange` records, `CaptureCA`/`CaptureToken` plumbing, `TrafficRecorder` with `verify_chain()` tamper-evidence, and `TrafficRef` evidence linking. |
-| [`nexus-artex-budget`](crates/nexus-artex-budget`) | Hierarchical budgets (planner → task → intent), micro-unit accounting (tokens/turns/cost), 5% wrap-up reserve, fail-closed exhaustion gating, and `HierarchicalBudgetManager` with cost propagation upward. |
-| [`nexus-artex-intercept`](crates/nexus-artex-intercept`) | Allow/deny/ask tool-call rules with deny-priority, `InterceptPending` approval queue, and `InterceptPolicy` port wired to Sentinel enforcement. |
-| [`nexus-artex-capability`](crates/nexus-artex-capability`) | Capability ledger (held/required/closed status), proving references, traffic refs, `satisfies_goal()` gate, and `CapabilityManager`. |
-| [`nexus-artex-finding`](crates/nexus-artex-finding`)` | `FindingRecorder` → `nx-receipt-format` receipts, host-owned atomic write, finding↔traffic binding (`bind_for_task`/`bind_better_for_task`), and Merkle anchoring via `FindingAnchor`. |
+| [`nexus-artex-traffic`](crates/nexus-artex-traffic) | Recording proxy (MITM), hash-chained `Exchange` records, `CaptureCA`/`CaptureToken` plumbing, `TrafficRecorder` with `verify_chain()` tamper-evidence (reconstructed by `hash_prev`), and `TrafficRef` evidence linking. |
+| [`nexus-artex-budget`](crates/nexus-artex-budget) | Hierarchical budgets (planner → task → intent), micro-unit accounting (tokens/turns/cost), 5% wrap-up reserve, fail-closed exhaustion gating, and `HierarchicalBudgetManager` with cost propagation upward. |
+| [`nexus-artex-intercept`](crates/nexus-artex-intercept) | Allow/deny/ask tool-call rules with deny-priority, `AcpPolicyAdapter` delegating to `nexus_acp::spi::PolicySource`, and Aho-Corasick `CanaryScanner` (~143,400× faster than naive scanning in Criterion release benchmarks). |
+| [`nexus-artex-capability`](crates/nexus-artex-capability) | Capability ledger (held/required/closed status), proving references, traffic refs, `satisfies_goal()` gate, and `CapabilityManager`. |
+| [`nexus-artex-finding`](crates/nexus-artex-finding) | `FindingRecorder` → canonical `nx-receipt-format` v1.2 `Observation` receipts, `SpiFindingAnchor` wired to RFC 9162 Merkle roots (fail-closed), and finding↔traffic binding. |
+| [`nexus-artex-worker`](crates/nexus-artex-worker) | Worker execution layer migrated onto `nx-tool`. `forbid(unsafe_code)`. |
+| [`nexus-artex-planner`](crates/nexus-artex-planner) | Exploration planning primitives and strategy coordination. `forbid(unsafe_code)`. |
+| [`nexus-artex-agent`](crates/nexus-artex-agent) | ARTEX agent orchestration crate. `forbid(unsafe_code)`. |
+| [`nexus-artex-sandbox`](crates/nexus-artex-sandbox) | Execution isolation boundary types and contracts. `forbid(unsafe_code)`. |
+| [`nexus-artex-wire`](crates/nexus-artex-wire) | Wire-level DTOs and framing for ARTEX API/agent communication. `forbid(unsafe_code)`. |
+| [`nexus-artex-api`](crates/nexus-artex-api) | `ArtexApiService` backing the gateway's tenant-scoped `/api/artex/tasks` HTTP routes. `forbid(unsafe_code)`. |
 
-The ARTEX track is built **after** the Norma/Norman core layer (`nx-agent-core`, `nx-llm`, `nx-tool`, `nx-perm`, `nx-transcript`, `nx-compact`) — Layer 1 Norma is a prerequisite for Layer 2 ARTEX per the architecture gate (`xtask arch`).
+### Evals & Parity (`strands-evals`, `nexus-eval-*`, 6 crates)
+
+| Crate | Responsibility |
+| --- | --- |
+| [`strands-evals`](crates/strands-evals) | Pure-Rust Strands evaluations library and CLI (`validate`, `report`, `run`; exit codes `0/1/2/3`). Verified parity against `strands-agents-evals==1.14.0` via `scripts/evals/diff_python.py`. |
+| [`nexus-eval-core`](crates/nexus-eval-core) | Core evaluation types, metrics, and Criterion Merkle batch benchmarks (`merkle_root_parallel`: -32.1% at 16k leaves). |
+| [`nexus-eval-attest`](crates/nexus-eval-attest) | Receipt attestation helpers for evaluation runs. |
+| [`nexus-eval-runner`](crates/nexus-eval-runner) | Offline evaluation runner executing Harbor task suites. |
+| [`nexus-eval-cli`](crates/nexus-eval-cli) | Command-line interface for running and inspecting evaluation suites. |
+| [`nexus-eval-factory`](crates/nexus-eval-factory) | Task/suite generation and factory utilities. |
+
+Harbor M3 (`evals/zerotrust-verify/v0/`): **28 deterministic tasks** across all 7 ZeroTrust verifier languages (`c`, `csharp`, `go`, `java`, `python`, `swift`, `typescript`) × 4 defect families (`logsig`, `quorum`, `failopen`, `format`), with **28/28 real `@sha256:` pinned base image digests** and **28/28 unified-diff defect patches** against ZeroTrust `2c4a8f9`. WP2.3 live RFC 3161 TSA verification is scripted in `scripts/evals/verify_tsa_wp23.sh`.
+
+---
+
+## Verified Engineering Highlights
+
+- **Fail-closed receipt sealing:** `receipt_ledger.rs` rejects sealing onto any log containing a corrupt complete line (naming the 1-based line number), preserves/truncates only an interrupted trailing write (`<log>.torn`), and tracks a live shared `leafIndex` across sessions.
+- **Zero open Dependabot alerts:** optional `raft` prototype (`raft_storage.rs`) and `protobuf 2.28.0` removed from `Cargo.lock`.
+- **Performance:** `CanaryScanner` (Aho-Corasick) `34.675 ms → 241.78 ns` (~143,400×); `merkle_root_parallel` (16k leaves) `2.0472 ms → 1.2387 ms` (-32.1%); `proofs_large_scale` (100k leaves) passes in `0.13s` (`--release`); lock-free `ArcSwapOption` config cache in `acp_hub.rs`.
+- **UI & tests:** **19 embedded Control Center widgets** (including `artex.tasks`), `node --test tests/ui/*.test.mjs` **498/498**, `nexus-gateway` integration `tests/gateway.rs` **33/33**, `xtask arch` **9/9**.
 
 ### Desktop shell (separate workspace)
 
@@ -804,7 +842,8 @@ Every route is traced, subject to the configured timeout and limited to a 10 MiB
 | `GET /admin/acp/posture`, `GET /admin/acp/review/queue`, `POST /admin/acp/review/ack`, `POST /admin/acp/review/decide` | The verified `(E, I, A, K)` posture (read-only: it emits no receipt), the pending review evidence without agent recommendations, the reviewer's acknowledgement before the recommendation is revealed, and the forced-choice decision. |
 | `GET /admin/acp-hub/agents`, `POST /admin/acp-hub/agents/{id}/toggle`, `POST /admin/acp-hub/agents/{id}/mode`, `POST /admin/acp-hub/agents/{id}/install` | The ACP Hub catalog of coding agents, and enabling, switching mode of or installing one. |
 | `POST /v1/acp/receipt` | Seal one attestation receipt into the ACP log: body `{kind_code, payload}` (kind 1 `Decision`, 3 `AuditGap`, 6 `VerifiedCook` or 7 `DomainAttestation`; the payload must be canonical - integers and strings only). Returns the receipt id, leaf index, tree size, signature, `signingAlgorithms` and previous hash. `400` for an unknown or non-attestable kind or a non-canonical payload, `503` when the log cannot be written (never an unsealed success). |
-| `GET /admin/acp-hub/config`, `PUT /admin/acp-hub/config`, `POST /admin/acp-hub/presets`, `POST /admin/acp-hub/sync` | Read or replace `acp.json`, apply a policy preset, and refresh the registry. |
+| `GET /admin/acp-hub/config`, `PUT /admin/acp-hub/config`, `POST /admin/acp-hub/presets`, `POST /admin/acp-hub/sync` | Read or replace `acp.json` (served through a lock-free `ArcSwapOption` cache keyed by path and mtime), apply a policy preset, and refresh the registry. |
+| `GET /api/artex/tasks`, `POST /api/artex/tasks` | List and create tenant-scoped ARTEX tasks backed by `artex.sqlite3` via `ArtexApiService`. |
 
 The ACP endpoints read and write the ACP state directory; see [docs/deployment/self-hosted.md](docs/deployment/self-hosted.md) sections 9 to 11.
 

@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-7bb78dba.js";
+            window.path_to_searchindex_js = "../searchindex-c148f57d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-f4a08095.js"></script>
@@ -314,6 +314,53 @@
 </ul>
 <h3 id="legacy-format"><a class="header" href="#legacy-format">Legacy format</a></h3>
 <p><code>nexus-zt.tlog/v1/&lt;log_id&gt;</code> parses but is <strong>not witnessed</strong> (<code>LegacyNotWitnessed</code>). Legacy lines use <code>-- </code> prefix and bare 64-byte signatures, no blank separator.</p>
+<h3 id="modernización-legacy--d2-nexus-bundle-modernize"><a class="header" href="#modernización-legacy--d2-nexus-bundle-modernize">Modernización legacy → D2 (<code>nexus-bundle modernize</code>)</a></h3>
+<p><code>nexus-bundle modernize</code> vuelve a publicar una nota de checkpoint pre-D2 (origen
+<code>nexus-zt.tlog/v1/&lt;id&gt;</code>) como una nota de checkpoint D2 firmada
+(<code>nexus-zt.log/&lt;opaco hex&gt;</code>) a través de un quórum de testigos con operadores
+distintos, y registra el mapeo origen-viejo → origen-nuevo en el almacén
+operativo (<code>&lt;state dir&gt;/gateway-ops.sqlite3</code>). Véase la fase F5.</p>
+<h4 id="gramática-de---witness-spec"><a class="header" href="#gramática-de---witness-spec">Gramática de <code>--witness SPEC</code></a></h4>
+<p><code>--witness</code> se repite y cada especificación tiene la forma:</p>
+<pre><code>witness_id@operator_id@endpoint@seed
+</code></pre>
+<p>donde <code>seed</code> son 64 caracteres hexadecimales (la semilla Ed25519 de 32 bytes)
+o <code>file:PATH</code> a un archivo que contiene la semilla hexadecimal (forma de
+montaje secreto, como la convención <code>*_FILE</code> que usa el arranque del gateway).
+Se requieren al menos dos especificaciones con identificadores de operador
+distintos (quórum D2); los operadores repetidos fallan cerrado.</p>
+<h4 id="colisión-del-nombre-de-bandera---witness"><a class="header" href="#colisión-del-nombre-de-bandera---witness">Colisión del nombre de bandera <code>--witness</code></a></h4>
+<p>El nombre de bandera <code>--witness</code> tiene dos significados distintos según el
+subcomando, y son mecanismos diferentes que no se confunden entre sí:</p>
+<ul>
+<li><code>nexus-bundle export --witness PATH</code>: ruta al archivo JSONL de testigos del
+agregador (un camino de archivo, opcional).</li>
+<li><code>nexus-bundle modernize --witness SPEC</code>: especificación de un cosignador
+testigo (<code>witness_id@operator_id@endpoint@seed</code>), repetible y obligatoria
+al menos dos veces.</li>
+</ul>
+<h4 id="idempotencia"><a class="header" href="#idempotencia">Idempotencia</a></h4>
+<p>Una nota por origen legacy por ejecución. Al volver a ejecutar para un origen
+ya modernizado, el comando imprime el mapeo registrado (origen viejo → origen
+nuevo, <code>legacy_note_sha256</code>, <code>migrated_at_ms</code>) y no escribe nada; sale con
+código de salida 0.</p>
+<h4 id="archivos-de-salida"><a class="header" href="#archivos-de-salida">Archivos de salida</a></h4>
+<p>En <code>--out DIR</code> se escriben:</p>
+<ul>
+<li><code>checkpoint.note</code> — la nota de checkpoint D2, con fin de línea LF y formato
+estándar (origen opaco, tres líneas de cuerpo, separador en blanco y líneas
+<code>— </code>).</li>
+<li><code>modernization-provenance.json</code> — registro pequeño para que un auditor tracee
+el origen modernizado hasta la nota legacy sin abrir el almacén operativo.</li>
+</ul>
+<h4 id="entrada-crlf"><a class="header" href="#entrada-crlf">Entrada CRLF</a></h4>
+<p>La nota legacy se lee como bytes verbatim, sin normalización de saltos de
+línea: el parser estricto rechaza CRLF y falla cerrado con <code>ParseFailure</code>.
+No se normaliza nada, porque los bytes legacy son evidencia a prueba de
+manipulación (su SHA-256 se registra como proveniencia). Una entrada CRLF no
+crea el directorio de salida.</p>
+<h4 id="tsa"><a class="header" href="#tsa">TSA</a></h4>
+<p>Fuera de alcance: <code>nexus-bundle modernize</code> no toca el TSA RFC 3161.</p>
 <h2 id="see-also"><a class="header" href="#see-also">See Also</a></h2>
 <ul>
 <li><a href="../diagrams/receipt-evidence-chain.html">Evidence Chain</a></li>

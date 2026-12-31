@@ -6,7 +6,7 @@ This document describes the physical organization of the `NexusZT` workspace.
 
 | Path | Purpose |
 |------|---------|
-| `Cargo.toml` | Workspace manifest; 27 members: `crates/*` (25), `libs/nx-receipt-format`, `xtask` |
+| `Cargo.toml` | Workspace manifest; 54 members: `crates/*` (52), `libs/nx-receipt-format`, `xtask` |
 | `Cargo.lock` | Locked dependency versions |
 | `rust-toolchain.toml` | Pinned Rust toolchain |
 | `deny.toml` | cargo-deny configuration (advisories, bans, licenses, sources) |
@@ -48,6 +48,13 @@ This document describes the physical organization of the `NexusZT` workspace.
 | `nx-platform` | OS-specific E/I/A/K adapters |
 | `nx-runtime` | probe_runtime_posture, reconcile_posture, fail-closed actuators |
 | `nx-signer-service` | K2 custody service (IPC + ACL) |
+| `nexus-a2a` | Agent-to-Agent (A2A) protocol support |
+| `nexus-mcp` | Native MCP server integration |
+| `nexus-verify` / `nexus-verify-wasm` | Pure offline bundle/D2-note verifier and zero-import WASM build |
+| `nexus-acp-ffi` | C ABI native verifier (bounded `unsafe`) |
+| `nx-agent-core`, `nx-llm`, `nx-tool`, `nx-perm`, `nx-transcript`, `nx-compact` | Layer 1 agent core (6 crates; `nx-tool` replaces removed `nexus-tool`) |
+| `nexus-artex-{core,store,graph,traffic,budget,intercept,capability,finding,worker,planner,agent,sandbox,wire,api}` | Layer 2 clean-room ARTEX autonomous pentesting crates (14 crates) |
+| `strands-evals`, `nexus-eval-{core,attest,runner,cli,factory}` | Evals, Python parity (`1.14.0`), and Harbor offline runner (6 crates) |
 
 ## `libs/`
 
@@ -65,7 +72,7 @@ Enterprise documentation built with mdBook (see `book/book.toml` and `book/src/S
 
 ## `docs/`
 
-Specifications (`NEW-DEV-SPEC-00.md`, `ARCHITECTURE.md`, `OLD-DEV-SPEC-01/02/03.md` marked obsolete) and Graphviz diagrams (`docs/diagrams/`).
+Specifications (`NEW-DEV-SPEC-00.md`, `ARCHITECTURE.md`, `OLD-DEV-SPEC-01/02/03.md` marked obsolete) and PlantUML diagrams (`docs/diagrams/`).
 
 ## `odd/`
 
