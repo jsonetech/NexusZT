@@ -25,36 +25,42 @@ ZEROTRUST_COMMIT = "2c4a8f9"
 
 LANGS = ["python", "go", "typescript", "c", "csharp", "java", "swift"]
 
-# Canonical upstream image repositories and offline verify commands per client.
-# Digests are intentionally left as explicit build-arg placeholders until pinned
-# from live registry inspection (`docker buildx imagetools inspect`) before M4.
+# Canonical upstream image repositories, immutable @sha256: digests (pinned via
+# `docker buildx imagetools inspect`), and offline verify commands per client.
 LANG_SPECS: dict[str, dict[str, str]] = {
     "python": {
         "base_image": "python:3.12-slim",
+        "digest": "sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76",
         "verify_cmd": "python3 -m unittest discover -s verifier/python/tests -v",
     },
     "go": {
         "base_image": "golang:1.24-alpine",
+        "digest": "sha256:8bee1901f1e530bfb4a7850aa7a479d17ae3a18beb6e09064ed54cfd245b7191",
         "verify_cmd": "cd verifier/go && go test ./...",
     },
     "typescript": {
         "base_image": "node:22-alpine",
+        "digest": "sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400",
         "verify_cmd": "cd verifier/typescript && npm test",
     },
     "c": {
         "base_image": "debian:bookworm-slim",
+        "digest": "sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c",
         "verify_cmd": "make -C verifier/c test",
     },
     "csharp": {
         "base_image": "mcr.microsoft.com/dotnet/sdk:8.0",
+        "digest": "sha256:1b955f179b02df4f0eb5fadedaa898cbe44d620a64aab52eec72c8e91d1355b5",
         "verify_cmd": "dotnet test verifier/csharp --no-restore",
     },
     "java": {
         "base_image": "eclipse-temurin:21-jdk-alpine",
+        "digest": "sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13",
         "verify_cmd": "cd verifier/java && ./gradlew test --offline",
     },
     "swift": {
         "base_image": "swift:6.0-slim",
+        "digest": "sha256:8ca4bbb0bf9aa0e97f1a3f9e5aa3cd62387479696300c7d652a2897535aab526",
         "verify_cmd": "cd verifier/swift && swift test --skip-update",
     },
 }
@@ -100,10 +106,8 @@ def write_task(tasks_dir: Path, lang: str, family: str) -> dict[str, str]:
         newline="\n",
     )
     (tdir / "environment" / "Dockerfile").write_text(
-        f"# Pin BASE_IMAGE_DIGEST via `docker buildx imagetools inspect {spec['base_image']}` before live M4 execution.\n"
-        f'ARG BASE_IMAGE="{spec["base_image"]}"\n'
-        f'ARG BASE_IMAGE_DIGEST=""\n'
-        f"FROM ${{BASE_IMAGE}}${{BASE_IMAGE_DIGEST:+@${{BASE_IMAGE_DIGEST}}}}\n"
+        f"# Pinned immutable digest via `docker buildx imagetools inspect {spec['base_image']}`.\n"
+        f"FROM {spec['base_image']}@{spec['digest']}\n"
         f"WORKDIR /workspace\n"
         f"COPY --chown=65534:65534 verifier/ ./verifier/\n"
         f"USER 65534:65534\n"
@@ -143,7 +147,7 @@ def write_task(tasks_dir: Path, lang: str, family: str) -> dict[str, str]:
         "taskId": task_id,
         "language": lang,
         "family": family,
-        "baseImage": spec["base_image"],
+        "baseImage": f"{spec['base_image']}@{spec['digest']}",
         "defectPatch": f"defects/{lang}/{family}.patch",
     }
 
