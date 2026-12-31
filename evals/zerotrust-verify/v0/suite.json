@@ -22,196 +22,196 @@
       "taskId": "python-logsig",
       "language": "python",
       "family": "logsig",
-      "baseImage": "python:3.12-slim",
+      "baseImage": "python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76",
       "defectPatch": "defects/python/logsig.patch"
     },
     {
       "taskId": "python-quorum",
       "language": "python",
       "family": "quorum",
-      "baseImage": "python:3.12-slim",
+      "baseImage": "python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76",
       "defectPatch": "defects/python/quorum.patch"
     },
     {
       "taskId": "python-failopen",
       "language": "python",
       "family": "failopen",
-      "baseImage": "python:3.12-slim",
+      "baseImage": "python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76",
       "defectPatch": "defects/python/failopen.patch"
     },
     {
       "taskId": "python-format",
       "language": "python",
       "family": "format",
-      "baseImage": "python:3.12-slim",
+      "baseImage": "python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76",
       "defectPatch": "defects/python/format.patch"
     },
     {
       "taskId": "go-logsig",
       "language": "go",
       "family": "logsig",
-      "baseImage": "golang:1.24-alpine",
+      "baseImage": "golang:1.24-alpine@sha256:8bee1901f1e530bfb4a7850aa7a479d17ae3a18beb6e09064ed54cfd245b7191",
       "defectPatch": "defects/go/logsig.patch"
     },
     {
       "taskId": "go-quorum",
       "language": "go",
       "family": "quorum",
-      "baseImage": "golang:1.24-alpine",
+      "baseImage": "golang:1.24-alpine@sha256:8bee1901f1e530bfb4a7850aa7a479d17ae3a18beb6e09064ed54cfd245b7191",
       "defectPatch": "defects/go/quorum.patch"
     },
     {
       "taskId": "go-failopen",
       "language": "go",
       "family": "failopen",
-      "baseImage": "golang:1.24-alpine",
+      "baseImage": "golang:1.24-alpine@sha256:8bee1901f1e530bfb4a7850aa7a479d17ae3a18beb6e09064ed54cfd245b7191",
       "defectPatch": "defects/go/failopen.patch"
     },
     {
       "taskId": "go-format",
       "language": "go",
       "family": "format",
-      "baseImage": "golang:1.24-alpine",
+      "baseImage": "golang:1.24-alpine@sha256:8bee1901f1e530bfb4a7850aa7a479d17ae3a18beb6e09064ed54cfd245b7191",
       "defectPatch": "defects/go/format.patch"
     },
     {
       "taskId": "typescript-logsig",
       "language": "typescript",
       "family": "logsig",
-      "baseImage": "node:22-alpine",
+      "baseImage": "node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400",
       "defectPatch": "defects/typescript/logsig.patch"
     },
     {
       "taskId": "typescript-quorum",
       "language": "typescript",
       "family": "quorum",
-      "baseImage": "node:22-alpine",
+      "baseImage": "node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400",
       "defectPatch": "defects/typescript/quorum.patch"
     },
     {
       "taskId": "typescript-failopen",
       "language": "typescript",
       "family": "failopen",
-      "baseImage": "node:22-alpine",
+      "baseImage": "node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400",
       "defectPatch": "defects/typescript/failopen.patch"
     },
     {
       "taskId": "typescript-format",
       "language": "typescript",
       "family": "format",
-      "baseImage": "node:22-alpine",
+      "baseImage": "node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400",
       "defectPatch": "defects/typescript/format.patch"
     },
     {
       "taskId": "c-logsig",
       "language": "c",
       "family": "logsig",
-      "baseImage": "debian:bookworm-slim",
+      "baseImage": "debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c",
       "defectPatch": "defects/c/logsig.patch"
     },
     {
       "taskId": "c-quorum",
       "language": "c",
       "family": "quorum",
-      "baseImage": "debian:bookworm-slim",
+      "baseImage": "debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c",
       "defectPatch": "defects/c/quorum.patch"
     },
     {
       "taskId": "c-failopen",
       "language": "c",
       "family": "failopen",
-      "baseImage": "debian:bookworm-slim",
+      "baseImage": "debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c",
       "defectPatch": "defects/c/failopen.patch"
     },
     {
       "taskId": "c-format",
       "language": "c",
       "family": "format",
-      "baseImage": "debian:bookworm-slim",
+      "baseImage": "debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c",
       "defectPatch": "defects/c/format.patch"
     },
     {
       "taskId": "csharp-logsig",
       "language": "csharp",
       "family": "logsig",
-      "baseImage": "mcr.microsoft.com/dotnet/sdk:8.0",
+      "baseImage": "mcr.microsoft.com/dotnet/sdk:8.0@sha256:1b955f179b02df4f0eb5fadedaa898cbe44d620a64aab52eec72c8e91d1355b5",
       "defectPatch": "defects/csharp/logsig.patch"
     },
     {
       "taskId": "csharp-quorum",
       "language": "csharp",
       "family": "quorum",
-      "baseImage": "mcr.microsoft.com/dotnet/sdk:8.0",
+      "baseImage": "mcr.microsoft.com/dotnet/sdk:8.0@sha256:1b955f179b02df4f0eb5fadedaa898cbe44d620a64aab52eec72c8e91d1355b5",
       "defectPatch": "defects/csharp/quorum.patch"
     },
     {
       "taskId": "csharp-failopen",
       "language": "csharp",
       "family": "failopen",
-      "baseImage": "mcr.microsoft.com/dotnet/sdk:8.0",
+      "baseImage": "mcr.microsoft.com/dotnet/sdk:8.0@sha256:1b955f179b02df4f0eb5fadedaa898cbe44d620a64aab52eec72c8e91d1355b5",
       "defectPatch": "defects/csharp/failopen.patch"
     },
     {
       "taskId": "csharp-format",
       "language": "csharp",
       "family": "format",
-      "baseImage": "mcr.microsoft.com/dotnet/sdk:8.0",
+      "baseImage": "mcr.microsoft.com/dotnet/sdk:8.0@sha256:1b955f179b02df4f0eb5fadedaa898cbe44d620a64aab52eec72c8e91d1355b5",
       "defectPatch": "defects/csharp/format.patch"
     },
     {
       "taskId": "java-logsig",
       "language": "java",
       "family": "logsig",
-      "baseImage": "eclipse-temurin:21-jdk-alpine",
+      "baseImage": "eclipse-temurin:21-jdk-alpine@sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13",
       "defectPatch": "defects/java/logsig.patch"
     },
     {
       "taskId": "java-quorum",
       "language": "java",
       "family": "quorum",
-      "baseImage": "eclipse-temurin:21-jdk-alpine",
+      "baseImage": "eclipse-temurin:21-jdk-alpine@sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13",
       "defectPatch": "defects/java/quorum.patch"
     },
     {
       "taskId": "java-failopen",
       "language": "java",
       "family": "failopen",
-      "baseImage": "eclipse-temurin:21-jdk-alpine",
+      "baseImage": "eclipse-temurin:21-jdk-alpine@sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13",
       "defectPatch": "defects/java/failopen.patch"
     },
     {
       "taskId": "java-format",
       "language": "java",
       "family": "format",
-      "baseImage": "eclipse-temurin:21-jdk-alpine",
+      "baseImage": "eclipse-temurin:21-jdk-alpine@sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13",
       "defectPatch": "defects/java/format.patch"
     },
     {
       "taskId": "swift-logsig",
       "language": "swift",
       "family": "logsig",
-      "baseImage": "swift:6.0-slim",
+      "baseImage": "swift:6.0-slim@sha256:8ca4bbb0bf9aa0e97f1a3f9e5aa3cd62387479696300c7d652a2897535aab526",
       "defectPatch": "defects/swift/logsig.patch"
     },
     {
       "taskId": "swift-quorum",
       "language": "swift",
       "family": "quorum",
-      "baseImage": "swift:6.0-slim",
+      "baseImage": "swift:6.0-slim@sha256:8ca4bbb0bf9aa0e97f1a3f9e5aa3cd62387479696300c7d652a2897535aab526",
       "defectPatch": "defects/swift/quorum.patch"
     },
     {
       "taskId": "swift-failopen",
       "language": "swift",
       "family": "failopen",
-      "baseImage": "swift:6.0-slim",
+      "baseImage": "swift:6.0-slim@sha256:8ca4bbb0bf9aa0e97f1a3f9e5aa3cd62387479696300c7d652a2897535aab526",
       "defectPatch": "defects/swift/failopen.patch"
     },
     {
       "taskId": "swift-format",
       "language": "swift",
       "family": "format",
-      "baseImage": "swift:6.0-slim",
+      "baseImage": "swift:6.0-slim@sha256:8ca4bbb0bf9aa0e97f1a3f9e5aa3cd62387479696300c7d652a2897535aab526",
       "defectPatch": "defects/swift/format.patch"
     }
   ]
