@@ -1,0 +1,12 @@
+[package]
+name = "nexus-artex-wire"
+version = "0.1.0"
+edition = "2021"
+description = "NexusZT ARTEX clean-room wire protocol types and strict envelope framing (Option A clean-room)."
+license = "Apache-2.0"
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true, features = ["v4", "serde"] }

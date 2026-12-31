@@ -1,0 +1,12 @@
+[package]
+name = "nexus-artex-planner"
+version = "0.1.0"
+edition = "2021"
+description = "NexusZT ARTEX planner layer: deterministic goal/intent scheduling with budget-aware admission and fail-closed scope checks."
+license = "Apache-2.0"
+
+[dependencies]
+nexus-artex-budget = { path = "../nexus-artex-budget" }
+serde = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
+uuid = { workspace = true, features = ["v4", "serde"] }

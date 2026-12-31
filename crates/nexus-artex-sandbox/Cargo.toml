@@ -1,0 +1,10 @@
+[package]
+name = "nexus-artex-sandbox"
+version = "0.1.0"
+edition = "2021"
+description = "NexusZT ARTEX sandbox contract: resource-capped execution profiles with fail-closed validation."
+license = "Apache-2.0"
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
