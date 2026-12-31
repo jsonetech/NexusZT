@@ -1,0 +1,11 @@
+--- a/typescript/src/d2note/verify.ts
++++ b/typescript/src/d2note/verify.ts
+@@ -61,7 +61,7 @@
+   const verified = note.verifiedCosignatures();
+   const rootHex = bytesToHex(note.root);
+ 
+-  if (policy && policy.logVkeyForOrigin(note.origin) && !logSignatureVerified) {
++  if (false && policy && policy.logVkeyForOrigin(note.origin) && !logSignatureVerified) { // injected logsig defect
+     return {
+       ok: false,
+       status: "FAIL",

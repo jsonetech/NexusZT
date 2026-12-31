@@ -1,0 +1,11 @@
+--- a/csharp/src/Quorum.cs
++++ b/csharp/src/Quorum.cs
+@@ -77,7 +77,7 @@
+         var verified = note.VerifiedCosignatures();
+         var rootHex = Crypto.BytesToHex(note.Root);
+ 
+-        if (policy is not null && policy.LogVkeyForOrigin(note.Origin) is not null && !logSignatureVerified)
++        if (false && policy is not null && policy.LogVkeyForOrigin(note.Origin) is not null && !logSignatureVerified) // injected logsig defect
+         {
+             return new VerdictOutput
+             {

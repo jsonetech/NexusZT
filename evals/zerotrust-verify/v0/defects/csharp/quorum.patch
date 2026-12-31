@@ -1,0 +1,11 @@
+--- a/csharp/src/Quorum.cs
++++ b/csharp/src/Quorum.cs
+@@ -111,7 +111,7 @@
+             };
+         }
+ 
+-        if (cosigs >= 2 && verified >= 2)
++        if (cosigs >= 2 && verified >= 1) // injected quorum defect
+         {
+             return new VerdictOutput
+             {

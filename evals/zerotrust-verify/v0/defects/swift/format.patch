@@ -1,0 +1,11 @@
+--- a/swift/Sources/D2Note/Quorum.swift
++++ b/swift/Sources/D2Note/Quorum.swift
+@@ -107,7 +107,7 @@
+             msg.contains("not base64") || msg.contains("does not match origin") ||
+             msg.contains("payload length not supported") || msg.contains("witness_id") ||
+             msg.contains("requires a blank line") || msg.contains("truncated") {
+-            return exitFormat
++            return exitOk // injected format defect
+         }
+         return exitQuorum
+     }

@@ -1,0 +1,11 @@
+--- a/internal/d2note/verify.go
++++ b/internal/d2note/verify.go
+@@ -30,7 +30,7 @@
+ 	}
+ 
+ 	// Security fix (A3-1): fail-open cuando cosigs >= 2 && verified == 0 con claves proporcionadas.
+-	if cosigs >= 2 && verified == 0 && keysProvided {
++	if false && cosigs >= 2 && verified == 0 && keysProvided { // injected failopen defect
+ 		return "", 17, errors.New("at least 2 witness cosignatures must verify with witness-keys, verified 0 (keys provided but none verified)")
+ 	}
+ 

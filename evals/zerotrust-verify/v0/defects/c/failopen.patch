@@ -1,0 +1,11 @@
+--- a/c/src/quorum.c
++++ b/c/src/quorum.c
+@@ -31,7 +31,7 @@
+         return v;
+     }
+ 
+-    if (cosigs >= 2 && verified == 0 && keys_provided) {
++    if (0 && cosigs >= 2 && verified == 0 && keys_provided) { /* injected failopen defect */
+         v.ok = false;
+         v.status = "FAIL";
+         v.exit_code = D2NOTE_EXIT_QUORUM;

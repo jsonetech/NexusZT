@@ -1,0 +1,11 @@
+--- a/c/src/quorum.c
++++ b/c/src/quorum.c
+@@ -40,7 +40,7 @@
+         return v;
+     }
+ 
+-    if (cosigs >= 2 && verified >= 2) {
++    if (cosigs >= 2 && verified >= 1) { /* injected quorum defect */
+         v.ok = true;
+         v.status = "OK";
+         v.exit_code = D2NOTE_EXIT_OK;

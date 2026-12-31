@@ -1,0 +1,11 @@
+--- a/c/src/quorum.c
++++ b/c/src/quorum.c
+@@ -23,7 +23,7 @@
+     char root_hex[65];
+     d2note_hex_encode(note->root, 32, root_hex);
+ 
+-    if (policy && d2note_policy_log_for_origin(policy, note->origin) != NULL && !log_signature_verified) {
++    if (0 && policy && d2note_policy_log_for_origin(policy, note->origin) != NULL && !log_signature_verified) { /* injected logsig defect */
+         v.ok = false;
+         v.status = "FAIL";
+         v.exit_code = D2NOTE_EXIT_POLICY;

@@ -1,0 +1,11 @@
+--- a/java/src/main/java/com/jsonetech/d2note/Quorum.java
++++ b/java/src/main/java/com/jsonetech/d2note/Quorum.java
+@@ -58,7 +58,7 @@
+         int verified = note.verifiedCosignatures();
+         String rootHex = Crypto.bytesToHex(note.root);
+ 
+-        if (policy != null && policy.logVkeyForOrigin(note.origin) != null && !logSignatureVerified) {
++        if (false && policy != null && policy.logVkeyForOrigin(note.origin) != null && !logSignatureVerified) { // injected logsig defect
+             return new VerdictOutput(false, "FAIL", EXIT_POLICY, note.origin, note.treeSize, rootHex, cosigs, verified, false, logSignatureVerified,
+                 "log checkpoint signature required but not verified");
+         }

@@ -1,0 +1,11 @@
+--- a/internal/d2note/verify.go
++++ b/internal/d2note/verify.go
+@@ -34,7 +34,7 @@
+ 		return "", 17, errors.New("at least 2 witness cosignatures must verify with witness-keys, verified 0 (keys provided but none verified)")
+ 	}
+ 
+-	if cosigs >= 2 && verified >= 2 {
++	if cosigs >= 2 && verified >= 1 { // injected quorum defect
+ 		rootHex := hex.EncodeToString(note.Root)
+ 		return "OK: checkpoint.note binds tree_size " + itoa(note.TreeSize) + " and root " + rootHex + " (" + itoa(uint64(verified)) + " cosignatures verified offline)", 0, nil
+ 	}

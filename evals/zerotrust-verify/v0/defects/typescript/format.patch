@@ -1,0 +1,11 @@
+--- a/typescript/src/d2note/verify.ts
++++ b/typescript/src/d2note/verify.ts
+@@ -43,7 +43,7 @@
+ }
+ 
+ export function validateLeafIndex(leafIndex: bigint, treeSize: bigint): void {
+-  if (leafIndex >= treeSize) {
++  if (leafIndex > treeSize) { // injected format defect
+     throw new Error(
+       `checkpoint.json leaf_index ${leafIndex} must be less than tree_size ${treeSize}`
+     );

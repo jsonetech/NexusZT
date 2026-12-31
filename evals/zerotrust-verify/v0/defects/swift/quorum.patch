@@ -1,0 +1,11 @@
+--- a/swift/Sources/D2Note/Quorum.swift
++++ b/swift/Sources/D2Note/Quorum.swift
+@@ -69,7 +69,7 @@
+         if cosigs >= 2 && verified == 0 && keysProvided {
+             return VerdictOutput(ok: false, status: "FAIL", exit_code: exitQuorum, origin: note.origin, tree_size: note.treeSize, root: rootHex, cosignatures: cosigs, verified: verified, legacy: false, log_verified: logSignatureVerified, message: "at least 2 witness cosignatures must verify with witness-keys, verified 0 (keys provided but none verified)")
+         }
+-        if cosigs >= 2 && verified >= 2 {
++        if cosigs >= 2 && verified >= 1 { // injected quorum defect
+             return VerdictOutput(ok: true, status: "OK", exit_code: exitOk, origin: note.origin, tree_size: note.treeSize, root: rootHex, cosignatures: cosigs, verified: verified, legacy: false, log_verified: logSignatureVerified, message: "OK: checkpoint.note binds tree_size \(note.treeSize) and root \(rootHex) (\(verified) cosignatures verified offline)")
+         }
+         if cosigs >= 2 && verified == 0 {

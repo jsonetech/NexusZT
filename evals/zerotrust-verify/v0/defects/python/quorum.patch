@@ -1,0 +1,11 @@
+--- a/python/src/d2note/quorum.py
++++ b/python/src/d2note/quorum.py
+@@ -107,7 +107,7 @@
+             message="at least 2 witness cosignatures must verify with witness-keys, verified 0 (keys provided but none verified)",
+         )
+ 
+-    if cosigs >= 2 and verified >= 2:
++    if cosigs >= 2 and verified >= 1:  # injected quorum defect
+         return VerdictOutput(
+             ok=True,
+             status="OK",

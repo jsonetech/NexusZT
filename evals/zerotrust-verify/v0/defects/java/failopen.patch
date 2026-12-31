@@ -1,0 +1,11 @@
+--- a/java/src/main/java/com/jsonetech/d2note/Quorum.java
++++ b/java/src/main/java/com/jsonetech/d2note/Quorum.java
+@@ -63,7 +63,7 @@
+                 "log checkpoint signature required but not verified");
+         }
+ 
+-        if (cosigs >= 2 && verified == 0 && keysProvided) {
++        if (false && cosigs >= 2 && verified == 0 && keysProvided) { // injected failopen defect
+             return new VerdictOutput(false, "FAIL", EXIT_QUORUM, note.origin, note.treeSize, rootHex, cosigs, verified, false, logSignatureVerified,
+                 "at least 2 witness cosignatures must verify with witness-keys, verified 0 (keys provided but none verified)");
+         }

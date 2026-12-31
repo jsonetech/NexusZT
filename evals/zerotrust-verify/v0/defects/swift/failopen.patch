@@ -1,0 +1,11 @@
+--- a/swift/Sources/D2Note/Quorum.swift
++++ b/swift/Sources/D2Note/Quorum.swift
+@@ -66,7 +66,7 @@
+         if let policy, policy.logVkeyForOrigin(note.origin) != nil, !logSignatureVerified {
+             return VerdictOutput(ok: false, status: "FAIL", exit_code: exitPolicy, origin: note.origin, tree_size: note.treeSize, root: rootHex, cosignatures: cosigs, verified: verified, legacy: false, log_verified: logSignatureVerified, message: "log checkpoint signature required but not verified")
+         }
+-        if cosigs >= 2 && verified == 0 && keysProvided {
++        if false && cosigs >= 2 && verified == 0 && keysProvided { // injected failopen defect
+             return VerdictOutput(ok: false, status: "FAIL", exit_code: exitQuorum, origin: note.origin, tree_size: note.treeSize, root: rootHex, cosignatures: cosigs, verified: verified, legacy: false, log_verified: logSignatureVerified, message: "at least 2 witness cosignatures must verify with witness-keys, verified 0 (keys provided but none verified)")
+         }
+         if cosigs >= 2 && verified >= 2 {
