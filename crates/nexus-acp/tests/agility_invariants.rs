@@ -14,7 +14,7 @@ use nexus_acp::verify_policy::{
     verify_with_mode, AlgorithmId, CheckpointV2, SignatureSlot, VerifyDecision, VerifyMode,
     VerifyPolicy,
 };
-use serde_json::{json, Value};
+use serde_json::json;
 use sha2::{Digest, Sha256};
 
 fn slot(alg: AlgorithmId) -> SignatureSlot {
@@ -335,8 +335,8 @@ fn receipt_kid_is_sha256_of_public_key_prefix8() {
     let expected = sha256_hex(&pubkey);
     assert_eq!(
         kid,
-        &expected[..8],
-        "kid must be the first 8 hex chars of SHA-256(pubkey)"
+        &expected[..16],
+        "kid must be the first 16 hex chars (8 bytes) of SHA-256(pubkey)"
     );
     assert_eq!(kid.len(), 16, "kid must be 16 lowercase hex characters");
     assert!(
@@ -350,11 +350,11 @@ fn receipt_kid_is_sha256_of_public_key_prefix8() {
 /// receipt bytes must follow it.
 #[test]
 fn receipt_domain_separation_prefixes_canonical_bytes() {
-    let receipt_value = json!({ "sessionId": "s", "toolCall": { "kind": "read" } });
+    let receipt_value = json!({ "v": "1.1", "sessionId": "s", "toolCall": { "kind": "read" } });
     let canonical = canonical_strict(&receipt_value).expect("canonicalizes");
-    let signed_bytes = domain_separated_bytes(RECEIPT_DOMAIN, &canonical);
+    let signed_bytes = domain_separated_bytes(&receipt_value).expect("domain-separated bytes");
     assert!(
-        signed_bytes.starts_with(RECEIPT_DOMAIN.as_bytes()),
+        signed_bytes.starts_with(RECEIPT_DOMAIN),
         "signed bytes must start with the receipt domain prefix"
     );
     assert!(
