@@ -4106,6 +4106,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexus-eval-core"
+version = "0.1.0"
+dependencies = [
+ "nexus-acp",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "nexus-gateway"
 version = "0.1.0"
 dependencies = [
