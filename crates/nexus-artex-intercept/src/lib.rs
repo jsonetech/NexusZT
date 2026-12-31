@@ -17,6 +17,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod canary;
+
 use std::collections::BTreeMap;
 use std::fmt;
 use std::future::Future;

@@ -1,0 +1,162 @@
+{
+  "schemaId": "eval.suite.harbor.v0",
+  "zerotrustCommit": "2c4a8f9",
+  "taskCount": 28,
+  "languages": [
+    "python",
+    "go",
+    "typescript",
+    "c",
+    "csharp",
+    "java",
+    "swift"
+  ],
+  "families": [
+    "logsig",
+    "quorum",
+    "failopen",
+    "format"
+  ],
+  "tasks": [
+    {
+      "taskId": "python-logsig",
+      "language": "python",
+      "family": "logsig"
+    },
+    {
+      "taskId": "python-quorum",
+      "language": "python",
+      "family": "quorum"
+    },
+    {
+      "taskId": "python-failopen",
+      "language": "python",
+      "family": "failopen"
+    },
+    {
+      "taskId": "python-format",
+      "language": "python",
+      "family": "format"
+    },
+    {
+      "taskId": "go-logsig",
+      "language": "go",
+      "family": "logsig"
+    },
+    {
+      "taskId": "go-quorum",
+      "language": "go",
+      "family": "quorum"
+    },
+    {
+      "taskId": "go-failopen",
+      "language": "go",
+      "family": "failopen"
+    },
+    {
+      "taskId": "go-format",
+      "language": "go",
+      "family": "format"
+    },
+    {
+      "taskId": "typescript-logsig",
+      "language": "typescript",
+      "family": "logsig"
+    },
+    {
+      "taskId": "typescript-quorum",
+      "language": "typescript",
+      "family": "quorum"
+    },
+    {
+      "taskId": "typescript-failopen",
+      "language": "typescript",
+      "family": "failopen"
+    },
+    {
+      "taskId": "typescript-format",
+      "language": "typescript",
+      "family": "format"
+    },
+    {
+      "taskId": "c-logsig",
+      "language": "c",
+      "family": "logsig"
+    },
+    {
+      "taskId": "c-quorum",
+      "language": "c",
+      "family": "quorum"
+    },
+    {
+      "taskId": "c-failopen",
+      "language": "c",
+      "family": "failopen"
+    },
+    {
+      "taskId": "c-format",
+      "language": "c",
+      "family": "format"
+    },
+    {
+      "taskId": "csharp-logsig",
+      "language": "csharp",
+      "family": "logsig"
+    },
+    {
+      "taskId": "csharp-quorum",
+      "language": "csharp",
+      "family": "quorum"
+    },
+    {
+      "taskId": "csharp-failopen",
+      "language": "csharp",
+      "family": "failopen"
+    },
+    {
+      "taskId": "csharp-format",
+      "language": "csharp",
+      "family": "format"
+    },
+    {
+      "taskId": "java-logsig",
+      "language": "java",
+      "family": "logsig"
+    },
+    {
+      "taskId": "java-quorum",
+      "language": "java",
+      "family": "quorum"
+    },
+    {
+      "taskId": "java-failopen",
+      "language": "java",
+      "family": "failopen"
+    },
+    {
+      "taskId": "java-format",
+      "language": "java",
+      "family": "format"
+    },
+    {
+      "taskId": "swift-logsig",
+      "language": "swift",
+      "family": "logsig"
+    },
+    {
+      "taskId": "swift-quorum",
+      "language": "swift",
+      "family": "quorum"
+    },
+    {
+      "taskId": "swift-failopen",
+      "language": "swift",
+      "family": "failopen"
+    },
+    {
+      "taskId": "swift-format",
+      "language": "swift",
+      "family": "format"
+    }
+  ]
+}

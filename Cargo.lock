@@ -3965,7 +3965,9 @@ dependencies = [
 name = "nexus-artex-intercept"
 version = "0.1.0"
 dependencies = [
+ "aho-corasick",
  "async-trait",
+ "criterion 0.5.1",
  "serde",
  "thiserror 2.0.21",
  "tokio",
@@ -4137,8 +4139,10 @@ dependencies = [
 name = "nexus-eval-core"
 version = "0.1.0"
 dependencies = [
+ "criterion 0.5.1",
  "nexus-acp",
  "proptest",
+ "rayon",
  "serde",
  "serde_json",
  "sha2 0.11.3",
