@@ -46,6 +46,12 @@ impl EntryId {
     }
 }
 
+impl Default for EntryId {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl fmt::Display for EntryId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.0)
@@ -152,7 +158,7 @@ impl TranscriptStore for MemoryStore {
     async fn list(&self, limit: Option<usize>) -> TranscriptResult<Vec<TranscriptEntry>> {
         let entries = Arc::clone(&self.entries);
         let mut entries: Vec<TranscriptEntry> = entries.lock().unwrap().values().cloned().collect();
-        entries.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+        entries.sort_by_key(|a| std::cmp::Reverse(a.timestamp));
         if let Some(limit) = limit {
             entries.truncate(limit);
         }
@@ -191,6 +197,99 @@ impl Anchor for NoopAnchor {
     }
 }
 
+/// Real [`Anchor`] backed by [`nexus_acp::spi::Anchor`] using RFC 9162 Merkle roots.
+///
+/// Fail-closed: rejects provider errors, mismatched checkpoints, and unknown,
+/// empty, tampered, or `noop-anchor` references.
+pub struct SpiTranscriptAnchor {
+    anchor: Arc<dyn nexus_acp::spi::Anchor>,
+    state: std::sync::Mutex<SpiTranscriptAnchorState>,
+}
+
+#[derive(Default)]
+struct SpiTranscriptAnchorState {
+    leaves: Vec<[u8; 32]>,
+    receipts: BTreeMap<String, nexus_acp::spi::AnchorReceipt>,
+}
+
+impl SpiTranscriptAnchor {
+    pub fn new(anchor: Arc<dyn nexus_acp::spi::Anchor>) -> Self {
+        Self {
+            anchor,
+            state: std::sync::Mutex::new(SpiTranscriptAnchorState::default()),
+        }
+    }
+
+    pub fn tree_size(&self) -> u64 {
+        self.state.lock().unwrap().leaves.len() as u64
+    }
+}
+
+impl Anchor for SpiTranscriptAnchor {
+    async fn anchor(&self, boundary_id: &str, hash: &[u8]) -> TranscriptResult<String> {
+        let mut leaf_input = Vec::with_capacity(boundary_id.len() + 1 + hash.len());
+        leaf_input.extend_from_slice(boundary_id.as_bytes());
+        leaf_input.push(0x00);
+        leaf_input.extend_from_slice(hash);
+        let leaf = nexus_acp::merkle::leaf_hash_bytes(&leaf_input);
+
+        let (checkpoint, next_leaves) = {
+            let state = self.state.lock().unwrap();
+            let mut leaves = state.leaves.clone();
+            leaves.push(leaf);
+            let root = nexus_acp::merkle::merkle_root(&leaves);
+            (
+                nexus_acp::spi::Checkpoint {
+                    tree_size: leaves.len() as u64,
+                    root,
+                },
+                leaves,
+            )
+        };
+
+        let receipt = self
+            .anchor
+            .publish(&checkpoint)
+            .map_err(|e| TranscriptError::AnchorFailure(e.to_string()))?;
+
+        if receipt.checkpoint != checkpoint {
+            return Err(TranscriptError::AnchorFailure(
+                "anchor returned mismatched checkpoint".to_string(),
+            ));
+        }
+
+        let root_hex = nexus_acp::receipt::sha256_hex(&receipt.checkpoint.root);
+        let token_hex = nexus_acp::receipt::sha256_hex(&receipt.token);
+        let anchor_ref = format!(
+            "acp-tx:{}:{}:{}",
+            receipt.checkpoint.tree_size,
+            &root_hex[..16],
+            &token_hex[..16]
+        );
+
+        let mut state = self.state.lock().unwrap();
+        state.leaves = next_leaves;
+        state.receipts.insert(anchor_ref.clone(), receipt);
+        Ok(anchor_ref)
+    }
+
+    async fn verify(&self, anchor_ref: &str) -> TranscriptResult<bool> {
+        let state = self.state.lock().unwrap();
+        let Some(receipt) = state.receipts.get(anchor_ref) else {
+            return Ok(false);
+        };
+        let root_hex = nexus_acp::receipt::sha256_hex(&receipt.checkpoint.root);
+        let token_hex = nexus_acp::receipt::sha256_hex(&receipt.token);
+        let expected = format!(
+            "acp-tx:{}:{}:{}",
+            receipt.checkpoint.tree_size,
+            &root_hex[..16],
+            &token_hex[..16]
+        );
+        Ok(anchor_ref == expected)
+    }
+}
+
 // ===========================================================================
 // Helpers
 // ===========================================================================
@@ -216,7 +315,11 @@ fn compute_hash(
 ) -> String {
     let mut hasher = Sha256::new();
     hasher.update(hash_prev.as_bytes());
-    hasher.update(serde_json::to_string(payload).unwrap_or_default().as_bytes());
+    hasher.update(
+        serde_json::to_string(payload)
+            .unwrap_or_default()
+            .as_bytes(),
+    );
     if let Some(tid) = turn_id {
         hasher.update(tid.to_string().as_bytes());
     }
@@ -316,18 +419,27 @@ impl<S: TranscriptStore, A: Anchor> Transcript<S, A> {
         self.store.list(limit).await
     }
 
-    /// Verify the entire hash chain from the store.
+    /// Verify the entire hash chain from the store by reconstructing links
+    /// from the genesis entry (`hash_prev == ""`) rather than 1s timestamps.
     pub async fn verify_chain(&self) -> TranscriptResult<()> {
         let entries = self.store.list(None).await?;
         if entries.is_empty() {
             return Ok(());
         }
 
-        let mut ordered: Vec<TranscriptEntry> = entries;
-        ordered.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+        let mut by_prev: BTreeMap<String, &TranscriptEntry> = BTreeMap::new();
+        for entry in &entries {
+            if by_prev.insert(entry.hash_prev.clone(), entry).is_some() {
+                return Err(TranscriptError::ChainBroken {
+                    expected: "unique hash_prev link".into(),
+                    got: entry.hash_prev.clone(),
+                });
+            }
+        }
 
         let mut expected_hash = String::new();
-        for entry in &ordered {
+        let mut visited = 0usize;
+        while let Some(entry) = by_prev.get(&expected_hash) {
             let computed = compute_hash(
                 &entry.hash_prev,
                 &entry.payload,
@@ -340,13 +452,15 @@ impl<S: TranscriptStore, A: Anchor> Transcript<S, A> {
                     got: entry.hash_self.clone(),
                 });
             }
-            if entry.hash_prev != expected_hash {
-                return Err(TranscriptError::ChainBroken {
-                    expected: expected_hash.clone(),
-                    got: entry.hash_prev.clone(),
-                });
-            }
             expected_hash = entry.hash_self.clone();
+            visited += 1;
+        }
+
+        if visited != entries.len() {
+            return Err(TranscriptError::ChainBroken {
+                expected: format!("{} linked entries", entries.len()),
+                got: format!("{visited} linked entries"),
+            });
         }
 
         Ok(())
