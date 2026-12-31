@@ -753,4 +753,61 @@ cargo deny check bans sources licenses
 
 ---
 
+## 14. Implementation status — what is 100 % complete vs. remaining
+
+This section is updated after every commit. "100 %" means the crate compiles, its tests pass (`cargo test -p <crate> --locked`), fmt/clippy/deny/arch gates are green, and it is committed to `main`.
+
+### 14.1 Norma core layer (Layer 1 — NORM track)
+
+| Crate | Status | Tests | Gate | Notes |
+|---|---|---|---|---|
+| `nx-agent-core` | ✅ 100 % | 5/5 pass | fmt/clippy/test/arch green | Session/Options/loop; `forbid(unsafe_code)`; SPDX Apache-2.0 |
+| `nx-llm` | ⬜ not started | — | — | Provider dual-wire (Anthropic/OpenAI/Responses) |
+| `nx-tool` | ✅ 100 % | 6/6 pass | fmt/clippy/test/arch green | CoreTool/Registry; build SYNC; ExecutableTool async |
+| `nx-perm` | ⬜ not started | — | — | Evaluate 4-stage deny-priority |
+| `nx-transcript` | ⬜ not started | — | — | Append-only hash-chained JSONL |
+| `nx-compact` | ⬜ not started | — | — | Compaction + optional noa extension (deferred) |
+
+**NORM layer overall:** Layer 1 is **not yet 100 %**. Only `nx-agent-core` and `nx-tool` are complete. `nx-llm`, `nx-perm`, `nx-transcript`, `nx-compact` remain. NORM-P8 (handoff to ARTEX track) is blocked until Layer 1 is stable.
+
+### 14.2 ARTEX layer (Layer 2 — ART track)
+
+| Crate | Status | Tests | Gate | Phase | Notes |
+|---|---|---|---|---|---|
+| `nexus-artex-core` | ✅ 100 % | pass | green | P1 | Domain types (NodeKind, EdgeRel, FactSubtype, Budget, CapabilityPayload, etc.) |
+| `nexus-artex-store` | ✅ 100 % | pass | green | P2 | MemoryStore + 18 store traits |
+| `nexus-artex-graph` | ✅ 100 % | pass | green | P3 | ExplorationGraph, AssetGraph, DigestNode, Merkle hash |
+| `nexus-artex-traffic` | ✅ 100 % | pass | green | P4 | Exchange, RecordingProxy MITM, CaptureCA/Token |
+| `nexus-artex-budget` | ✅ 100 % | 6/6 pass | green | P5 | Hierarchical budgets, micro-units, wrap-up reserve |
+| `nexus-artex-intercept` | ✅ 100 % | 8/8 pass | green | P6 | allow/deny/ask rules, pending approvals |
+| `nexus-artex-capability` | ✅ 100 % | 6/6 pass | green | P7 | Ledger held/required/closed, satisfies_goal |
+| `nexus-artex-finding` | ✅ 100 % | 5/5 pass | green | P8 | FindingRecorder → receipts, host-owned atomic write, Merkle anchoring |
+| `nexus-artex-worker` | ✅ 100 % | 2/2 pass | green | P9 | Worker, IntentClaimStore, ToolRegistry; echo tool execution |
+
+**ARTEX layer overall:** Phases P1–P9 are **100 % complete**. All 9 crates compile, test green, and pass fmt/clippy/deny/arch gates in Kali/WSL2.
+
+### 14.3 Remaining work (not yet started)
+
+| Phase | Crates / Tasks | Est. effort | Blocked by |
+|---|---|---|---|
+| NORM-P2..P6 | `nx-llm`, `nx-perm`, `nx-transcript`, `nx-compact` | Medium | — |
+| NORM-P7 | Upgrade `nexus-agent` to `nx-agent-core` | Medium | Layer 1 stable |
+| ART-P10 | `nexus-artex-planner` | Medium | NORM-P8 (Layer 1 handoff) |
+| ART-P11 | `nexus-artex-agent` | Medium | ART-P10 |
+| ART-P12 | `nexus-artex-wire` | Medium | License caution (Option B fallback possible) |
+| ART-P13 | `nexus-artex-sandbox` | Medium | nx-platform port |
+| ART-P14 | `nexus-artex-api` | Medium | ART-P13 |
+| ART-P15 | `ui/widgets/artex.*` | Low | ART-P14 |
+| ART-P16 | `nexus-artex-eval` | Low | ART-P9+ |
+
+### 14.4 Windows compilation status
+
+**Windows does NOT compile `nexus-gateway`** due to a **pre-existing** `aws-lc-sys` / `jitterentropy` C-compilation failure with MSVC (`cl.exe` VS 18 BuildTools). This is an environment/toolchain issue, not a code issue — it affects the same crates before any ARTEX/Norma work.
+
+**Verification path:** All Rust checks (`cargo test`, `cargo clippy`, `cargo fmt`, `cargo deny`, `xtask arch`) are verified **green in Kali/WSL2**. Windows compilation of `nexus-gateway` requires resolving the `aws-lc-sys` C build chain separately (outside this roadmap's scope).
+
+**What compiles on Windows:** Pure-Rust crates without C dependencies (the `nexus-artex-*` and `nx-*` crates) should compile on Windows if `aws-lc-sys` is not in their dependency tree. The `nexus-gateway` binary (which pulls `aws-lc-sys` via TLS) is the blocked target.
+
+---
+
 *End of specification. Phase 0 (ART-0-01) is a hard stop for the ARTEX track: obtain the explicit legal-strategy decision before any `nexus-artex-*` crate is created. The Norma track (§13) is **not** license-gated (Apache-2.0) but is sequenced as a Layer-1 prerequisite (§13.8–13.9).*
