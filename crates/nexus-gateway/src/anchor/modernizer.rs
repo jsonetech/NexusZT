@@ -43,7 +43,6 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use nexus_acp::spi::Checkpoint;
 use nexus_verify::checkpoint_note::{CheckpointNote, LEGACY_ORIGIN_PREFIX};
@@ -95,14 +94,7 @@ fn sha256_hex(text: &str) -> String {
     nexus_acp::receipt::sha256_hex(text.as_bytes())
 }
 
-fn now_unix_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis()
-        .try_into()
-        .unwrap_or(i64::MAX)
-}
+use crate::authn::sessions::now_ms as now_unix_ms;
 
 /// Modernizes pre-D2 legacy checkpoint notes into published D2 notes with
 /// durable old-to-new provenance.
