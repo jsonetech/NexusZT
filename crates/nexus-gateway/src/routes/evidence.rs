@@ -5,7 +5,6 @@
 //! `8..=13`) into the caller tenant's RFC 9162 log and mirrors queryable
 //! metadata into the rebuildable per-tenant `acp-evidence.sqlite3` index.
 
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
@@ -37,12 +36,7 @@ use crate::tenant_scope::TenantScope;
 /// Maximum events accepted in one `/v1/evidence/events/batch` request.
 pub const MAX_EVENT_BATCH_ITEMS: usize = 100;
 
-fn unix_now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
+use crate::authn::sessions::unix_now;
 
 fn err_resp(status: StatusCode, code: &str, detail: impl Into<String>) -> Response {
     (

@@ -20,12 +20,7 @@ use crate::payload_store::{
 };
 use crate::tenant_scope::TenantScope;
 
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as i64
-}
+use crate::authn::sessions::now_ms;
 
 fn backend_err(msg: String) -> PayloadError {
     PayloadError::Io(std::io::Error::other(msg))

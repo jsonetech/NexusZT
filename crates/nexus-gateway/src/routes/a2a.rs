@@ -28,12 +28,7 @@ use crate::evidence::{
 use crate::routes::evidence::{open_tenant_evidence, seal_kind};
 use crate::state::AppState;
 
-fn unix_now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
+use crate::authn::sessions::unix_now;
 
 /// Gateway implementation of [`nexus_a2a::EvidenceBridge`].
 pub struct GatewayEvidenceBridge {

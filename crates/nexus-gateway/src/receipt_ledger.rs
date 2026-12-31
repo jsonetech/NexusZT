@@ -36,7 +36,7 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use nexus_acp::{ReceiptStore, SignedReceipt, GENESIS_PREV_HASH};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
@@ -535,12 +535,7 @@ fn to_i64(value: u64) -> Result<i64, AppendError> {
         .map_err(|_| AppendError::Ledger(format!("{value} does not fit in SQLite INTEGER")))
 }
 
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as i64)
-        .unwrap_or(0)
-}
+use crate::authn::sessions::now_ms;
 
 fn ledger_error(err: rusqlite::Error) -> AppendError {
     AppendError::Ledger(err.to_string())
