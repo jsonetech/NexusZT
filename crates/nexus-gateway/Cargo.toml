@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+arc-swap = "1.9.5"
 argon2.workspace = true
 axum.workspace = true
 nexus-acp = { path = "../nexus-acp" }
