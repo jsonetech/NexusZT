@@ -30,6 +30,38 @@
 
 use std::path::{Component, Path, PathBuf};
 
+/// Whether `name` matches a Windows reserved DOS device name (case-insensitive),
+/// including forms with an extension such as `CON.txt` or `nul.json`.
+fn is_windows_reserved_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).trim_end();
+    let upper = stem.to_ascii_uppercase();
+    matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
 /// Errors produced by [`SafeFileResolver`]. Every variant is a
 /// fail-closed rejection: no variant ever silently permits a hostile path.
 #[derive(Debug, thiserror::Error)]
@@ -124,8 +156,27 @@ impl SafeFileResolver {
                 Component::CurDir => {}
                 Component::Normal(name) => {
                     let name_str = name.to_string_lossy();
+                    if name_str.contains('\0') {
+                        return Err(SafeFileError::ComponentError(
+                            current.join(name),
+                            "NUL byte rejected".to_string(),
+                        ));
+                    }
                     if name_str.starts_with('.') {
                         return Err(SafeFileError::HiddenFile(current.join(name).to_path_buf()));
+                    }
+                    if name_str.ends_with('.') || name_str.ends_with(' ') {
+                        return Err(SafeFileError::ComponentError(
+                            current.join(name),
+                            "trailing dot or space rejected (Windows canonicalization hazard)"
+                                .to_string(),
+                        ));
+                    }
+                    if is_windows_reserved_name(&name_str) {
+                        return Err(SafeFileError::ComponentError(
+                            current.join(name),
+                            format!("Windows reserved device name rejected: {name_str}"),
+                        ));
                     }
                     let next = current.join(name);
                     if fs_symlink_metadata(&next)?.file_type().is_symlink() {

@@ -88,7 +88,7 @@ impl Evaluator for IntermittentEvaluator {
         _inputs: EvaluationInputs<'_>,
     ) -> Result<EvaluationOutput, EvalsError> {
         let n = self.calls.fetch_add(1, Ordering::SeqCst);
-        if n % 2 == 0 {
+        if n.is_multiple_of(2) {
             Ok(EvaluationOutput::pass(1.0))
         } else {
             Err(EvalsError::Serialization("intermittent".to_string()))
@@ -162,13 +162,13 @@ async fn intermittent_evaluator_produces_mixed_rows() {
         .await
         .expect("run must complete");
     // 3 cases: some pass, some fail due to intermittent failures.
-    let scores: Vec<f64> = report.scores.iter().map(|s| *s).collect();
+    let scores: Vec<f64> = report.scores.clone();
     assert!(
         scores.iter().any(|s| *s > 0.0),
         "some intermittent evaluations must pass, scores={scores:?}"
     );
     assert!(
-        scores.iter().any(|s| *s == 0.0),
+        scores.contains(&0.0),
         "some intermittent evaluations must fail, scores={scores:?}"
     );
 }
