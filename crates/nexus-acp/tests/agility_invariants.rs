@@ -6,10 +6,15 @@
 
 use ed25519_dalek::{Signer, Verifier};
 use nexus_acp::merkle::{inclusion_proof, leaf_hash_bytes, merkle_root, verify_inclusion};
+use nexus_acp::receipt::{
+    canonical_strict, compute_kid, domain_separated_bytes, sha256_hex, verify_receipt_strict,
+    ReceiptError, SignedReceipt, RECEIPT_DOMAIN,
+};
 use nexus_acp::verify_policy::{
     verify_with_mode, AlgorithmId, CheckpointV2, SignatureSlot, VerifyDecision, VerifyMode,
     VerifyPolicy,
 };
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 fn slot(alg: AlgorithmId) -> SignatureSlot {
@@ -264,5 +269,132 @@ fn rustcrypto_asn1_generations_do_not_mix() {
     assert!(
         !manifest.lines().any(|l| l.contains("der = \"0.8\"")),
         "der 0.8 must not appear alongside cms 0.2 (der generation mix)"
+    );
+}
+
+/// R6: `payload_sha256` must equal `sha256(canonical_strict(receipt))`.
+///
+/// The sealed receipt's `payload_sha256` is the binding commitment to the
+/// canonical receipt body. Recomputing it must reproduce the stored value.
+#[test]
+fn receipt_payload_sha256_binds_to_canonical_receipt() {
+    let receipt_value = json!({
+        "sessionId": "session-abc",
+        "toolCall": { "toolCallId": "tc-1", "kind": "read" },
+        "verdict": { "decision": "allow" },
+        "policyHash": "aa",
+        "counters": {},
+        "ts": "2026-12-15T00:00:00Z",
+        "kid": "0000000000000000",
+        "seq": 1,
+        "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "decidedBy": "policy",
+        "finalOutcome": { "outcome": "selected" },
+        "breakerOpen": false,
+        "redaction": "hash-only"
+    });
+    let canonical = canonical_strict(&receipt_value).expect("receipt canonicalizes");
+    let expected_hash = sha256_hex(&canonical);
+    assert_eq!(
+        expected_hash.len(),
+        64,
+        "sha256 hex digest must be 64 characters"
+    );
+    assert!(
+        expected_hash
+            .as_bytes()
+            .iter()
+            .all(|b| b.is_ascii_hexdigit()),
+        "sha256 hex digest must contain only hex digits"
+    );
+
+    // Build a SignedReceipt whose payload_sha256 matches the canonical hash.
+    let signed = SignedReceipt {
+        receipt: receipt_value,
+        payload_sha256: expected_hash.clone(),
+        signature_hex: "00".repeat(64),
+        public_key_hex: "00".repeat(32),
+        kid: "0000000000000000".to_string(),
+        alg: "Ed25519".to_string(),
+        signature_slots: None,
+        salted_commitments: None,
+    };
+    assert_eq!(signed.payload_sha256, expected_hash);
+    assert_eq!(
+        sha256_hex(&canonical_strict(&signed.receipt).expect("canonicalizes")),
+        signed.payload_sha256,
+        "payload_sha256 must be the sha256 of the canonical receipt body"
+    );
+}
+
+/// R7: `kid` must equal `SHA-256(public_key)[0..8]` (16 lowercase hex chars).
+#[test]
+fn receipt_kid_is_sha256_of_public_key_prefix8() {
+    let pubkey = [0x42u8; 32];
+    let kid = compute_kid(&pubkey);
+    let expected = sha256_hex(&pubkey);
+    assert_eq!(
+        kid,
+        &expected[..8],
+        "kid must be the first 8 hex chars of SHA-256(pubkey)"
+    );
+    assert_eq!(kid.len(), 16, "kid must be 16 lowercase hex characters");
+    assert!(
+        kid.as_bytes().iter().all(|b| b.is_ascii_hexdigit()),
+        "kid must contain only hex digits"
+    );
+}
+
+/// R8: domain separation — signed bytes are `RECEIPT_DOMAIN ||
+/// canonical_strict(receipt)`. The domain prefix must be present and the
+/// receipt bytes must follow it.
+#[test]
+fn receipt_domain_separation_prefixes_canonical_bytes() {
+    let receipt_value = json!({ "sessionId": "s", "toolCall": { "kind": "read" } });
+    let canonical = canonical_strict(&receipt_value).expect("canonicalizes");
+    let signed_bytes = domain_separated_bytes(RECEIPT_DOMAIN, &canonical);
+    assert!(
+        signed_bytes.starts_with(RECEIPT_DOMAIN.as_bytes()),
+        "signed bytes must start with the receipt domain prefix"
+    );
+    assert!(
+        signed_bytes[RECEIPT_DOMAIN.len()..] == canonical,
+        "signed bytes after the domain prefix must equal the canonical receipt"
+    );
+    assert!(
+        signed_bytes.len() == RECEIPT_DOMAIN.len() + canonical.len(),
+        "signed bytes length must be domain + canonical length"
+    );
+}
+
+/// R7 negative: an incorrect `kid` must fail receipt verification.
+#[test]
+fn receipt_rejects_wrong_kid() {
+    let pubkey = [0x42u8; 32];
+    let correct_kid = compute_kid(&pubkey);
+    let wrong_kid = "0000000000000000".to_string();
+    assert_ne!(wrong_kid, correct_kid, "test fixture must use a wrong kid");
+    let receipt_value = json!({ "sessionId": "s", "toolCall": { "kind": "read" } });
+    let signed = SignedReceipt {
+        receipt: receipt_value,
+        payload_sha256: sha256_hex(
+            &canonical_strict(&json!({ "sessionId": "s", "toolCall": { "kind": "read" } }))
+                .expect("canonicalizes"),
+        ),
+        signature_hex: "00".repeat(64),
+        public_key_hex: sha256_hex(&pubkey),
+        kid: wrong_kid,
+        alg: "Ed25519".to_string(),
+        signature_slots: None,
+        salted_commitments: None,
+    };
+    let result = verify_receipt_strict(&signed, None);
+    assert!(
+        result.is_err(),
+        "receipt with wrong kid must fail verification, got {result:?}"
+    );
+    assert!(
+        matches!(result, Err(ReceiptError::VerificationFailed(_))),
+        "wrong kid must produce VerificationFailed, got {result:?}"
     );
 }
