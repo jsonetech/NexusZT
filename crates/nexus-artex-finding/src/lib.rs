@@ -407,10 +407,16 @@ impl FindingManager {
             .await?
             .ok_or_else(|| FindingError::NotFound(format!("exchange {exchange_id}")))?;
 
-        // Verify the finding exists.
-        let _finding = self.get_finding(finding_id).await?.ok_or_else(|| {
+        // Verify the finding exists and owns the same task as the exchange (I6).
+        let finding = self.get_finding(finding_id).await?.ok_or_else(|| {
             FindingError::NotFound(format!("finding {finding_id}"))
         })?;
+        if exchange.task_id != finding.task_id {
+            return Err(FindingError::InvalidFinding(format!(
+                "cross-task traffic binding rejected: finding {finding_id} belongs to task {} but exchange {exchange_id} belongs to task {}",
+                finding.task_id, exchange.task_id
+            )));
+        }
 
         // Create the binding.
         let binding = ArtexFindingTraffic {
