@@ -17,29 +17,36 @@ The architecture separates the **invariant layer** (portable, deterministic, ver
 
 ## Workspace layout
 
-The root Cargo workspace has **27 members** (`crates/*` (25), `libs/nx-receipt-format`, `xtask`); `apps/nexus-desktop` (Tauri) is a **separate** workspace with its own `Cargo.lock`.
+The root Cargo workspace has **54 members** (`crates/*` (52), `libs/nx-receipt-format`, `xtask`); `apps/nexus-desktop` (Tauri) is a **separate** workspace with its own `Cargo.lock`.
 
 ```
 NexusZT/
 ├── crates/
-│   ├── nexus-acp/          ACP policy + evidence chain + Merkle/anchor (dependency-free, gate-enforced)
-│   ├── nexus-acp-wire/     PolicyGate + stdio proxy
-│   ├── nexus-acp-nexus/    Receipt store + lease/fencing
-│   ├── nexus-sentinel/     ACP/enforcement binary (P2-09 boundary)
-│   ├── nexus-gateway/      Network/dashboard gateway
-│   ├── nx-assurance/       Tiers, kill switch, quorum, measurement (#![no_std])
-│   ├── nx-crypto-ct/       Constant-time crypto primitives (#![no_std])
-│   ├── nx-platform/       OS-specific E/I/A/K adapters (single platform crate)
-│   ├── nx-runtime/        probe_runtime_posture, reconcile_posture
-│   ├── nx-signer-service/ Custody service (IPC + ACL)
-│   ├── nexus-verify/ Pure offline verifier + D2 C2SP checkpoint notes
+│   ├── nexus-acp/              ACP policy + evidence chain + Merkle/anchor (dependency-free, gate-enforced)
+│   ├── nexus-acp-wire/         PolicyGate + stdio proxy
+│   ├── nexus-acp-nexus/        Receipt store + lease/fencing
+│   ├── nexus-acp-ffi/          C ABI native verifier (bounded unsafe)
+│   ├── nexus-sentinel/         ACP/enforcement binary (P2-09 boundary)
+│   ├── nexus-gateway/          Network/dashboard gateway (/api/artex/tasks, ArcSwapOption cache, fail-closed sealing)
+│   ├── nexus-a2a/              Agent-to-Agent (A2A) protocol support
+│   ├── nx-assurance/           Tiers, kill switch, quorum, measurement (#![no_std])
+│   ├── nx-crypto-ct/           Constant-time crypto primitives (#![no_std])
+│   ├── nx-platform/            OS-specific E/I/A/K adapters (single platform crate)
+│   ├── nx-runtime/             probe_runtime_posture, reconcile_posture
+│   ├── nx-signer-service/      Custody service (IPC + ACL)
+│   ├── nx-{agent-core,llm,tool,perm,transcript,compact}/  Layer 1 agent core (6 crates)
+│   ├── nexus-artex-{core,store,graph,traffic,budget,intercept,capability,finding,worker,planner,agent,sandbox,wire,api}/  Layer 2 ARTEX (14 crates)
+│   ├── strands-evals/          Strands evals library & CLI (parity with Python 1.14.0)
+│   ├── nexus-eval-{core,attest,runner,cli,factory}/  Offline evals & Harbor runner (5 crates)
+│   ├── nexus-verify/           Pure offline verifier + D2 C2SP checkpoint notes
 │   └── ...
-├── libs/nx-receipt-format/ Receipt schema (Posture, SessionEnd, ...)
-├── xtask/                  Architecture gates + TCK runner
-├── book/                   Documentation (mdBook)
-├── docs/                   Specifications + Graphviz diagrams
-├── odd/                    ODD task tracking
-└── .gabarit/jigs/          Coding-agent jigs
+├── libs/nx-receipt-format/     Receipt schema (Posture, SessionEnd, ...)
+├── xtask/                      Architecture gates + TCK runner
+├── evals/zerotrust-verify/v0/  28 pinned Harbor tasks + 28 real defect patches
+├── book/                       Documentation (mdBook)
+├── docs/                       Specifications + PlantUML diagrams
+├── odd/                        ODD task tracking
+└── .gabarit/jigs/              Coding-agent jigs
 ```
 
 `nexus-gateway` (network/dashboard) and `nexus-sentinel` (ACP/enforcement) are separate binaries: gateway checks never cover Sentinel.

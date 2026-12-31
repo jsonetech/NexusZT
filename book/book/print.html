@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-7bb78dba.js";
+            window.path_to_searchindex_js = "searchindex-c148f57d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f4a08095.js"></script>
@@ -195,27 +195,34 @@
 </table>
 </div>
 <h2 id="workspace-layout"><a class="header" href="#workspace-layout">Workspace layout</a></h2>
-<p>The root Cargo workspace has <strong>27 members</strong> (<code>crates/*</code> (25), <code>libs/nx-receipt-format</code>, <code>xtask</code>); <code>apps/nexus-desktop</code> (Tauri) is a <strong>separate</strong> workspace with its own <code>Cargo.lock</code>.</p>
+<p>The root Cargo workspace has <strong>54 members</strong> (<code>crates/*</code> (52), <code>libs/nx-receipt-format</code>, <code>xtask</code>); <code>apps/nexus-desktop</code> (Tauri) is a <strong>separate</strong> workspace with its own <code>Cargo.lock</code>.</p>
 <pre><code>NexusZT/
 ├── crates/
-│   ├── nexus-acp/          ACP policy + evidence chain + Merkle/anchor (dependency-free, gate-enforced)
-│   ├── nexus-acp-wire/     PolicyGate + stdio proxy
-│   ├── nexus-acp-nexus/    Receipt store + lease/fencing
-│   ├── nexus-sentinel/     ACP/enforcement binary (P2-09 boundary)
-│   ├── nexus-gateway/      Network/dashboard gateway
-│   ├── nx-assurance/       Tiers, kill switch, quorum, measurement (#![no_std])
-│   ├── nx-crypto-ct/       Constant-time crypto primitives (#![no_std])
-│   ├── nx-platform/       OS-specific E/I/A/K adapters (single platform crate)
-│   ├── nx-runtime/        probe_runtime_posture, reconcile_posture
-│   ├── nx-signer-service/ Custody service (IPC + ACL)
-│   ├── nexus-verify/ Pure offline verifier + D2 C2SP checkpoint notes
+│   ├── nexus-acp/              ACP policy + evidence chain + Merkle/anchor (dependency-free, gate-enforced)
+│   ├── nexus-acp-wire/         PolicyGate + stdio proxy
+│   ├── nexus-acp-nexus/        Receipt store + lease/fencing
+│   ├── nexus-acp-ffi/          C ABI native verifier (bounded unsafe)
+│   ├── nexus-sentinel/         ACP/enforcement binary (P2-09 boundary)
+│   ├── nexus-gateway/          Network/dashboard gateway (/api/artex/tasks, ArcSwapOption cache, fail-closed sealing)
+│   ├── nexus-a2a/              Agent-to-Agent (A2A) protocol support
+│   ├── nx-assurance/           Tiers, kill switch, quorum, measurement (#![no_std])
+│   ├── nx-crypto-ct/           Constant-time crypto primitives (#![no_std])
+│   ├── nx-platform/            OS-specific E/I/A/K adapters (single platform crate)
+│   ├── nx-runtime/             probe_runtime_posture, reconcile_posture
+│   ├── nx-signer-service/      Custody service (IPC + ACL)
+│   ├── nx-{agent-core,llm,tool,perm,transcript,compact}/  Layer 1 agent core (6 crates)
+│   ├── nexus-artex-{core,store,graph,traffic,budget,intercept,capability,finding,worker,planner,agent,sandbox,wire,api}/  Layer 2 ARTEX (14 crates)
+│   ├── strands-evals/          Strands evals library &amp; CLI (parity with Python 1.14.0)
+│   ├── nexus-eval-{core,attest,runner,cli,factory}/  Offline evals &amp; Harbor runner (5 crates)
+│   ├── nexus-verify/           Pure offline verifier + D2 C2SP checkpoint notes
 │   └── ...
-├── libs/nx-receipt-format/ Receipt schema (Posture, SessionEnd, ...)
-├── xtask/                  Architecture gates + TCK runner
-├── book/                   Documentation (mdBook)
-├── docs/                   Specifications + Graphviz diagrams
-├── odd/                    ODD task tracking
-└── .gabarit/jigs/          Coding-agent jigs
+├── libs/nx-receipt-format/     Receipt schema (Posture, SessionEnd, ...)
+├── xtask/                      Architecture gates + TCK runner
+├── evals/zerotrust-verify/v0/  28 pinned Harbor tasks + 28 real defect patches
+├── book/                       Documentation (mdBook)
+├── docs/                       Specifications + PlantUML diagrams
+├── odd/                        ODD task tracking
+└── .gabarit/jigs/              Coding-agent jigs
 </code></pre>
 <p><code>nexus-gateway</code> (network/dashboard) and <code>nexus-sentinel</code> (ACP/enforcement) are separate binaries: gateway checks never cover Sentinel.</p>
 <h2 id="sentinel-posture-model"><a class="header" href="#sentinel-posture-model">Sentinel posture model</a></h2>
@@ -313,7 +320,7 @@
 <tr><th>Path</th><th>Purpose</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Cargo.toml</code></td><td>Workspace manifest; 27 members: <code>crates/*</code> (25), <code>libs/nx-receipt-format</code>, <code>xtask</code></td></tr>
+<tr><td><code>Cargo.toml</code></td><td>Workspace manifest; 54 members: <code>crates/*</code> (52), <code>libs/nx-receipt-format</code>, <code>xtask</code></td></tr>
 <tr><td><code>Cargo.lock</code></td><td>Locked dependency versions</td></tr>
 <tr><td><code>rust-toolchain.toml</code></td><td>Pinned Rust toolchain</td></tr>
 <tr><td><code>deny.toml</code></td><td>cargo-deny configuration (advisories, bans, licenses, sources)</td></tr>
@@ -360,6 +367,13 @@
 <tr><td><code>nx-platform</code></td><td>OS-specific E/I/A/K adapters</td></tr>
 <tr><td><code>nx-runtime</code></td><td>probe_runtime_posture, reconcile_posture, fail-closed actuators</td></tr>
 <tr><td><code>nx-signer-service</code></td><td>K2 custody service (IPC + ACL)</td></tr>
+<tr><td><code>nexus-a2a</code></td><td>Agent-to-Agent (A2A) protocol support</td></tr>
+<tr><td><code>nexus-mcp</code></td><td>Native MCP server integration</td></tr>
+<tr><td><code>nexus-verify</code> / <code>nexus-verify-wasm</code></td><td>Pure offline bundle/D2-note verifier and zero-import WASM build</td></tr>
+<tr><td><code>nexus-acp-ffi</code></td><td>C ABI native verifier (bounded <code>unsafe</code>)</td></tr>
+<tr><td><code>nx-agent-core</code>, <code>nx-llm</code>, <code>nx-tool</code>, <code>nx-perm</code>, <code>nx-transcript</code>, <code>nx-compact</code></td><td>Layer 1 agent core (6 crates; <code>nx-tool</code> replaces removed <code>nexus-tool</code>)</td></tr>
+<tr><td><code>nexus-artex-{core,store,graph,traffic,budget,intercept,capability,finding,worker,planner,agent,sandbox,wire,api}</code></td><td>Layer 2 clean-room ARTEX autonomous pentesting crates (14 crates)</td></tr>
+<tr><td><code>strands-evals</code>, <code>nexus-eval-{core,attest,runner,cli,factory}</code></td><td>Evals, Python parity (<code>1.14.0</code>), and Harbor offline runner (6 crates)</td></tr>
 </tbody>
 </table>
 </div>
@@ -379,7 +393,7 @@
 <h2 id="book"><a class="header" href="#book"><code>book/</code></a></h2>
 <p>Enterprise documentation built with mdBook (see <code>book/book.toml</code> and <code>book/src/SUMMARY.md</code>; build with <code>just docs-build</code>, check with <code>just docs-check</code>).</p>
 <h2 id="docs"><a class="header" href="#docs"><code>docs/</code></a></h2>
-<p>Specifications (<code>NEW-DEV-SPEC-00.md</code>, <code>ARCHITECTURE.md</code>, <code>OLD-DEV-SPEC-01/02/03.md</code> marked obsolete) and Graphviz diagrams (<code>docs/diagrams/</code>).</p>
+<p>Specifications (<code>NEW-DEV-SPEC-00.md</code>, <code>ARCHITECTURE.md</code>, <code>OLD-DEV-SPEC-01/02/03.md</code> marked obsolete) and PlantUML diagrams (<code>docs/diagrams/</code>).</p>
 <h2 id="odd"><a class="header" href="#odd"><code>odd/</code></a></h2>
 <p>ODD (Organic Driven Development) task tracking (<code>odd/tasks/dev-spec-00-completion.md</code>).</p>
 <h2 id="user-owned-not-touched"><a class="header" href="#user-owned-not-touched">User-Owned (NOT touched)</a></h2>
@@ -399,7 +413,7 @@
 <tr><th>Tier</th><th>E · Enforcement</th><th>I · Isolation</th><th>A · Attestation</th><th>K · Key custody</th></tr>
 </thead>
 <tbody>
-<tr><td><strong>3</strong></td><td>Authoritative kernel: eBPF LSM / WFP+minifilter+ObCallbacks / ESF</td><td>Unikernel microVM (Unikraft+KVM)</td><td>Confidential TEE: SEV-SNP / TDX</td><td>External HSM, threshold shares</td></tr>
+<tr><td><strong>3</strong></td><td>Authoritative kernel: eBPF LSM / WFP+minifilter+ObCallbacks / ESF</td><td>Hardware-isolated microVM / dedicated host <em>(unikernel track retired)</em></td><td>Confidential TEE: SEV-SNP / TDX</td><td>External HSM, threshold shares</td></tr>
 <tr><td><strong>2</strong></td><td>Authoritative OS sandbox: seccomp+Landlock+ns / AppContainer+Job+RestrictedToken+WDAC / Sandbox profile</td><td>Hardware VM: Firecracker / Hyper-V / Virtualization.framework</td><td>Hardware-root quote: TPM 2.0 / Secure Enclave / VBS</td><td>Hardware-bound key: TPM-sealed / SE-wrapped / VBS</td></tr>
 <tr><td><strong>1</strong></td><td>Protocol mediation (what <code>nexus-acp-wire</code> does today)</td><td>Process sandbox</td><td>Measured image hash + signed manifest</td><td>OS store: Keychain / Credential Manager / keyring</td></tr>
 <tr><td><strong>0</strong></td><td>Observation only (<code>Observe</code>)</td><td>None</td><td>None</td><td>File + argon2id</td></tr>
@@ -428,7 +442,7 @@
 <tr><td><strong>E3</strong> kernel</td><td>eBPF LSM (Aya) — needs <code>CONFIG_BPF_LSM</code> + <code>lsm=bpf</code></td><td>WFP callout + minifilter + ObRegisterCallbacks — needs EV cert and Microsoft attestation signing</td><td>Endpoint Security Framework — needs an Apple-approved entitlement</td></tr>
 <tr><td><strong>E2</strong> sandbox</td><td>seccomp-bpf + Landlock (≥5.13) + namespaces + cgroup v2</td><td>AppContainer + Job Objects + Restricted Token + WDAC — no driver</td><td>Sandbox (seatbelt) profile + entitlements — no ESF</td></tr>
 <tr><td><strong>E1</strong> protocol</td><td><code>nexus-acp-wire</code> ✅</td><td><code>nexus-acp-wire</code> ✅</td><td><code>nexus-acp-wire</code> ✅</td></tr>
-<tr><td><strong>I3</strong> unikernel</td><td>Unikraft + KVM</td><td>Not native</td><td>Not native</td></tr>
+<tr><td><strong>I3</strong> dedicated</td><td>Retired (unikernels discarded)</td><td>Not native</td><td>Not native</td></tr>
 <tr><td><strong>I2</strong> VM</td><td>Firecracker + KVM</td><td>Hyper-V / WHVP — not on Windows Home</td><td>Virtualization.framework (macOS 11+)</td></tr>
 <tr><td><strong>I1</strong> process</td><td>ns + cgroups</td><td>AppContainer + Job</td><td>Sandbox profile</td></tr>
 <tr><td><strong>A3</strong> TEE</td><td>SEV-SNP (AMD EPYC) / TDX (Intel)</td><td>VBS/HVCI if hardware and edition allow</td><td>—</td></tr>
@@ -714,8 +728,8 @@ choices plus the tie, hint and fallback branches.</p>
 <tr><th>Gate</th><th>Command</th><th>Result (F1)</th></tr>
 </thead>
 <tbody>
-<tr><td>UI suite</td><td><code>node --test tests/ui</code></td><td>464 tests, 0 failed</td></tr>
-<tr><td>Registry</td><td><code>node scripts/ui/build-registry.mjs --check</code></td><td>14 widgets, up to date</td></tr>
+<tr><td>UI suite</td><td><code>node --test tests/ui/*.test.mjs</code></td><td>498 tests, 0 failed</td></tr>
+<tr><td>Registry</td><td><code>node scripts/ui/build-registry.mjs --check</code></td><td>19 widgets, up to date (incl. <code>artex.tasks</code>)</td></tr>
 <tr><td>TFR</td><td><code>node --test tests/ui/today-tfr.test.mjs</code></td><td>16.9 ms in the mini-DOM harness (budget 1000 ms)</td></tr>
 </tbody>
 </table>
@@ -1129,6 +1143,53 @@ measurable in the harness and remain a manual capture (DESIGN.md §19.2).</p>
 </ul>
 <h3 id="legacy-format"><a class="header" href="#legacy-format">Legacy format</a></h3>
 <p><code>nexus-zt.tlog/v1/&lt;log_id&gt;</code> parses but is <strong>not witnessed</strong> (<code>LegacyNotWitnessed</code>). Legacy lines use <code>-- </code> prefix and bare 64-byte signatures, no blank separator.</p>
+<h3 id="modernización-legacy--d2-nexus-bundle-modernize"><a class="header" href="#modernización-legacy--d2-nexus-bundle-modernize">Modernización legacy → D2 (<code>nexus-bundle modernize</code>)</a></h3>
+<p><code>nexus-bundle modernize</code> vuelve a publicar una nota de checkpoint pre-D2 (origen
+<code>nexus-zt.tlog/v1/&lt;id&gt;</code>) como una nota de checkpoint D2 firmada
+(<code>nexus-zt.log/&lt;opaco hex&gt;</code>) a través de un quórum de testigos con operadores
+distintos, y registra el mapeo origen-viejo → origen-nuevo en el almacén
+operativo (<code>&lt;state dir&gt;/gateway-ops.sqlite3</code>). Véase la fase F5.</p>
+<h4 id="gramática-de---witness-spec"><a class="header" href="#gramática-de---witness-spec">Gramática de <code>--witness SPEC</code></a></h4>
+<p><code>--witness</code> se repite y cada especificación tiene la forma:</p>
+<pre><code>witness_id@operator_id@endpoint@seed
+</code></pre>
+<p>donde <code>seed</code> son 64 caracteres hexadecimales (la semilla Ed25519 de 32 bytes)
+o <code>file:PATH</code> a un archivo que contiene la semilla hexadecimal (forma de
+montaje secreto, como la convención <code>*_FILE</code> que usa el arranque del gateway).
+Se requieren al menos dos especificaciones con identificadores de operador
+distintos (quórum D2); los operadores repetidos fallan cerrado.</p>
+<h4 id="colisión-del-nombre-de-bandera---witness"><a class="header" href="#colisión-del-nombre-de-bandera---witness">Colisión del nombre de bandera <code>--witness</code></a></h4>
+<p>El nombre de bandera <code>--witness</code> tiene dos significados distintos según el
+subcomando, y son mecanismos diferentes que no se confunden entre sí:</p>
+<ul>
+<li><code>nexus-bundle export --witness PATH</code>: ruta al archivo JSONL de testigos del
+agregador (un camino de archivo, opcional).</li>
+<li><code>nexus-bundle modernize --witness SPEC</code>: especificación de un cosignador
+testigo (<code>witness_id@operator_id@endpoint@seed</code>), repetible y obligatoria
+al menos dos veces.</li>
+</ul>
+<h4 id="idempotencia"><a class="header" href="#idempotencia">Idempotencia</a></h4>
+<p>Una nota por origen legacy por ejecución. Al volver a ejecutar para un origen
+ya modernizado, el comando imprime el mapeo registrado (origen viejo → origen
+nuevo, <code>legacy_note_sha256</code>, <code>migrated_at_ms</code>) y no escribe nada; sale con
+código de salida 0.</p>
+<h4 id="archivos-de-salida"><a class="header" href="#archivos-de-salida">Archivos de salida</a></h4>
+<p>En <code>--out DIR</code> se escriben:</p>
+<ul>
+<li><code>checkpoint.note</code> — la nota de checkpoint D2, con fin de línea LF y formato
+estándar (origen opaco, tres líneas de cuerpo, separador en blanco y líneas
+<code>— </code>).</li>
+<li><code>modernization-provenance.json</code> — registro pequeño para que un auditor tracee
+el origen modernizado hasta la nota legacy sin abrir el almacén operativo.</li>
+</ul>
+<h4 id="entrada-crlf"><a class="header" href="#entrada-crlf">Entrada CRLF</a></h4>
+<p>La nota legacy se lee como bytes verbatim, sin normalización de saltos de
+línea: el parser estricto rechaza CRLF y falla cerrado con <code>ParseFailure</code>.
+No se normaliza nada, porque los bytes legacy son evidencia a prueba de
+manipulación (su SHA-256 se registra como proveniencia). Una entrada CRLF no
+crea el directorio de salida.</p>
+<h4 id="tsa"><a class="header" href="#tsa">TSA</a></h4>
+<p>Fuera de alcance: <code>nexus-bundle modernize</code> no toca el TSA RFC 3161.</p>
 <h2 id="see-also-8"><a class="header" href="#see-also-8">See Also</a></h2>
 <ul>
 <li><a href="#receipt-evidence-chain">Evidence Chain</a></li>
@@ -1314,7 +1375,7 @@ allow = [
 <tr><th>Diagram</th><th>Type</th><th>Description</th><th>PlantUML Source</th></tr>
 </thead>
 <tbody>
-<tr><td>Complete Architecture</td><td>Component</td><td>All 27 workspace members, Tauri desktop shell, external TSA/transparency/ZeroTrust</td><td><code>docs/diagrams/complete-architecture.puml</code></td></tr>
+<tr><td>Complete Architecture</td><td>Component</td><td>All 54 workspace members, Tauri desktop shell, external TSA/transparency/ZeroTrust</td><td><code>docs/diagrams/complete-architecture.puml</code></td></tr>
 <tr><td>Crate Dependencies</td><td>Package</td><td>Acyclic workspace Cargo dependency layers and P2-09 boundary</td><td><code>docs/diagrams/crate-dependencies.puml</code></td></tr>
 <tr><td>Type Hierarchy</td><td>Class</td><td><code>SignedReceipt</code>, <code>SignatureSlot</code>, <code>DoubleSigner</code>, <code>SaltedCommitment</code>, <code>CheckResult</code>, assurance SPI</td><td><code>docs/diagrams/type-hierarchy.puml</code></td></tr>
 <tr><td><a href="#workspace-architecture">Workspace Architecture</a></td><td>Package</td><td>Invariant/mechanism/custody layers, binaries, WASM verifier</td><td><code>docs/diagrams/workspace-architecture.puml</code></td></tr>
@@ -1327,7 +1388,7 @@ allow = [
 <tr><td><a href="#tier-model-eiak">Tiers Model</a></td><td>Package</td><td>E/I/A/K 0–3 model with <code>probe()</code> vs <code>declared()</code> rule</td><td><code>docs/diagrams/tiers-model.puml</code></td></tr>
 <tr><td>Posture Pipeline</td><td>Activity</td><td>Probe → reconcile → emit posture receipt → verify</td><td><code>docs/diagrams/posture-pipeline.puml</code></td></tr>
 <tr><td>Kill Switch Pipeline</td><td>State</td><td>Monotonic escalation L0–L4 and Ed25519 <code>SignedOverride</code></td><td><code>docs/diagrams/kill-switch-pipeline.puml</code></td></tr>
-<tr><td>Verification Pipeline</td><td>Activity</td><td><code>xtask arch</code>, Kani, proptest, TCK, WASM 59 vectors, UI 479 tests</td><td><code>docs/diagrams/verification-pipeline.puml</code></td></tr>
+<tr><td>Verification Pipeline</td><td>Activity</td><td><code>xtask arch</code>, Kani, proptest, TCK, Harbor M3 (28 tasks), <code>merkle_root_parallel</code>, Aho-Corasick, WP2.3 TSA, UI 498 tests</td><td><code>docs/diagrams/verification-pipeline.puml</code></td></tr>
 <tr><td>CI Pipeline</td><td>Activity</td><td>GitHub Actions workflows (<code>ci.yml</code>, <code>audit.yml</code>, <code>nightly-acp.yml</code>, <code>release.yml</code>)</td><td><code>docs/diagrams/ci-pipeline.puml</code></td></tr>
 <tr><td>ODD Workflow</td><td>Activity</td><td>Organic Driven Development steps and verification gates</td><td><code>docs/diagrams/odd-workflow.puml</code></td></tr>
 </tbody>
@@ -1368,30 +1429,39 @@ plantuml -tsvg -o /tmp/nexus-diagrams docs/diagrams/*.puml
 <p>Source: <code>docs/diagrams/workspace-architecture.puml</code></p>
 <pre><code class="language-plantuml">@startuml workspace-architecture
 !include _theme.puml
-title Workspace Architecture — Layers, Custody, Binaries &amp; Offline Verification
+title Workspace Architecture — 54 Members, Layers, Custody, Binaries &amp; Offline Verification
 
 left to right direction
 
-package "Invariant Layer" #F1F8E9 {
-  [nexus-acp\n&lt;&lt;dependency-free&gt;&gt;\nMerkle RFC 9162, Anchor SPI,\nVerifyPolicy, SaltedCommitment] as acp
+package "Invariant Layer (Pure)" #F1F8E9 {
+  [nexus-acp\n&lt;&lt;dependency-free&gt;&gt;\nMerkle RFC 9162 (parallel),\nAnchor SPI, VerifyPolicy,\nSaltedCommitment] as acp
   [nx-assurance\n&lt;&lt;no_std&gt;&gt;\nE/I/A/K tiers, kill, quorum] as ass
   [nx-crypto-ct\n&lt;&lt;no_std&gt;&gt;\nct_eq, SecretKeyBytes] as ct
   [libs/nx-receipt-format\n&lt;&lt;isolated&gt;&gt;\nv1.1 / v1.2 schema] as fmt
 }
 
-package "Mechanism Layer" #FFF3E0 {
+package "Mechanism &amp; Custody" #FFF3E0 {
   [nx-platform\nOS adapters (single crate)] as plat
   [nx-runtime\nprobe vs declared] as rt
+  [nx-signer-service\nK2 IPC + ACL, no LocalSystem] as k2
 }
 
-package "Custody (K2)" #FCE4EC {
-  [nx-signer-service\nIPC + ACL, no LocalSystem] as k2
+package "Layer 1 (6 nx-* crates)" #E8EAF6 {
+  [nx-agent-core | nx-llm\nnx-tool | nx-perm\nnx-transcript | nx-compact] as l1
+}
+
+package "Layer 2 — ARTEX (14 crates)" #FCE4EC {
+  [core | store (SqliteStore WAL v3)\ngraph | traffic | budget | intercept\ncapability | finding | worker\nplanner | agent | sandbox | wire | api] as l2
+}
+
+package "Evals (6 crates)" #F3E5F5 {
+  [strands-evals\nnexus-eval-{core,attest,\nrunner,cli,factory}] as evals
 }
 
 package "Binaries &amp; Browser WASM" #E3F2FD {
   [nexus-sentinel\nP2-09 clean binary] as sent #C8E6C9
-  [nexus-gateway\nAxum, TSA, DoubleSigner,\nLandmarkScheduler, UI] as gw #FFE0B2
-  [nexus-verify-wasm\nZero-import browser verifier\n(2420B ML-DSA-44, pq_signature)] as wasm
+  [nexus-gateway\nAxum, TSA, DoubleSigner,\nArcSwapOption, /api/artex/tasks,\n19 UI widgets (artex.tasks)] as gw #FFE0B2
+  [nexus-verify-wasm\nZero-import browser verifier\n(0x04 76B, 0x06 2432B)] as wasm
 }
 
 sent --&gt; fmt
@@ -1402,7 +1472,13 @@ plat --&gt; ass
 rt --&gt; ass
 k2 --&gt; ass
 k2 --&gt; ct
+l1 --&gt; acp
+l2 --&gt; l1
+l2 --&gt; acp
+l2 --&gt; fmt
+evals --&gt; acp
 gw --&gt; rt
+gw --&gt; l2 : /api/artex/tasks
 gw --&gt; sent : run_*
 gw --&gt; wasm : embeds ui/wasm/
 @enduml
@@ -1431,9 +1507,13 @@ gw --&gt; wasm : embeds ui/wasm/
 <p>Source: <code>docs/diagrams/receipt-evidence-chain.puml</code></p>
 <pre><code class="language-plantuml">@startuml receipt-evidence-chain
 !include _theme.puml
-title Receipt Evidence Chain — Hash Chain, Merkle Log, TSA, D2/C2SP &amp; Landmarks
+title Receipt Evidence Chain — Fail-Closed Sealing, Merkle Log, TSA, D2/C2SP &amp; Landmarks
 
 left to right direction
+
+package "Serialized Fail-Closed Sealing (receipt_ledger.rs)" #FFF8E1 {
+  component "Pre-Seal Log Scan\n- Rejects any corrupt complete line\n  (names 1-based line number)\n- Tolerates trailing torn tail\n  (saves &lt;log&gt;.torn, truncates)\n- Live shared leafIndex across sessions" as scan
+}
 
 package "Hash-Chained Receipts (Ed25519 + ML-DSA-65)" #F1F8E9 {
   component "Receipt seq=0\nprevHash = GENESIS\npayload_sha256 = H0\nsignature_slots" as r0
@@ -1444,22 +1524,23 @@ package "Hash-Chained Receipts (Ed25519 + ML-DSA-65)" #F1F8E9 {
 
 package "RFC 9162 Merkle Log (nexus-acp::merkle)" #EDE7F6 {
   component "Leaves\nSHA-256(0x00 || canonical_strict)" as leaves
-  component "Internal Nodes\nSHA-256(0x01 || left || right)\ninclusion_proof / consistency_proof" as nodes
+  component "Internal Nodes\nSHA-256(0x01 || left || right)\nmerkle_root_parallel (-32.1% @ 16k)\ninclusion_proof / consistency_proof" as nodes
   component "Checkpoint\n{tree_size, root: [u8; 32]}" as cp
 }
 
 package "External Trust &amp; Transparency (nexus-gateway)" #FFF3E0 {
   component "TsaAnchor (RFC 3161)\nverify_attached_token (fail-closed)\nPOST /v1/anchor\nGET /v1/anchor/status" as tsa
-  component "D2/C2SP checkpoint.note\n0x01 log (68B)\n0x04 Ed25519 (64B)\n0x06 ML-DSA-44 (2432B)\nkey_id = SHA-256(name||0x0A||type||pk)[0:4]" as d2
+  component "D2/C2SP checkpoint.note\n0x01 log (68B)\n0x04 Ed25519 cosig (76B:\n  key_id[4]||ts[8]||sig[64])\n0x06 ML-DSA-44 (2432B)\nkey_id = SHA-256(name||0x0A||type||pk)[0:4]" as d2
   component "LandmarkScheduler\nperiodic interval\nDoubleSigner + transparency.rs\nGET /v1/landmarks/status" as sched
   component "FileCheckpointAnchor\nJSONL {treeSize, root}" as file_anchor
 }
 
 package "Offline Verifiers" #E3F2FD {
   component "nexus-verify / WASM\nCHECK_RECEIPT_SIGNATURE = Ok\npq_signature = NotChecked\n(MlDsaUnavailable)" as wasm
-  component "ZeroTrust (Go 1.27)\ncrypto/mldsa ML-DSA-44\nQuorum 2-of-3 distinct ops" as zt
+  component "ZeroTrust (Go 1.27, 7 langs + 7 MCP)\ncrypto/mldsa ML-DSA-44\nQuorum 2-of-3 distinct ops\nStrict A3 fail/unverified exit 17" as zt
 }
 
+scan --&gt; rk : valid log only
 r0 --&gt; r1 : prevHash=H0
 r1 --&gt; rk : chain
 rk --&gt; send : close

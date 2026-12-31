@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-7bb78dba.js";
+            window.path_to_searchindex_js = "searchindex-c148f57d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f4a08095.js"></script>
@@ -194,27 +194,34 @@
 </table>
 </div>
 <h2 id="workspace-layout"><a class="header" href="#workspace-layout">Workspace layout</a></h2>
-<p>The root Cargo workspace has <strong>27 members</strong> (<code>crates/*</code> (25), <code>libs/nx-receipt-format</code>, <code>xtask</code>); <code>apps/nexus-desktop</code> (Tauri) is a <strong>separate</strong> workspace with its own <code>Cargo.lock</code>.</p>
+<p>The root Cargo workspace has <strong>54 members</strong> (<code>crates/*</code> (52), <code>libs/nx-receipt-format</code>, <code>xtask</code>); <code>apps/nexus-desktop</code> (Tauri) is a <strong>separate</strong> workspace with its own <code>Cargo.lock</code>.</p>
 <pre><code>NexusZT/
 ├── crates/
-│   ├── nexus-acp/          ACP policy + evidence chain + Merkle/anchor (dependency-free, gate-enforced)
-│   ├── nexus-acp-wire/     PolicyGate + stdio proxy
-│   ├── nexus-acp-nexus/    Receipt store + lease/fencing
-│   ├── nexus-sentinel/     ACP/enforcement binary (P2-09 boundary)
-│   ├── nexus-gateway/      Network/dashboard gateway
-│   ├── nx-assurance/       Tiers, kill switch, quorum, measurement (#![no_std])
-│   ├── nx-crypto-ct/       Constant-time crypto primitives (#![no_std])
-│   ├── nx-platform/       OS-specific E/I/A/K adapters (single platform crate)
-│   ├── nx-runtime/        probe_runtime_posture, reconcile_posture
-│   ├── nx-signer-service/ Custody service (IPC + ACL)
-│   ├── nexus-verify/ Pure offline verifier + D2 C2SP checkpoint notes
+│   ├── nexus-acp/              ACP policy + evidence chain + Merkle/anchor (dependency-free, gate-enforced)
+│   ├── nexus-acp-wire/         PolicyGate + stdio proxy
+│   ├── nexus-acp-nexus/        Receipt store + lease/fencing
+│   ├── nexus-acp-ffi/          C ABI native verifier (bounded unsafe)
+│   ├── nexus-sentinel/         ACP/enforcement binary (P2-09 boundary)
+│   ├── nexus-gateway/          Network/dashboard gateway (/api/artex/tasks, ArcSwapOption cache, fail-closed sealing)
+│   ├── nexus-a2a/              Agent-to-Agent (A2A) protocol support
+│   ├── nx-assurance/           Tiers, kill switch, quorum, measurement (#![no_std])
+│   ├── nx-crypto-ct/           Constant-time crypto primitives (#![no_std])
+│   ├── nx-platform/            OS-specific E/I/A/K adapters (single platform crate)
+│   ├── nx-runtime/             probe_runtime_posture, reconcile_posture
+│   ├── nx-signer-service/      Custody service (IPC + ACL)
+│   ├── nx-{agent-core,llm,tool,perm,transcript,compact}/  Layer 1 agent core (6 crates)
+│   ├── nexus-artex-{core,store,graph,traffic,budget,intercept,capability,finding,worker,planner,agent,sandbox,wire,api}/  Layer 2 ARTEX (14 crates)
+│   ├── strands-evals/          Strands evals library &amp; CLI (parity with Python 1.14.0)
+│   ├── nexus-eval-{core,attest,runner,cli,factory}/  Offline evals &amp; Harbor runner (5 crates)
+│   ├── nexus-verify/           Pure offline verifier + D2 C2SP checkpoint notes
 │   └── ...
-├── libs/nx-receipt-format/ Receipt schema (Posture, SessionEnd, ...)
-├── xtask/                  Architecture gates + TCK runner
-├── book/                   Documentation (mdBook)
-├── docs/                   Specifications + Graphviz diagrams
-├── odd/                    ODD task tracking
-└── .gabarit/jigs/          Coding-agent jigs
+├── libs/nx-receipt-format/     Receipt schema (Posture, SessionEnd, ...)
+├── xtask/                      Architecture gates + TCK runner
+├── evals/zerotrust-verify/v0/  28 pinned Harbor tasks + 28 real defect patches
+├── book/                       Documentation (mdBook)
+├── docs/                       Specifications + PlantUML diagrams
+├── odd/                        ODD task tracking
+└── .gabarit/jigs/              Coding-agent jigs
 </code></pre>
 <p><code>nexus-gateway</code> (network/dashboard) and <code>nexus-sentinel</code> (ACP/enforcement) are separate binaries: gateway checks never cover Sentinel.</p>
 <h2 id="sentinel-posture-model"><a class="header" href="#sentinel-posture-model">Sentinel posture model</a></h2>

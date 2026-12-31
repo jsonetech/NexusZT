@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-7bb78dba.js";
+            window.path_to_searchindex_js = "searchindex-c148f57d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f4a08095.js"></script>
@@ -183,7 +183,7 @@
 <tr><th>Path</th><th>Purpose</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Cargo.toml</code></td><td>Workspace manifest; 27 members: <code>crates/*</code> (25), <code>libs/nx-receipt-format</code>, <code>xtask</code></td></tr>
+<tr><td><code>Cargo.toml</code></td><td>Workspace manifest; 54 members: <code>crates/*</code> (52), <code>libs/nx-receipt-format</code>, <code>xtask</code></td></tr>
 <tr><td><code>Cargo.lock</code></td><td>Locked dependency versions</td></tr>
 <tr><td><code>rust-toolchain.toml</code></td><td>Pinned Rust toolchain</td></tr>
 <tr><td><code>deny.toml</code></td><td>cargo-deny configuration (advisories, bans, licenses, sources)</td></tr>
@@ -230,6 +230,13 @@
 <tr><td><code>nx-platform</code></td><td>OS-specific E/I/A/K adapters</td></tr>
 <tr><td><code>nx-runtime</code></td><td>probe_runtime_posture, reconcile_posture, fail-closed actuators</td></tr>
 <tr><td><code>nx-signer-service</code></td><td>K2 custody service (IPC + ACL)</td></tr>
+<tr><td><code>nexus-a2a</code></td><td>Agent-to-Agent (A2A) protocol support</td></tr>
+<tr><td><code>nexus-mcp</code></td><td>Native MCP server integration</td></tr>
+<tr><td><code>nexus-verify</code> / <code>nexus-verify-wasm</code></td><td>Pure offline bundle/D2-note verifier and zero-import WASM build</td></tr>
+<tr><td><code>nexus-acp-ffi</code></td><td>C ABI native verifier (bounded <code>unsafe</code>)</td></tr>
+<tr><td><code>nx-agent-core</code>, <code>nx-llm</code>, <code>nx-tool</code>, <code>nx-perm</code>, <code>nx-transcript</code>, <code>nx-compact</code></td><td>Layer 1 agent core (6 crates; <code>nx-tool</code> replaces removed <code>nexus-tool</code>)</td></tr>
+<tr><td><code>nexus-artex-{core,store,graph,traffic,budget,intercept,capability,finding,worker,planner,agent,sandbox,wire,api}</code></td><td>Layer 2 clean-room ARTEX autonomous pentesting crates (14 crates)</td></tr>
+<tr><td><code>strands-evals</code>, <code>nexus-eval-{core,attest,runner,cli,factory}</code></td><td>Evals, Python parity (<code>1.14.0</code>), and Harbor offline runner (6 crates)</td></tr>
 </tbody>
 </table>
 </div>
@@ -249,7 +256,7 @@
 <h2 id="book"><a class="header" href="#book"><code>book/</code></a></h2>
 <p>Enterprise documentation built with mdBook (see <code>book/book.toml</code> and <code>book/src/SUMMARY.md</code>; build with <code>just docs-build</code>, check with <code>just docs-check</code>).</p>
 <h2 id="docs"><a class="header" href="#docs"><code>docs/</code></a></h2>
-<p>Specifications (<code>NEW-DEV-SPEC-00.md</code>, <code>ARCHITECTURE.md</code>, <code>OLD-DEV-SPEC-01/02/03.md</code> marked obsolete) and Graphviz diagrams (<code>docs/diagrams/</code>).</p>
+<p>Specifications (<code>NEW-DEV-SPEC-00.md</code>, <code>ARCHITECTURE.md</code>, <code>OLD-DEV-SPEC-01/02/03.md</code> marked obsolete) and PlantUML diagrams (<code>docs/diagrams/</code>).</p>
 <h2 id="odd"><a class="header" href="#odd"><code>odd/</code></a></h2>
 <p>ODD (Organic Driven Development) task tracking (<code>odd/tasks/dev-spec-00-completion.md</code>).</p>
 <h2 id="user-owned-not-touched"><a class="header" href="#user-owned-not-touched">User-Owned (NOT touched)</a></h2>

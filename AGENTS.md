@@ -1,6 +1,6 @@
 # NexusZT agent guide
 
-Rust workspace (edition 2021): root `Cargo.toml` has 30 members — 28 crates under `crates/`, `libs/nx-receipt-format`, `xtask`. `apps/nexus-desktop/` is a **separate** workspace with its own `Cargo.lock`; root `--workspace` commands do not touch it.
+Rust workspace (edition 2021): root `Cargo.toml` has 54 members — 52 crates under `crates/`, `libs/nx-receipt-format`, `xtask`. `apps/nexus-desktop/` is a **separate** workspace with its own `Cargo.lock`; root `--workspace` commands do not touch it.
 
 ## Toolchain & dependencies
 
@@ -11,7 +11,7 @@ Rust workspace (edition 2021): root `Cargo.toml` has 30 members — 28 crates un
 
 ## Build, test, verify (in order)
 
-1. `cargo fmt --all -- --config newline_style=Windows --check` — `.rustfmt.toml` sets Unix newlines but the checkout is CRLF; without `--config newline_style=Windows` you get repo-wide false diffs. `just fmt` / `just ci` do **not** pass it.
+1. `cargo fmt --all -- --config newline_style=Windows --check` — `.rustfmt.toml` sets Unix newlines but the checkout is CRLF; without `--config newline_style=Windows` you get repo-wide false diffs. `just fmt`, `just fmt-fix`, and `just ci` do **not** pass it.
 2. `cargo clippy --workspace --all-targets --locked -- -D warnings`
 3. `cargo test --workspace --locked`
 4. `cargo run -p xtask -- arch` — workspace acyclicity, Sentinel linkage, dependency-free `nexus-acp`, library isolation, single-platform crate, BINSEC eligibility, `no_std`. **Do not weaken these boundaries.**
@@ -75,3 +75,4 @@ Build from `book/` so `book/book.toml` selects the correct source root: `just do
 - `fuzz/` is a detached cargo-fuzz workspace (nightly, own `[workspace]`): `cargo +nightly fuzz run <target>` from repo root. On Windows DER targets are commented out; `canonical_strict` is the only target proven on both Windows and Linux.
 - `crates/nexus-acp-ffi/swift/` and `swift-mcp/` are SwiftPM packages: do not build with Windows Swift toolchain; use WSL/Linux or macOS.
 - `crates/nexus-acp-ffi/tests/header.c` is compiled by CI (`scripts/ci/check-ffi-header.sh` with cbindgen 0.29.4).
+- Additional CI jobs in `.github/workflows/ci.yml`: `cross-check`, `mbx-cache`, `mdbook`, `communique-release-notes`, and `packslip-publish`.

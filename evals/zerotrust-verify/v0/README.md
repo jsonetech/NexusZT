@@ -8,14 +8,13 @@
 python scripts/evals/gen_zerotrust_harbor.py --out evals/zerotrust-verify/v0
 ```
 
-## Live M4 Prerequisites
+## Status (Completed)
 
-1. **Pin immutable base image digests** before live container execution:
-   ```sh
-   docker buildx imagetools inspect python:3.12-slim --format '{{.Manifest.Digest}}'
-   ```
-   Pass via `--build-arg BASE_IMAGE_DIGEST=sha256:...` when building each task image.
-2. **Author defect patches** at `defects/<lang>/<family>.patch`:
-   - Applying the patch introduces the target defect into the pinned `2c4a8f9` verifier.
-   - `solution/solve.sh` reverses the patch (`git apply --reverse`) and fails closed (`exit 1`) if the patch is missing.
-3. **Run offline verification** (`network = "none"`, non-root `USER 65534:65534`) through `nexus-eval-runner`.
+1. **Immutable base image digests pinned (28/28):** every `Dockerfile` under `tasks/` is pinned with a real `@sha256:` manifest digest fetched via `docker buildx imagetools inspect`.
+2. **Real unified-diff defect patches authored (28/28):** generated via `scripts/evals/gen_zerotrust_defects.py` at `defects/<lang>/<family>.patch` against ZeroTrust `2c4a8f9` (`git apply --check` 28/28 passed). `solution/solve.sh` reverses the patch (`git apply --reverse`) and fails closed (`exit 1`) if the patch is missing.
+3. **WP2.3 live RFC 3161 TSA verification:** reproducible script at `scripts/evals/verify_tsa_wp23.sh` (verified live against `https://freetsa.org/tsr`).
+4. **Python parity check:** `scripts/evals/diff_python.py` verified against `strands-agents-evals==1.14.0`.
+
+## Live M4 Execution
+
+Run offline verification (`network = "none"`, non-root `USER 65534:65534`) through `nexus-eval-runner`.

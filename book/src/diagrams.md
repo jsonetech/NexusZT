@@ -8,7 +8,7 @@ All diagrams share `docs/diagrams/_theme.puml`.
 
 | Diagram | Type | Description | PlantUML Source |
 |---------|------|-------------|-----------------|
-| Complete Architecture | Component | All 27 workspace members, Tauri desktop shell, external TSA/transparency/ZeroTrust | `docs/diagrams/complete-architecture.puml` |
+| Complete Architecture | Component | All 54 workspace members, Tauri desktop shell, external TSA/transparency/ZeroTrust | `docs/diagrams/complete-architecture.puml` |
 | Crate Dependencies | Package | Acyclic workspace Cargo dependency layers and P2-09 boundary | `docs/diagrams/crate-dependencies.puml` |
 | Type Hierarchy | Class | `SignedReceipt`, `SignatureSlot`, `DoubleSigner`, `SaltedCommitment`, `CheckResult`, assurance SPI | `docs/diagrams/type-hierarchy.puml` |
 | [Workspace Architecture](./diagrams/workspace-architecture.md) | Package | Invariant/mechanism/custody layers, binaries, WASM verifier | `docs/diagrams/workspace-architecture.puml` |
@@ -21,7 +21,7 @@ All diagrams share `docs/diagrams/_theme.puml`.
 | [Tiers Model](./tiers-model.md) | Package | E/I/A/K 0–3 model with `probe()` vs `declared()` rule | `docs/diagrams/tiers-model.puml` |
 | Posture Pipeline | Activity | Probe → reconcile → emit posture receipt → verify | `docs/diagrams/posture-pipeline.puml` |
 | Kill Switch Pipeline | State | Monotonic escalation L0–L4 and Ed25519 `SignedOverride` | `docs/diagrams/kill-switch-pipeline.puml` |
-| Verification Pipeline | Activity | `xtask arch`, Kani, proptest, TCK, WASM 59 vectors, UI 479 tests | `docs/diagrams/verification-pipeline.puml` |
+| Verification Pipeline | Activity | `xtask arch`, Kani, proptest, TCK, Harbor M3 (28 tasks), `merkle_root_parallel`, Aho-Corasick, WP2.3 TSA, UI 498 tests | `docs/diagrams/verification-pipeline.puml` |
 | CI Pipeline | Activity | GitHub Actions workflows (`ci.yml`, `audit.yml`, `nightly-acp.yml`, `release.yml`) | `docs/diagrams/ci-pipeline.puml` |
 | ODD Workflow | Activity | Organic Driven Development steps and verification gates | `docs/diagrams/odd-workflow.puml` |
 

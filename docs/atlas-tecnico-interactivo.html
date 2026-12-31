@@ -212,8 +212,8 @@
           <p>El ecosistema separa dos roles: <strong class="blue-text">NexusZT</strong> (en Rust, sella y custodia evidencias) y <strong class="ok-text">ZeroTrust</strong> (en Go, verifica offline sin depender de NexusZT).</p>
         </div>
         <div class="audience-eng hidden">
-          <p><strong>NexusZT</strong> (workspace Rust de 30 miembros: 28 crates + libs/nx-receipt-format + xtask, commit <code>c422274</code>) combina proxy HTTP Axum de confianza cero con recibos canónicos firmados con <strong>Ed25519 + ML-DSA-65 (DoubleSigner)</strong>, árbol Merkle RFC 9162, <code>SaltedCommitment</code> persistido en SQLite, scheduler periódico de landmarks MTC y anclaje <strong>TSA RFC 3161 fail-closed</strong>.</p>
-          <p><strong>ZeroTrust</strong> (commit <code>cd09d7c</code> / PR #2) implementa verificación offline <em>fail-closed</em> del formato <strong>D2/C2SP</strong> usando <strong>Ed25519</strong> y <strong>ML-DSA-44 real</strong> mediante <code>crypto/mldsa</code> nativo de Go 1.27 (firma 2420 B, payload <code>0x06</code> 2432 B).</p>
+          <p><strong>NexusZT</strong> (workspace Rust de 54 miembros: 52 crates + libs/nx-receipt-format + xtask, commit <code>bef7301</code>) combina proxy HTTP Axum de confianza cero con recibos canónicos firmados con <strong>Ed25519 + ML-DSA-65 (DoubleSigner)</strong>, árbol Merkle RFC 9162 (<code>merkle_root_parallel</code>), <code>SaltedCommitment</code> persistido en SQLite, sellado fail-closed ante líneas corruptas, scheduler periódico de landmarks MTC, caché lock-free <code>ArcSwapOption</code> en <code>acp_hub</code>, rutas <code>/api/artex/tasks</code> con 19 widgets UI (incl. <code>artex.tasks</code>) y anclaje <strong>TSA RFC 3161 fail-closed</strong>.</p>
+          <p><strong>ZeroTrust</strong> (commit <code>9f4fd84</code> / PR #19) implementa verificación offline <em>fail-closed</em> en <strong>7 lenguajes y 7 servidores MCP</strong> del formato <strong>D2/C2SP</strong> con <strong>24 vectores deterministas</strong>, cosignatura <code>0x04</code> de <strong>76 B</strong>, <strong>ML-DSA-44 real</strong> (<code>crypto/mldsa</code> en Go 1.27, payload <code>0x06</code> 2432 B), <code>tools/verify-all-clients.py</code>, <code>vitest ^5.1.2</code> y matriz CI de 8 jobs.</p>
         </div>
         <div class="grid-2" style="margin-top:1rem;">
           <div class="well" style="border-color:rgba(16,185,129,0.35);">
@@ -638,15 +638,32 @@ GET  /admin/overview (+ bloque trust)</pre>
         { name: "nexus-network", cat: "edge", desc: "Validación de WireGuard/Shadowsocks (no enruta tráfico)." },
         { name: "nexus-browser", cat: "edge", desc: "Librería ChromiumPool/FirefoxSidecar (no conectada al gateway)." },
         { name: "nexus-artex-core", cat: "artex", desc: "Tipos de dominio: NodeKind, EdgeRel, FactSubtype, Budget, CapabilityPayload, ExplorationNode, Edge." },
-        { name: "nexus-artex-store", cat: "artex", desc: "18 tablas (Task, Goal, Exploration, Node, Edge, Intent, Fact, Asset, Exchange, Finding, Capability, InterceptRule, Budget, Lesson, ReceiptAnchor, User, Session)." },
+        { name: "nexus-artex-store", cat: "artex", desc: "MemoryStore + SqliteStore real (WAL + schema v3, paridad 19/19 traits con rusqlite 0.31)." },
         { name: "nexus-artex-graph", cat: "artex", desc: "Exploration DAG, Asset graphs (AD/cloud/code), Digest compaction, Merkle-root anchoring." },
-        { name: "nexus-artex-traffic", cat: "artex", desc: "Recording proxy MITM, exchanges encadenados por hash, CaptureCA/CaptureToken, TrafficRef." },
+        { name: "nexus-artex-traffic", cat: "artex", desc: "Recording proxy MITM, exchanges encadenados por hash (verify_chain por hash_prev), CaptureCA/CaptureToken, TrafficRef." },
         { name: "nexus-artex-budget", cat: "artex", desc: "Presupuestos jerárquicos (tokens/turns/cost en micro-units), wrap-up reserve 5 %, fail-closed." },
-        { name: "nexus-artex-intercept", cat: "artex", desc: "Reglas allow/deny/ask, pending approvals, intercept policy fall-closed." },
+        { name: "nexus-artex-intercept", cat: "artex", desc: "Reglas allow/deny/ask, AcpPolicyAdapter (nexus-acp SPI) y CanaryScanner Aho-Corasick (~143,400×)." },
         { name: "nexus-artex-capability", cat: "artex", desc: "Capability ledger (held/required/closed), vinculado a receipts y ACP." },
-        { name: "nexus-artex-finding", cat: "artex", desc: "FindingRecorder → receipts anclados en Merkle log, escritura atómica del host, binding tráfico-finding." },
-        { name: "nexus-artex-worker", cat: "artex", desc: "Worker de un solo intent: claim, ejecutar herramientas, escribir hechos, detenerse." },
-        { name: "nexus-tool", cat: "artex", desc: "Herramientas Read/Write/Edit/LS/Glob/Grep/Bash con routing a nx-platform." }
+        { name: "nexus-artex-finding", cat: "artex", desc: "FindingRecorder → SpiFindingAnchor (RFC 9162 Merkle log, Observation v1.2, fail-closed)." },
+        { name: "nexus-artex-worker", cat: "artex", desc: "Worker de un solo intent migrado a nx-tool (forbid(unsafe_code))." },
+        { name: "nexus-artex-planner", cat: "artex", desc: "Primitivas de planificación y coordinación de exploración (forbid(unsafe_code))." },
+        { name: "nexus-artex-agent", cat: "artex", desc: "Orquestación del agente ARTEX (forbid(unsafe_code))." },
+        { name: "nexus-artex-sandbox", cat: "artex", desc: "Contratos y límites de aislamiento de ejecución (forbid(unsafe_code))." },
+        { name: "nexus-artex-wire", cat: "artex", desc: "DTOs y framing de red para API/agentes ARTEX (forbid(unsafe_code))." },
+        { name: "nexus-artex-api", cat: "artex", desc: "ArtexApiService que sirve /api/artex/tasks en nexus-gateway." },
+        { name: "nx-agent-core", cat: "edge", desc: "Layer 1: loop de ejecución y traits LlmProvider/tool executor." },
+        { name: "nx-llm", cat: "edge", desc: "Layer 1: adaptador de proveedor LLM para nx-agent-core." },
+        { name: "nx-tool", cat: "edge", desc: "Layer 1: herramientas + PermGatedToolExecutor fail-closed (reemplaza al eliminado nexus-tool)." },
+        { name: "nx-perm", cat: "edge", desc: "Layer 1: motor de permisos con monotonía de deny verificada exhaustivamente (I3)." },
+        { name: "nx-transcript", cat: "edge", desc: "Layer 1: transcript encadenado por hash + SpiTranscriptAnchor." },
+        { name: "nx-compact", cat: "edge", desc: "Layer 1: compactación de contexto con contadores de digest deterministas." },
+        { name: "nexus-a2a", cat: "edge", desc: "Protocolo Agent-to-Agent (/a2a/*) en el gateway." },
+        { name: "strands-evals", cat: "artex", desc: "Evaluaciones Strands en Rust + CLI (paridad con strands-agents-evals==1.14.0)." },
+        { name: "nexus-eval-core", cat: "artex", desc: "Tipos de evaluación y benchmarks Criterion Merkle (merkle_root_parallel -32.1%)." },
+        { name: "nexus-eval-attest", cat: "artex", desc: "Atestación de recibos para ejecuciones de evaluación." },
+        { name: "nexus-eval-runner", cat: "artex", desc: "Runner offline de tareas Harbor M3 (28 tareas pineadas)." },
+        { name: "nexus-eval-cli", cat: "artex", desc: "CLI para ejecutar e inspeccionar suites de evaluación." },
+        { name: "nexus-eval-factory", cat: "artex", desc: "Utilidades de generación de suites y tareas." }
       ];
 
       function renderCrates(cat) {

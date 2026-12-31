@@ -1,6 +1,6 @@
 @startuml crate-dependencies
 !include _theme.puml
-title NEXUS-ZT Workspace Crate Dependency Graph (Acyclic)
+title NEXUS-ZT Workspace Crate Dependency Graph (54 Members, Acyclic)
 
 left to right direction
 
@@ -14,9 +14,14 @@ package "No Internal Deps (Roots)" #F1F8E9 {
   [nexus-context] as context
   [nexus-providers] as providers
   [nexus-mcp] as mcp
+  [nexus-a2a] as a2a
+  [nx-agent-core] as l1_core
+  [nx-perm] as l1_perm
+  [nx-compact] as l1_compact
+  [strands-evals] as strands_evals
 }
 
-package "Adapters & Mechanisms" #EDE7F6 {
+package "Adapters, Mechanisms & Layer 1" #EDE7F6 {
   [nexus-acp-wire] as acp_wire
   [nexus-acp-nexus] as acp_nexus
   [nexus-acp-ffi] as acp_ffi
@@ -26,12 +31,40 @@ package "Adapters & Mechanisms" #EDE7F6 {
   [nx-platform] as platform
   [nx-runtime] as runtime
   [nx-signer-service] as signer_svc
+  [nx-llm] as l1_llm
+  [nx-tool] as l1_tool
+  [nx-transcript] as l1_tx
   [nexus-auth] as auth
   [nexus-durable] as durable
   [nexus-secrets] as secrets
   [nexus-network] as network
   [nexus-browser] as browser
   [nexus-agent] as agent
+}
+
+package "Layer 2 — ARTEX (14 crates)" #FCE4EC {
+  [nexus-artex-core] as artex_core
+  [nexus-artex-store] as artex_store
+  [nexus-artex-graph] as artex_graph
+  [nexus-artex-traffic] as artex_traffic
+  [nexus-artex-budget] as artex_budget
+  [nexus-artex-intercept] as artex_intercept
+  [nexus-artex-capability] as artex_cap
+  [nexus-artex-finding] as artex_finding
+  [nexus-artex-worker] as artex_worker
+  [nexus-artex-planner] as artex_planner
+  [nexus-artex-agent] as artex_agent
+  [nexus-artex-sandbox] as artex_sandbox
+  [nexus-artex-wire] as artex_wire
+  [nexus-artex-api] as artex_api
+}
+
+package "Evals (5 nexus-eval-* crates)" #F3E5F5 {
+  [nexus-eval-core] as eval_core
+  [nexus-eval-attest] as eval_attest
+  [nexus-eval-runner] as eval_runner
+  [nexus-eval-cli] as eval_cli
+  [nexus-eval-factory] as eval_factory
 }
 
 package "Binaries & Gates" #FFF3E0 {
@@ -57,6 +90,33 @@ runtime --> acp_wire
 signer_svc --> assurance
 signer_svc --> crypto_ct
 
+l1_llm --> l1_core
+l1_tool --> l1_core
+l1_tool --> l1_perm
+l1_tx --> acp
+
+artex_store --> artex_core
+artex_graph --> artex_core
+artex_traffic --> artex_core
+artex_budget --> artex_core
+artex_intercept --> acp
+artex_cap --> artex_core
+artex_finding --> acp
+artex_finding --> receipt_fmt
+artex_worker --> l1_tool
+artex_worker --> artex_core
+artex_api --> artex_store
+artex_api --> artex_core
+artex_planner --> artex_core
+artex_agent --> artex_core
+artex_sandbox --> artex_core
+artex_wire --> artex_core
+
+eval_attest --> acp
+eval_runner --> eval_core
+eval_cli --> eval_runner
+eval_factory --> strands_evals
+
 auth --> core
 durable --> core
 secrets --> core
@@ -73,6 +133,8 @@ sentinel --> runtime
 sentinel --> receipt_fmt
 
 gateway --> sentinel
+gateway --> artex_api
+gateway --> a2a
 gateway --> acp
 gateway --> acp_wire
 gateway --> acp_nexus
@@ -91,8 +153,9 @@ gateway --> runtime
 gateway --> assurance
 
 note bottom of sentinel
-  P2-09 Gate (xtask arch):
+  P2-09 Gate (xtask arch 9/9):
   transitive closure must NOT contain
   nexus-browser, nexus-network, or nexus-secrets.
+  nexus-tool and raft/protobuf 2.28.0 removed.
 end note
 @enduml

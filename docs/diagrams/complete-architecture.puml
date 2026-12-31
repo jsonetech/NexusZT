@@ -1,16 +1,16 @@
 @startuml complete-architecture
 !include _theme.puml
-title NEXUS-ZT Complete Architecture (27 Workspace Members + Tauri Shell)
+title NEXUS-ZT Complete Architecture (54 Workspace Members + Tauri Shell)
 
 top to bottom direction
 
 package "Workspace Root (Cargo.toml)" {
-  component "xtask\n(arch gate + ACP TCK runner)" as xtask #FFF3E0
+  component "xtask\n(arch gate 9/9 + ACP TCK runner)" as xtask #FFF3E0
   component "apps/nexus-desktop\n(Tauri 2 shell, separate workspace)" as desktop #E0F2FE
 }
 
 package "Invariant Layer (Portable / Pure)" #F1F8E9 {
-  component "nexus-acp\n<<dependency-free>> <<Apache-2.0>>\nPolicy engine, RFC 9162 Merkle log,\nAnchor SPI, VerifyPolicy, MTC landmarks,\nSaltedCommitment (constant-time)" as acp
+  component "nexus-acp\n<<dependency-free>> <<Apache-2.0>>\nPolicy engine, RFC 9162 Merkle log\n(merkle_root_parallel, 100k-leaf tested),\nAnchor SPI, VerifyPolicy, MTC landmarks,\nSaltedCommitment (constant-time)" as acp
   component "nx-assurance\n<<no_std>>\nE/I/A/K tiers, kill switch, quorum,\nCUSUM/EWMA detectors" as assurance
   component "nx-crypto-ct\n<<no_std>> <<forbid(unsafe)>>\nct_eq, SecretKeyBytes (zeroizing)" as crypto_ct
   component "libs/nx-receipt-format\n<<isolated>>\nCanonical v1.1 / v1.2 receipt schema" as receipt_fmt
@@ -22,14 +22,35 @@ package "Mechanism & Custody Layers" #FFF8E1 {
   component "nx-signer-service\nK2 custody boundary\n(IPC + ACL, denies LocalSystem)" as signer_svc
 }
 
-package "ACP, Verification & WASM" #EDE7F6 {
+package "Layer 1 — Agent Core (nx-*, 6 crates)" #E8EAF6 {
+  component "nx-agent-core\nLoop::execute_tool + LlmProvider" as l1_core
+  component "nx-llm\nLlmProvider adapter" as l1_llm
+  component "nx-tool\nPermGatedToolExecutor\n(replaces removed nexus-tool)" as l1_tool
+  component "nx-perm\nDeny-monotonicity policy (I3)" as l1_perm
+  component "nx-transcript\nHash-chained + SpiTranscriptAnchor" as l1_tx
+  component "nx-compact\nDeterministic context compaction" as l1_compact
+}
+
+package "Layer 2 — ARTEX Clean-Room (nexus-artex-*, 14 crates)" #FCE4EC {
+  component "nexus-artex-core | store (SqliteStore WAL v3, 19/19)\ngraph | traffic (MITM hash_prev) | budget (5% reserve)" as artex_data
+  component "nexus-artex-intercept (AcpPolicyAdapter + Aho-Corasick CanaryScanner)\ncapability | finding (SpiFindingAnchor v1.2)" as artex_sec
+  component "nexus-artex-worker | planner | agent\nsandbox | wire | api (ArtexApiService)" as artex_exec
+}
+
+package "Evals & Parity (6 crates)" #F3E5F5 {
+  component "strands-evals\n(CLI validate/report/run;\nparity w/ Python 1.14.0)" as evals_strands
+  component "nexus-eval-core | attest\nrunner | cli | factory\n(Harbor M3: 28 pinned tasks)" as evals_nx
+}
+
+package "ACP, Verification, A2A & WASM" #EDE7F6 {
   component "nexus-acp-wire\n<<Apache-2.0>>\nPolicyGate + editor/agent proxy" as acp_wire
   component "nexus-acp-nexus\n<<Apache-2.0>>\nFileReceiptSink, lease/fencing,\nSQLite correlation store" as acp_nexus
   component "nexus-acp-ffi\nC ABI (bounded unsafe)\nNative local verifier" as acp_ffi
-  component "nexus-verify\nPure offline verifier\nD2 C2SP notes (0x04/0x06 2432B),\npq_signature (MlDsaUnavailable)" as verify
+  component "nexus-verify\nPure offline verifier\nD2 C2SP notes (0x01/0x04 76B/0x06 2432B)" as verify
   component "nexus-verify-wasm\nZero-import WASM\n(ui/wasm/nexus_verify_wasm.wasm)" as verify_wasm
   component "nexus-context\nTOON 53-pattern engine\nFormatArbiter + PromptPreprocessor" as context
   component "nexus-context-wasm\nZero-import WASM\n(ui/wasm/nexus_context_wasm.wasm)" as context_wasm
+  component "nexus-a2a\nAgent-to-Agent (/a2a/*)" as a2a
 }
 
 package "Shared Gateway Services" #E3F2FD {
@@ -45,15 +66,15 @@ package "Shared Gateway Services" #E3F2FD {
   component "nexus-mcp\nRead-only MCP server" as mcp
 }
 
-package "Binaries & Embedded UI" #E8F5E9 {
+package "Binaries & Embedded UI (19 Widgets)" #E8F5E9 {
   component "nexus-sentinel\n<<P2-09: no net/secrets/browser>>\n--setup | acp | acp-agent |\nposture | verify" as sentinel #C8E6C9
-  component "nexus-gateway\nAxum HTTP + Windows Service\nTsaAnchor (verify_attached_token),\nDoubleSigner (Ed25519 + ML-DSA-65),\nLandmarkScheduler + transparency.rs,\nSaltedCommitments SQLite + HTTP,\nEmbedded ui/ (script-src 'self')" as gateway #FFF3E0
+  component "nexus-gateway\nAxum HTTP + Windows Service\nTsaAnchor, DoubleSigner (Ed25519 + ML-DSA-65),\nLandmarkScheduler, SaltedCommitments,\nreceipt_ledger (fail-closed torn-write),\nArcSwapOption acp_hub cache,\n/api/artex/tasks, UI (19 widgets, artex.tasks)" as gateway #FFF3E0
 }
 
 cloud "External Trust & Verifiers" {
-  component "RFC 3161 TSA" as tsa
+  component "RFC 3161 TSA\n(WP2.3 verified via FreeTSA)" as tsa
   component "Transparency Repos\n(GitHub Releases / CT Log / S3-R2)" as trans
-  component "ZeroTrust (Go 1.27)\ncrypto/mldsa (ML-DSA-44 2420B)" as zerotrust
+  component "ZeroTrust (Go 1.27, 7 langs + 7 MCP)\n24 vectors, ML-DSA-44 (2420B)" as zerotrust
 }
 
 desktop ..> gateway : manages process\n(serves ../../ui)
@@ -73,6 +94,18 @@ runtime --> acp_wire
 signer_svc --> assurance
 signer_svc --> crypto_ct
 
+l1_tool --> l1_core
+l1_tool --> l1_perm
+l1_llm --> l1_core
+l1_tx --> acp
+artex_sec --> acp
+artex_sec --> receipt_fmt
+artex_exec --> l1_tool
+artex_exec --> artex_data
+
+evals_nx --> acp
+evals_nx --> evals_strands
+
 agent --> core
 agent --> acp
 agent --> secrets
@@ -89,6 +122,8 @@ sentinel --> runtime
 sentinel --> receipt_fmt
 
 gateway --> sentinel : run_* subcommands
+gateway --> artex_exec : /api/artex/tasks
+gateway --> a2a : /a2a/*
 gateway --> core
 gateway --> crypto
 gateway --> auth

@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-7bb78dba.js";
+            window.path_to_searchindex_js = "searchindex-c148f57d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f4a08095.js"></script>
@@ -184,7 +184,7 @@
 <tr><th>Diagram</th><th>Type</th><th>Description</th><th>PlantUML Source</th></tr>
 </thead>
 <tbody>
-<tr><td>Complete Architecture</td><td>Component</td><td>All 27 workspace members, Tauri desktop shell, external TSA/transparency/ZeroTrust</td><td><code>docs/diagrams/complete-architecture.puml</code></td></tr>
+<tr><td>Complete Architecture</td><td>Component</td><td>All 54 workspace members, Tauri desktop shell, external TSA/transparency/ZeroTrust</td><td><code>docs/diagrams/complete-architecture.puml</code></td></tr>
 <tr><td>Crate Dependencies</td><td>Package</td><td>Acyclic workspace Cargo dependency layers and P2-09 boundary</td><td><code>docs/diagrams/crate-dependencies.puml</code></td></tr>
 <tr><td>Type Hierarchy</td><td>Class</td><td><code>SignedReceipt</code>, <code>SignatureSlot</code>, <code>DoubleSigner</code>, <code>SaltedCommitment</code>, <code>CheckResult</code>, assurance SPI</td><td><code>docs/diagrams/type-hierarchy.puml</code></td></tr>
 <tr><td><a href="./diagrams/workspace-architecture.html">Workspace Architecture</a></td><td>Package</td><td>Invariant/mechanism/custody layers, binaries, WASM verifier</td><td><code>docs/diagrams/workspace-architecture.puml</code></td></tr>
@@ -197,7 +197,7 @@
 <tr><td><a href="./tiers-model.html">Tiers Model</a></td><td>Package</td><td>E/I/A/K 0–3 model with <code>probe()</code> vs <code>declared()</code> rule</td><td><code>docs/diagrams/tiers-model.puml</code></td></tr>
 <tr><td>Posture Pipeline</td><td>Activity</td><td>Probe → reconcile → emit posture receipt → verify</td><td><code>docs/diagrams/posture-pipeline.puml</code></td></tr>
 <tr><td>Kill Switch Pipeline</td><td>State</td><td>Monotonic escalation L0–L4 and Ed25519 <code>SignedOverride</code></td><td><code>docs/diagrams/kill-switch-pipeline.puml</code></td></tr>
-<tr><td>Verification Pipeline</td><td>Activity</td><td><code>xtask arch</code>, Kani, proptest, TCK, WASM 59 vectors, UI 479 tests</td><td><code>docs/diagrams/verification-pipeline.puml</code></td></tr>
+<tr><td>Verification Pipeline</td><td>Activity</td><td><code>xtask arch</code>, Kani, proptest, TCK, Harbor M3 (28 tasks), <code>merkle_root_parallel</code>, Aho-Corasick, WP2.3 TSA, UI 498 tests</td><td><code>docs/diagrams/verification-pipeline.puml</code></td></tr>
 <tr><td>CI Pipeline</td><td>Activity</td><td>GitHub Actions workflows (<code>ci.yml</code>, <code>audit.yml</code>, <code>nightly-acp.yml</code>, <code>release.yml</code>)</td><td><code>docs/diagrams/ci-pipeline.puml</code></td></tr>
 <tr><td>ODD Workflow</td><td>Activity</td><td>Organic Driven Development steps and verification gates</td><td><code>docs/diagrams/odd-workflow.puml</code></td></tr>
 </tbody>
