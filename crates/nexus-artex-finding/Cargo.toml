@@ -8,6 +8,7 @@ license = "Apache-2.0"
 [dependencies]
 # Workspace dependencies (already resolved in Cargo.lock — cargo --offline safe)
 serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true, features = ["v4", "serde"] }
@@ -15,9 +16,11 @@ sha2 = { workspace = true }
 async-trait = { workspace = true }
 
 # Internal workspace crates
+nexus-acp = { path = "../nexus-acp" }
 nexus-artex-core = { path = "../nexus-artex-core" }
 nexus-artex-store = { path = "../nexus-artex-store" }
 nexus-artex-traffic = { path = "../nexus-artex-traffic" }
+nx-receipt-format = { path = "../../libs/nx-receipt-format" }
 
 # std-only crate: no FFI, no unsafe_code.
 # `forbid(unsafe_code)` enforced via lib.rs attribute.

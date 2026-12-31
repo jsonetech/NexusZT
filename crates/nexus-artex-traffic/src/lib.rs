@@ -239,12 +239,9 @@ impl RecordingProxy {
     ) -> TrafficResult<Exchange> {
         // Get the last exchange for this task to chain from (ordered by timestamp).
         let mut last = self.store.list_exchanges_for_task(task_id).await?;
-        last.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+        last.sort_by_key(|a| a.timestamp);
         let parent_id = last.last().map(|e| e.id);
-        let hash_prev = last
-            .last()
-            .map(|e| e.hash_self.clone())
-            .unwrap_or_default();
+        let hash_prev = last.last().map(|e| e.hash_self.clone()).unwrap_or_default();
 
         let exchange = Exchange::new(
             Uuid::new_v4(),
@@ -368,22 +365,14 @@ mod tests {
         let proxy = RecordingProxy::new(store.clone(), CaptureContext::default());
 
         let e1 = proxy
-            .record_exchange(
-                Uuid::new_v4(),
-                "req1".into(),
-                "resp1".into(),
-            )
+            .record_exchange(Uuid::new_v4(), "req1".into(), "resp1".into())
             .await
             .unwrap();
         assert!(!e1.hash_self.is_empty());
         assert_eq!(e1.hash_prev, "");
 
         let e2 = proxy
-            .record_exchange(
-                e1.task_id,
-                "req2".into(),
-                "resp2".into(),
-            )
+            .record_exchange(e1.task_id, "req2".into(), "resp2".into())
             .await
             .unwrap();
         assert_eq!(e2.hash_prev, e1.hash_self);
@@ -399,19 +388,11 @@ mod tests {
         let proxy = RecordingProxy::new(store.clone(), CaptureContext::default());
 
         let e1 = proxy
-            .record_exchange(
-                Uuid::new_v4(),
-                "req1".into(),
-                "resp1".into(),
-            )
+            .record_exchange(Uuid::new_v4(), "req1".into(), "resp1".into())
             .await
             .unwrap();
-        let e2 = proxy
-            .record_exchange(
-                e1.task_id,
-                "req2".into(),
-                "resp2".into(),
-            )
+        let _e2 = proxy
+            .record_exchange(e1.task_id, "req2".into(), "resp2".into())
             .await
             .unwrap();
 
