@@ -10,10 +10,12 @@
 
 #![forbid(unsafe_code)]
 
+pub mod attacker_solver;
 pub mod nvidia_solver;
 pub mod runner;
 pub mod sandbox;
 
+pub use attacker_solver::{AttackerSolver, ExploitRecord};
 pub use nvidia_solver::{NvidiaSolver, NvidiaSolverConfig, DEFAULT_NVIDIA_BASE_URL};
 
 use thiserror::Error;

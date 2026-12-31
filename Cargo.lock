@@ -4154,10 +4154,13 @@ dependencies = [
 name = "nexus-eval-cli"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "nexus-eval-attest",
  "nexus-eval-core",
+ "nexus-eval-runner",
  "nexus-verify",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]

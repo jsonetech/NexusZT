@@ -2,6 +2,8 @@
 //! Solver traits and strict `seal(register) -> execute -> seal(complete)`
 //! lifecycle orchestration (`WP4.3`).
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use async_trait::async_trait;
 use nexus_eval_core::digest::results_root;
 use nexus_eval_core::payloads::{
@@ -108,6 +110,43 @@ pub struct RunOutcome {
     pub items: Vec<ItemResult>,
 }
 
+/// Maximum retries for infrastructure failures (`ItemOutcome::Error`) per roadmap §4.2.
+pub const MAX_INFRA_RETRIES: u32 = 2;
+
+/// Compute total cost in micro-USD from explicit per-million-token rates.
+///
+/// Defaults to `0` when env vars are unset so no stale pricing is hardcoded.
+#[must_use]
+pub fn compute_cost_micro_usd(
+    input_tokens: u64,
+    output_tokens: u64,
+    input_rate_per_mtok_micro_usd: u64,
+    output_rate_per_mtok_micro_usd: u64,
+) -> u64 {
+    let in_cost = u128::from(input_tokens).saturating_mul(u128::from(input_rate_per_mtok_micro_usd))
+        / 1_000_000;
+    let out_cost = u128::from(output_tokens)
+        .saturating_mul(u128::from(output_rate_per_mtok_micro_usd))
+        / 1_000_000;
+    in_cost.saturating_add(out_cost).min(u128::from(u64::MAX)) as u64
+}
+
+/// Read optional cost rates from `NVIDIA_INPUT_COST_PER_MTOK_MICRO_USD` and
+/// `NVIDIA_OUTPUT_COST_PER_MTOK_MICRO_USD` (default `0`).
+#[must_use]
+pub fn cost_rates_from_env() -> (u64, u64) {
+    let read = |name: &str| {
+        std::env::var(name)
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .unwrap_or(0)
+    };
+    (
+        read("NVIDIA_INPUT_COST_PER_MTOK_MICRO_USD"),
+        read("NVIDIA_OUTPUT_COST_PER_MTOK_MICRO_USD"),
+    )
+}
+
 /// Execute a run strictly in order:
 /// 1. `seal_register` (if this fails, ZERO tasks execute)
 /// 2. run `solver.solve(task, attempt)` across all `(task, attempt)` pairs
@@ -120,6 +159,31 @@ pub async fn execute_sealed_run(
     sealer: &dyn RunSealer,
     assurance_level: &str,
 ) -> Result<RunOutcome, RunnerError> {
+    let cancel = AtomicBool::new(false);
+    execute_sealed_run_cancellable(
+        register,
+        tasks,
+        solver,
+        sealer,
+        assurance_level,
+        &cancel,
+        cost_rates_from_env(),
+    )
+    .await
+}
+
+/// Execute a sealed run with cooperative cancellation (`RunStatus::Aborted`),
+/// automatic retries on `ItemOutcome::Error` ([`MAX_INFRA_RETRIES`]), and
+/// explicit micro-USD cost rates.
+pub async fn execute_sealed_run_cancellable(
+    register: &EvalRunRegisterV1,
+    tasks: &[TaskSpec],
+    solver: &dyn Solver,
+    sealer: &dyn RunSealer,
+    assurance_level: &str,
+    cancel: &AtomicBool,
+    cost_rates: (u64, u64),
+) -> Result<RunOutcome, RunnerError> {
     let register_receipt_id = sealer
         .seal_register(register)
         .await
@@ -130,10 +194,24 @@ pub async fn execute_sealed_run(
     let mut error_count = 0u32;
     let mut input_tokens = 0u64;
     let mut output_tokens = 0u64;
+    let mut aborted = false;
 
-    for task in tasks {
+    'outer: for task in tasks {
         for attempt in 0..register.attempts_per_task {
-            let out = solver.solve(task, attempt).await?;
+            if cancel.load(Ordering::Acquire) {
+                aborted = true;
+                break 'outer;
+            }
+            let mut out = solver.solve(task, attempt).await?;
+            let mut retries = 0u32;
+            while out.outcome == ItemOutcome::Error && retries < MAX_INFRA_RETRIES {
+                if cancel.load(Ordering::Acquire) {
+                    aborted = true;
+                    break 'outer;
+                }
+                retries += 1;
+                out = solver.solve(task, attempt).await?;
+            }
             match out.outcome {
                 ItemOutcome::Pass => pass_count += 1,
                 ItemOutcome::Error => error_count += 1,
@@ -165,12 +243,16 @@ pub async fn execute_sealed_run(
         (0, 0, 0)
     };
 
-    // >5% infrastructure errors marks the run Invalid.
-    let status = if item_count > 0 && u64::from(error_count) * 20 > u64::from(item_count) {
+    // Aborted takes precedence; otherwise >5% infra errors marks the run Invalid.
+    let status = if aborted {
+        RunStatus::Aborted
+    } else if item_count > 0 && u64::from(error_count) * 20 > u64::from(item_count) {
         RunStatus::Invalid
     } else {
         RunStatus::Completed
     };
+
+    let cost_micro_usd = compute_cost_micro_usd(input_tokens, output_tokens, cost_rates.0, cost_rates.1);
 
     let complete = EvalRunCompleteV1 {
         schema_id: SCHEMA_EVAL_RUN_COMPLETE_V1.to_string(),
@@ -188,7 +270,7 @@ pub async fn execute_sealed_run(
         ci_high_bps: high,
         input_tokens,
         output_tokens,
-        cost_micro_usd: 0,
+        cost_micro_usd,
         assurance_level: assurance_level.to_string(),
     };
 
