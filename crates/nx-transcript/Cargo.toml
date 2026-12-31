@@ -14,6 +14,9 @@ sha2 = { workspace = true }
 uuid = { workspace = true, features = ["v4", "serde"] }
 tracing = { workspace = true }
 
+# Internal workspace crates
+nexus-acp = { path = "../nexus-acp" }
+
 # std-only crate (apart from sha2): no FFI, no unsafe_code.
 # `forbid(unsafe_code)` enforced via lib.rs attribute.
 
