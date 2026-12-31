@@ -5,3 +5,4 @@ family = "logsig"
 zerotrust_commit = "2c4a8f9"
 network = "none"
 timeout_secs = 120
+defect_patch = "defects/c/logsig.patch"

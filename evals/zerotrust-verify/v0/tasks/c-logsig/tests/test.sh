@@ -1,3 +1,8 @@
 #!/usr/bin/env sh
 set -eu
-echo 'VERIFY_PUBLIC_VECTORS task=c-logsig lang=c family=logsig'
+echo "Running Harbor verification for c-logsig (2c4a8f9)"
+if [ ! -d "verifier/c" ]; then
+  echo "ERROR: verifier/c directory missing" >&2
+  exit 2
+fi
+make -C verifier/c test

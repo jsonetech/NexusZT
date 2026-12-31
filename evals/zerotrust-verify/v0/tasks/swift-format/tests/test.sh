@@ -1,3 +1,8 @@
 #!/usr/bin/env sh
 set -eu
-echo 'VERIFY_PUBLIC_VECTORS task=swift-format lang=swift family=format'
+echo "Running Harbor verification for swift-format (2c4a8f9)"
+if [ ! -d "verifier/swift" ]; then
+  echo "ERROR: verifier/swift directory missing" >&2
+  exit 2
+fi
+cd verifier/swift && swift test --skip-update

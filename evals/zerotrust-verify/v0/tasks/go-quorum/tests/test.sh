@@ -1,3 +1,8 @@
 #!/usr/bin/env sh
 set -eu
-echo 'VERIFY_PUBLIC_VECTORS task=go-quorum lang=go family=quorum'
+echo "Running Harbor verification for go-quorum (2c4a8f9)"
+if [ ! -d "verifier/go" ]; then
+  echo "ERROR: verifier/go directory missing" >&2
+  exit 2
+fi
+cd verifier/go && go test ./...

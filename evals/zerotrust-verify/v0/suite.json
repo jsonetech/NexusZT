@@ -21,142 +21,198 @@
     {
       "taskId": "python-logsig",
       "language": "python",
-      "family": "logsig"
+      "family": "logsig",
+      "baseImage": "python:3.12-slim",
+      "defectPatch": "defects/python/logsig.patch"
     },
     {
       "taskId": "python-quorum",
       "language": "python",
-      "family": "quorum"
+      "family": "quorum",
+      "baseImage": "python:3.12-slim",
+      "defectPatch": "defects/python/quorum.patch"
     },
     {
       "taskId": "python-failopen",
       "language": "python",
-      "family": "failopen"
+      "family": "failopen",
+      "baseImage": "python:3.12-slim",
+      "defectPatch": "defects/python/failopen.patch"
     },
     {
       "taskId": "python-format",
       "language": "python",
-      "family": "format"
+      "family": "format",
+      "baseImage": "python:3.12-slim",
+      "defectPatch": "defects/python/format.patch"
     },
     {
       "taskId": "go-logsig",
       "language": "go",
-      "family": "logsig"
+      "family": "logsig",
+      "baseImage": "golang:1.24-alpine",
+      "defectPatch": "defects/go/logsig.patch"
     },
     {
       "taskId": "go-quorum",
       "language": "go",
-      "family": "quorum"
+      "family": "quorum",
+      "baseImage": "golang:1.24-alpine",
+      "defectPatch": "defects/go/quorum.patch"
     },
     {
       "taskId": "go-failopen",
       "language": "go",
-      "family": "failopen"
+      "family": "failopen",
+      "baseImage": "golang:1.24-alpine",
+      "defectPatch": "defects/go/failopen.patch"
     },
     {
       "taskId": "go-format",
       "language": "go",
-      "family": "format"
+      "family": "format",
+      "baseImage": "golang:1.24-alpine",
+      "defectPatch": "defects/go/format.patch"
     },
     {
       "taskId": "typescript-logsig",
       "language": "typescript",
-      "family": "logsig"
+      "family": "logsig",
+      "baseImage": "node:22-alpine",
+      "defectPatch": "defects/typescript/logsig.patch"
     },
     {
       "taskId": "typescript-quorum",
       "language": "typescript",
-      "family": "quorum"
+      "family": "quorum",
+      "baseImage": "node:22-alpine",
+      "defectPatch": "defects/typescript/quorum.patch"
     },
     {
       "taskId": "typescript-failopen",
       "language": "typescript",
-      "family": "failopen"
+      "family": "failopen",
+      "baseImage": "node:22-alpine",
+      "defectPatch": "defects/typescript/failopen.patch"
     },
     {
       "taskId": "typescript-format",
       "language": "typescript",
-      "family": "format"
+      "family": "format",
+      "baseImage": "node:22-alpine",
+      "defectPatch": "defects/typescript/format.patch"
     },
     {
       "taskId": "c-logsig",
       "language": "c",
-      "family": "logsig"
+      "family": "logsig",
+      "baseImage": "debian:bookworm-slim",
+      "defectPatch": "defects/c/logsig.patch"
     },
     {
       "taskId": "c-quorum",
       "language": "c",
-      "family": "quorum"
+      "family": "quorum",
+      "baseImage": "debian:bookworm-slim",
+      "defectPatch": "defects/c/quorum.patch"
     },
     {
       "taskId": "c-failopen",
       "language": "c",
-      "family": "failopen"
+      "family": "failopen",
+      "baseImage": "debian:bookworm-slim",
+      "defectPatch": "defects/c/failopen.patch"
     },
     {
       "taskId": "c-format",
       "language": "c",
-      "family": "format"
+      "family": "format",
+      "baseImage": "debian:bookworm-slim",
+      "defectPatch": "defects/c/format.patch"
     },
     {
       "taskId": "csharp-logsig",
       "language": "csharp",
-      "family": "logsig"
+      "family": "logsig",
+      "baseImage": "mcr.microsoft.com/dotnet/sdk:8.0",
+      "defectPatch": "defects/csharp/logsig.patch"
     },
     {
       "taskId": "csharp-quorum",
       "language": "csharp",
-      "family": "quorum"
+      "family": "quorum",
+      "baseImage": "mcr.microsoft.com/dotnet/sdk:8.0",
+      "defectPatch": "defects/csharp/quorum.patch"
     },
     {
       "taskId": "csharp-failopen",
       "language": "csharp",
-      "family": "failopen"
+      "family": "failopen",
+      "baseImage": "mcr.microsoft.com/dotnet/sdk:8.0",
+      "defectPatch": "defects/csharp/failopen.patch"
     },
     {
       "taskId": "csharp-format",
       "language": "csharp",
-      "family": "format"
+      "family": "format",
+      "baseImage": "mcr.microsoft.com/dotnet/sdk:8.0",
+      "defectPatch": "defects/csharp/format.patch"
     },
     {
       "taskId": "java-logsig",
       "language": "java",
-      "family": "logsig"
+      "family": "logsig",
+      "baseImage": "eclipse-temurin:21-jdk-alpine",
+      "defectPatch": "defects/java/logsig.patch"
     },
     {
       "taskId": "java-quorum",
       "language": "java",
-      "family": "quorum"
+      "family": "quorum",
+      "baseImage": "eclipse-temurin:21-jdk-alpine",
+      "defectPatch": "defects/java/quorum.patch"
     },
     {
       "taskId": "java-failopen",
       "language": "java",
-      "family": "failopen"
+      "family": "failopen",
+      "baseImage": "eclipse-temurin:21-jdk-alpine",
+      "defectPatch": "defects/java/failopen.patch"
     },
     {
       "taskId": "java-format",
       "language": "java",
-      "family": "format"
+      "family": "format",
+      "baseImage": "eclipse-temurin:21-jdk-alpine",
+      "defectPatch": "defects/java/format.patch"
     },
     {
       "taskId": "swift-logsig",
       "language": "swift",
-      "family": "logsig"
+      "family": "logsig",
+      "baseImage": "swift:6.0-slim",
+      "defectPatch": "defects/swift/logsig.patch"
     },
     {
       "taskId": "swift-quorum",
       "language": "swift",
-      "family": "quorum"
+      "family": "quorum",
+      "baseImage": "swift:6.0-slim",
+      "defectPatch": "defects/swift/quorum.patch"
     },
     {
       "taskId": "swift-failopen",
       "language": "swift",
-      "family": "failopen"
+      "family": "failopen",
+      "baseImage": "swift:6.0-slim",
+      "defectPatch": "defects/swift/failopen.patch"
     },
     {
       "taskId": "swift-format",
       "language": "swift",
-      "family": "format"
+      "family": "format",
+      "baseImage": "swift:6.0-slim",
+      "defectPatch": "defects/swift/format.patch"
     }
   ]
 }

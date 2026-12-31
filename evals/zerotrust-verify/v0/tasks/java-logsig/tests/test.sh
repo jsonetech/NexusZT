@@ -1,3 +1,8 @@
 #!/usr/bin/env sh
 set -eu
-echo 'VERIFY_PUBLIC_VECTORS task=java-logsig lang=java family=logsig'
+echo "Running Harbor verification for java-logsig (2c4a8f9)"
+if [ ! -d "verifier/java" ]; then
+  echo "ERROR: verifier/java directory missing" >&2
+  exit 2
+fi
+cd verifier/java && ./gradlew test --offline
