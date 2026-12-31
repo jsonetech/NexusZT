@@ -272,32 +272,31 @@ impl CompactBoundary {
         let digest_counter = Arc::clone(&self.digest_counter);
         let members_clone = members.clone();
         let payload_hashes_clone = payload_hashes.to_vec();
-        let result = breaker.call(move || async move {
-            let id = Uuid::new_v4();
-            let counter = *digest_counter.lock().unwrap() + 1;
-            *digest_counter.lock().unwrap() = counter;
+        let result = breaker
+            .call(move || async move {
+                let id = Uuid::new_v4();
+                {
+                    let mut counter = digest_counter.lock().unwrap();
+                    *counter += 1;
+                }
 
-            let cover_hash = compute_cover_hash(&payload_hashes_clone);
-            let counter = *self.digest_counter.lock().unwrap() + 1;
-            *self.digest_counter.lock().unwrap() = counter;
+                let cover_hash = compute_cover_hash(&payload_hashes_clone);
 
-            let cover_hash = compute_cover_hash(payload_hashes);
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_err(|e| CompactError::StoreFailure(format!("time: {e}")))?
+                    .as_secs();
 
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_err(|e| CompactError::StoreFailure(format!("time: {e}")))?
-                .as_secs();
-
-            Ok::<DigestNode, CompactError>(DigestNode {
-                id,
-                kind: "digest".to_string(),
-                state: "active".to_string(),
-                member_ids: members_clone,
-                cover_hash,
-                created_at: now,
+                Ok::<DigestNode, CompactError>(DigestNode {
+                    id,
+                    kind: "digest".to_string(),
+                    state: "active".to_string(),
+                    member_ids: members_clone,
+                    cover_hash,
+                    created_at: now,
+                })
             })
-        })
-        .await?;
+            .await?;
 
         debug!(
             scope,
@@ -310,7 +309,12 @@ impl CompactBoundary {
     }
 
     pub fn breaker_state(&self, scope: &str) -> BreakerState {
-        self.breakers.lock().unwrap().get(scope).map(|b| b.state()).unwrap_or(BreakerState::Closed)
+        self.breakers
+            .lock()
+            .unwrap()
+            .get(scope)
+            .map(|b| b.state())
+            .unwrap_or(BreakerState::Closed)
     }
 }
 
@@ -357,8 +361,6 @@ impl From<BreakerError> for CompactError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
-
     #[tokio::test]
     async fn breaker_closed_allows_calls() {
         let cb = CircuitBreaker::new();
@@ -406,7 +408,10 @@ mod tests {
         let cb = CompactBoundary::new();
         let members = vec![Uuid::new_v4(), Uuid::new_v4()];
         let hashes = vec!["abc".to_string(), "def".to_string()];
-        let digest = cb.compact("scope1", members.clone(), &hashes).await.unwrap();
+        let digest = cb
+            .compact("scope1", members.clone(), &hashes)
+            .await
+            .unwrap();
         assert_eq!(digest.member_ids, members);
         assert_eq!(digest.kind, "digest");
         assert_eq!(digest.state, "active");
