@@ -6,6 +6,7 @@
 //! `&mut self` and the guard must be held across an `.await` in a `Send`
 //! handler future.
 
+use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
 use crate::anchor::double_signer::DoubleSigner;
@@ -18,7 +19,7 @@ use nexus_acp::spi::Anchor;
 use nexus_agent::{BudgetGuard, NexusAgent};
 use nexus_auth::SessionStore;
 use nexus_context::{CacheMetrics, FormatArbiter};
-use nexus_core::config::Config;
+use nexus_core::config::{AgentConfig, Config};
 use nexus_durable::DurableBackend;
 use nexus_network::NetworkManager;
 use nexus_providers::NvidiaKimiClient;
@@ -71,8 +72,27 @@ pub struct AppState {
     pub config: Config,
     /// Secret provider shared by the agent and handlers, if configured.
     pub secrets: Option<Arc<dyn SecretProvider>>,
-    /// The agent engine, if configured.
-    pub agent: Option<Arc<Mutex<NexusAgent>>>,
+    /// The agent engine template, if configured.
+    ///
+    /// Callers obtain per-session agents through [`session_agents`](Self::session_agents),
+    /// which clones the template configuration for each `user_id`. This removes
+    /// the global `Arc<Mutex<NexusAgent>>` bottleneck: each session has its own
+    /// agent instance with its own receipt chain.
+    pub agent: Option<Arc<NexusAgent>>,
+
+    /// Configuration used to build per-session agents on demand.
+    pub agent_cfg: Option<AgentConfig>,
+    /// Model id used to build per-session agents on demand.
+    pub agent_model_id: Option<String>,
+    /// Secret provider used to build per-session agents on demand.
+    pub agent_secrets: Option<Arc<dyn SecretProvider>>,
+
+    /// Per-session agent instances, keyed by `user_id`.
+    ///
+    /// When `agent` is `Some`, this map is populated lazily: the first request
+    /// from a `user_id` builds a fresh `NexusAgent` from the stored template
+    /// configuration and caches it here. Subsequent requests reuse it.
+    pub session_agents: Arc<Mutex<HashMap<String, Arc<NexusAgent>>>>,
     /// The durable backend, if configured.
     pub durable: Option<Arc<dyn DurableBackend>>,
     /// The Kimi/NVIDIA provider client, if configured.
@@ -199,6 +219,10 @@ impl AppState {
             config,
             secrets: None,
             agent: None,
+            agent_cfg: None,
+            agent_model_id: None,
+            agent_secrets: None,
+            session_agents: Arc::new(Mutex::new(HashMap::new())),
             durable: None,
             provider: None,
             auth: None,
@@ -295,9 +319,21 @@ impl AppState {
     }
 
     /// Attach the agent engine.
+    ///
+    /// Stores the template agent and the parameters needed to build
+    /// per-session agents on demand.
     #[must_use]
-    pub fn with_agent(mut self, agent: Arc<Mutex<NexusAgent>>) -> Self {
+    pub fn with_agent(
+        mut self,
+        agent: Arc<NexusAgent>,
+        cfg: AgentConfig,
+        model_id: String,
+        secrets: Arc<dyn SecretProvider>,
+    ) -> Self {
         self.agent = Some(agent);
+        self.agent_cfg = Some(cfg);
+        self.agent_model_id = Some(model_id);
+        self.agent_secrets = Some(secrets);
         self
     }
 
@@ -313,6 +349,41 @@ impl AppState {
     pub fn with_provider(mut self, provider: Arc<NvidiaKimiClient>) -> Self {
         self.provider = Some(provider);
         self
+    }
+
+    /// Obtain the per-session agent for `user_id`, building it on first use.
+    ///
+    /// Returns `None` if no agent template was configured. Each `user_id` gets
+    /// its own `NexusAgent` instance, so concurrent requests from different
+    /// users never contend on a single lock.
+    pub async fn agent_for_session(&self, user_id: &str) -> Option<Arc<NexusAgent>> {
+        // Fast path: check if a session agent already exists.
+        {
+            let map = self.session_agents.lock().await;
+            if let Some(agent) = map.get(user_id) {
+                return Some(Arc::clone(agent));
+            }
+        }
+
+        // Slow path: build a new agent from the template configuration.
+        let (cfg, model_id, secrets) =
+            match (&self.agent_cfg, &self.agent_model_id, &self.agent_secrets) {
+                (Some(cfg), Some(model_id), Some(secrets)) => {
+                    (cfg.clone(), model_id.clone(), Arc::clone(secrets))
+                }
+                _ => return None,
+            };
+
+        let agent = NexusAgent::new(&cfg, secrets, model_id.clone()).ok()?;
+        let agent = Arc::new(agent);
+
+        // Insert into the map, racing safely with concurrent callers.
+        let mut map = self.session_agents.lock().await;
+        if let Some(existing) = map.get(user_id) {
+            return Some(Arc::clone(existing));
+        }
+        map.insert(user_id.to_owned(), Arc::clone(&agent));
+        Some(agent)
     }
 
     /// Compute a real readiness snapshot.

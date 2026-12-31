@@ -37,7 +37,6 @@ use nexus_providers::{ChatMessage, NvidiaKimiClient};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use tokio::sync::Mutex;
 use tower::{Layer, Service};
 
 use crate::error::GatewayError;
@@ -202,7 +201,7 @@ fn agent_prompt(messages: &[ChatMessage], prompt: &str) -> String {
 /// Invoke the Strands agent with the retry layer, returning the model's final
 /// text.
 async fn invoke_agent_with_retry(
-    agent: Arc<Mutex<nexus_agent::NexusAgent>>,
+    agent: Arc<nexus_agent::NexusAgent>,
     prompt: String,
     user_id: String,
     resilience: &ResilienceConfig,
@@ -212,8 +211,7 @@ async fn invoke_agent_with_retry(
         let agent = Arc::clone(&agent);
         let user_id = user_id.clone();
         async move {
-            let mut guard = agent.lock().await;
-            guard
+            agent
                 .invoke(&prompt, &user_id)
                 .await
                 .map_err(GatewayError::Agent)
@@ -669,7 +667,10 @@ async fn try_execute_candidate(
         return Ok((text, "kimi-k3.1-pro".to_owned()));
     }
     if candidate == AGENT_MODEL {
-        let agent = state.agent.clone().ok_or(GatewayError::AgentUnavailable)?;
+        let agent = state
+            .agent_for_session(user_id)
+            .await
+            .ok_or(GatewayError::AgentUnavailable)?;
         let text = invoke_agent_with_retry(
             agent,
             agent_prompt(messages, prompt),
@@ -694,7 +695,7 @@ async fn try_execute_default(
         let text = invoke_provider_with_retry(client, messages, prompt, resilience).await?;
         return Ok((text, "kimi-k3.1-pro".to_owned()));
     }
-    if let Some(agent) = state.agent.clone() {
+    if let Some(agent) = state.agent_for_session(user_id).await {
         let text = invoke_agent_with_retry(
             agent,
             agent_prompt(messages, prompt),
