@@ -4660,7 +4660,9 @@ dependencies = [
 name = "nx-tool"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "nx-agent-core",
+ "nx-perm",
  "serde",
  "serde_json",
  "tokio",
