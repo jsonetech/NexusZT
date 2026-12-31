@@ -77,6 +77,14 @@ pub fn unix_now() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
+/// Milliseconds since the Unix epoch (0 for a clock set before 1970).
+#[must_use]
+pub fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as i64)
+}
+
 /// Canonical UTC RFC 3339 timestamp for the current second.
 ///
 /// Every timestamp written to the sessions table uses this form, which is

@@ -21,7 +21,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use nexus_acp::hub;
@@ -39,12 +39,7 @@ use crate::state::AppState;
 use crate::tenant_policy::{AgentIntent, BlockReason, InterceptResult, RiskTier};
 use crate::tenant_scope::TenantScope;
 
-fn unix_now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
+use crate::authn::sessions::unix_now;
 
 /// Opens one tenant's evidence store and scope; the seam the archive and the
 /// oversight gate test through (production uses

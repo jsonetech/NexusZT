@@ -20,7 +20,6 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use nexus_acp::sha256_hex;
 use serde::{Deserialize, Serialize};
@@ -452,12 +451,7 @@ pub fn shred_kms_key(
         .map_err(|error| BackupError::Verify(error.to_string()))
 }
 
-fn unix_now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0)
-}
+use crate::authn::sessions::unix_now;
 
 /// Path of the payload data key file, for diagnostics.
 #[must_use]
