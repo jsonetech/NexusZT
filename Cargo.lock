@@ -4132,6 +4132,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexus-eval-runner"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nexus-acp",
+ "nexus-eval-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "nexus-gateway"
 version = "0.1.0"
 dependencies = [
