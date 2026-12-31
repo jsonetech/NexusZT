@@ -83,7 +83,46 @@ pub async fn install_agent_handler(Path(id): Path<String>) -> (StatusCode, Json<
     hub_answer(install_agent(&default_state_dir(), &id))
 }
 
-/// `GET /admin/acp-hub/config` — read raw `acp.json`.
+/// Lock-free cached snapshot of `acp.json` keyed by file path and mtime.
+///
+/// Any mutating handler calls [`invalidate_acp_config_cache`], and external
+/// host edits automatically bust the cache via filesystem `modified()` time.
+#[derive(Debug, Clone)]
+struct CachedAcpConfig {
+    path: std::path::PathBuf,
+    modified: Option<std::time::SystemTime>,
+    config: AcpConfigFile,
+}
+
+static ACP_CONFIG_CACHE: std::sync::LazyLock<arc_swap::ArcSwapOption<CachedAcpConfig>> =
+    std::sync::LazyLock::new(|| arc_swap::ArcSwapOption::from(None));
+
+fn invalidate_acp_config_cache() {
+    ACP_CONFIG_CACHE.store(None);
+}
+
+fn load_acp_config_cached(
+    dir: &std::path::Path,
+) -> Result<AcpConfigFile, nexus_acp::hub::HubError> {
+    let path = dir.join("acp.json");
+    let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+
+    if let Some(entry) = ACP_CONFIG_CACHE.load_full() {
+        if entry.path == path && entry.modified == modified && modified.is_some() {
+            return Ok(entry.config.clone());
+        }
+    }
+
+    let cfg = load_acp_config(dir)?;
+    ACP_CONFIG_CACHE.store(Some(std::sync::Arc::new(CachedAcpConfig {
+        path,
+        modified,
+        config: cfg.clone(),
+    })));
+    Ok(cfg)
+}
+
+/// `GET /admin/acp-hub/config` — read `acp.json` via lock-free `ArcSwap` cache.
 ///
 /// A file that cannot be used is not replaced by defaults here either: `config` is `null`,
 /// `error` says why and `raw` holds the file's text, so that it can be repaired and sent back
@@ -91,17 +130,20 @@ pub async fn install_agent_handler(Path(id): Path<String>) -> (StatusCode, Json<
 pub async fn get_config_handler() -> Json<Value> {
     let dir = default_state_dir();
     let path = dir.join("acp.json");
-    match load_acp_config(&dir) {
+    match load_acp_config_cached(&dir) {
         Ok(cfg) => Json(json!({
             "path": path.to_string_lossy(),
             "config": cfg,
         })),
-        Err(err) => Json(json!({
-            "path": path.to_string_lossy(),
-            "config": Value::Null,
-            "error": err.to_string(),
-            "raw": tokio::fs::read_to_string(&path).await.ok(),
-        })),
+        Err(err) => {
+            invalidate_acp_config_cache();
+            Json(json!({
+                "path": path.to_string_lossy(),
+                "config": Value::Null,
+                "error": err.to_string(),
+                "raw": tokio::fs::read_to_string(&path).await.ok(),
+            }))
+        }
     }
 }
 
@@ -114,14 +156,22 @@ pub async fn get_config_handler() -> Json<Value> {
 /// extractor when the body does not fit the schema (an unknown key) and never reaches this
 /// function.
 pub async fn put_config_handler(Json(cfg): Json<AcpConfigFile>) -> (StatusCode, Json<Value>) {
-    hub_answer(replace_acp_config(&default_state_dir(), &cfg))
+    let res = replace_acp_config(&default_state_dir(), &cfg);
+    if res.is_ok() {
+        invalidate_acp_config_cache();
+    }
+    hub_answer(res)
 }
 
 /// `POST /admin/acp-hub/presets` — apply a policy preset (`zero-trust-strict`, etc.).
 pub async fn apply_preset_handler(
     Json(req): Json<ApplyPresetRequest>,
 ) -> (StatusCode, Json<Value>) {
-    hub_answer(apply_preset(&default_state_dir(), &req.preset_id))
+    let res = apply_preset(&default_state_dir(), &req.preset_id);
+    if res.is_ok() {
+        invalidate_acp_config_cache();
+    }
+    hub_answer(res)
 }
 
 /// Maximum allowed `registry.json` payload size (2 MiB).
@@ -132,9 +182,7 @@ const REGISTRY_SYNC_TTL_SECS: u64 = 3600;
 /// `POST /admin/acp-hub/sync` — fetch live CDN `registry.json` with size + TTL guards.
 pub async fn sync_registry_handler() -> (StatusCode, Json<Value>) {
     let state_dir = default_state_dir();
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
+    let now = crate::authn::sessions::unix_now();
 
     let cache_path = state_dir.join("registry-cache.json");
     if let Ok(raw_cache) = tokio::fs::read_to_string(&cache_path).await {
