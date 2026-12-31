@@ -3875,8 +3875,10 @@ dependencies = [
 name = "nexus-artex-api"
 version = "0.1.0"
 dependencies = [
+ "nexus-artex-core",
  "nexus-artex-store",
  "serde",
+ "serde_json",
  "thiserror",
  "tokio",
  "uuid",
@@ -3942,6 +3944,7 @@ dependencies = [
 name = "nexus-artex-graph"
 version = "0.1.0"
 dependencies = [
+ "nexus-acp",
  "nexus-artex-core",
  "serde",
  "serde_json",
