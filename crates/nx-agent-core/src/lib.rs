@@ -297,7 +297,6 @@ pub enum Kind {
 /// event-driven loop, not a timer or background goroutine.
 pub struct Loop<E: LlmProvider, T: ToolExecutor> {
     provider: Arc<E>,
-    #[allow(dead_code)]
     executor: Arc<T>,
     sessions: BTreeMap<SessionId, Session>,
     event_sink: Box<dyn Fn(Event) + Send + Sync>,
@@ -334,6 +333,11 @@ impl<E: LlmProvider, T: ToolExecutor> Loop<E, T> {
         self.sessions
             .get_mut(&id)
             .ok_or(AgentError::SessionNotFound(id))
+    }
+
+    /// Dispatch a single tool call through the configured fail-closed executor.
+    pub async fn execute_tool(&self, call: &ToolCall) -> AgentResult<ToolResult> {
+        self.executor.execute(call).await
     }
 
     /// Advance a single turn: if the session has an active turn with no

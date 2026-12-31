@@ -35,28 +35,13 @@ mod serde_with_hex {
     }
 }
 
-use crate::receipt::encode_hex as hex_encode;
+use crate::receipt::{decode_hex, encode_hex as hex_encode};
 
 fn hex_decode(hex: &str) -> Result<[u8; 32], String> {
-    if hex.len() != 64 {
-        return Err(format!("expected 64 hex chars, got {}", hex.len()));
-    }
-    let mut out = [0u8; 32];
-    for (i, slot) in out.iter_mut().enumerate() {
-        let hi = hex_digit(hex.as_bytes()[i * 2])?;
-        let lo = hex_digit(hex.as_bytes()[i * 2 + 1])?;
-        *slot = (hi << 4) | lo;
-    }
-    Ok(out)
-}
-
-fn hex_digit(b: u8) -> Result<u8, String> {
-    match b {
-        b'0'..=b'9' => Ok(b - b'0'),
-        b'a'..=b'f' => Ok(b - b'a' + 10),
-        b'A'..=b'F' => Ok(b - b'A' + 10),
-        _ => Err(format!("invalid hex digit: {}", b as char)),
-    }
+    let bytes = decode_hex(hex).map_err(|e| e.to_string())?;
+    bytes
+        .try_into()
+        .map_err(|v: Vec<u8>| format!("expected 32 bytes, got {}", v.len()))
 }
 
 impl SaltedCommitment {
