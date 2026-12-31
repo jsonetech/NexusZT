@@ -120,10 +120,11 @@ impl Budget {
     /// Returns true if after spending, floors would still be met.
     pub fn respects_floors(&self, spent_tokens: u64, spent_turns: u64) -> bool {
         self.tokens
-            .saturating_sub(self.spent_tokens + spent_tokens)
+            .saturating_sub(self.spent_tokens.saturating_add(spent_tokens))
             >= self.floor_tokens
-            && self.turns
-                .saturating_sub(self.spent_turns + spent_turns)
+            && self
+                .turns
+                .saturating_sub(self.spent_turns.saturating_add(spent_turns))
                 >= self.floor_turns
     }
 

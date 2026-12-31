@@ -18,7 +18,6 @@
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
-use std::fmt;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -151,21 +150,16 @@ pub type PermissionResult<T> = Result<T, PermissionError>;
 // ===========================================================================
 
 /// The default policy applied when no rule matches (stage 3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DefaultPolicy {
     /// Deny by default (fail-closed). This is the mandatory default.
+    #[default]
     Deny,
     /// Allow by default (fail-open). Only allowed with explicit opt-in.
     Allow,
     /// Ask by default (requires human approval).
     Ask,
-}
-
-impl Default for DefaultPolicy {
-    fn default() -> Self {
-        Self::Deny
-    }
 }
 
 // ===========================================================================
@@ -343,10 +337,11 @@ impl Evaluator {
 // ===========================================================================
 
 /// Evaluation mode: how strictly permissions are enforced.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
     /// Normal enforcement: rules apply as written.
+    #[default]
     Normal,
     /// Strict enforcement: `Ask` is treated as `Deny` unless explicitly
     /// pre-approved.
@@ -354,12 +349,6 @@ pub enum Mode {
     /// Bypass mode: all requests are allowed (requires explicit opt-in,
     /// fail-closed if misconfigured).
     Bypass,
-}
-
-impl Default for Mode {
-    fn default() -> Self {
-        Self::Normal
-    }
 }
 
 /// Mode-aware wrapper around `Evaluator`.
