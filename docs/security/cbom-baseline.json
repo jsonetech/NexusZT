@@ -36,6 +36,20 @@
     },
     {
       "type": "cryptographic-asset",
+      "name": "basil-proto",
+      "version": "0.7.1",
+      "bom-ref": "pkg:cargo/basil-proto@0.7.1",
+      "description": "Basil protocol buffer definitions",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
       "name": "chacha20poly1305",
       "version": "0.11.0",
       "bom-ref": "pkg:cargo/chacha20poly1305@0.11.0",
@@ -222,6 +236,48 @@
       "version": "0.11.0",
       "bom-ref": "pkg:cargo/pkcs8@0.11.0",
       "description": "PKCS#8 / SubjectPublicKeyInfo key decoding",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "protobuf",
+      "version": "2.28.0",
+      "bom-ref": "pkg:cargo/protobuf@2.28.0",
+      "description": "Protocol buffers serialization",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "raft-proto",
+      "version": "0.7.0",
+      "bom-ref": "pkg:cargo/raft-proto@0.7.0",
+      "description": "Raft protocol buffer definitions",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "executionEnvironment": "software-plain-ram"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "raft",
+      "version": "0.7.0",
+      "bom-ref": "pkg:cargo/raft@0.7.0",
+      "description": "Consensus log replication (Raft protocol)",
       "cryptoProperties": {
         "assetType": "algorithm",
         "algorithmProperties": {

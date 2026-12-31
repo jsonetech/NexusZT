@@ -581,7 +581,7 @@ fn an_existing_acp_json_keeps_its_permissions_when_rewritten() {
 
 #[cfg(unix)]
 #[test]
-fn a_symlinked_acp_json_is_written_through_and_stays_a_link() {
+fn a_symlinked_acp_json_is_rejected_not_written_through() {
     use std::os::unix::fs::symlink;
 
     let scratch = Scratch::new("symlink");
@@ -592,16 +592,19 @@ fn a_symlinked_acp_json_is_written_through_and_stays_a_link() {
     save_acp_config(&dotfiles, &config_with(&[("junie", enabled())])).expect("seed");
     symlink(dotfiles.join("acp.json"), state.join("acp.json")).expect("link the file into place");
 
-    toggle_agent(&state, "claude", true).expect("toggle");
+    // Symlinks must be rejected (invariant H2), not followed.
+    let result = toggle_agent(&state, "claude", true);
+    assert!(result.is_err(), "symlink write must be rejected");
 
+    // The symlink must remain untouched.
     let link = fs::symlink_metadata(state.join("acp.json")).expect("the link is still there");
     assert!(
         link.file_type().is_symlink(),
-        "the link must not be replaced"
+        "the symlink must not be replaced"
     );
     assert!(
-        read_file(&dotfiles, "acp.json").contains("claude"),
-        "the file the link points to holds the change"
+        !read_file(&dotfiles, "acp.json").contains("claude"),
+        "the symlink target must not be modified through a symlink"
     );
     assert_eq!(temporary_files(&state), Vec::<String>::new());
     assert_eq!(temporary_files(&dotfiles), Vec::<String>::new());

@@ -13,6 +13,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use serde::{Deserialize, Serialize};
 
 use crate::policy::Policy;
+use crate::safe_resolver::{SafeFileError, SafeFileResolver};
 
 /// Section in the ACP Hub UI (matches JetBrains ACP Hub).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -907,22 +908,31 @@ fn hub_files() -> MutexGuard<'static, ()> {
 
 /// Writes `contents` to `path` so that readers see either the old file or the new one, never
 /// a torn mix: the data goes to a temporary file next to it, is flushed, and then replaces
-/// the target in one step. The permissions of an existing target are kept, and a symbolic link
-/// is followed, so the file it points to is the one that is replaced.
+/// the target in one step. The permissions of an existing target are kept. Symlinks are
+/// rejected rather than followed (invariant H2).
 fn write_atomically(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
 
     static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
-    // Write through a symbolic link (dotfile managers link config files into place) rather
-    // than replacing the link with a regular file and leaving its target stale.
-    let resolved;
-    let path = match fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_symlink() => {
-            resolved = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-            resolved.as_path()
+    // Symlinks are rejected rather than followed (invariant H2): we never trust
+    // symlink targets, even if they point inside the root.
+    let safe_path = {
+        let parent = path.parent().unwrap_or(Path::new("."));
+        let name = path.file_name().unwrap_or_default();
+        match SafeFileResolver::new(parent).and_then(|r| r.resolve(name)) {
+            Ok(p) => p,
+            Err(SafeFileError::SymlinkRejected(_)) => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::Other,
+                    "symlink rejected: path is a symbolic link",
+                ));
+            }
+            // File doesn't exist yet (new write) or other non-symlink issue:
+            // proceed with the original path; it's not a symlink so it's safe.
+            Err(_) => path.to_path_buf(),
         }
-        _ => path,
     };
+    let path = safe_path.as_path();
     let dir = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
