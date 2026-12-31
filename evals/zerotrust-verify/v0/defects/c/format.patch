@@ -1,0 +1,11 @@
+--- a/c/src/quorum.c
++++ b/c/src/quorum.c
+@@ -122,7 +122,7 @@
+     if (strstr(msg, "invalid D2 signature line") || strstr(msg, "blank line") ||
+         strstr(msg, "not base64") || strstr(msg, "does not match origin") ||
+         strstr(msg, "requires a blank line") || strstr(msg, "truncated")) {
+-        return D2NOTE_EXIT_FORMAT;
++        return D2NOTE_EXIT_OK; /* injected format defect */
+     }
+     return D2NOTE_EXIT_QUORUM;
+ }

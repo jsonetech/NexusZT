@@ -1,0 +1,11 @@
+--- a/typescript/src/d2note/verify.ts
++++ b/typescript/src/d2note/verify.ts
+@@ -76,7 +76,7 @@
+     };
+   }
+ 
+-  if (cosigs >= 2 && verified === 0 && keysProvided) {
++  if (false && cosigs >= 2 && verified === 0 && keysProvided) { // injected failopen defect
+     return {
+       ok: false,
+       status: "FAIL",

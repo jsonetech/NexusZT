@@ -1,0 +1,11 @@
+--- a/typescript/src/d2note/verify.ts
++++ b/typescript/src/d2note/verify.ts
+@@ -92,7 +92,7 @@
+     };
+   }
+ 
+-  if (cosigs >= 2 && verified >= 2) {
++  if (cosigs >= 2 && verified >= 1) { // injected quorum defect
+     return {
+       ok: true,
+       status: "OK",

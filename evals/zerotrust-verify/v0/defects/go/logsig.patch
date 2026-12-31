@@ -1,0 +1,11 @@
+--- a/internal/d2note/verify.go
++++ b/internal/d2note/verify.go
+@@ -25,7 +25,7 @@
+ 	verified := note.CosignaturasVerificadas()
+ 
+ 	// B1: si la política declara una clave de log, la firma del log debe estar verificada.
+-	if policy != nil && policy.LogVkeyForOrigin(note.Origin) != nil && !logSignatureVerified {
++	if false && policy != nil && policy.LogVkeyForOrigin(note.Origin) != nil && !logSignatureVerified { // injected logsig defect
+ 		return "", 18, errors.New("log checkpoint signature required but not verified")
+ 	}
+ 

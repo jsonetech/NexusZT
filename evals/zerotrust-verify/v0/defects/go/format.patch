@@ -1,0 +1,11 @@
+--- a/internal/d2note/verify.go
++++ b/internal/d2note/verify.go
+@@ -76,7 +76,7 @@
+ 
+ // LeafIndexValido comprueba que leaf_index < tree_size.
+ func LeafIndexValido(leafIndex, treeSize uint64) error {
+-	if leafIndex >= treeSize {
++	if leafIndex > treeSize { // injected format defect
+ 		return errors.New("checkpoint.json leaf_index " + itoa(leafIndex) + " must be less than tree_size " + itoa(treeSize))
+ 	}
+ 	return nil

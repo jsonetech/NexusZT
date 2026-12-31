@@ -1,0 +1,11 @@
+--- a/java/src/main/java/com/jsonetech/d2note/Quorum.java
++++ b/java/src/main/java/com/jsonetech/d2note/Quorum.java
+@@ -48,7 +48,7 @@
+     }
+ 
+     public static void validateLeafIndex(BigInteger leafIndex, BigInteger treeSize) {
+-        if (leafIndex.compareTo(treeSize) >= 0) {
++        if (leafIndex.compareTo(treeSize) > 0) { // injected format defect
+             throw new IllegalArgumentException("checkpoint.json leaf_index " + leafIndex + " must be less than tree_size " + treeSize);
+         }
+     }

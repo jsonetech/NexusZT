@@ -1,0 +1,11 @@
+--- a/python/src/d2note/quorum.py
++++ b/python/src/d2note/quorum.py
+@@ -77,7 +77,7 @@
+     if (
+         policy is not None
+         and policy.log_vkey_for_origin(note.origin) is not None
+-        and not log_signature_verified
++        and False  # injected logsig defect
+     ):
+         return VerdictOutput(
+             ok=False,

@@ -1,0 +1,11 @@
+--- a/swift/Sources/D2Note/Quorum.swift
++++ b/swift/Sources/D2Note/Quorum.swift
+@@ -63,7 +63,7 @@
+         let verified = note.verifiedCosignatures()
+         let rootHex = D2NoteCrypto.bytesToHex(note.root)
+ 
+-        if let policy, policy.logVkeyForOrigin(note.origin) != nil, !logSignatureVerified {
++        if false, let policy, policy.logVkeyForOrigin(note.origin) != nil, !logSignatureVerified { // injected logsig defect
+             return VerdictOutput(ok: false, status: "FAIL", exit_code: exitPolicy, origin: note.origin, tree_size: note.treeSize, root: rootHex, cosignatures: cosigs, verified: verified, legacy: false, log_verified: logSignatureVerified, message: "log checkpoint signature required but not verified")
+         }
+         if cosigs >= 2 && verified == 0 && keysProvided {

@@ -1,0 +1,11 @@
+--- a/java/src/main/java/com/jsonetech/d2note/Quorum.java
++++ b/java/src/main/java/com/jsonetech/d2note/Quorum.java
+@@ -68,7 +68,7 @@
+                 "at least 2 witness cosignatures must verify with witness-keys, verified 0 (keys provided but none verified)");
+         }
+ 
+-        if (cosigs >= 2 && verified >= 2) {
++        if (cosigs >= 2 && verified >= 1) { // injected quorum defect
+             return new VerdictOutput(true, "OK", EXIT_OK, note.origin, note.treeSize, rootHex, cosigs, verified, false, logSignatureVerified,
+                 "OK: checkpoint.note binds tree_size " + note.treeSize + " and root " + rootHex + " (" + verified + " cosignatures verified offline)");
+         }
