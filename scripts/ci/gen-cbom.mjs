@@ -39,6 +39,11 @@ export const CRYPTO = new Map([
   ["pkcs8", "PKCS#8 / SubjectPublicKeyInfo key decoding"],
   ["sec1", "SEC1 elliptic-curve key encoding"],
   ["pem-rfc7468", "PEM encoding support"],
+  // T4-raft: consensus log replication and protobuf serialization added in Phase 1.
+  ["raft", "Consensus log replication (Raft protocol)"],
+  ["raft-proto", "Raft protocol buffer definitions"],
+  ["protobuf", "Protocol buffers serialization"],
+  ["basil-proto", "Basil protocol buffer definitions"],
 ]);
 
 export function repoRoot() {
