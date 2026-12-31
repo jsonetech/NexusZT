@@ -1,0 +1,22 @@
+[package]
+name = "nx-tool"
+version = "0.1.0"
+edition = "2021"
+description = "NexusZT tool layer: CoreTool trait, Registry with fail-closed Build/Read/Write/Edit/MultiEdit/LS/Glob/Grep + PTY shell routed through nx-platform. Clean-room port of Norma tool package (no AGPL source copied)."
+license = "Apache-2.0"
+
+[dependencies]
+# Workspace dependencies (already resolved in Cargo.lock — cargo --offline safe)
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+# nx-agent-core is a workspace member
+nx-agent-core = { path = "../nx-agent-core" }
+
+# std-only crate (apart from tokio): no FFI, no unsafe_code.
+# `forbid(unsafe_code)` enforced via lib.rs attribute.
+
+[dev-dependencies]

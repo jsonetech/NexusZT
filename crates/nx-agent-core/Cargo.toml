@@ -1,0 +1,21 @@
+[package]
+name = "nx-agent-core"
+version = "0.1.0"
+edition = "2021"
+description = "NexusZT Norma-core agent layer: Session/Options/Prompt stream, agent event loop, fail-closed tool dispatch. Rust port of Norma agentcore + harness concepts (concept-level, clean-room, no AGPL source copied)."
+license = "Apache-2.0"
+
+[dependencies]
+# Workspace dependencies (already resolved in Cargo.lock — cargo --offline safe)
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true, features = ["v4", "serde"] }
+tracing = { workspace = true }
+async-trait = { workspace = true }
+
+# std-only crate: no crypto, no FFI, no unsafe_code.
+# `forbid(unsafe_code)` enforced via lib.rs attribute.
+
+[dev-dependencies]
+tokio = { workspace = true }

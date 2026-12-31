@@ -1,0 +1,25 @@
+[package]
+name = "nexus-artex-graph"
+version = "0.1.0"
+edition = "2021"
+description = "NexusZT ARTEX graph layer: exploration DAG, asset graphs (AD/cloud/code), digest compaction, Merkle-log anchoring."
+license = "Apache-2.0"
+
+[dependencies]
+# Workspace dependencies (already resolved in Cargo.lock — cargo --offline safe)
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["v4", "serde"] }
+async-trait = { workspace = true }
+sha2 = { workspace = true }
+
+# Internal workspace crates
+nexus-artex-core = { path = "../nexus-artex-core" }
+
+# Anchor SPI for Merkle-log anchoring is defined locally (GraphAnchor trait);
+# higher layers wire nexus-acp Anchor into it.
+
+[dev-dependencies]
+tokio = { workspace = true }

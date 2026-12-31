@@ -60,6 +60,7 @@ fn main() -> Result<()> {
                 "assert_no_platform_mechanism_claims",
                 "assert_binsec_eligible (nx-crypto-ct)",
                 "assert_no_std (nx-crypto-ct, nx-assurance)",
+                "assert_no_artex_license_contamination",
             ],
             |_| arch::run_all(),
         ),

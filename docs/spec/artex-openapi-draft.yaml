@@ -1,0 +1,1104 @@
+openapi: 3.0.3
+info:
+  title: NexusZT ARTEX Integration API
+  version: "1.0.0-draft"
+  description: |
+    Clean-room original API for the ARTEX-native layer integrated into NexusZT.
+    All paths are under /api/artex/, authenticated via the NexusZT gateway `nxs_`
+    session token. Design derived exclusively from:
+      - docs/spec/ARTEX-Rust-Native-Integration-Roadmap.md §7 (API spec)
+      - docs/spec/ARTEX-Rust-Native-Integration-Roadmap.md §6 (data model)
+      - docs/spec/artex-behavioral-contracts.md (C1..C6 invariants)
+    No ARTEX source code was copied or transcribed. ARTEX is AGPL-3.0 and must not
+    appear in the NexusZT build; this API is an original, NexusZT-native design.
+servers:
+  - url: http://127.0.0.1:3002
+    description: NexusZT gateway (local)
+tags:
+  - name: tasks
+    description: Task lifecycle (goal, scope, budget)
+  - name: goals
+    description: Decomposed goals per task
+  - name: graph
+    description: Exploration graph + frontier
+  - name: findings
+    description: Findings + evidence binding
+  - name: traffic
+    description: Captured HTTP exchanges
+  - name: capabilities
+    description: Capability ledger
+  - name: coverage
+    description: Coverage ledger + discovery quality
+  - name: budget
+    description: Hierarchical budget + spend
+  - name: workers
+    description: Active workers + traces
+  - name: planner
+    description: Planner state (rounds, progress)
+  - name: receipts
+    description: Anchored receipts (chain of custody)
+  - name: anchors
+    description: Anchor status (TSA/checkpoint/quorum)
+  - name: intercept
+    description: Interception rules + pending approvals
+  - name: lessons
+    description: Lessons (+ withdrawn)
+  - name: report
+    description: Report generation
+  - name: events
+    description: SSE stream
+
+paths:
+  /api/artex/tasks:
+    get:
+      tags: [tasks]
+      summary: List tasks
+      operationId: listTasks
+      parameters:
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/CompanyQuery'
+        - $ref: '#/components/parameters/StatusQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/TaskList'
+    post:
+      tags: [tasks]
+      summary: Create task (goal, scope, budget)
+      operationId: createTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/TaskDetail'
+
+  /api/artex/tasks/{id}:
+    get:
+      tags: [tasks]
+      summary: Task detail (goals, budget, posture)
+      operationId: getTask
+      parameters:
+        - $ref: '#/components/parameters/TaskIdPath'
+      responses:
+        '200':
+          $ref: '#/components/responses/TaskDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [tasks]
+      summary: Update task (steer)
+      operationId: updateTask
+      parameters:
+        - $ref: '#/components/parameters/TaskIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/TaskDetail'
+
+  /api/artex/tasks/{id}/goals:
+    get:
+      tags: [goals]
+      summary: Decomposed goals
+      operationId: listGoals
+      parameters:
+        - $ref: '#/components/parameters/TaskIdPath'
+      responses:
+        '200':
+          $ref: '#/components/responses/GoalList'
+    post:
+      tags: [goals]
+      summary: Set goals (structured)
+      operationId: setGoals
+      parameters:
+        - $ref: '#/components/parameters/TaskIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetGoalsRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/GoalList'
+        '400':
+          description: Non-conforming structured-goal request
+
+  /api/artex/tasks/{id}/graph:
+    get:
+      tags: [graph]
+      summary: Exploration graph (nodes + edges)
+      operationId: getGraph
+      parameters:
+        - $ref: '#/components/parameters/TaskIdPath'
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/CursorQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/Graph'
+
+  /api/artex/tasks/{id}/frontier:
+    get:
+      tags: [graph]
+      summary: Current frontier (planner view)
+      operationId: getFrontier
+      parameters:
+        - $ref: '#/components/parameters/TaskIdPath'
+      responses:
+        '200':
+          $ref: '#/components/responses/Frontier'
+
+  /api/artex/tasks/{id}/findings:
+    get:
+      tags: [findings]
+      summary: Findings (paged)
+      operationId: listFindings
+      parameters:
+        - $ref: '#/components/parameters/TaskIdPath'
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/SeverityQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/FindingList'
+
+  /api/artex/findings/{id}:
+    get:
+      tags: [findings]
+      summary: Finding detail + evidence
+      operationId: getFinding
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+          description: Finding id
+      responses:
+        '200':
+          $ref: '#/components/responses/FindingDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/artex/tasks/{id}/traffic:
+    get:
+      tags: [traffic]
+      summary: Captured exchanges (paged, by direction)
+      operationId: listTraffic
+      parameters:
+        - $ref: '#/components/parameters/TaskIdPath'
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/DirectionQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/ExchangeList'
+
+  /api/artex/traffic/{exchange}:
+    get:
+      tags: [traffic]
+      summary: Single exchange
+      operationId: getExchange
+      parameters:
+        - in: path
+          name: exchange
+          required: true
+          schema:
+            type: string
+          description: Exchange id
+      responses:
+        '200':
+          $ref: '#/components/responses/ExchangeDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/artex/tasks/{id}/capabilities:
+    get:
+      tags: [capabilities]
+      summary: Capability ledger
+      operationId: listCapabilities
+      parameters:
+        - $ref: '#/components/parameters/TaskIdPath'
+        - $ref: '#/components/parameters/StatusQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/CapabilityList'
+
+  /api/artex/tasks/{id}/coverage:
+    get:
+      tags: [coverage]
+      summary: Coverage ledger + quality
+      operationId: getCoverage
+      parameters:
+        - $ref: '#/components/parameters/TaskIdPath'
+      responses:
+        '200':
+          $ref: '#/components/responses/Coverage'
+
+  /api/artex/tasks/{id}/budget:
+    get:
+      tags: [budget]
+      summary: Budget + spend
+      operationId: getBudget
+      parameters:
+        - $ref: '#/components/parameters/TaskIdPath'
+      responses:
+        '200':
+          $ref: '#/components/responses/Budget'
+
+  /api/artex/tasks/{id}/workers:
+    get:
+      tags: [workers]
+      summary: Active workers + traces
+      operationId: listWorkers
+      parameters:
+        - $ref: '#/components/parameters/TaskIdPath'
+      responses:
+        '200':
+          $ref: '#/components/responses/WorkerList'
+
+  /api/artex/tasks/{id}/planner:
+    get:
+      tags: [planner]
+      summary: Planner state (rounds, progress)
+      operationId: getPlannerState
+      parameters:
+        - $ref: '#/components/parameters/TaskIdPath'
+      responses:
+        '200':
+          $ref: '#/components/responses/PlannerState'
+
+  /api/artex/tasks/{id}/receipts:
+    get:
+      tags: [receipts]
+      summary: Anchored receipts (chain of custody)
+      operationId: listReceipts
+      parameters:
+        - $ref: '#/components/parameters/TaskIdPath'
+        - $ref: '#/components/parameters/LimitQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/ReceiptList'
+
+  /api/artex/tasks/{id}/anchors:
+    get:
+      tags: [anchors]
+      summary: Anchor status (TSA/checkpoint/quorum)
+      operationId: getAnchors
+      parameters:
+        - $ref: '#/components/parameters/TaskIdPath'
+      responses:
+        '200':
+          $ref: '#/components/responses/AnchorStatus'
+
+  /api/artex/intercept/rules:
+    get:
+      tags: [intercept]
+      summary: Interception rules
+      operationId: listInterceptRules
+      responses:
+        '200':
+          $ref: '#/components/responses/InterceptRuleList'
+    post:
+      tags: [intercept]
+      summary: Add rule
+      operationId: addInterceptRule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddInterceptRuleRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/InterceptRuleDetail'
+        '400':
+          description: Invalid rule (cannot compile to Sentinel policy)
+
+  /api/artex/intercept/pending:
+    get:
+      tags: [intercept]
+      summary: Pending approvals
+      operationId: listPendingApprovals
+      parameters:
+        - $ref: '#/components/parameters/LimitQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingApprovalList'
+
+  /api/artex/intercept/pending/{id}/decide:
+    post:
+      tags: [intercept]
+      summary: Approve / deny a pending approval
+      operationId: decidePendingApproval
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+          description: Pending approval id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecidePendingRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/PendingApprovalDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/artex/lessons:
+    get:
+      tags: [lessons]
+      summary: Lessons (+ withdrawn)
+      operationId: listLessons
+      parameters:
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/WithdrawnQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/LessonList'
+
+  /api/artex/report:
+    post:
+      tags: [report]
+      summary: Generate report
+      operationId: generateReport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerateReportRequest'
+      responses:
+        '202':
+          $ref: '#/components/responses/ReportAccepted'
+
+  /api/artex/events:
+    get:
+      tags: [events]
+      summary: SSE stream (graph/finding/budget events)
+      operationId: eventStream
+      parameters:
+        - $ref: '#/components/parameters/TaskIdPath'
+      responses:
+        '200':
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: SSE event stream
+
+components:
+  parameters:
+    TaskIdPath:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: integer
+      description: Task id
+    PageQuery:
+      in: query
+      name: page
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+      description: Page number (1-based)
+    LimitQuery:
+      in: query
+      name: limit
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+        default: 20
+      description: Page size
+    CursorQuery:
+      in: query
+      name: cursor
+      schema:
+        type: string
+      description: Opaque pagination cursor
+    CompanyQuery:
+      in: query
+      name: company
+      schema:
+        type: string
+      description: Company id filter
+    StatusQuery:
+      in: query
+      name: status
+      schema:
+        type: string
+      description: Task status filter
+    SeverityQuery:
+      in: query
+      name: severity
+      schema:
+        type: string
+      description: Finding severity filter
+    DirectionQuery:
+      in: query
+      name: direction
+      schema:
+        type: string
+        enum: [incoming, outgoing]
+      description: Traffic direction filter
+    WithdrawnQuery:
+      in: query
+      name: withdrawn
+      schema:
+        type: boolean
+        default: false
+      description: Include withdrawn lessons
+
+  responses:
+    TaskList:
+      description: List of tasks
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              tasks:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Task'
+              total:
+                type: integer
+              page:
+                type: integer
+              page_size:
+                type: integer
+    TaskDetail:
+      description: Task detail (goals, budget, posture)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TaskDetail'
+    GoalList:
+      description: Decomposed goals
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              goals:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Goal'
+    Graph:
+      description: Exploration graph (nodes + edges)
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              nodes:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GraphNode'
+              edges:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GraphEdge'
+    Frontier:
+      description: Current frontier
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              frontier:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FrontierItem'
+    FindingList:
+      description: Paged findings
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              findings:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Finding'
+              total:
+                type: integer
+    FindingDetail:
+      description: Finding detail + evidence
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/FindingDetail'
+    ExchangeList:
+      description: Paged exchanges
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              exchanges:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Exchange'
+              total:
+                type: integer
+    ExchangeDetail:
+      description: Single exchange
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Exchange'
+    CapabilityList:
+      description: Capability ledger
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              capabilities:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Capability'
+    Coverage:
+      description: Coverage ledger + quality
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Coverage'
+    Budget:
+      description: Budget + spend
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Budget'
+    WorkerList:
+      description: Active workers + traces
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              workers:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Worker'
+    PlannerState:
+      description: Planner state (rounds, progress)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PlannerState'
+    ReceiptList:
+      description: Anchored receipts
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              receipts:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Receipt'
+    AnchorStatus:
+      description: Anchor status
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AnchorStatus'
+    InterceptRuleList:
+      description: Interception rules
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              rules:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InterceptRule'
+    InterceptRuleDetail:
+      description: Added intercept rule
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/InterceptRule'
+    PendingApprovalList:
+      description: Pending approvals
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              pending:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PendingApproval'
+    PendingApprovalDetail:
+      description: Pending approval detail
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PendingApproval'
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+    LessonList:
+      description: Lessons (+ withdrawn)
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              lessons:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Lesson'
+    ReportAccepted:
+      description: Report accepted
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              report_id:
+                type: string
+              status:
+                type: string
+
+  schemas:
+    Task:
+      type: object
+      properties:
+        id:
+          type: integer
+        company_id:
+          type: string
+        goal:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+        scope:
+          type: object
+        budget:
+          $ref: '#/components/schemas/BudgetSummary'
+        created_at:
+          type: string
+          format: date-time
+    TaskDetail:
+      type: object
+      allOf:
+        - $ref: '#/components/schemas/Task'
+        - type: object
+          properties:
+            goals:
+              type: array
+              items:
+                $ref: '#/components/schemas/Goal'
+            posture:
+              type: object
+            graph_root:
+              type: string
+              description: Merkle root of the exploration graph
+    Goal:
+      type: object
+      properties:
+        id:
+          type: integer
+        task_id:
+          type: integer
+        text:
+          type: string
+        vuln_class:
+          type: string
+    CreateTaskRequest:
+      type: object
+      required: [goal]
+      properties:
+        goal:
+          type: string
+        description:
+          type: string
+        scope:
+          type: object
+        budget:
+          $ref: '#/components/schemas/BudgetSummary'
+    UpdateTaskRequest:
+      type: object
+      properties:
+        description:
+          type: string
+        scope:
+          type: object
+        budget:
+          $ref: '#/components/schemas/BudgetSummary'
+        steer_hint:
+          type: string
+    SetGoalsRequest:
+      type: object
+      required: [goals]
+      properties:
+        goals:
+          type: array
+          items:
+            $ref: '#/components/schemas/GoalInput'
+    GoalInput:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+        vuln_class:
+          type: string
+    GraphNode:
+      type: object
+      properties:
+        id:
+          type: integer
+        kind:
+          type: string
+          enum: [goal, intent, fact, finding, hint, digest]
+        state:
+          type: string
+        subtype:
+          type: string
+        payload:
+          type: object
+        created_at:
+          type: string
+          format: date-time
+    GraphEdge:
+      type: object
+      properties:
+        src:
+          type: integer
+        dst:
+          type: integer
+        rel:
+          type: string
+          enum: [spawns, derived_from, yields, proves, covers]
+    FrontierItem:
+      type: object
+      properties:
+        intent_id:
+          type: integer
+        priority:
+          type: integer
+        reason:
+          type: string
+        admission_reason:
+          type: string
+          description: admit / budget-denied / scope-denied / intercept-denied / off-frontier
+    Finding:
+      type: object
+      properties:
+        id:
+          type: integer
+        task_id:
+          type: integer
+        name:
+          type: string
+        severity:
+          type: string
+        cvss:
+          type: string
+        status:
+          type: string
+        report_state:
+          type: string
+        receipt_id:
+          type: string
+    FindingDetail:
+      type: object
+      allOf:
+        - $ref: '#/components/schemas/Finding'
+        - type: object
+          properties:
+            evidence:
+              type: array
+              items:
+                $ref: '#/components/schemas/ExchangeRef'
+            traffic_refs:
+              type: array
+              items:
+                type: string
+    Exchange:
+      type: object
+      properties:
+        id:
+          type: string
+        task_id:
+          type: integer
+        direction:
+          type: string
+          enum: [incoming, outgoing]
+        request:
+          type: object
+        response:
+          type: object
+        hash:
+          type: string
+        ts:
+          type: string
+          format: date-time
+    ExchangeRef:
+      type: object
+      properties:
+        exchange_id:
+          type: string
+        direction:
+          type: string
+    Capability:
+      type: object
+      properties:
+        id:
+          type: integer
+        task_id:
+          type: integer
+        status:
+          type: string
+          enum: [held, required, closed]
+        holder:
+          type: string
+        verb:
+          type: string
+        object:
+          type: string
+        precondition:
+          type: string
+        evidence:
+          type: string
+        confidence:
+          type: string
+        verified:
+          type: boolean
+        close_reason:
+          type: string
+        proving_ids:
+          type: array
+          items:
+            type: integer
+        traffic_refs:
+          type: array
+          items:
+            type: string
+    Coverage:
+      type: object
+      properties:
+        task_id:
+          type: integer
+        covered_hosts:
+          type: integer
+        total_hosts:
+          type: integer
+        discovery_quality:
+          type: object
+        stagnation:
+          type: object
+    BudgetSummary:
+      type: object
+      properties:
+        tokens:
+          type: integer
+        turns:
+          type: integer
+        cost_micros:
+          type: integer
+        spent_tokens:
+          type: integer
+        spent_turns:
+          type: integer
+        spent_cost_micros:
+          type: integer
+        wrap_up_reserve:
+          type: integer
+        exhausted:
+          type: boolean
+    Budget:
+      type: object
+      allOf:
+        - $ref: '#/components/schemas/BudgetSummary'
+        - type: object
+          properties:
+            task_id:
+              type: integer
+            charges:
+              type: array
+              items:
+                $ref: '#/components/schemas/BudgetCharge'
+    BudgetCharge:
+      type: object
+      properties:
+        level:
+          type: string
+          enum: [task, intent, planner_round]
+        tokens:
+          type: integer
+        turns:
+          type: integer
+        cost_micros:
+          type: integer
+        at:
+          type: string
+          format: date-time
+    Worker:
+      type: object
+      properties:
+        worker_id:
+          type: string
+        intent_id:
+          type: integer
+        status:
+          type: string
+        trace:
+          type: array
+          items:
+            type: string
+    PlannerState:
+      type: object
+      properties:
+        task_id:
+          type: integer
+        round:
+          type: integer
+        progress:
+          type: object
+        last_emission:
+          type: string
+          format: date-time
+        admission_denials:
+          type: object
+    Receipt:
+      type: object
+      properties:
+        receipt_id:
+          type: string
+        finding_id:
+          type: integer
+        merkle_root:
+          type: string
+        anchor_receipt_id:
+          type: string
+        sealed_at:
+          type: string
+          format: date-time
+    AnchorStatus:
+      type: object
+      properties:
+        task_id:
+          type: integer
+        tsa:
+          type: string
+          enum: [pending, anchored, failed]
+        checkpoint:
+          type: string
+          enum: [pending, anchored, failed]
+        quorum:
+          type: string
+          enum: [pending, anchored, failed]
+        double_signer:
+          type: string
+          enum: [pending, anchored, failed]
+    AddInterceptRuleRequest:
+      type: object
+      required: [priority, action, pattern]
+      properties:
+        priority:
+          type: integer
+        action:
+          type: string
+          enum: [allow, deny, ask]
+        pattern:
+          type: string
+        argv_prefix:
+          type: array
+          items:
+            type: string
+    InterceptRule:
+      type: object
+      properties:
+        id:
+          type: integer
+        priority:
+          type: integer
+        action:
+          type: string
+        pattern:
+          type: string
+        argv_prefix:
+          type: array
+          items:
+            type: string
+    PendingApproval:
+      type: object
+      properties:
+        id:
+          type: string
+        call:
+          type: string
+        action:
+          type: string
+        decided_by:
+          type: string
+        decided_at:
+          type: string
+          format: date-time
+    DecidePendingRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [approve, deny]
+        decider:
+          type: string
+    Lesson:
+      type: object
+      properties:
+        id:
+          type: integer
+        task_id:
+          type: integer
+        text:
+          type: string
+        withdrawn:
+          type: boolean
+        evidence_history:
+          type: array
+          items:
+            type: string
+    GenerateReportRequest:
+      type: object
+      required: [task_id, format]
+      properties:
+        task_id:
+          type: integer
+        format:
+          type: string
+          enum: [pdf, json, html]
+        include_evidence:
+          type: boolean
+          default: true

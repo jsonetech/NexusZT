@@ -1,0 +1,17 @@
+[package]
+name = "nx-perm"
+version = "0.1.0"
+edition = "2021"
+description = "NexusZT permission layer: fail-closed Evaluate with 4-stage deny-priority over all modes (incl. bypass). Clean-room concept-level port of Norma permission package (no AGPL source copied)."
+license = "Apache-2.0"
+
+[dependencies]
+# Workspace dependencies (already resolved in Cargo.lock — cargo --offline safe)
+serde = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+# std-only crate: no FFI, no unsafe_code.
+# `forbid(unsafe_code)` enforced via lib.rs attribute.
+
+[dev-dependencies]

@@ -2729,11 +2729,10 @@ dependencies = [
 
 [[package]]
 name = "granit-parser"
-version = "1.3.0"
+version = "3.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e20f99e46474f56bd905c56e817ebddcf377a611f94c53ac4649e4d3fa3c0cd0"
+checksum = "0c0c9c8d86604ffb2ea33fd74af1c56902afeabd6570996f27088cd56cbcdaec"
 dependencies = [
- "arraydeque",
  "smallvec",
 ]
 
@@ -3885,6 +3884,7 @@ dependencies = [
  "nexus-core",
  "nexus-secrets",
  "nexus-verify",
+ "nx-agent-core",
  "serde",
  "serde_json",
  "strands",
@@ -3892,6 +3892,129 @@ dependencies = [
  "tokio",
  "toon-format",
  "tracing",
+]
+
+[[package]]
+name = "nexus-artex-budget"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "nexus-artex-capability"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nexus-artex-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "nexus-artex-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
+name = "nexus-artex-finding"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nexus-artex-core",
+ "nexus-artex-store",
+ "nexus-artex-traffic",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "nexus-artex-graph"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nexus-artex-core",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "nexus-artex-intercept"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "nexus-artex-store"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nexus-artex-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "nexus-artex-traffic"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "sha2 0.11.3",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "nexus-artex-worker"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nexus-artex-core",
+ "nexus-artex-store",
+ "nexus-tool",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -4120,6 +4243,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexus-tool"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "nexus-verify"
 version = "0.1.0"
 dependencies = [
@@ -4292,6 +4427,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "nx-agent-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "nx-assurance"
 version = "0.0.0"
 dependencies = [
@@ -4303,10 +4451,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "nx-compact"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "sha2 0.11.3",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "nx-crypto-ct"
 version = "0.0.0"
 dependencies = [
  "zeroize",
+]
+
+[[package]]
+name = "nx-llm"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "nx-agent-core",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "nx-perm"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]
@@ -4358,6 +4543,31 @@ dependencies = [
  "tokio",
  "tower",
  "zeroize",
+]
+
+[[package]]
+name = "nx-tool"
+version = "0.1.0"
+dependencies = [
+ "nx-agent-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "nx-transcript"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -6062,7 +6272,9 @@ dependencies = [
 
 [[package]]
 name = "serde-saphyr"
-version = "1.4.0"
+version = "3.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "34d6267b8456f3b735f8b11b9ac358f269f18fddcc948ec588f0fa64cfc230fe"
 dependencies = [
  "annotate-snippets",
  "base64 0.23.1",

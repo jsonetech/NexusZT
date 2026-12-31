@@ -1,0 +1,20 @@
+[package]
+name = "nx-compact"
+version = "0.1.0"
+edition = "2021"
+description = "NexusZT compaction layer: circuit breaker + compact_boundary for folding cold intents/facts into digest nodes. Clean-room concept-level port of Norma compaction package (no AGPL source copied)."
+license = "Apache-2.0"
+
+[dependencies]
+# Workspace dependencies (already resolved in Cargo.lock — cargo --offline safe)
+serde = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["v4"] }
+sha2 = { workspace = true }
+
+# std-only crate: no FFI, no unsafe_code.
+# `forbid(unsafe_code)` enforced via lib.rs attribute.
+
+[dev-dependencies]
+tokio = { workspace = true }

@@ -918,7 +918,7 @@ fn write_atomically(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     // symlink targets, even if they point inside the root.
     let safe_path = {
         let parent = path.parent().unwrap_or(Path::new("."));
-        let name = path.file_name().unwrap_or_default();
+        let name = Path::new(path.file_name().unwrap_or_default());
         match SafeFileResolver::new(parent).and_then(|r| r.resolve(name)) {
             Ok(p) => p,
             Err(SafeFileError::SymlinkRejected(_)) => {

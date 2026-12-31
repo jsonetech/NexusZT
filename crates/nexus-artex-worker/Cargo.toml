@@ -1,0 +1,26 @@
+[package]
+name = "nexus-artex-worker"
+version = "0.1.0"
+edition = "2021"
+description = "NexusZT ARTEX worker layer: one-intent executor with sandbox + wire + facts."
+license = "Apache-2.0"
+
+[dependencies]
+# Workspace dependencies (already resolved in Cargo.lock — cargo --offline safe)
+async-trait = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["v4", "serde"] }
+
+# Internal workspace crates
+nexus-artex-core = { path = "../nexus-artex-core" }
+nexus-artex-store = { path = "../nexus-artex-store" }
+nexus-tool = { path = "../nexus-tool" }
+
+# std-only crate: no FFI, no unsafe_code.
+# `forbid(unsafe_code)` enforced via lib.rs attribute.
+
+[dev-dependencies]

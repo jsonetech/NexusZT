@@ -161,7 +161,7 @@
         <div class="logo">NZ</div>
         <div>
           <h1>Atlas Técnico NexusZT &amp; ZeroTrust</h1>
-          <p>NexusZT <span class="ok-text">b118b4f</span> · ZeroTrust <span class="ok-text">cd09d7c</span> · D2/C2SP · 100% offline</p>
+          <p>NexusZT <span class="ok-text">c422274</span> · ZeroTrust <span class="ok-text">cd09d7c</span> · D2/C2SP · 100% offline</p>
         </div>
       </div>
       <div class="toggle-group" role="group" aria-label="Nivel de lectura">
@@ -212,7 +212,7 @@
           <p>El ecosistema separa dos roles: <strong class="blue-text">NexusZT</strong> (en Rust, sella y custodia evidencias) y <strong class="ok-text">ZeroTrust</strong> (en Go, verifica offline sin depender de NexusZT).</p>
         </div>
         <div class="audience-eng hidden">
-          <p><strong>NexusZT</strong> (workspace Rust de 27 miembros, commit <code>b118b4f</code> / PR #96) combina proxy HTTP Axum de confianza cero con recibos canónicos firmados con <strong>Ed25519 + ML-DSA-65 (DoubleSigner)</strong>, árbol Merkle RFC 9162, <code>SaltedCommitment</code> persistido en SQLite, scheduler periódico de landmarks MTC y anclaje <strong>TSA RFC 3161 fail-closed</strong>.</p>
+          <p><strong>NexusZT</strong> (workspace Rust de 30 miembros: 28 crates + libs/nx-receipt-format + xtask, commit <code>c422274</code>) combina proxy HTTP Axum de confianza cero con recibos canónicos firmados con <strong>Ed25519 + ML-DSA-65 (DoubleSigner)</strong>, árbol Merkle RFC 9162, <code>SaltedCommitment</code> persistido en SQLite, scheduler periódico de landmarks MTC y anclaje <strong>TSA RFC 3161 fail-closed</strong>.</p>
           <p><strong>ZeroTrust</strong> (commit <code>cd09d7c</code> / PR #2) implementa verificación offline <em>fail-closed</em> del formato <strong>D2/C2SP</strong> usando <strong>Ed25519</strong> y <strong>ML-DSA-44 real</strong> mediante <code>crypto/mldsa</code> nativo de Go 1.27 (firma 2420 B, payload <code>0x06</code> 2432 B).</p>
         </div>
         <div class="grid-2" style="margin-top:1rem;">
@@ -636,7 +636,17 @@ GET  /admin/overview (+ bloque trust)</pre>
         { name: "nexus-auth", cat: "edge", desc: "Sesiones SQLite cifradas con ChaCha20-Poly1305." },
         { name: "nexus-secrets", cat: "edge", desc: "SecretProvider y cliente gRPC Basil." },
         { name: "nexus-network", cat: "edge", desc: "Validación de WireGuard/Shadowsocks (no enruta tráfico)." },
-        { name: "nexus-browser", cat: "edge", desc: "Librería ChromiumPool/FirefoxSidecar (no conectada al gateway)." }
+        { name: "nexus-browser", cat: "edge", desc: "Librería ChromiumPool/FirefoxSidecar (no conectada al gateway)." },
+        { name: "nexus-artex-core", cat: "artex", desc: "Tipos de dominio: NodeKind, EdgeRel, FactSubtype, Budget, CapabilityPayload, ExplorationNode, Edge." },
+        { name: "nexus-artex-store", cat: "artex", desc: "18 tablas (Task, Goal, Exploration, Node, Edge, Intent, Fact, Asset, Exchange, Finding, Capability, InterceptRule, Budget, Lesson, ReceiptAnchor, User, Session)." },
+        { name: "nexus-artex-graph", cat: "artex", desc: "Exploration DAG, Asset graphs (AD/cloud/code), Digest compaction, Merkle-root anchoring." },
+        { name: "nexus-artex-traffic", cat: "artex", desc: "Recording proxy MITM, exchanges encadenados por hash, CaptureCA/CaptureToken, TrafficRef." },
+        { name: "nexus-artex-budget", cat: "artex", desc: "Presupuestos jerárquicos (tokens/turns/cost en micro-units), wrap-up reserve 5 %, fail-closed." },
+        { name: "nexus-artex-intercept", cat: "artex", desc: "Reglas allow/deny/ask, pending approvals, intercept policy fall-closed." },
+        { name: "nexus-artex-capability", cat: "artex", desc: "Capability ledger (held/required/closed), vinculado a receipts y ACP." },
+        { name: "nexus-artex-finding", cat: "artex", desc: "FindingRecorder → receipts anclados en Merkle log, escritura atómica del host, binding tráfico-finding." },
+        { name: "nexus-artex-worker", cat: "artex", desc: "Worker de un solo intent: claim, ejecutar herramientas, escribir hechos, detenerse." },
+        { name: "nexus-tool", cat: "artex", desc: "Herramientas Read/Write/Edit/LS/Glob/Grep/Bash con routing a nx-platform." }
       ];
 
       function renderCrates(cat) {
@@ -714,14 +724,23 @@ GET  /admin/overview (+ bloque trust)</pre>
       });
 
       const statusRows = [
-        ["Sellado Ed25519 + Merkle RFC 9162", "FUNCIONA", "b-ok", "crates/nexus-acp/src/merkle.rs (b118b4f)"],
-        ["SaltedCommitment + SQLite + UI panel", "FUNCIONA", "b-ok", "salted.rs · payload_store.rs · ui/layout/registrar.js"],
-        ["TSA RFC 3161 real + POST /v1/anchor + GET /v1/anchor/status", "FUNCIONA", "b-ok", "tsa/provider.rs · routes/anchor.rs · state.rs"],
-        ["DoubleSigner Ed25519 + ML-DSA-65 + GET /v1/tenant/keys", "FUNCIONA", "b-ok", "anchor/double_signer.rs · routes/admin_authn.rs"],
-        ["Scheduler periódico MTC + transparency publishers", "FUNCIONA", "b-ok", "main.rs · service.rs · landmark_scheduler.rs"],
-        ["Verificador WASM recompilado + check pq_signature", "FUNCIONA", "b-ok", "ui/wasm/nexus_verify_wasm.wasm (977 KB) · verify.rs"],
+        ["Sellado Ed25519 + Merkle RFC 9162", "FUNCIONA", "b-ok", "crates/nexus-acp/src/merkle.rs (c422274)"],
+        ["SaltedCommitment + SQLite + UI panel", "FUNCIONA", "b-ok", "crates/nexus-gateway/src/salted.rs · crates/nexus-gateway/src/routes/salted.rs"],
+        ["TSA RFC 3161 real + POST /v1/anchor + GET /v1/anchor/status", "FUNCIONA", "b-ok", "crates/nexus-gateway/src/tsa/ · crates/nexus-gateway/src/routes/anchor.rs"],
+        ["DoubleSigner Ed25519 + ML-DSA-65 + GET /v1/tenant/keys", "FUNCIONA", "b-ok", "crates/nexus-gateway/src/anchor/double_signer.rs"],
+        ["Scheduler periódico MTC + transparency publishers", "FUNCIONA", "b-ok", "crates/nexus-gateway/src/landmark_scheduler.rs"],
+        ["Verificador WASM recompilado + check pq_signature", "FUNCIONA", "b-ok", "ui/wasm/nexus_verify_wasm.wasm (977 KB) · crates/nexus-verify/src/checkpoint_note.rs"],
         ["ZeroTrust Go ML-DSA-44 real (crypto/mldsa, 2420 B)", "FUNCIONA", "b-ok", "ZeroTrust/internal/d2note/ (cd09d7c)"],
-        ["UI Control Center CSP script-src 'self' + 479 tests", "FUNCIONA", "b-ok", "routes/ui.rs · tests/ui/*.test.mjs"],
+        ["UI Control Center CSP script-src 'self' + 479 tests", "FUNCIONA", "b-ok", "crates/nexus-gateway/src/routes/ui.rs · tests/ui/*.test.mjs"],
+        ["nexus-artex-core (domain types)", "FUNCIONA", "b-ok", "crates/nexus-artex-core/"],
+        ["nexus-artex-store (18 tablas)", "FUNCIONA", "b-ok", "crates/nexus-artex-store/"],
+        ["nexus-artex-graph (DAG + Merkle)", "FUNCIONA", "b-ok", "crates/nexus-artex-graph/"],
+        ["nexus-artex-traffic (MITM + hash-chain)", "FUNCIONA", "b-ok", "crates/nexus-artex-traffic/"],
+        ["nexus-artex-budget (hierarchical)", "FUNCIONA", "b-ok", "crates/nexus-artex-budget/"],
+        ["nexus-artex-intercept (allow/deny/ask)", "FUNCIONA", "b-ok", "crates/nexus-artex-intercept/"],
+        ["nexus-artex-capability (ledger)", "FUNCIONA", "b-ok", "crates/nexus-artex-capability/"],
+        ["nexus-artex-finding (FindingRecorder)", "FUNCIONA", "b-ok", "crates/nexus-artex-finding/"],
+        ["nexus-artex-worker (one-intent executor)", "FUNCIONA", "b-ok", "crates/nexus-artex-worker/"],
         ["Auditoría externa de seguridad", "NO CONSTA", "b-bad", "No consta en el repositorio"],
         ["Clientes en producción", "NO CONSTA", "b-bad", "No consta en el repositorio"]
       ];
@@ -777,7 +796,12 @@ GET  /admin/overview (+ bloque trust)</pre>
         ["DoubleSigner", "Firmante híbrido Ed25519 + ML-DSA-65 en crates/nexus-gateway/src/anchor/double_signer.rs."],
         ["ML-DSA-44 / 65", "Firmas poscuánticas FIPS 204. ML-DSA-44 usa clave pública 1312 B y firma 2420 B (payload 0x06: 2432 B)."],
         ["SaltedCommitment", "SHA-256(salt || secret) con verificación en tiempo constante y persistencia SQLite."],
-        ["pq_signature", "Check aditivo en nexus-verify que reporta NotChecked/MlDsaUnavailable cuando el verificador puro no verifica ML-DSA."]
+        ["pq_signature", "Check aditivo en nexus-verify que reporta NotChecked/MlDsaUnavailable cuando el verificador puro no verifica ML-DSA."],
+        ["Norma (Layer 1)", "Capa de agentes Norma en Rust (nx-agent-core/nx-llm/nx-tool/nx-perm/nx-transcript/nx-compact), prerequisito para Layer 2 ARTEX."],
+        ["ARTEX (Layer 2)", "Agentes autónomos de seguridad ofensiva reescritos en Rust (clean-room de Go AGPL-3.0), 100% integrados en NexusZT."],
+        ["nexus-artex-finding", "Crate estrella que vincula hallazgos a receipts anclados en el Merkle log (RFC 9162), escritura atómica del host."],
+        ["ODD / ODD tasks", "Organic Driven Development: flujo de implementación orgánica con odd/tasks/<feature>.md y work-unit commits."],
+        ["Receipt-driven development (RDD)", "Switch de usuario (gentle-ai review mode) que habilita revisión por recibo y autoridad de corrección acotada."]
       ];
       function renderGlossary() {
         const q = byId("glossary-search").value.toLowerCase();

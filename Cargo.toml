@@ -28,6 +28,21 @@ members = [
     "crates/nx-platform",
     "crates/nx-runtime",
     "crates/nx-signer-service",
+    "crates/nx-agent-core",
+    "crates/nx-llm",
+    "crates/nx-tool",
+    "crates/nx-perm",
+    "crates/nx-transcript",
+    "crates/nx-compact",
+    "crates/nexus-artex-core",
+    "crates/nexus-artex-store",
+    "crates/nexus-artex-graph",
+    "crates/nexus-artex-traffic",
+    "crates/nexus-artex-budget",
+    "crates/nexus-artex-intercept",
+    "crates/nexus-artex-capability",
+    "crates/nexus-artex-finding",
+    "crates/nexus-artex-worker",
     "libs/nx-receipt-format",
     "crates/strands-evals",
     "xtask",
@@ -54,8 +69,7 @@ serde_json = "1"
 serde_yaml = "0.9"
 # serde-saphyr: hardened YAML deserializer (fail-closed Budget, DuplicateKeyPolicy::Error,
 # RequireIndent) for config + evidence manifest parsing. Replaces serde_yaml in nexus-context.
-# Local path dependency (offline-friendly; clone at Temp/opencode/anthropics-review/serde-saphyr).
-serde-saphyr = { path = "C:/Users/sonet/AppData/Local/Temp/opencode/anthropics-review/serde-saphyr", features = ["deserialize"] }
+serde-saphyr = { version = "3.2.0", features = ["deserialize"] }
 toml = "1"
 
 # Databases

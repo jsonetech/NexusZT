@@ -1,0 +1,22 @@
+[package]
+name = "nexus-artex-store"
+version = "0.1.0"
+edition = "2021"
+description = "NexusZT ARTEX persistence layer: store traits + MemoryStore (tests/dev). SqliteStore stub for future nx-platform wiring."
+license = "Apache-2.0"
+
+[dependencies]
+# Workspace dependencies (already resolved in Cargo.lock — cargo --offline safe)
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["v4", "serde"] }
+async-trait = { workspace = true }
+nexus-artex-core = { path = "../nexus-artex-core" }
+
+# std-only crate: no FFI, no unsafe_code.
+# `forbid(unsafe_code)` enforced via lib.rs attribute.
+
+[dev-dependencies]
+tokio = { workspace = true }
