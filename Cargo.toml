@@ -45,6 +45,7 @@ members = [
     "libs/nx-receipt-format",
     "crates/strands-evals",
     "crates/nexus-eval-core",
+    "crates/nexus-eval-attest",
     "xtask",
 ]
 
