@@ -1,0 +1,7 @@
+schema_version = "1.0"
+id = "swift-logsig"
+language = "swift"
+family = "logsig"
+zerotrust_commit = "2c4a8f9"
+network = "none"
+timeout_secs = 120

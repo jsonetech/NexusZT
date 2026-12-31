@@ -1,0 +1,7 @@
+schema_version = "1.0"
+id = "c-quorum"
+language = "c"
+family = "quorum"
+zerotrust_commit = "2c4a8f9"
+network = "none"
+timeout_secs = 120
