@@ -13,6 +13,17 @@ function clearChildren(node) {
   while (node.firstChild) node.removeChild(node.firstChild);
 }
 
+const RECOMMENDED_NVIDIA_MODELS = [
+  "qwen/qwen4-35b-a3b",
+  "thinkingmachines/inkling-2-mini",
+  "moonshotai/kimi-k3.1-pro",
+  "nvidia/nemotron-3.5-bolt-e4b",
+  "minimaxai/minimax-m3.1-flash",
+  "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "stepfun-ai/step-5-preview",
+  "z-ai/glm-5.3-flash",
+];
+
 function makeEl(doc, tag, className, text) {
   const el = doc.createElement(tag);
   if (className) el.className = className;
@@ -44,8 +55,18 @@ export function mount(container, ctx = {}) {
   const root = makeEl(doc, "div", "agent-chat-widget");
   const controls = makeEl(doc, "div", "artex-toolbar");
 
+  const modelListId = `agent-chat-models-${Math.random().toString(36).slice(2, 8)}`;
+  const modelList = makeEl(doc, "datalist", "");
+  modelList.id = modelListId;
+  for (const id of RECOMMENDED_NVIDIA_MODELS) {
+    const opt = makeEl(doc, "option", "");
+    opt.value = id;
+    modelList.appendChild(opt);
+  }
+
   const modelInput = makeEl(doc, "input", "neo-well-input");
   modelInput.type = "text";
+  modelInput.setAttribute("list", modelListId);
   modelInput.placeholder = "Model (empty = server default)";
   modelInput.setAttribute("aria-label", "Chat model");
   modelInput.addEventListener("change", () => {
@@ -84,6 +105,7 @@ export function mount(container, ctx = {}) {
   eventsLabel.appendChild(doc.createTextNode(" Live Events"));
 
   controls.appendChild(modelInput);
+  controls.appendChild(modelList);
   controls.appendChild(arbiterLabel);
   controls.appendChild(preprocessLabel);
   controls.appendChild(eventsLabel);

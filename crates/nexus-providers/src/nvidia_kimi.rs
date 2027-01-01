@@ -34,7 +34,7 @@ pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How long one request may take, from sending it to reading the whole reply, unless
 /// [`NvidiaKimiClient::with_timeout`] says otherwise.
-pub const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+pub const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// An HTTP client that gives up on a connection after [`CONNECT_TIMEOUT`] and on a request after
 /// `timeout`.
