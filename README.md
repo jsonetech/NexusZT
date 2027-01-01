@@ -711,7 +711,7 @@ flowchart LR
 
 ## Workspace Crates
 
-The root workspace has **57 members** (`55` crates under `crates/`, plus `libs/nx-receipt-format` and `xtask`, `Cargo.toml`). `apps/nexus-desktop/` is a separate Tauri 2 workspace with its own `Cargo.lock`. Each responsibility below comes from the crate's own manifest, docs or public API.
+The root workspace has **58 members** (`56` crates under `crates/`, plus `libs/nx-receipt-format` and `xtask`, `Cargo.toml`). `apps/nexus-desktop/` is a separate Tauri 2 workspace with its own `Cargo.lock`. Each responsibility below comes from the crate's own manifest, docs or public API.
 
 ### Gateway, agent, A2A and ACP crates (20)
 
@@ -762,11 +762,12 @@ The root workspace has **57 members** (`55` crates under `crates/`, plus `libs/n
 | [`nx-transcript`](crates/nx-transcript) | Hash-chained transcript store with `SpiTranscriptAnchor` wired to the `nexus-acp` Merkle log. |
 | [`nx-compact`](crates/nx-compact) | Context compaction, deterministic digest tracking, and `noa` overflow recovery (`prune_dead_ranges`, UTF-8-safe `compress_tool_output`, fail-closed `recover_from_overflow`). |
 
-### Skill Governance, AI Infra Guard & Scope Orchestration (3 crates)
+### Skill Governance, Harness Core, AI Infra Guard & Scope Orchestration (4 crates)
 
 | Crate | Responsibility |
 | --- | --- |
 | [`nexus-skill-guard`](crates/nexus-skill-guard) | Clean-room `agentskills.io` frontmatter validator, NVIDIA Skill Card gate, Aho-Corasick static scanner with OWASP ASI/LLM & MITRE ATLAS tags, and OpenSSF OMS verification SPI. |
+| [`nexus-harness-core`](crates/nexus-harness-core) | Pure-Rust (`#![forbid(unsafe_code)]`, optional `sqlite` feature) clean-room port of all **73/73** `deepseek-ai/deepseek-harness` (`MIT`, `@c66d0951`) subsystem specs across **82 `.rs` files** (plugin tree, hash-chained `SessionLog`, `ConversationAssembler`, `SlotCore`, `DockEngine`, SQLite store, schedules, approvals, jobs, permissions, projections, client modules, and Wave 20–22 specs). Exposed via **79 `/api/harness/*` routes** in `nexus-gateway` (including 6 live external I/O adapter routes in `crates/nexus-gateway/src/harness_adapters.rs`: SSH, LSP stdio, OTel HTTP/JSON, TTS/STT, SSRF-hardened web fetch) and the `harness.inspector` UI widget. |
 | [`nexus-ai-infra-guard`](crates/nexus-ai-infra-guard) | Pure-Rust AI infrastructure fingerprinter and vulnerability matcher backed by 271 MIT-licensed YAML rules (`29` fingerprints + `242` vulns, hardened `serde-saphyr`), served via `/api/ai-guard/*` and `ui/widgets/aiguard.scan/`. |
 | [`nexus-scope-scan`](crates/nexus-scope-scan) | Clean-room ScopeSentry orchestrator: fail-closed `TargetScope`, bounded priority `ScanScheduler`, and opt-in shell-free CLI adapter preview (`nuclei`/`subfinder`/`httpx`/`fingerprintx`), served via `/api/scope/*` and `ui/widgets/scope.scans/`. |
 

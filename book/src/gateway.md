@@ -4,7 +4,9 @@
 
 ## Responsibilities
 
-- Axum-based HTTP server
+- Axum-based HTTP server (**79** `/api/harness/*` routes, **14** `/api/artex/*` routes, **2** `/api/ai-guard/*` routes, **3** `/api/scope/*` routes)
+- Live external I/O adapters for `nexus-harness-core` (`crates/nexus-gateway/src/harness_adapters.rs`: SSH probe/exec, LSP stdio JSON-RPC 2.0, OTel HTTP/JSON over `ByteBoundedQueue`, TTS/STT HTTP, SSRF-hardened web fetch)
+- Embedded zero-bundler Control Center UI (**31** widgets in `ui/registry.json`, including `harness.inspector`)
 - Windows service bootstrap
 - ACP mode delegation to `nexus_sentinel::run_*`
 - Posture endpoint (read-only)
