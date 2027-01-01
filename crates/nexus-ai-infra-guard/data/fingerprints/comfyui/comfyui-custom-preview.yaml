@@ -1,0 +1,13 @@
+info:
+  name: ComfyUI-Prompt-Preview
+  author:
+  severity: info
+  metadata:
+    product: ComfyUI-Prompt-Preview
+    vendor: comfyui
+    type: plugin
+http:
+  - method: GET
+    path: '/extensions'
+    matchers:
+      - body="extensions/ComfyUI-Prompt-Preview/js"

@@ -145,7 +145,57 @@ struct ChatChoice {
 
 #[derive(Deserialize)]
 struct ChatChoiceMessage {
-    content: String,
+    #[serde(default)]
+    content: Option<String>,
+    #[serde(default)]
+    reasoning_content: Option<String>,
+}
+
+impl ChatChoiceMessage {
+    /// Extract the effective response text, preferring `content` and falling
+    /// back to `reasoning_content` for thinking models that emit `content: null`.
+    fn effective_text(&self) -> Option<&str> {
+        self.content
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| {
+                self.reasoning_content
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+            })
+    }
+}
+
+fn format_reqwest_error(err: &reqwest::Error) -> String {
+    use std::error::Error as _;
+    let mut flags = Vec::new();
+    if err.is_timeout() {
+        flags.push("timeout");
+    }
+    if err.is_connect() {
+        flags.push("connect");
+    }
+    if err.is_request() {
+        flags.push("request");
+    }
+    if err.is_body() {
+        flags.push("body");
+    }
+    if err.is_decode() {
+        flags.push("decode");
+    }
+    let mut out = if flags.is_empty() {
+        err.to_string()
+    } else {
+        format!("[{}] {err}", flags.join(","))
+    };
+    let mut src = err.source();
+    while let Some(cause) = src {
+        out.push_str(": ");
+        out.push_str(&cause.to_string());
+        src = cause.source();
+    }
+    out
 }
 
 #[derive(Deserialize, Default)]
@@ -237,13 +287,20 @@ impl Solver for NvidiaSolver {
             .json(&req_body)
             .send()
             .await
-            .map_err(|e| RunnerError::Sandbox(format!("NVIDIA API request failed: {e}")))?;
+            .map_err(|e| {
+                RunnerError::Sandbox(format!(
+                    "NVIDIA API request failed: {}",
+                    format_reqwest_error(&e)
+                ))
+            })?;
 
         let status = response.status();
-        let body = response
-            .text()
-            .await
-            .map_err(|e| RunnerError::Sandbox(format!("failed reading NVIDIA response: {e}")))?;
+        let body = response.text().await.map_err(|e| {
+            RunnerError::Sandbox(format!(
+                "failed reading NVIDIA response: {}",
+                format_reqwest_error(&e)
+            ))
+        })?;
         if !status.is_success() {
             return Err(RunnerError::Sandbox(format!(
                 "NVIDIA API returned HTTP {status}"
@@ -255,8 +312,7 @@ impl Solver for NvidiaSolver {
         let content = parsed
             .choices
             .first()
-            .map(|c| c.message.content.as_str())
-            .filter(|s| !s.trim().is_empty())
+            .and_then(|c| c.message.effective_text())
             .ok_or_else(|| {
                 RunnerError::Sandbox("NVIDIA API returned empty completion choices".into())
             })?;
@@ -325,5 +381,29 @@ mod tests {
         let no_usage: ChatResponse =
             serde_json::from_str(r#"{"choices":[{"message":{"content":"ok"}}]}"#).unwrap();
         assert!(no_usage.usage.is_none());
+    }
+
+    #[test]
+    fn chat_message_accepts_null_content_with_reasoning_content() {
+        let reasoning_only: ChatResponse = serde_json::from_str(
+            r#"{"choices":[{"message":{"content":null,"reasoning_content":"--- a\n+++ b\n"}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            reasoning_only.choices[0].message.effective_text(),
+            Some("--- a\n+++ b\n")
+        );
+
+        let both: ChatResponse = serde_json::from_str(
+            r#"{"choices":[{"message":{"content":"final","reasoning_content":"draft"}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(both.choices[0].message.effective_text(), Some("final"));
+
+        let empty_both: ChatResponse = serde_json::from_str(
+            r#"{"choices":[{"message":{"content":null,"reasoning_content":"   "}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(empty_both.choices[0].message.effective_text(), None);
     }
 }

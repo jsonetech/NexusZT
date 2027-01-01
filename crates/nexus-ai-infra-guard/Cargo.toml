@@ -1,0 +1,15 @@
+[package]
+name = "nexus-ai-infra-guard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Clean-room pure-Rust AI infrastructure fingerprinter and vulnerability matcher backed by MIT-licensed YAML rules (serde-saphyr + Aho-Corasick + regex)."
+
+[dependencies]
+aho-corasick = "1.1.5"
+regex = "1"
+serde = { workspace = true, features = ["derive"] }
+serde-saphyr = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }

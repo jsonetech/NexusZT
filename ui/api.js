@@ -510,3 +510,16 @@ export async function getArtexAnchor(taskId) {
 export function artexEventsUrl() {
   return "/api/artex/events";
 }
+
+// --- Clean-room AI-Infra-Guard API (/api/ai-guard/*) ---
+
+export async function listAiGuardRules() {
+  return gwRequest("/api/ai-guard/rules");
+}
+
+export async function scanAiGuardSnapshots(snapshots) {
+  return gwRequest("/api/ai-guard/scan", {
+    method: "POST",
+    body: JSON.stringify({ snapshots }),
+  });
+}
