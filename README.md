@@ -711,7 +711,7 @@ flowchart LR
 
 ## Workspace Crates
 
-The root workspace has **54 members** (`52` crates under `crates/`, plus `libs/nx-receipt-format` and `xtask`, `Cargo.toml`). `apps/nexus-desktop/` is a separate Tauri 2 workspace with its own `Cargo.lock`. Each responsibility below comes from the crate's own manifest, docs or public API.
+The root workspace has **57 members** (`55` crates under `crates/`, plus `libs/nx-receipt-format` and `xtask`, `Cargo.toml`). `apps/nexus-desktop/` is a separate Tauri 2 workspace with its own `Cargo.lock`. Each responsibility below comes from the crate's own manifest, docs or public API.
 
 ### Gateway, agent, A2A and ACP crates (20)
 
@@ -760,7 +760,15 @@ The root workspace has **54 members** (`52` crates under `crates/`, plus `libs/n
 | [`nx-tool`](crates/nx-tool) | Tool execution runtime, including fail-closed `PermGatedToolExecutor` bridging `nx-perm` and `nx-agent-core`. Replaces the removed orphaned `crates/nexus-tool` crate. |
 | [`nx-perm`](crates/nx-perm) | Permission engine with exhaustively verified deny-monotonicity truth table (`I3`). |
 | [`nx-transcript`](crates/nx-transcript) | Hash-chained transcript store with `SpiTranscriptAnchor` wired to the `nexus-acp` Merkle log. |
-| [`nx-compact`](crates/nx-compact) | Context compaction and deterministic digest tracking. |
+| [`nx-compact`](crates/nx-compact) | Context compaction, deterministic digest tracking, and `noa` overflow recovery (`prune_dead_ranges`, UTF-8-safe `compress_tool_output`, fail-closed `recover_from_overflow`). |
+
+### Skill Governance, AI Infra Guard & Scope Orchestration (3 crates)
+
+| Crate | Responsibility |
+| --- | --- |
+| [`nexus-skill-guard`](crates/nexus-skill-guard) | Clean-room `agentskills.io` frontmatter validator, NVIDIA Skill Card gate, Aho-Corasick static scanner with OWASP ASI/LLM & MITRE ATLAS tags, and OpenSSF OMS verification SPI. |
+| [`nexus-ai-infra-guard`](crates/nexus-ai-infra-guard) | Pure-Rust AI infrastructure fingerprinter and vulnerability matcher backed by 271 MIT-licensed YAML rules (`29` fingerprints + `242` vulns, hardened `serde-saphyr`), served via `/api/ai-guard/*` and `ui/widgets/aiguard.scan/`. |
+| [`nexus-scope-scan`](crates/nexus-scope-scan) | Clean-room ScopeSentry orchestrator: fail-closed `TargetScope`, bounded priority `ScanScheduler`, and opt-in shell-free CLI adapter preview (`nuclei`/`subfinder`/`httpx`/`fingerprintx`), served via `/api/scope/*` and `ui/widgets/scope.scans/`. |
 
 ### Layer 2 — ARTEX Autonomous Pentesting (`nexus-artex-*`, 14 crates)
 
