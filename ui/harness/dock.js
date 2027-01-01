@@ -61,8 +61,12 @@ export function mountOperationsDock(host, slotRuntime, ctx = {}) {
       activeId = visible[0].id;
     }
     for (const w of visible) {
-      const btn = makeEl(doc, "button", w.id === activeId ? "btn btn-sm nx-harness-tab is-active" : "btn btn-sm nx-harness-tab", w.label);
+      const cls = w.id === activeId
+        ? "kk-bevel-btn kk-bevel-btn--cobalt nx-btn-sm nx-harness-tab is-active"
+        : "kk-bevel-btn kk-bevel-btn--obsidian nx-btn-sm nx-harness-tab";
+      const btn = makeEl(doc, "button", cls, w.label);
       btn.type = "button";
+      btn.dataset.opsWidget = w.id;
       btn.setAttribute("role", "tab");
       btn.setAttribute("aria-selected", w.id === activeId ? "true" : "false");
       btn.addEventListener("click", () => {
@@ -82,12 +86,19 @@ export function mountOperationsDock(host, slotRuntime, ctx = {}) {
   }
 
   for (const g of groups) {
-    const btn = makeEl(doc, "button", g.id === activeGroup ? "btn btn-sm is-active" : "btn btn-sm", g.label);
+    const cls = g.id === activeGroup
+      ? "kk-bevel-btn kk-bevel-btn--cobalt nx-btn-sm nx-harness-filter is-active"
+      : "kk-bevel-btn kk-bevel-btn--obsidian nx-btn-sm nx-harness-filter";
+    const btn = makeEl(doc, "button", cls, g.label);
     btn.type = "button";
     btn.addEventListener("click", () => {
       activeGroup = g.id;
-      for (const child of filterBar.children) child.classList.remove("is-active");
-      btn.classList.add("is-active");
+      for (const child of filterBar.children) {
+        child.classList.remove("is-active", "kk-bevel-btn--cobalt");
+        child.classList.add("kk-bevel-btn--obsidian");
+      }
+      btn.classList.add("is-active", "kk-bevel-btn--cobalt");
+      btn.classList.remove("kk-bevel-btn--obsidian");
       renderTabs();
       mountActive();
     });

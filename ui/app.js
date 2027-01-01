@@ -1807,6 +1807,17 @@ function wireEvents() {
     $("proc-logs").textContent = JSON.stringify({ health: h.json || h.status, ready: r.json || r.status }, null, 2);
   });
   $("kill-switch-rack-btn")?.addEventListener("click", onKillSwitchClick);
+  document.querySelectorAll("[data-rack-jump]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const view = btn.dataset.rackJump;
+      const widget = btn.dataset.rackWidget;
+      switchView(view, btn.textContent.trim());
+      if (widget) {
+        const target = document.querySelector(`[data-ops-widget="${widget}"]`);
+        if (target) target.click();
+      }
+    });
+  });
   $("logo-home-btn")?.addEventListener("click", () => switchView("overview", "Overview & Telemetry"));
   $("material-picker-grid")?.addEventListener("click", (ev) => {
     const btn = ev.target?.closest?.("[data-material-opt]");
