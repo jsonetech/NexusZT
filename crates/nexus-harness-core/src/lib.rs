@@ -16,6 +16,8 @@
 pub mod approval;
 pub mod attachment;
 pub mod auth_selector;
+pub mod client_modules;
+pub mod client_resources;
 pub mod commands;
 pub mod compaction;
 pub mod context;
@@ -24,6 +26,7 @@ pub mod credentials;
 pub mod deliverables;
 pub mod dock;
 pub mod exec_host;
+pub mod extensions;
 pub mod feedback;
 pub mod filesystem;
 pub mod goal;
@@ -78,6 +81,14 @@ pub use approval::{
 };
 pub use attachment::{AttachmentError, AttachmentMeta, AttachmentPolicy, AttachmentRegistry};
 pub use auth_selector::{AuthSelectError, AuthSelector, AuthSource, AuthSourceKind};
+pub use client_modules::{
+    compose_boot_graph, escape_boot_json_for_script, ClientIsolation, WebBootBatch,
+    WebBootBatchPhase, WebBootEntry, WebBootGraph, WebBootRelease, MAX_COMBO_URL_BYTES,
+};
+pub use client_resources::{
+    protocol_of, ClientResourceRegistry, ResourceError, ResourceSnapshot, ResourceStatus,
+    RESOURCE_URL_PREFIX,
+};
 pub use commands::{CommandRegistry, CommandSpec};
 pub use compaction::{compact_session, CompactionConfig, CompactionResult};
 pub use context::{
@@ -99,6 +110,9 @@ pub use exec_host::{
     ExecHostHandshakeReply, ExecHostHandshakeRequest, ExecHostInfo, ExecHostOpenStage,
     ExecHostProtocolVersion, ExecHostRegistry, ExecHostSandboxCapability,
     EXEC_HOST_PROTOCOL_MAJOR, EXEC_HOST_PROTOCOL_MINOR, MAX_PROGRESS_LINE_UTF16,
+};
+pub use extensions::{
+    DynamicPackage, DynamicPluginRecord, DynamicPluginRegistry, DynamicPluginState, ExtensionError,
 };
 pub use feedback::{FeedbackEntry, FeedbackKind, FeedbackLedger};
 pub use filesystem::{
