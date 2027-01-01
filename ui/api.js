@@ -689,6 +689,41 @@ export async function listHarnessMcpServers() {
   return gwRequest("/api/harness/mcp/servers");
 }
 
+export async function appendHarnessEvent(sessionId, payload) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/events`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function mutateHarnessGoal(sessionId, command) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/goal`, {
+    method: "POST",
+    body: JSON.stringify(command),
+  });
+}
+
+export async function mutateHarnessApproval(sessionId, action) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/approval`, {
+    method: "POST",
+    body: JSON.stringify(action),
+  });
+}
+
+export async function mutateHarnessSchedule(action) {
+  return gwRequest("/api/harness/schedules", {
+    method: "POST",
+    body: JSON.stringify(action),
+  });
+}
+
+export async function mutateHarnessJob(sessionId, action) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/jobs`, {
+    method: "POST",
+    body: JSON.stringify(action),
+  });
+}
+
 export function harnessEventsUrl() {
   return "/api/harness/events";
 }

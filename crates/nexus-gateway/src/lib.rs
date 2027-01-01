@@ -374,15 +374,18 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/api/harness/sessions/{session_id}/events",
-            get(routes::harness::list_events),
+            get(routes::harness::list_events).post(routes::harness::append_event),
         )
         .route(
             "/api/harness/sessions/{session_id}/goal",
-            get(routes::harness::get_goal),
+            get(routes::harness::get_goal).post(routes::harness::mutate_goal),
         )
         .route("/api/harness/presets", get(routes::harness::list_presets))
         .route("/api/harness/guards", get(routes::harness::get_guards))
-        .route("/api/harness/schedules", get(routes::harness::list_schedules))
+        .route(
+            "/api/harness/schedules",
+            get(routes::harness::list_schedules).post(routes::harness::mutate_schedule),
+        )
         .route("/api/harness/subagents", get(routes::harness::list_subagents))
         .route(
             "/api/harness/sessions/{session_id}/deliverables",
@@ -401,7 +404,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/harness/settings", get(routes::harness::list_settings))
         .route(
             "/api/harness/sessions/{session_id}/jobs",
-            get(routes::harness::list_jobs),
+            get(routes::harness::list_jobs).post(routes::harness::mutate_job),
         )
         .route(
             "/api/harness/storage/changes",
@@ -417,7 +420,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/api/harness/sessions/{session_id}/approval",
-            get(routes::harness::get_approval_state),
+            get(routes::harness::get_approval_state).post(routes::harness::mutate_approval),
         )
         .route(
             "/api/harness/sessions/{session_id}/tokens",

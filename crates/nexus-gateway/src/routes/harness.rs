@@ -15,19 +15,21 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use nexus_harness_core::{
-    AnonymousUserId, ApprovalService, AttachmentPolicy, AttachmentRegistry, AuthSelector,
-    AuthSource, AuthSourceKind, ConversationAssembler, DockState, DomainKvStore, FeedbackLedger,
-    HarnessSqliteStore, IdentityContext, InteractionQueue, JobRegistry, LayoutOp, McpServerManager,
-    McpTransport, PersonaSpec, PluginId, PluginManifest, PluginRegistry, PresetRegistry,
-    RepeatToolConfig, ScheduleRegistry, ScheduleRule, ScheduleTarget, SearchQuery, Sequencer,
-    SessionEventKind, SessionLog, SettingDescriptor, SettingFieldType, SettingsRegistry, SlotCore,
-    SlotKind, SlotSpec, SubagentMode, SubagentRegistry, SubprocessPolicy, TabId, TimeoutPolicy,
-    measure_tokens, paginate_events, plan_open_content, project_approval_state,
-    project_context_pressure, project_deliverables, project_goal, project_plan, search_events,
-    EffectScope,
+    AnonymousUserId, ApprovalOutcome, ApprovalPolicy, ApprovalRequest, ApprovalService,
+    AttachmentPolicy, AttachmentRegistry, AuthSelector, AuthSource, AuthSourceKind,
+    ConversationAssembler, DockState, DomainKvStore, FeedbackLedger, GoalCommand,
+    HarnessSqliteStore, IdentityContext, InteractionQueue, JobError, JobRegistry, JobState,
+    LayoutOp, McpServerManager, McpTransport, PersonaSpec, PluginId, PluginManifest,
+    PluginRegistry, PresetRegistry, RepeatToolConfig, ScheduleRegistry, ScheduleRule,
+    ScheduleState, ScheduleTarget, SearchQuery, Sequencer, SessionEventKind, SessionLog,
+    SettingDescriptor, SettingFieldType, SettingsRegistry, SlotCore, SlotKind, SlotSpec,
+    SubagentMode, SubagentRegistry, SubprocessPolicy, TabId, TimeoutPolicy,
+    apply_goal_command, measure_tokens, paginate_events, plan_open_content,
+    project_approval_state, project_context_pressure, project_deliverables, project_goal,
+    project_plan, search_events, set_approval_policy, EffectScope,
 };
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::authn::context::AuthContext;
@@ -93,6 +95,18 @@ fn default_sequencer() -> Sequencer {
         let _ = seq.commit(op);
     }
     seq
+}
+
+fn job_registry() -> &'static Mutex<JobRegistry> {
+    static JOBS: OnceLock<Mutex<JobRegistry>> = OnceLock::new();
+    JOBS.get_or_init(|| Mutex::new(JobRegistry::default()))
+}
+
+fn unix_now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 fn layout_store() -> &'static Mutex<HashMap<String, Sequencer>> {
@@ -334,7 +348,7 @@ pub async fn list_events(
     Json(json!({ "sessionId": sid, "page": page })).into_response()
 }
 
-/// `GET /api/harness/sessions/{session_id}/goal`: projected durable session goal.
+/// `GET /api/harness/sessions/{session_id}/goal`: durable session goal from SQLite (or log projection).
 pub async fn get_goal(
     Extension(_ctx): Extension<AuthContext>,
     Path(session_id): Path<String>,
@@ -346,9 +360,411 @@ pub async fn get_goal(
         )
             .into_response();
     };
-    let log = load_or_seed_session(sid);
-    let goal = project_goal(&log);
+    let stored = {
+        let store = harness_sqlite_store().lock().unwrap_or_else(|e| e.into_inner());
+        store.load_goal(sid).ok().flatten()
+    };
+    let goal = match stored {
+        Some(g) => Some(g),
+        None => {
+            let log = load_or_seed_session(sid);
+            project_goal(&log)
+        }
+    };
     Json(json!({ "sessionId": sid, "goal": goal })).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AppendEventRequest {
+    pub turn: u64,
+    #[serde(default)]
+    pub step: u64,
+    pub correlation_id: String,
+    pub kind: SessionEventKind,
+    #[serde(default)]
+    pub payload: Value,
+    pub timestamp_ms: Option<u64>,
+}
+
+/// `POST /api/harness/sessions/{session_id}/events`: append a hash-chained event and persist to SQLite.
+pub async fn append_event(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+    Json(req): Json<AppendEventRequest>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let mut store = harness_sqlite_store().lock().unwrap_or_else(|e| e.into_inner());
+    let mut log = store
+        .load_session(sid)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| sample_session_log(sid));
+    let ev = log
+        .append(
+            req.turn,
+            req.step,
+            req.correlation_id,
+            req.kind,
+            req.timestamp_ms.unwrap_or_else(unix_now_ms),
+            req.payload,
+        )
+        .clone();
+    if let Err(err) = store.save_session(&log) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": "persist_failed", "detail": err.to_string() })),
+        )
+            .into_response();
+    }
+    Json(json!({
+        "sessionId": sid,
+        "event": ev,
+        "eventCount": log.events().len(),
+    }))
+    .into_response()
+}
+
+/// `POST /api/harness/sessions/{session_id}/goal`: apply a validated `GoalCommand` and persist to SQLite.
+pub async fn mutate_goal(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+    Json(cmd): Json<GoalCommand>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let mut store = harness_sqlite_store().lock().unwrap_or_else(|e| e.into_inner());
+    let mut log = store
+        .load_session(sid)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| sample_session_log(sid));
+    let current = store.load_goal(sid).ok().flatten();
+    let seq = log.events().len() as u64;
+    let updated = match apply_goal_command(current.as_ref(), cmd.clone(), seq) {
+        Ok(Some(g)) => g,
+        Ok(None) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "goal_update_empty" })),
+            )
+                .into_response();
+        }
+        Err(err) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "invalid_goal_command", "detail": err.to_string() })),
+            )
+                .into_response();
+        }
+    };
+    log.append(
+        0,
+        seq,
+        format!("goal-{}", updated.revision),
+        SessionEventKind::SystemMessage,
+        unix_now_ms(),
+        json!({ "goal_change": cmd }),
+    );
+    if let Err(err) = store.save_session(&log) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": "persist_failed", "detail": err.to_string() })),
+        )
+            .into_response();
+    }
+    if let Err(err) = store.save_goal(sid, &updated) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": "persist_goal_failed", "detail": err.to_string() })),
+        )
+            .into_response();
+    }
+    Json(json!({ "sessionId": sid, "goal": updated })).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum ApprovalAction {
+    SetPolicy {
+        policy: ApprovalPolicy,
+        source: Option<String>,
+    },
+    Request {
+        turn: u64,
+        #[serde(default)]
+        step: u64,
+        request: ApprovalRequest,
+        /// Optional explicit operator decision (`allowed-once`, `rejected`, `cancelled`).
+        /// Omitted defaults to fail-closed `unavailable` (never auto-allows).
+        decision: Option<ApprovalOutcome>,
+    },
+}
+
+/// `POST /api/harness/sessions/{session_id}/approval`: set policy or record an audited approval decision in SQLite.
+pub async fn mutate_approval(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+    Json(action): Json<ApprovalAction>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let mut store = harness_sqlite_store().lock().unwrap_or_else(|e| e.into_inner());
+    let mut log = store
+        .load_session(sid)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| sample_session_log(sid));
+    let svc = ApprovalService::default();
+
+    match action {
+        ApprovalAction::SetPolicy { policy, source } => {
+            let step = log.events().len() as u64;
+            set_approval_policy(
+                &mut log,
+                0,
+                step,
+                policy,
+                source.as_deref(),
+                unix_now_ms(),
+            );
+            if let Err(err) = store.save_session(&log) {
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "error": "persist_failed", "detail": err.to_string() })),
+                )
+                    .into_response();
+            }
+            Json(json!({
+                "sessionId": sid,
+                "effectivePolicy": svc.effective_policy(&log),
+            }))
+            .into_response()
+        }
+        ApprovalAction::Request {
+            turn,
+            step,
+            request,
+            decision,
+        } => {
+            let answerer = move |_r: &ApprovalRequest| decision;
+            let answerers = [answerer];
+            match svc.request(&mut log, turn, step, &request, unix_now_ms(), &answerers) {
+                Ok(result) => {
+                    if let Err(err) = store.save_session(&log) {
+                        return (
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            Json(json!({ "error": "persist_failed", "detail": err.to_string() })),
+                        )
+                            .into_response();
+                    }
+                    Json(json!({ "sessionId": sid, "decision": result })).into_response()
+                }
+                Err(err) => (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "error": "approval_rejected", "detail": err.to_string() })),
+                )
+                    .into_response(),
+            }
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum ScheduleAction {
+    Create {
+        id: String,
+        label: String,
+        prompt: String,
+        target: ScheduleTarget,
+        rule: ScheduleRule,
+    },
+    Pause { id: String },
+    Resume { id: String },
+    Delete { id: String },
+}
+
+/// `POST /api/harness/schedules`: create, pause, resume, or delete schedules in SQLite.
+pub async fn mutate_schedule(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(action): Json<ScheduleAction>,
+) -> Response {
+    let store = harness_sqlite_store().lock().unwrap_or_else(|e| e.into_inner());
+    match action {
+        ScheduleAction::Create {
+            id,
+            label,
+            prompt,
+            target,
+            rule,
+        } => {
+            if store.load_schedule(&id).ok().flatten().is_some() {
+                return (
+                    StatusCode::CONFLICT,
+                    Json(json!({ "error": "duplicate_schedule_id", "id": id })),
+                )
+                    .into_response();
+            }
+            let mut reg = ScheduleRegistry::new();
+            match reg.create(id, label, prompt, target, rule, unix_now_ms()) {
+                Ok(rec) => {
+                    if let Err(err) = store.save_schedule(rec) {
+                        return (
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            Json(json!({ "error": "persist_schedule_failed", "detail": err.to_string() })),
+                        )
+                            .into_response();
+                    }
+                    (StatusCode::CREATED, Json(json!({ "schedule": rec }))).into_response()
+                }
+                Err(err) => (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "error": "invalid_schedule", "detail": err.to_string() })),
+                )
+                    .into_response(),
+            }
+        }
+        ScheduleAction::Pause { id } => {
+            let Some(mut rec) = store.load_schedule(&id).ok().flatten() else {
+                return (
+                    StatusCode::NOT_FOUND,
+                    Json(json!({ "error": "schedule_not_found", "id": id })),
+                )
+                    .into_response();
+            };
+            if rec.state == ScheduleState::Active {
+                rec.state = ScheduleState::Paused;
+            }
+            if let Err(err) = store.save_schedule(&rec) {
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "error": "persist_schedule_failed", "detail": err.to_string() })),
+                )
+                    .into_response();
+            }
+            Json(json!({ "schedule": rec })).into_response()
+        }
+        ScheduleAction::Resume { id } => {
+            let Some(mut rec) = store.load_schedule(&id).ok().flatten() else {
+                return (
+                    StatusCode::NOT_FOUND,
+                    Json(json!({ "error": "schedule_not_found", "id": id })),
+                )
+                    .into_response();
+            };
+            if rec.state == ScheduleState::Paused {
+                rec.state = ScheduleState::Active;
+            }
+            if let Err(err) = store.save_schedule(&rec) {
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "error": "persist_schedule_failed", "detail": err.to_string() })),
+                )
+                    .into_response();
+            }
+            Json(json!({ "schedule": rec })).into_response()
+        }
+        ScheduleAction::Delete { id } => match store.delete_schedule(&id) {
+            Ok(true) => Json(json!({ "deleted": true, "id": id })).into_response(),
+            Ok(false) => (
+                StatusCode::NOT_FOUND,
+                Json(json!({ "error": "schedule_not_found", "id": id })),
+            )
+                .into_response(),
+            Err(err) => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": "delete_schedule_failed", "detail": err.to_string() })),
+            )
+                .into_response(),
+        },
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum JobAction {
+    Start {
+        id: Option<Uuid>,
+        label: String,
+    },
+    Append {
+        id: Uuid,
+        chunk: String,
+    },
+    Finish {
+        id: Uuid,
+        state: JobState,
+        exit_code: Option<i32>,
+    },
+    Cancel {
+        id: Uuid,
+    },
+}
+
+/// `POST /api/harness/sessions/{session_id}/jobs`: start, append, finish, or cancel owner-fenced jobs.
+pub async fn mutate_job(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+    Json(action): Json<JobAction>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let mut reg = job_registry().lock().unwrap_or_else(|e| e.into_inner());
+    let map_err = |err: JobError| {
+        let code = match err {
+            JobError::AccessDenied { .. } => StatusCode::FORBIDDEN,
+            JobError::NotFound(_) => StatusCode::NOT_FOUND,
+            _ => StatusCode::BAD_REQUEST,
+        };
+        (code, Json(json!({ "error": "job_error", "detail": err.to_string() }))).into_response()
+    };
+
+    match action {
+        JobAction::Start { id, label } => {
+            let job_id = id.unwrap_or_else(Uuid::new_v4);
+            match reg.start(job_id, sid, label, unix_now_ms()) {
+                Ok(rec) => (StatusCode::CREATED, Json(json!({ "job": rec }))).into_response(),
+                Err(err) => map_err(err),
+            }
+        }
+        JobAction::Append { id, chunk } => match reg.append_output(id, sid, &chunk) {
+            Ok(()) => Json(json!({ "ok": true, "id": id })).into_response(),
+            Err(err) => map_err(err),
+        },
+        JobAction::Finish {
+            id,
+            state,
+            exit_code,
+        } => match reg.finish(id, sid, state, exit_code, unix_now_ms()) {
+            Ok(notice) => Json(json!({ "notice": notice })).into_response(),
+            Err(err) => map_err(err),
+        },
+        JobAction::Cancel { id } => match reg.cancel(id, sid, unix_now_ms()) {
+            Ok(notice) => Json(json!({ "notice": notice })).into_response(),
+            Err(err) => map_err(err),
+        },
+    }
 }
 
 /// `GET /api/harness/presets`: registered agent presets and retained revisions.
@@ -500,7 +916,7 @@ pub async fn list_jobs(
         )
             .into_response();
     };
-    let reg = JobRegistry::default();
+    let reg = job_registry().lock().unwrap_or_else(|e| e.into_inner());
     Json(json!({ "sessionId": sid, "jobs": reg.list_for_session(sid) })).into_response()
 }
 

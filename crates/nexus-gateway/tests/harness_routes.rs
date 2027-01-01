@@ -146,6 +146,158 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
         assert_eq!(st_ep, StatusCode::OK, "GET {path} must return 200");
     }
 
+    // Exercise mutating POST endpoints backed by SQLite & owner-fenced JobRegistry.
+    let mut_sid = "00000000-0000-0000-0000-000000000077";
+    let other_sid = "00000000-0000-0000-0000-000000000088";
+
+    // Open a turn and append a real hash-chained event.
+    let (st_ev, ev_body) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{mut_sid}/events"),
+        Some(json!({
+            "turn": 1,
+            "step": 0,
+            "correlation_id": "t1",
+            "kind": "turn_start",
+            "payload": {}
+        })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_ev, StatusCode::OK);
+    assert!(ev_body["event"]["self_hash"].as_str().is_some_and(|h| h.len() == 64));
+
+    // Create and persist a real goal in SQLite, then read it back.
+    let (st_gc, gc_body) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{mut_sid}/goal"),
+        Some(json!({
+            "op": "create",
+            "id": "goal-live",
+            "objective": "Verify SQLite POST persistence",
+            "criteria": ["roundtrip"]
+        })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_gc, StatusCode::OK);
+    assert_eq!(gc_body["goal"]["state"], "active");
+
+    let (st_gr, gr_body) = send(
+        router.clone(),
+        "GET",
+        &format!("/api/harness/sessions/{mut_sid}/goal"),
+        None,
+        &token,
+    )
+    .await;
+    assert_eq!(st_gr, StatusCode::OK);
+    assert_eq!(gr_body["goal"]["id"], "goal-live");
+
+    // Set approval policy to `never`, then verify request resolves deterministically to `rejected`.
+    let (st_ap, ap_body) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{mut_sid}/approval"),
+        Some(json!({ "action": "set_policy", "policy": "never", "source": "operator" })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_ap, StatusCode::OK);
+    assert_eq!(ap_body["effectivePolicy"], "never");
+
+    let (st_ar, ar_body) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{mut_sid}/approval"),
+        Some(json!({
+            "action": "request",
+            "turn": 1,
+            "step": 1,
+            "request": { "tool_name": "shell", "call_id": "c1", "reason": "test", "cancelled": false },
+            "decision": "allowed-once"
+        })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_ar, StatusCode::OK);
+    assert_eq!(ar_body["decision"]["outcome"], "rejected");
+
+    // Create, pause, and delete a real schedule in SQLite.
+    let (st_sc, _sc_body) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/schedules",
+        Some(json!({
+            "action": "create",
+            "id": "sched-post-test",
+            "label": "POST Test",
+            "prompt": "check",
+            "target": { "kind": "new_session", "title": "Audit" },
+            "rule": { "kind": "every_ms", "interval_ms": 60000 }
+        })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_sc, StatusCode::CREATED);
+
+    let (st_sp, sp_body) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/schedules",
+        Some(json!({ "action": "pause", "id": "sched-post-test" })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_sp, StatusCode::OK);
+    assert_eq!(sp_body["schedule"]["state"], "paused");
+
+    let (st_sd, sd_body) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/schedules",
+        Some(json!({ "action": "delete", "id": "sched-post-test" })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_sd, StatusCode::OK);
+    assert_eq!(sd_body["deleted"], true);
+
+    // Start an owner-fenced job, verify cross-session cancel returns 403, then finish it.
+    let (st_js, js_body) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{mut_sid}/jobs"),
+        Some(json!({ "action": "start", "label": "verify-job" })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_js, StatusCode::CREATED);
+    let job_id = js_body["job"]["id"].as_str().unwrap();
+
+    let (st_cross, _) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{other_sid}/jobs"),
+        Some(json!({ "action": "cancel", "id": job_id })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_cross, StatusCode::FORBIDDEN);
+
+    let (st_jf, jf_body) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{mut_sid}/jobs"),
+        Some(json!({ "action": "finish", "id": job_id, "state": "completed", "exit_code": 0 })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_jf, StatusCode::OK);
+    assert_eq!(jf_body["notice"]["state"], "completed");
+
     let (st_c, conv) = send(
         router,
         "GET",
