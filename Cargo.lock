@@ -3850,6 +3850,7 @@ dependencies = [
  "nexus-secrets",
  "nexus-verify",
  "nx-agent-core",
+ "nx-compact",
  "serde",
  "serde_json",
  "strands",
@@ -4249,6 +4250,7 @@ dependencies = [
  "nexus-durable",
  "nexus-network",
  "nexus-providers",
+ "nexus-scope-scan",
  "nexus-secrets",
  "nexus-sentinel",
  "nexus-verify",
@@ -4370,10 +4372,13 @@ name = "nexus-skill-guard"
 version = "0.1.0"
 dependencies = [
  "aho-corasick",
+ "aws-lc-rs",
+ "der 0.7.10",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "thiserror",
+ "x509-cert",
 ]
 
 [[package]]

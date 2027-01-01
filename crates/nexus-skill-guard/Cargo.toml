@@ -7,7 +7,10 @@ description = "Clean-room agent skill governance: agentskills.io frontmatter val
 
 [dependencies]
 aho-corasick = "1.1.5"
+aws-lc-rs = { workspace = true }
+der = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
+x509-cert = { workspace = true }
