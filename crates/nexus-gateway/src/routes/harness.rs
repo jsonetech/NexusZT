@@ -10,14 +10,15 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-use axum::extract::{Extension, Path};
+use axum::extract::{Extension, Path, Query};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use nexus_harness_core::{
-    ConversationAssembler, DockState, LayoutOp, PluginId, PluginManifest, PluginRegistry,
-    Sequencer, SessionEventKind, SessionLog, SlotCore, SlotKind, SlotSpec, TabId,
-    plan_open_content, EffectScope,
+    ConversationAssembler, DockState, LayoutOp, PersonaSpec, PluginId, PluginManifest,
+    PluginRegistry, PresetRegistry, RepeatToolConfig, SearchQuery, Sequencer, SessionEventKind,
+    SessionLog, SlotCore, SlotKind, SlotSpec, TabId, TimeoutPolicy, paginate_events,
+    plan_open_content, project_goal, project_plan, search_events, EffectScope,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -199,6 +200,135 @@ pub async fn get_conversation(
     Json(json!({
         "sessionId": sid,
         "snapshot": snapshot,
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct SessionSearchParams {
+    pub q: Option<String>,
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct SessionEventsParams {
+    pub cursor: Option<u64>,
+    pub limit: Option<usize>,
+}
+
+/// `GET /api/harness/sessions/{session_id}/search`: full-text ranked event search.
+pub async fn search_session(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+    Query(params): Query<SessionSearchParams>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let log = sample_session_log(sid);
+    let hits = search_events(
+        &log,
+        &SearchQuery {
+            text: params.q.unwrap_or_default(),
+            kind: None,
+            turn: None,
+            limit: params.limit.unwrap_or(50),
+        },
+    );
+    Json(json!({ "sessionId": sid, "hits": hits })).into_response()
+}
+
+/// `GET /api/harness/sessions/{session_id}/plan`: deterministic plan/todo snapshot.
+pub async fn get_plan(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let log = sample_session_log(sid);
+    let plan = project_plan(&log);
+    Json(json!({ "sessionId": sid, "plan": plan })).into_response()
+}
+
+/// `GET /api/harness/sessions/{session_id}/events`: cursor-paginated session event stream.
+pub async fn list_events(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+    Query(params): Query<SessionEventsParams>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let log = sample_session_log(sid);
+    let page = paginate_events(&log, params.cursor, params.limit.unwrap_or(50));
+    Json(json!({ "sessionId": sid, "page": page })).into_response()
+}
+
+/// `GET /api/harness/sessions/{session_id}/goal`: projected durable session goal.
+pub async fn get_goal(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let log = sample_session_log(sid);
+    let goal = project_goal(&log);
+    Json(json!({ "sessionId": sid, "goal": goal })).into_response()
+}
+
+/// `GET /api/harness/presets`: registered agent presets and retained revisions.
+pub async fn list_presets(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let mut reg = PresetRegistry::new();
+    let _ = reg.publish(
+        "nexus-operator",
+        "Default verified control-center operator",
+        PersonaSpec {
+            name: "Nexus Operator".into(),
+            system_prompt: "Operate NexusZT with evidence-first verification.".into(),
+        },
+        vec!["ai_guard_scan".into(), "scope_prepare".into(), "artex_tasks".into()],
+        vec!["skill-card-generator".into(), "d2-c2sp-verify".into()],
+    );
+    let _ = reg.publish(
+        "sec-auditor",
+        "Read-only cryptographic receipt and compliance auditor",
+        PersonaSpec {
+            name: "Security Auditor".into(),
+            system_prompt: "Verify proofs, receipts, and policy bindings only.".into(),
+        },
+        vec!["receipt_verify".into(), "evidence_export".into()],
+        vec!["d2-c2sp-verify".into(), "nvat-corim-attestation".into()],
+    );
+    Json(json!({
+        "selected": reg.selected().map(|p| p.id.as_str()),
+        "presets": reg.list(),
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/guards`: active loop-hygiene guard policies.
+pub async fn get_guards(Extension(_ctx): Extension<AuthContext>) -> Response {
+    Json(json!({
+        "repeatToolReminder": RepeatToolConfig::default(),
+        "timeoutPolicy": TimeoutPolicy::default(),
     }))
     .into_response()
 }

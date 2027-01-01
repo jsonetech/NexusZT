@@ -603,6 +603,32 @@ export async function getHarnessConversation(sessionId) {
   return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/conversation`);
 }
 
+export async function searchHarnessSession(sessionId, query = "", limit = 50) {
+  const q = encodeURIComponent(query);
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/search?q=${q}&limit=${limit}`);
+}
+
+export async function getHarnessPlan(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/plan`);
+}
+
+export async function listHarnessSessionEvents(sessionId, cursor = null, limit = 50) {
+  const c = cursor === null ? "" : `&cursor=${encodeURIComponent(String(cursor))}`;
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/events?limit=${limit}${c}`);
+}
+
+export async function getHarnessGoal(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/goal`);
+}
+
+export async function listHarnessPresets() {
+  return gwRequest("/api/harness/presets");
+}
+
+export async function getHarnessGuards() {
+  return gwRequest("/api/harness/guards");
+}
+
 export function harnessEventsUrl() {
   return "/api/harness/events";
 }

@@ -14,15 +14,21 @@
 #![forbid(unsafe_code)]
 
 pub mod commands;
+pub mod compaction;
 pub mod conversation;
 pub mod dock;
+pub mod goal;
+pub mod guard;
 pub mod plan;
 pub mod plugin;
+pub mod preset;
 pub mod search;
 pub mod session;
 pub mod slots;
+pub mod spill;
 
 pub use commands::{CommandRegistry, CommandSpec};
+pub use compaction::{compact_session, CompactionConfig, CompactionResult};
 pub use conversation::{
     ChatNode, ConversationAssembler, ConversationTarget, GroupSnapshot, TrajectoryEntry,
 };
@@ -30,10 +36,16 @@ pub use dock::{
     apply_op, plan_open_content, replay, DockError, DockState, LayoutOp, PaneId, PaneNode,
     Sequencer, SplitDirection, SplitId, SplitNode, TabId, TabRecord,
 };
+pub use goal::{apply_goal_command, project_goal, GoalCommand, GoalError, GoalRecord, GoalState};
+pub use guard::{
+    RepeatOutcome, RepeatToolConfig, RepeatToolGuard, TimeoutDecision, TimeoutPolicy,
+};
 pub use plan::{project_plan, PlanItem, PlanItemStatus, PlanSnapshot};
 pub use plugin::{EffectScope, PluginError, PluginId, PluginManifest, PluginRegistry};
+pub use preset::{AgentPreset, PersonaSpec, PresetError, PresetRegistry, PresetRevision};
 pub use search::{paginate_events, search_events, EventPage, SearchHit, SearchQuery};
 pub use session::{
     SessionError, SessionEvent, SessionEventKind, SessionLog, SessionProjection,
 };
 pub use slots::{SlotCore, SlotError, SlotKind, SlotSpec};
+pub use spill::{SpillPolicy, SpillRef, SpillStore};

@@ -1972,6 +1972,24 @@ body {
   padding: 0.2rem 0.55rem;
   font-size: 0.72rem;
 }
+.nx-harness-secondary-select {
+  height: 28px;
+  padding: 0 0.45rem;
+  font-size: 0.7rem;
+}
+.nx-harness-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.nx-harness-split.is-split {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 960px) {
+  .nx-harness-split.is-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 :root .nx-palette-dialog {
   width: min(92vw, 560px);
   padding: 0;

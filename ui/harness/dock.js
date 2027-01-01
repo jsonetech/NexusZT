@@ -32,6 +32,8 @@ export function mountOperationsDock(host, slotRuntime, ctx = {}) {
   host.replaceChildren();
 
   let activeId = "agent.chat";
+  let secondaryId = "system.terminal";
+  let splitMode = false;
   let activeGroup = "all";
   let filterText = "";
   const history = ["agent.chat"];
@@ -43,6 +45,17 @@ export function mountOperationsDock(host, slotRuntime, ctx = {}) {
   searchInput.type = "search";
   searchInput.placeholder = "Filter Operations widgets...";
   searchInput.setAttribute("aria-label", "Filter Operations widgets");
+  const splitBtn = makeEl(doc, "button", "kk-bevel-btn kk-bevel-btn--obsidian nx-btn-sm", "Split Pane");
+  splitBtn.type = "button";
+  const secondarySelect = makeEl(doc, "select", "nx-harness-secondary-select");
+  secondarySelect.setAttribute("aria-label", "Secondary pane widget");
+  secondarySelect.hidden = true;
+  for (const w of ALL_OPS_WIDGETS) {
+    const opt = makeEl(doc, "option", "", w.label);
+    opt.value = w.id;
+    if (w.id === secondaryId) opt.selected = true;
+    secondarySelect.appendChild(opt);
+  }
   const undoBtn = makeEl(doc, "button", "kk-bevel-btn kk-bevel-btn--obsidian nx-btn-sm", "Undo");
   undoBtn.type = "button";
   const redoBtn = makeEl(doc, "button", "kk-bevel-btn kk-bevel-btn--obsidian nx-btn-sm", "Redo");
@@ -50,6 +63,8 @@ export function mountOperationsDock(host, slotRuntime, ctx = {}) {
   const paletteBtn = makeEl(doc, "button", "kk-bevel-btn kk-bevel-btn--cobalt nx-btn-sm", "Palette (Ctrl+K)");
   paletteBtn.type = "button";
   toolbar.appendChild(searchInput);
+  toolbar.appendChild(splitBtn);
+  toolbar.appendChild(secondarySelect);
   toolbar.appendChild(undoBtn);
   toolbar.appendChild(redoBtn);
   toolbar.appendChild(paletteBtn);
@@ -59,8 +74,13 @@ export function mountOperationsDock(host, slotRuntime, ctx = {}) {
   tabStrip.setAttribute("role", "tablist");
   tabStrip.setAttribute("aria-label", "Operations widgets");
 
+  const splitWrap = makeEl(doc, "div", "nx-harness-split");
   const body = makeEl(doc, "div", "nx-harness-body");
   body.setAttribute("role", "tabpanel");
+  const secondaryBody = makeEl(doc, "div", "nx-harness-body nx-harness-body--secondary");
+  secondaryBody.hidden = true;
+  splitWrap.appendChild(body);
+  splitWrap.appendChild(secondaryBody);
 
   const footer = makeEl(doc, "p", "mono nx-harness-status", "Harness Core: ready (12 Operations widgets wired)");
 
@@ -133,10 +153,32 @@ export function mountOperationsDock(host, slotRuntime, ctx = {}) {
 
   function mountActive() {
     const ok = slotRuntime.mountInto("ops.dock.active", activeId, body, ctx);
-    footer.textContent = ok
-      ? `Active slot: ops.dock.active -> ${activeId}`
-      : `Missing renderer: ${activeId}`;
+    let ok2 = true;
+    if (splitMode) {
+      ok2 = slotRuntime.mountInto("ops.dock.secondary", secondaryId, secondaryBody, ctx);
+    } else {
+      slotRuntime.unmount("ops.dock.secondary");
+    }
+    footer.textContent = ok && ok2
+      ? (splitMode
+          ? `Split active: ${activeId} | ${secondaryId}`
+          : `Active slot: ops.dock.active -> ${activeId}`)
+      : `Missing renderer: ${!ok ? activeId : secondaryId}`;
   }
+
+  splitBtn.addEventListener("click", () => {
+    splitMode = !splitMode;
+    splitBtn.textContent = splitMode ? "Single Pane" : "Split Pane";
+    splitBtn.classList.toggle("is-active", splitMode);
+    secondarySelect.hidden = !splitMode;
+    secondaryBody.hidden = !splitMode;
+    splitWrap.classList.toggle("is-split", splitMode);
+    mountActive();
+  });
+  secondarySelect.addEventListener("change", () => {
+    secondaryId = secondarySelect.value;
+    if (splitMode) mountActive();
+  });
 
   for (const g of groups) {
     const cls = g.id === activeGroup
@@ -161,7 +203,7 @@ export function mountOperationsDock(host, slotRuntime, ctx = {}) {
   shell.appendChild(toolbar);
   shell.appendChild(filterBar);
   shell.appendChild(tabStrip);
-  shell.appendChild(body);
+  shell.appendChild(splitWrap);
   shell.appendChild(footer);
   host.appendChild(shell);
 
@@ -171,6 +213,7 @@ export function mountOperationsDock(host, slotRuntime, ctx = {}) {
   return {
     destroy: () => {
       slotRuntime.unmount("ops.dock.active");
+      slotRuntime.unmount("ops.dock.secondary");
       host.replaceChildren();
     },
   };
