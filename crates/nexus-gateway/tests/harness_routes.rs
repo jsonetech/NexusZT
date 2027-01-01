@@ -156,6 +156,8 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
         format!("/api/harness/sessions/{sid}/query/events?seq=0&before=1&after=1"),
         format!("/api/harness/sessions/{sid}/telemetry/ledger"),
         "/api/harness/scopes".to_owned(),
+        format!("/api/harness/sessions/{sid}/search/fields?q=Harness"),
+        "/api/harness/sidebar/tabs".to_owned(),
     ] {
         let (st_ep, _body) = send(router.clone(), "GET", &path, None, &token).await;
         assert_eq!(st_ep, StatusCode::OK, "GET {path} must return 200");
@@ -450,6 +452,24 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
     .await;
     assert_eq!(st_fs, StatusCode::OK);
     assert_eq!(fs_body["after"], "hello\nnexus\n");
+
+    // Assemble stream chunks and verify max-tokens drops tool calls.
+    let (st_asm, asm_body) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/stream/assemble",
+        Some(json!({
+            "chunks": [
+                { "type": "text-delta", "index": 0, "text": "partial" },
+                { "type": "tool-call-delta", "index": 1, "id": "c1", "name": "shell", "arguments_delta": "{\"cmd\":" },
+                { "type": "finish", "reason": { "kind": "max-tokens", "max_tokens": 16 } }
+            ]
+        })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_asm, StatusCode::OK);
+    assert_eq!(asm_body["blocks"].as_array().map(Vec::len), Some(1));
 
     let (st_c, conv) = send(
         router,

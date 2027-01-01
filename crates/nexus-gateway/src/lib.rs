@@ -498,6 +498,18 @@ pub fn build_router(state: AppState) -> Router {
             post(routes::harness::preview_fs_edit),
         )
         .route("/api/harness/scopes", get(routes::harness::get_scopes_info))
+        .route(
+            "/api/harness/sessions/{session_id}/search/fields",
+            get(routes::harness::search_session_fields),
+        )
+        .route(
+            "/api/harness/sidebar/tabs",
+            get(routes::harness::list_sidebar_tabs),
+        )
+        .route(
+            "/api/harness/stream/assemble",
+            post(routes::harness::assemble_stream),
+        )
         .route("/api/harness/events", get(routes::harness::events))
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.

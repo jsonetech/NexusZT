@@ -31,6 +31,7 @@ pub mod guard;
 pub mod identity;
 pub mod interaction;
 pub mod jobs;
+pub mod llm_streaming;
 pub mod mcp_manager;
 pub mod permission_presets;
 pub mod plan;
@@ -44,10 +45,12 @@ pub mod session;
 pub mod session_projection;
 pub mod session_query;
 pub mod session_reference;
+pub mod session_search;
 pub mod session_telemetry;
 pub mod session_title;
 pub mod settings;
 pub mod shell_spec;
+pub mod sidebar_right;
 pub mod skill;
 pub mod slots;
 pub mod spill;
@@ -111,6 +114,9 @@ pub use interaction::{
     InteractionError, InteractionPrompt, InteractionQueue, PromptMode, PromptOption, PromptState,
 };
 pub use jobs::{JobCompletionNotice, JobError, JobRecord, JobRegistry, JobState};
+pub use llm_streaming::{
+    AssembledBlock, BlockAssembler, FinishReason, StreamBlockKind, StreamChunk, TokenUsage,
+};
 pub use mcp_manager::{
     qualify_tool_name, McpErrorCode, McpManagedServerView, McpManagerError, McpServerManager,
     McpServerState, McpToolEntry, McpTransport,
@@ -154,6 +160,11 @@ pub use session_reference::{
     SessionReferenceMentionCandidate, SessionReferenceSource, SessionSummaryInput,
     DEFAULT_MAX_REFERENCES, DEFAULT_REFERENCE_BUDGET_BYTES,
 };
+pub use session_search::{
+    find_utf16_highlights, search_within_session, SessionSearchCapabilities,
+    SessionSearchError, SessionSearchErrorCode, SessionSearchField, SessionSearchHighlightSpan,
+    SessionSearchMatch, SessionSearchScope, SessionSearchWithinResult,
+};
 pub use session_title::{
     accept_automatic_title, fold_session_title, normalize_title, set_user_title,
     SessionTitleError, SessionTitleEventData, SessionTitleModelIdentity, SessionTitleSnapshot,
@@ -171,6 +182,10 @@ pub use shell_spec::{
     parse_exit_status, resolve_shell_spec, ParsedExitStatus, ShellDialect, ShellExecRequest,
     ShellExecSpec, ShellExpiryPolicy, ShellProgram, ShellResolverConfig, ShellRunResult,
     ShellSandboxInfo, ShellSpecError,
+};
+pub use sidebar_right::{
+    file_address_for, parse_file_address, ParsedFileAddress, SidebarTabError, SidebarTabRegistry,
+    SidebarTabTypeDef, TabClaim, TabPriorityBand, RESOURCE_SCHEME_PREFIX,
 };
 pub use skill::{SkillCatalog, SkillError, SkillSpec};
 pub use slots::{SlotCore, SlotError, SlotKind, SlotSpec};

@@ -17,8 +17,8 @@ use axum::Json;
 use nexus_harness_core::{
     AnonymousUserId, ApprovalOutcome, ApprovalPolicy, ApprovalRequest, ApprovalService,
     AttachmentPolicy, AttachmentRegistry, AuthSelector, AuthSource, AuthSourceKind,
-    ConversationAssembler, DockState, DomainKvStore, ExecHostInfo, ExecHostRegistry,
-    FeedbackLedger, FsEditRequest, GoalCommand,
+    BlockAssembler, ConversationAssembler, DockState, DomainKvStore, ExecHostInfo,
+    ExecHostRegistry, FeedbackLedger, FsEditRequest, GoalCommand,
     HarnessSqliteStore, IdentityContext, InteractionQueue, JobError, JobRegistry, JobState,
     LayoutOp, McpServerManager, McpTransport, PermissionPresetService, PersonaSpec, PluginId,
     PluginManifest, PluginRegistry, PresetRegistry, PromptContext, PromptSection,
@@ -26,17 +26,18 @@ use nexus_harness_core::{
     ScheduleState, ScheduleTarget, SearchQuery, Sequencer, SessionEventKind,
     SessionEventResultFilter, SessionLog, SessionProjectionRegistry, SessionSummaryInput,
     SessionTelemetrySharingStatus, SettingDescriptor, SettingFieldType, SettingsRegistry,
-    ShellExecRequest, ShellResolverConfig, SlotCore, SlotKind, SlotSpec, SubagentMode,
-    SubagentRegistry, SubprocessPolicy, SystemPromptRegistry, TabId, TimeoutPolicy, TodoItem,
-    ToolDefinition, ToolHostMode, ToolRegistry, VerifiedWebhookDelivery, WebhookSessionRequest,
+    ShellExecRequest, ShellResolverConfig, SidebarTabRegistry, SidebarTabTypeDef, SlotCore,
+    SlotKind, SlotSpec, StreamChunk, SubagentMode, SubagentRegistry, SubprocessPolicy,
+    SystemPromptRegistry, TabId, TabPriorityBand, TimeoutPolicy, TodoItem, ToolDefinition,
+    ToolHostMode, ToolRegistry, VerifiedWebhookDelivery, WebhookSessionRequest,
     WorkingDirectoryHost, DEFAULT_TITLE_MAX_BYTES, EXEC_HOST_PROTOCOL_MAJOR,
     EXEC_HOST_PROTOCOL_MINOR, apply_goal_command, apply_literal_edit, capture_ledger_record,
     filter_events, fold_session_title, fold_session_worktree, fold_todos, fold_user_questions,
     fold_working_directory, list_reference_candidates, measure_tokens, paginate_events,
     plan_open_content, project_approval_state, project_context_pressure, project_deliverables,
     project_goal, project_plan, read_event_window, resolve_shell_spec, search_events,
-    set_approval_policy, set_user_title, set_working_directory, todo_reminder_snapshot,
-    write_todos, EffectScope,
+    search_within_session, set_approval_policy, set_user_title, set_working_directory,
+    todo_reminder_snapshot, write_todos, EffectScope,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -1746,6 +1747,97 @@ pub async fn get_scopes_info(Extension(_ctx): Extension<AuthContext>) -> Respons
         "layers": ["global", "exact-scope"],
         "tables": ["named-entries", "anonymous-entries"],
         "reclaimOnEmpty": true
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct FieldSearchQuery {
+    pub q: String,
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
+/// `GET /api/harness/sessions/{session_id}/search/fields`: semantic-field search with UTF-16 highlights.
+pub async fn search_session_fields(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+    Query(params): Query<FieldSearchQuery>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let log = load_or_seed_session(sid);
+    let title = fold_session_title(&log).map(|t| t.title);
+    let cwd = fold_working_directory(&log, Some(DEFAULT_PROJECT_DIR), None)
+        .ok()
+        .map(|s| s.current_dir);
+    let limit = params.limit.unwrap_or(20).min(100);
+    match search_within_session(&log, title.as_deref(), cwd.as_deref(), &params.q, None, limit) {
+        Ok(res) => Json(res).into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "code": err.code, "detail": err.message })),
+        )
+            .into_response(),
+    }
+}
+
+/// `GET /api/harness/sidebar/tabs`: registered right-sidebar tab types.
+pub async fn list_sidebar_tabs(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let mut reg = SidebarTabRegistry::new();
+    for def in [
+        SidebarTabTypeDef {
+            id: "nexus.sidebar.guide".into(),
+            kind: "guide".into(),
+            priority: TabPriorityBand::Builtin,
+            patterns: vec![],
+            keep_mounted: false,
+        },
+        SidebarTabTypeDef {
+            id: "nexus.sidebar.files".into(),
+            kind: "files".into(),
+            priority: TabPriorityBand::Builtin,
+            patterns: vec![],
+            keep_mounted: true,
+        },
+        SidebarTabTypeDef {
+            id: "nexus.sidebar.text".into(),
+            kind: "text".into(),
+            priority: TabPriorityBand::Fallback,
+            patterns: vec!["dsh-resource://file/**".into()],
+            keep_mounted: false,
+        },
+    ] {
+        let _ = reg.register(def);
+    }
+    Json(json!({ "tabs": reg.list() })).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AssembleStreamRequest {
+    pub chunks: Vec<StreamChunk>,
+}
+
+/// `POST /api/harness/stream/assemble`: assemble raw `StreamChunk[]` via `BlockAssembler`.
+pub async fn assemble_stream(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(req): Json<AssembleStreamRequest>,
+) -> Response {
+    let mut asm = BlockAssembler::new();
+    for chunk in req.chunks {
+        asm.push(chunk);
+    }
+    Json(json!({
+        "blocks": asm.blocks(),
+        "interruptedBlocks": asm.interrupted_blocks(),
+        "replayBlocks": asm.replay_blocks(),
+        "usage": asm.usage(),
+        "finish": asm.finish(),
     }))
     .into_response()
 }
