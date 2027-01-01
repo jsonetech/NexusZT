@@ -13,6 +13,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod approval;
 pub mod attachment;
 pub mod auth_selector;
 pub mod commands;
@@ -28,6 +29,7 @@ pub mod guard;
 pub mod identity;
 pub mod interaction;
 pub mod jobs;
+pub mod mcp_manager;
 pub mod plan;
 pub mod plugin;
 pub mod preset;
@@ -45,8 +47,14 @@ pub mod subagent;
 pub mod subprocess_policy;
 pub mod team;
 pub mod telemetry;
+pub mod token_meter;
 pub mod workspace;
 
+pub use approval::{
+    project_approval_state, set_approval_policy, ApprovalDecision, ApprovalError,
+    ApprovalOutcome, ApprovalPolicy, ApprovalRequest, ApprovalRequestId, ApprovalService,
+    ApprovalState,
+};
 pub use attachment::{AttachmentError, AttachmentMeta, AttachmentPolicy, AttachmentRegistry};
 pub use auth_selector::{AuthSelectError, AuthSelector, AuthSource, AuthSourceKind};
 pub use commands::{CommandRegistry, CommandSpec};
@@ -75,6 +83,10 @@ pub use interaction::{
     InteractionError, InteractionPrompt, InteractionQueue, PromptMode, PromptOption, PromptState,
 };
 pub use jobs::{JobCompletionNotice, JobError, JobRecord, JobRegistry, JobState};
+pub use mcp_manager::{
+    qualify_tool_name, McpErrorCode, McpManagedServerView, McpManagerError, McpServerManager,
+    McpServerState, McpToolEntry, McpTransport,
+};
 pub use plan::{project_plan, PlanItem, PlanItemStatus, PlanSnapshot};
 pub use plugin::{EffectScope, PluginError, PluginId, PluginManifest, PluginRegistry};
 pub use preset::{AgentPreset, PersonaSpec, PresetError, PresetRegistry, PresetRevision};
@@ -98,4 +110,8 @@ pub use subagent::{SubagentError, SubagentMode, SubagentRecord, SubagentRegistry
 pub use subprocess_policy::{ScrubbedSpawnSpec, SubprocessPolicy, SubprocessPolicyError};
 pub use team::{TeamBoard, TeamError, TeamMember, TeamMessage, TeamRole};
 pub use telemetry::{LatencySummary, TelemetryRegistry, TelemetrySnapshot};
+pub use token_meter::{
+    estimate_event_tokens, estimate_text_tokens, measure_tokens, project_context_pressure,
+    ContextPressureProjection, TokenMeasurement, TokenMeasurementBaseline, TokenSurfaceNode,
+};
 pub use workspace::{WorkspaceError, WorkspaceRoot};

@@ -44,6 +44,9 @@ export function mount(container, ctx = {}) {
     ["storage", "Storage Changes"],
     ["subprocess", "Subprocess Policy"],
     ["auth_sources", "Auth Sources"],
+    ["approval", "Approval Policy"],
+    ["tokens", "Token Meter"],
+    ["mcp", "MCP Servers"],
   ];
   for (const [val, label] of sections) {
     const opt = makeEl(doc, "option", "", label);
@@ -98,6 +101,9 @@ export function mount(container, ctx = {}) {
       storage: "/api/harness/storage/changes",
       subprocess: "/api/harness/subprocess/policy",
       auth_sources: "/api/harness/auth/sources",
+      approval: `/api/harness/sessions/${sid}/approval`,
+      tokens: `/api/harness/sessions/${sid}/tokens`,
+      mcp: "/api/harness/mcp/servers",
     };
 
     try {

@@ -15,14 +15,15 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use nexus_harness_core::{
-    AnonymousUserId, AttachmentPolicy, AttachmentRegistry, AuthSelector, AuthSource,
-    AuthSourceKind, ConversationAssembler, DockState, DomainKvStore, FeedbackLedger,
-    HarnessSqliteStore, IdentityContext, InteractionQueue, JobRegistry, LayoutOp, PersonaSpec,
-    PluginId, PluginManifest, PluginRegistry, PresetRegistry, RepeatToolConfig, ScheduleRegistry,
-    ScheduleRule, ScheduleTarget, SearchQuery, Sequencer, SessionEventKind, SessionLog,
-    SettingDescriptor, SettingFieldType, SettingsRegistry, SlotCore, SlotKind, SlotSpec,
-    SubagentMode, SubagentRegistry, SubprocessPolicy, TabId, TimeoutPolicy, paginate_events,
-    plan_open_content, project_deliverables, project_goal, project_plan, search_events,
+    AnonymousUserId, ApprovalService, AttachmentPolicy, AttachmentRegistry, AuthSelector,
+    AuthSource, AuthSourceKind, ConversationAssembler, DockState, DomainKvStore, FeedbackLedger,
+    HarnessSqliteStore, IdentityContext, InteractionQueue, JobRegistry, LayoutOp, McpServerManager,
+    McpTransport, PersonaSpec, PluginId, PluginManifest, PluginRegistry, PresetRegistry,
+    RepeatToolConfig, ScheduleRegistry, ScheduleRule, ScheduleTarget, SearchQuery, Sequencer,
+    SessionEventKind, SessionLog, SettingDescriptor, SettingFieldType, SettingsRegistry, SlotCore,
+    SlotKind, SlotSpec, SubagentMode, SubagentRegistry, SubprocessPolicy, TabId, TimeoutPolicy,
+    measure_tokens, paginate_events, plan_open_content, project_approval_state,
+    project_context_pressure, project_deliverables, project_goal, project_plan, search_events,
     EffectScope,
 };
 use serde::Deserialize;
@@ -527,6 +528,73 @@ pub async fn list_auth_sources(Extension(_ctx): Extension<AuthContext>) -> Respo
         credential_handle: "env.NVIDIA_API_KEY".into(),
     });
     Json(json!({ "sources": sel.list() })).into_response()
+}
+
+/// `GET /api/harness/sessions/{session_id}/approval`: projected approval policy and turn state.
+pub async fn get_approval_state(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let log = load_or_seed_session(sid);
+    let svc = ApprovalService::default();
+    let state = project_approval_state(&log);
+    Json(json!({
+        "sessionId": sid,
+        "state": state,
+        "effectivePolicy": svc.effective_policy(&log),
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/sessions/{session_id}/tokens`: token-meter measurement and context pressure.
+pub async fn get_token_meter(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let log = load_or_seed_session(sid);
+    let measurement = measure_tokens(&log, "default-envelope", None);
+    let pressure = project_context_pressure(&log);
+    Json(json!({
+        "sessionId": sid,
+        "measurement": measurement,
+        "pressure": pressure,
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/mcp/servers`: managed MCP server registry and qualified tools.
+pub async fn list_mcp_servers(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let mut mgr = McpServerManager::new();
+    let _ = mgr.register(
+        "nexus-acp",
+        McpTransport::StreamableHttp {
+            url: "http://127.0.0.1:3002/mcp".into(),
+        },
+        true,
+        4096,
+    );
+    let _ = mgr.commit_tools(
+        "nexus-acp",
+        vec![
+            ("verify_receipt".into(), "Verify signed ACP receipt proof".into()),
+            ("list_anchors".into(), "List configured trust anchors".into()),
+        ],
+    );
+    Json(json!({ "servers": mgr.list() })).into_response()
 }
 
 /// `GET /api/harness/events`: lightweight SSE heartbeat frame.

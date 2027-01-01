@@ -677,6 +677,18 @@ export async function listHarnessAuthSources() {
   return gwRequest("/api/harness/auth/sources");
 }
 
+export async function getHarnessApprovalState(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/approval`);
+}
+
+export async function getHarnessTokenMeter(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/tokens`);
+}
+
+export async function listHarnessMcpServers() {
+  return gwRequest("/api/harness/mcp/servers");
+}
+
 export function harnessEventsUrl() {
   return "/api/harness/events";
 }

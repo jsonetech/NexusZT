@@ -415,6 +415,18 @@ pub fn build_router(state: AppState) -> Router {
             "/api/harness/auth/sources",
             get(routes::harness::list_auth_sources),
         )
+        .route(
+            "/api/harness/sessions/{session_id}/approval",
+            get(routes::harness::get_approval_state),
+        )
+        .route(
+            "/api/harness/sessions/{session_id}/tokens",
+            get(routes::harness::get_token_meter),
+        )
+        .route(
+            "/api/harness/mcp/servers",
+            get(routes::harness::list_mcp_servers),
+        )
         .route("/api/harness/events", get(routes::harness::events))
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.
