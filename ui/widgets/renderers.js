@@ -33,6 +33,7 @@ import { mount as mountEvidenceInventory } from "./evidence.inventory/render.js"
 import { mount as mountEvidenceOversight } from "./evidence.oversight/render.js";
 import { mount as mountEvidenceTimeline } from "./evidence.timeline/render.js";
 import { mount as mountExportButton } from "./export.button/render.js";
+import { mount as mountHarnessInspector } from "./harness.inspector/render.js";
 import { mount as mountHistoryTable } from "./history.table/render.js";
 import { mount as mountHistoryTimeline } from "./history.timeline/render.js";
 import { mount as mountKpiCounter } from "./kpi.counter/render.js";
@@ -94,6 +95,7 @@ export function createArtexRenderers() {
   return new Map([
     ["agent.chat", mountAgentChat],
     ["aiguard.scan", mountAiGuard],
+    ["harness.inspector", mountHarnessInspector],
     ["scope.scans", mountScopeScans],
     ["system.terminal", mountSystemTerminal],
     ["artex.assets", mountArtexAssets],

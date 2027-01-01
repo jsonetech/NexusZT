@@ -11,6 +11,7 @@ function makeEl(doc, tag, className, text) {
 export const ALL_OPS_WIDGETS = [
   { id: "agent.chat", label: "Agent Chat", group: "command" },
   { id: "system.terminal", label: "Terminal", group: "command" },
+  { id: "harness.inspector", label: "Harness Inspector", group: "command" },
   { id: "aiguard.scan", label: "AI-Infra-Guard", group: "scanners" },
   { id: "scope.scans", label: "ScopeSentry", group: "scanners" },
   { id: "artex.tasks", label: "ARTEX Tasks", group: "artex" },
@@ -85,7 +86,7 @@ export function mountOperationsDock(host, slotRuntime, ctx = {}) {
   const footer = makeEl(doc, "p", "mono nx-harness-status", "Harness Core: ready (12 Operations widgets wired)");
 
   const groups = [
-    { id: "all", label: "All (12)" },
+    { id: "all", label: "All (13)" },
     { id: "command", label: "Command & Shell" },
     { id: "scanners", label: "Scanners" },
     { id: "artex", label: "ARTEX (8)" },

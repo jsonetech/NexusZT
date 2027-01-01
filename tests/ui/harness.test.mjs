@@ -4,12 +4,13 @@ import test from "node:test";
 import { ALL_OPS_WIDGETS } from "../../ui/harness/dock.js";
 import { SlotRuntime } from "../../ui/harness/slots.js";
 
-test("ALL_OPS_WIDGETS exposes all 12 unified Operations widgets without duplicates", () => {
-  assert.equal(ALL_OPS_WIDGETS.length, 12);
+test("ALL_OPS_WIDGETS exposes all 13 unified Operations widgets without duplicates", () => {
+  assert.equal(ALL_OPS_WIDGETS.length, 13);
   const ids = new Set(ALL_OPS_WIDGETS.map((w) => w.id));
-  assert.equal(ids.size, 12);
+  assert.equal(ids.size, 13);
   assert.ok(ids.has("agent.chat"));
   assert.ok(ids.has("system.terminal"));
+  assert.ok(ids.has("harness.inspector"));
   assert.ok(ids.has("aiguard.scan"));
   assert.ok(ids.has("scope.scans"));
   assert.ok(ids.has("artex.tasks"));

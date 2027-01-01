@@ -641,6 +641,18 @@ export async function getHarnessDeliverables(sessionId) {
   return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/deliverables`);
 }
 
+export async function listHarnessInteractions() {
+  return gwRequest("/api/harness/interactions");
+}
+
+export async function listHarnessFeedback() {
+  return gwRequest("/api/harness/feedback");
+}
+
+export async function listHarnessAttachments() {
+  return gwRequest("/api/harness/attachments");
+}
+
 export function harnessEventsUrl() {
   return "/api/harness/events";
 }

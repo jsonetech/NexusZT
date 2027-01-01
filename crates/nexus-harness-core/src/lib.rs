@@ -13,13 +13,16 @@
 
 #![forbid(unsafe_code)]
 
+pub mod attachment;
 pub mod commands;
 pub mod compaction;
 pub mod conversation;
 pub mod deliverables;
 pub mod dock;
+pub mod feedback;
 pub mod goal;
 pub mod guard;
+pub mod interaction;
 pub mod plan;
 pub mod plugin;
 pub mod preset;
@@ -30,6 +33,7 @@ pub mod slots;
 pub mod spill;
 pub mod subagent;
 
+pub use attachment::{AttachmentError, AttachmentMeta, AttachmentPolicy, AttachmentRegistry};
 pub use commands::{CommandRegistry, CommandSpec};
 pub use compaction::{compact_session, CompactionConfig, CompactionResult};
 pub use conversation::{
@@ -42,9 +46,13 @@ pub use dock::{
     apply_op, plan_open_content, replay, DockError, DockState, LayoutOp, PaneId, PaneNode,
     Sequencer, SplitDirection, SplitId, SplitNode, TabId, TabRecord,
 };
+pub use feedback::{FeedbackEntry, FeedbackKind, FeedbackLedger};
 pub use goal::{apply_goal_command, project_goal, GoalCommand, GoalError, GoalRecord, GoalState};
 pub use guard::{
     RepeatOutcome, RepeatToolConfig, RepeatToolGuard, TimeoutDecision, TimeoutPolicy,
+};
+pub use interaction::{
+    InteractionError, InteractionPrompt, InteractionQueue, PromptMode, PromptOption, PromptState,
 };
 pub use plan::{project_plan, PlanItem, PlanItemStatus, PlanSnapshot};
 pub use plugin::{EffectScope, PluginError, PluginId, PluginManifest, PluginRegistry};

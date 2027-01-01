@@ -15,12 +15,12 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use nexus_harness_core::{
-    ConversationAssembler, DockState, LayoutOp, PersonaSpec, PluginId, PluginManifest,
-    PluginRegistry, PresetRegistry, RepeatToolConfig, ScheduleRegistry, ScheduleRule,
-    ScheduleTarget, SearchQuery, Sequencer, SessionEventKind, SessionLog, SlotCore, SlotKind,
-    SlotSpec, SubagentMode, SubagentRegistry, TabId, TimeoutPolicy, paginate_events,
-    plan_open_content, project_deliverables, project_goal, project_plan, search_events,
-    EffectScope,
+    AttachmentPolicy, AttachmentRegistry, ConversationAssembler, DockState, FeedbackLedger,
+    InteractionQueue, LayoutOp, PersonaSpec, PluginId, PluginManifest, PluginRegistry,
+    PresetRegistry, RepeatToolConfig, ScheduleRegistry, ScheduleRule, ScheduleTarget,
+    SearchQuery, Sequencer, SessionEventKind, SessionLog, SlotCore, SlotKind, SlotSpec,
+    SubagentMode, SubagentRegistry, TabId, TimeoutPolicy, paginate_events, plan_open_content,
+    project_deliverables, project_goal, project_plan, search_events, EffectScope,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -381,6 +381,25 @@ pub async fn get_deliverables(
     let log = sample_session_log(sid);
     let deliverables = project_deliverables(&log);
     Json(json!({ "sessionId": sid, "deliverables": deliverables })).into_response()
+}
+
+/// `GET /api/harness/interactions`: pending blocking human-in-the-loop prompts.
+pub async fn list_interactions(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let queue = InteractionQueue::new();
+    Json(json!({ "pending": queue.pending(), "interactions": queue.list() })).into_response()
+}
+
+/// `GET /api/harness/feedback`: structured turn feedback ledger snapshot.
+pub async fn list_feedback(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let ledger = FeedbackLedger::new();
+    Json(json!({ "feedback": ledger.list() })).into_response()
+}
+
+/// `GET /api/harness/attachments`: attachment policy and registered metadata.
+pub async fn list_attachments(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let policy = AttachmentPolicy::default();
+    let reg = AttachmentRegistry::new(policy.clone());
+    Json(json!({ "policy": policy, "attachments": reg.list() })).into_response()
 }
 
 /// `GET /api/harness/events`: lightweight SSE heartbeat frame.
