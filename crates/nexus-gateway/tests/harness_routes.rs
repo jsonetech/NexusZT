@@ -144,6 +144,9 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
         "/api/harness/prompt/assembly".to_owned(),
         "/api/harness/tools".to_owned(),
         "/api/harness/sandbox/policy".to_owned(),
+        format!("/api/harness/sessions/{sid}/permissions"),
+        format!("/api/harness/sessions/{sid}/title"),
+        format!("/api/harness/sessions/{sid}/worktree"),
     ] {
         let (st_ep, _body) = send(router.clone(), "GET", &path, None, &token).await;
         assert_eq!(st_ep, StatusCode::OK, "GET {path} must return 200");
@@ -300,6 +303,32 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
     .await;
     assert_eq!(st_jf, StatusCode::OK);
     assert_eq!(jf_body["notice"]["state"], "completed");
+
+    // Switch permission preset and persist to SQLite.
+    let (st_perm, perm_body) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{mut_sid}/permissions"),
+        Some(json!({ "preset": "danger-full-access" })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_perm, StatusCode::OK);
+    assert_eq!(perm_body["changed"], true);
+    assert_eq!(perm_body["current"], "danger-full-access");
+
+    // Explicitly rename and pin session title in SQLite.
+    let (st_title, title_body) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{mut_sid}/title"),
+        Some(json!({ "title": "  Wave 13   Audit  " })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_title, StatusCode::OK);
+    assert_eq!(title_body["title"]["title"], "Wave 13 Audit");
+    assert_eq!(title_body["title"]["source"]["kind"], "user");
 
     let (st_c, conv) = send(
         router,

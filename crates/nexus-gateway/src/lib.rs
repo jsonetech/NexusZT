@@ -439,6 +439,20 @@ pub fn build_router(state: AppState) -> Router {
             "/api/harness/sandbox/policy",
             get(routes::harness::get_sandbox_policy),
         )
+        .route(
+            "/api/harness/sessions/{session_id}/permissions",
+            get(routes::harness::get_permission_presets)
+                .post(routes::harness::set_permission_preset),
+        )
+        .route(
+            "/api/harness/sessions/{session_id}/title",
+            get(routes::harness::get_session_title)
+                .post(routes::harness::rename_session_title),
+        )
+        .route(
+            "/api/harness/sessions/{session_id}/worktree",
+            get(routes::harness::get_session_worktree),
+        )
         .route("/api/harness/events", get(routes::harness::events))
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.

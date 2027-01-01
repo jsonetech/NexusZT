@@ -19,16 +19,16 @@ use nexus_harness_core::{
     AttachmentPolicy, AttachmentRegistry, AuthSelector, AuthSource, AuthSourceKind,
     ConversationAssembler, DockState, DomainKvStore, FeedbackLedger, GoalCommand,
     HarnessSqliteStore, IdentityContext, InteractionQueue, JobError, JobRegistry, JobState,
-    LayoutOp, McpServerManager, McpTransport, PersonaSpec, PluginId, PluginManifest,
-    PluginRegistry, PresetRegistry, PromptContext, PromptSection, RepeatToolConfig,
-    SandboxExecutionPolicy, SandboxMode, ScheduleRegistry, ScheduleRule, ScheduleState,
-    ScheduleTarget, SearchQuery, Sequencer, SessionEventKind, SessionLog, SettingDescriptor,
-    SettingFieldType, SettingsRegistry, SlotCore, SlotKind, SlotSpec, SubagentMode,
-    SubagentRegistry, SubprocessPolicy, SystemPromptRegistry, TabId, TimeoutPolicy,
-    ToolDefinition, ToolHostMode, ToolRegistry, apply_goal_command, measure_tokens,
-    paginate_events, plan_open_content, project_approval_state, project_context_pressure,
-    project_deliverables, project_goal, project_plan, search_events, set_approval_policy,
-    EffectScope,
+    LayoutOp, McpServerManager, McpTransport, PermissionPresetService, PersonaSpec, PluginId,
+    PluginManifest, PluginRegistry, PresetRegistry, PromptContext, PromptSection,
+    RepeatToolConfig, SandboxExecutionPolicy, SandboxMode, ScheduleRegistry, ScheduleRule,
+    ScheduleState, ScheduleTarget, SearchQuery, Sequencer, SessionEventKind, SessionLog,
+    SettingDescriptor, SettingFieldType, SettingsRegistry, SlotCore, SlotKind, SlotSpec,
+    SubagentMode, SubagentRegistry, SubprocessPolicy, SystemPromptRegistry, TabId, TimeoutPolicy,
+    ToolDefinition, ToolHostMode, ToolRegistry, DEFAULT_TITLE_MAX_BYTES, apply_goal_command,
+    fold_session_title, fold_session_worktree, measure_tokens, paginate_events,
+    plan_open_content, project_approval_state, project_context_pressure, project_deliverables,
+    project_goal, project_plan, search_events, set_approval_policy, set_user_title, EffectScope,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -1094,6 +1094,171 @@ pub async fn get_sandbox_policy(Extension(_ctx): Extension<AuthContext>) -> Resp
         "confined": policy.is_confined(),
         "effectiveWritableRoots": policy.effective_writable_roots(),
         "policy": policy,
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/sessions/{session_id}/permissions`: effective permission preset and catalog.
+pub async fn get_permission_presets(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let log = load_or_seed_session(sid);
+    let svc = PermissionPresetService::default();
+    Json(json!({
+        "sessionId": sid,
+        "current": svc.current(&log),
+        "catalog": svc.catalog(),
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SetPermissionPresetRequest {
+    pub preset: String,
+}
+
+/// `POST /api/harness/sessions/{session_id}/permissions`: switch permission preset and persist to SQLite.
+pub async fn set_permission_preset(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+    Json(req): Json<SetPermissionPresetRequest>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let mut store = harness_sqlite_store().lock().unwrap_or_else(|e| e.into_inner());
+    let mut log = store
+        .load_session(sid)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| sample_session_log(sid));
+    let svc = PermissionPresetService::default();
+    let step = log.events().len() as u64;
+    match svc.set(&mut log, 0, step, &req.preset, unix_now_ms()) {
+        Ok(changed) => {
+            if changed {
+                if let Err(err) = store.save_session(&log) {
+                    return (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        Json(json!({ "error": "persist_failed", "detail": err.to_string() })),
+                    )
+                        .into_response();
+                }
+            }
+            Json(json!({
+                "sessionId": sid,
+                "changed": changed,
+                "current": svc.current(&log),
+            }))
+            .into_response()
+        }
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_preset", "detail": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+/// `GET /api/harness/sessions/{session_id}/title`: latest folded durable session title.
+pub async fn get_session_title(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let log = load_or_seed_session(sid);
+    Json(json!({
+        "sessionId": sid,
+        "title": fold_session_title(&log),
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SetSessionTitleRequest {
+    pub title: String,
+}
+
+/// `POST /api/harness/sessions/{session_id}/title`: explicitly rename and pin session title in SQLite.
+pub async fn rename_session_title(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+    Json(req): Json<SetSessionTitleRequest>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let mut store = harness_sqlite_store().lock().unwrap_or_else(|e| e.into_inner());
+    let mut log = store
+        .load_session(sid)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| sample_session_log(sid));
+    let step = log.events().len() as u64;
+    match set_user_title(
+        &mut log,
+        0,
+        step,
+        &req.title,
+        DEFAULT_TITLE_MAX_BYTES,
+        unix_now_ms(),
+    ) {
+        Ok(snapshot) => {
+            if let Err(err) = store.save_session(&log) {
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "error": "persist_failed", "detail": err.to_string() })),
+                )
+                    .into_response();
+            }
+            Json(json!({ "sessionId": sid, "title": snapshot })).into_response()
+        }
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_title", "detail": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+/// `GET /api/harness/sessions/{session_id}/worktree`: folded session worktree lifecycle state.
+pub async fn get_session_worktree(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let log = load_or_seed_session(sid);
+    Json(json!({
+        "sessionId": sid,
+        "worktree": fold_session_worktree(&log),
     }))
     .into_response()
 }

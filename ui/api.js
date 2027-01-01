@@ -736,6 +736,32 @@ export async function getHarnessSandboxPolicy() {
   return gwRequest("/api/harness/sandbox/policy");
 }
 
+export async function getHarnessPermissionPresets(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/permissions`);
+}
+
+export async function setHarnessPermissionPreset(sessionId, preset) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/permissions`, {
+    method: "POST",
+    body: JSON.stringify({ preset }),
+  });
+}
+
+export async function getHarnessSessionTitle(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/title`);
+}
+
+export async function renameHarnessSessionTitle(sessionId, title) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/title`, {
+    method: "POST",
+    body: JSON.stringify({ title }),
+  });
+}
+
+export async function getHarnessSessionWorktree(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/worktree`);
+}
+
 export function harnessEventsUrl() {
   return "/api/harness/events";
 }
