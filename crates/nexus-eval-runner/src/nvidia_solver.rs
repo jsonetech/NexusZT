@@ -22,8 +22,9 @@ use crate::RunnerError;
 /// Default NVIDIA OpenAI-compatible API base URL matching `config/nexus-zt.toml`.
 pub const DEFAULT_NVIDIA_BASE_URL: &str = "https://integrate.api.nvidia.com/v1";
 
-/// Default per-request HTTP timeout in seconds.
-pub const DEFAULT_TIMEOUT_SECS: u64 = 120;
+/// Default per-request HTTP timeout in seconds (matches OpenCode's 300s timeout
+/// so slow reasoning/thinking models on NVIDIA Integrate do not abort early).
+pub const DEFAULT_TIMEOUT_SECS: u64 = 300;
 
 /// Curated NVIDIA Integrate model IDs verified present on `/v1/models`.
 pub const RECOMMENDED_NVIDIA_MODELS: &[&str] = &[
