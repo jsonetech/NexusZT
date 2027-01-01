@@ -15,6 +15,7 @@
 // and tests/ui/widget-registry.test.mjs fails on either side of that equality.
 
 import { mount as mountAdminUsers } from "./admin.users/render.js";
+import { mount as mountAgentChat } from "./agent.chat/render.js";
 import { mount as mountAiGuard } from "./aiguard.scan/render.js";
 import { mount as mountAnchorStatus } from "./anchor.status/render.js";
 import { mount as mountArtexAssets } from "./artex.assets/render.js";
@@ -39,6 +40,7 @@ import { mount as mountQuickNav } from "./nav.quick/render.js";
 import { mount as mountOfflineQueue } from "./offline.queue/render.js";
 import { mount as mountProfileSummary } from "./profile.summary/render.js";
 import { mount as mountSealForm } from "./seal.form/render.js";
+import { mount as mountSystemTerminal } from "./system.terminal/render.js";
 import { mount as mountTenantKeys } from "./tenant.keys/render.js";
 import { mount as mountVerifyUpload } from "./verify.upload/render.js";
 
@@ -89,7 +91,9 @@ export function createEvidenceRenderers() {
 /** The clean-room ARTEX widgets. */
 export function createArtexRenderers() {
   return new Map([
+    ["agent.chat", mountAgentChat],
     ["aiguard.scan", mountAiGuard],
+    ["system.terminal", mountSystemTerminal],
     ["artex.assets", mountArtexAssets],
     ["artex.capabilities", mountArtexCapabilities],
     ["artex.findings", mountArtexFindings],

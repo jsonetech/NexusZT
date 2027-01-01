@@ -1,0 +1,22 @@
+{
+  "id": "system.terminal",
+  "capability": "admin.users",
+  "titleKey": "widget.system.terminal.title",
+  "category": "action",
+  "defaultSize": { "w": 8, "h": 5 },
+  "minSize": { "w": 4, "h": 3 },
+  "roles": ["Owner"],
+  "data": [
+    { "source": "users.list", "refresh": "on-action" }
+  ],
+  "actions": [],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "endpoint": { "type": "string" }
+    },
+    "additionalProperties": false
+  },
+  "states": ["empty", "loading", "error", "data"],
+  "telemetry": ["render_ms", "data_ms"]
+}

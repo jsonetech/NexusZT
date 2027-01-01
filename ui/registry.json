@@ -51,6 +51,52 @@
       ],
       "titleKey": "widget.admin_users.title"
     },
+    "agent.chat": {
+      "actions": [],
+      "capability": "attestation.history",
+      "category": "action",
+      "configSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "data": [
+        {
+          "refresh": "on-action",
+          "source": "receipts.list"
+        }
+      ],
+      "defaultSize": {
+        "h": 6,
+        "w": 8
+      },
+      "id": "agent.chat",
+      "minSize": {
+        "h": 4,
+        "w": 4
+      },
+      "roles": [
+        "Owner",
+        "Operator",
+        "Verifier",
+        "Auditor"
+      ],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "data"
+      ],
+      "telemetry": [
+        "render_ms",
+        "data_ms"
+      ],
+      "titleKey": "widget.agent.chat.title"
+    },
     "aiguard.scan": {
       "actions": [],
       "capability": "attestation.history",
@@ -1274,6 +1320,49 @@
         "action_click"
       ],
       "titleKey": "widget.seal.title"
+    },
+    "system.terminal": {
+      "actions": [],
+      "capability": "admin.users",
+      "category": "action",
+      "configSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "data": [
+        {
+          "refresh": "on-action",
+          "source": "users.list"
+        }
+      ],
+      "defaultSize": {
+        "h": 5,
+        "w": 8
+      },
+      "id": "system.terminal",
+      "minSize": {
+        "h": 3,
+        "w": 4
+      },
+      "roles": [
+        "Owner"
+      ],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "data"
+      ],
+      "telemetry": [
+        "render_ms",
+        "data_ms"
+      ],
+      "titleKey": "widget.system.terminal.title"
     },
     "tenant.keys": {
       "actions": [],

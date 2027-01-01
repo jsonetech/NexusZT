@@ -340,6 +340,9 @@ pub fn build_router(state: AppState) -> Router {
         // Clean-room AI-Infra-Guard scanner (MIT YAML rules, snapshot evaluation).
         .route("/api/ai-guard/rules", get(routes::ai_guard::list_rules))
         .route("/api/ai-guard/scan", post(routes::ai_guard::scan_snapshots))
+        // Opt-in, Owner-only local terminal (fail-closed unless NEXUS_ZT_TERMINAL_ENABLED=1).
+        .route("/api/terminal/status", get(routes::terminal::status))
+        .route("/api/terminal/exec", post(routes::terminal::exec_command))
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.
         .route(

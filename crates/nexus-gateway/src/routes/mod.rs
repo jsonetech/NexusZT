@@ -23,6 +23,7 @@ pub mod ready;
 pub mod receipts;
 pub mod records;
 pub mod salted;
+pub mod terminal;
 pub mod ui;
 pub mod ui_layout;
 pub mod verify;
