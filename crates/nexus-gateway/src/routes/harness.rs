@@ -23,17 +23,19 @@ use nexus_harness_core::{
     LayoutOp, McpServerManager, McpTransport, PermissionPresetService, PersonaSpec, PluginId,
     PluginManifest, PluginRegistry, PresetRegistry, PromptContext, PromptSection,
     RepeatToolConfig, SandboxExecutionPolicy, SandboxMode, ScheduleRegistry, ScheduleRule,
-    ScheduleState, ScheduleTarget, SearchQuery, Sequencer, SessionEventKind, SessionLog,
-    SessionSummaryInput, SettingDescriptor, SettingFieldType, SettingsRegistry, SlotCore,
-    SlotKind, SlotSpec, SubagentMode, SubagentRegistry, SubprocessPolicy, SystemPromptRegistry,
-    TabId, TimeoutPolicy, TodoItem, ToolDefinition, ToolHostMode, ToolRegistry,
-    VerifiedWebhookDelivery, WebhookSessionRequest, WorkingDirectoryHost,
+    ScheduleState, ScheduleTarget, SearchQuery, Sequencer, SessionEventKind,
+    SessionEventResultFilter, SessionLog, SessionProjectionRegistry, SessionSummaryInput,
+    SessionTelemetrySharingStatus, SettingDescriptor, SettingFieldType, SettingsRegistry,
+    SlotCore, SlotKind, SlotSpec, SubagentMode, SubagentRegistry, SubprocessPolicy,
+    SystemPromptRegistry, TabId, TimeoutPolicy, TodoItem, ToolDefinition, ToolHostMode,
+    ToolRegistry, VerifiedWebhookDelivery, WebhookSessionRequest, WorkingDirectoryHost,
     DEFAULT_TITLE_MAX_BYTES, EXEC_HOST_PROTOCOL_MAJOR, EXEC_HOST_PROTOCOL_MINOR,
-    apply_goal_command, fold_session_title, fold_session_worktree, fold_todos,
-    fold_user_questions, fold_working_directory, list_reference_candidates, measure_tokens,
-    paginate_events, plan_open_content, project_approval_state, project_context_pressure,
-    project_deliverables, project_goal, project_plan, search_events, set_approval_policy,
-    set_user_title, set_working_directory, todo_reminder_snapshot, write_todos, EffectScope,
+    apply_goal_command, capture_ledger_record, filter_events, fold_session_title,
+    fold_session_worktree, fold_todos, fold_user_questions, fold_working_directory,
+    list_reference_candidates, measure_tokens, paginate_events, plan_open_content,
+    project_approval_state, project_context_pressure, project_deliverables, project_goal,
+    project_plan, read_event_window, search_events, set_approval_policy, set_user_title,
+    set_working_directory, todo_reminder_snapshot, write_todos, EffectScope,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -1561,6 +1563,133 @@ pub async fn get_session_questions(
     Json(json!({
         "sessionId": sid,
         "questions": fold_user_questions(&log),
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/sessions/{session_id}/projections`: single-cut synchronous projection snapshot.
+pub async fn get_session_projections(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let log = load_or_seed_session(sid);
+    let mut reg = SessionProjectionRegistry::new();
+    let _ = reg.register(nexus_harness_core::ProjectionUnit {
+        key: "event_count".into(),
+        state_version: 1,
+        client_visible: true,
+        summary: true,
+        init: std::sync::Arc::new(|| json!(0)),
+        apply: std::sync::Arc::new(|s, _| Ok(json!(s.as_u64().unwrap_or(0) + 1))),
+        view: Some(std::sync::Arc::new(Clone::clone)),
+    });
+    let _ = reg.register(nexus_harness_core::ProjectionUnit {
+        key: "title".into(),
+        state_version: 1,
+        client_visible: true,
+        summary: true,
+        init: std::sync::Arc::new(|| Value::Null),
+        apply: std::sync::Arc::new(|s, ev| {
+            if let Some(t) = ev.payload.get("session_title").and_then(|v| v.get("title")) {
+                Ok(t.clone())
+            } else {
+                Ok(s.clone())
+            }
+        }),
+        view: Some(std::sync::Arc::new(Clone::clone)),
+    });
+    let summary_keys = reg.summary_keys();
+    let snapshot = reg.get_projections(&log, None);
+    Json(json!({
+        "sessionId": sid,
+        "summaryKeys": summary_keys,
+        "snapshot": snapshot,
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct QueryEventsParams {
+    #[serde(default)]
+    pub q: Option<String>,
+    #[serde(default)]
+    pub seq: Option<u64>,
+    #[serde(default)]
+    pub before: Option<usize>,
+    #[serde(default)]
+    pub after: Option<usize>,
+}
+
+/// `GET /api/harness/sessions/{session_id}/query/events`: filter events or read a seq window.
+pub async fn query_session_events(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+    Query(params): Query<QueryEventsParams>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let log = load_or_seed_session(sid);
+    if let Some(target_seq) = params.seq {
+        let before = params.before.unwrap_or(2).min(50);
+        let after = params.after.unwrap_or(2).min(50);
+        return match read_event_window(&log, target_seq, before, after) {
+            Ok(window) => Json(json!({ "sessionId": sid, "window": window })).into_response(),
+            Err(err) => (
+                StatusCode::NOT_FOUND,
+                Json(json!({ "error": "event_not_found", "code": err.code, "detail": err.message })),
+            )
+                .into_response(),
+        };
+    }
+    let mut filters = Vec::new();
+    if let Some(q) = params.q.filter(|s| !s.trim().is_empty()) {
+        filters.push(SessionEventResultFilter::Text { text: q });
+    }
+    let events = filter_events(&log, &filters);
+    Json(json!({
+        "sessionId": sid,
+        "events": events,
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/sessions/{session_id}/telemetry/ledger`: session-telemetry ledger preview.
+pub async fn get_session_telemetry_ledger(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let log = load_or_seed_session(sid);
+    let cwd = fold_working_directory(&log, Some(DEFAULT_PROJECT_DIR), None)
+        .ok()
+        .map(|s| s.current_dir);
+    let records: Vec<_> = log
+        .events()
+        .iter()
+        .map(|ev| capture_ledger_record(sid, 1, cwd.as_deref(), None, None, ev))
+        .collect();
+    Json(json!({
+        "sessionId": sid,
+        "sharing": SessionTelemetrySharingStatus::Disabled,
+        "records": records,
     }))
     .into_response()
 }

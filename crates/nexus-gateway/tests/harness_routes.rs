@@ -152,6 +152,9 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
         format!("/api/harness/sessions/{sid}/todos"),
         "/api/harness/exec-hosts".to_owned(),
         format!("/api/harness/sessions/{sid}/questions"),
+        format!("/api/harness/sessions/{sid}/projections"),
+        format!("/api/harness/sessions/{sid}/query/events?seq=0&before=1&after=1"),
+        format!("/api/harness/sessions/{sid}/telemetry/ledger"),
     ] {
         let (st_ep, _body) = send(router.clone(), "GET", &path, None, &token).await;
         assert_eq!(st_ep, StatusCode::OK, "GET {path} must return 200");

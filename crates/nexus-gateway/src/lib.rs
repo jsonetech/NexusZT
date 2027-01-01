@@ -477,6 +477,18 @@ pub fn build_router(state: AppState) -> Router {
             "/api/harness/sessions/{session_id}/questions",
             get(routes::harness::get_session_questions),
         )
+        .route(
+            "/api/harness/sessions/{session_id}/projections",
+            get(routes::harness::get_session_projections),
+        )
+        .route(
+            "/api/harness/sessions/{session_id}/query/events",
+            get(routes::harness::query_session_events),
+        )
+        .route(
+            "/api/harness/sessions/{session_id}/telemetry/ledger",
+            get(routes::harness::get_session_telemetry_ledger),
+        )
         .route("/api/harness/events", get(routes::harness::events))
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.

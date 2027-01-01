@@ -805,6 +805,19 @@ export async function getHarnessSessionQuestions(sessionId) {
   return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/questions`);
 }
 
+export async function getHarnessSessionProjections(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/projections`);
+}
+
+export async function queryHarnessSessionEvents(sessionId, query = "") {
+  const qs = query ? `?${query.replace(/^\?/, "")}` : "";
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/query/events${qs}`);
+}
+
+export async function getHarnessSessionTelemetryLedger(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/telemetry/ledger`);
+}
+
 export function harnessEventsUrl() {
   return "/api/harness/events";
 }

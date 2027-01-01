@@ -58,6 +58,9 @@ export function mount(container, ctx = {}) {
     ["todos", "Todos"],
     ["exec_hosts", "Execution Hosts"],
     ["questions", "User Questions"],
+    ["projections", "Session Projections"],
+    ["query_events", "Query Events"],
+    ["telemetry_ledger", "Telemetry Ledger"],
   ];
   for (const [val, label] of sections) {
     const opt = makeEl(doc, "option", "", label);
@@ -126,6 +129,9 @@ export function mount(container, ctx = {}) {
       todos: `/api/harness/sessions/${sid}/todos`,
       exec_hosts: "/api/harness/exec-hosts",
       questions: `/api/harness/sessions/${sid}/questions`,
+      projections: `/api/harness/sessions/${sid}/projections`,
+      query_events: `/api/harness/sessions/${sid}/query/events`,
+      telemetry_ledger: `/api/harness/sessions/${sid}/telemetry/ledger`,
     };
 
     try {
