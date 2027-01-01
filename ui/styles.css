@@ -1512,50 +1512,124 @@ textarea {
   gap: 0.6rem;
 }
 
-/* Unified inner shell surface across ALL views — preserves live 8K procedural materials */
+/* Unified CNC Brushed-Metal Inner Shell Frame — preserves live 8K materials & adapts tint to all 18 finishes */
 :root .kk-zone-deck .neo-card--mother,
 :root .kk-zone-deck .kk-bezel-titanium,
 :root .kk-zone-deck .kk-bezel-titanium--blue-edge,
 :root .kk-zone-deck .kk-card-hardware {
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 24%, rgba(148, 163, 184, 0.24));
+  border-radius: 11px;
+  padding: 3px;
+  border: 1px solid color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 42%, rgba(203, 213, 225, 0.34));
+  background-color: var(--kk-mat-deck-mid, #141c28);
+  background-image:
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.28) 0%,
+      color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 20%, rgba(148, 163, 184, 0.34)) 22%,
+      rgba(15, 23, 36, 0.92) 50%,
+      color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 16%, rgba(148, 163, 184, 0.28)) 78%,
+      rgba(255, 255, 255, 0.22) 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.72),
+    0 10px 26px rgba(0, 0, 0, 0.56);
+  transform: none !important;
+}
+:root .kk-zone-deck .neo-card--mother > .kk-visor-container {
+  border-radius: 8px;
   background-color: var(--kk-mat-mother-base, #04070c);
   background-image:
-    radial-gradient(ellipse 120% 80% at var(--kk-light-x, 28%) var(--kk-light-y, 22%), color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 10%, transparent) 0%, transparent 58%),
-    var(--kk-mat-clearcoat),
-    var(--kk-mat-scrim),
+    radial-gradient(ellipse 115% 65% at var(--kk-light-x, 28%) var(--kk-light-y, 22%), var(--kk-mat-canvas-glow, rgba(37, 99, 235, 0.2)) 0%, transparent 62%),
+    var(--kk-mat-text-veil),
     var(--kk-mat-layers);
-  background-size: 100% 100%, 100% 100%, 100% 100%, var(--kk-mat-sizes);
-  background-position: 0 0, 0 0, 0 0, var(--kk-mat-pos);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 6px 18px rgba(0, 0, 0, 0.45);
-  transform: none !important;
-  padding: 0;
+  background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes);
+  background-position: 0 0, 0 0, var(--kk-mat-pos);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.72);
 }
 :root .kk-zone-deck .kk-carbon-bay {
-  border-radius: 9px;
-  padding: 0.6rem 0.75rem;
-  border: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  background-color: transparent;
+  border-radius: 8px;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 18%, rgba(0, 0, 0, 0.65));
+  background-color: var(--kk-mat-base, #070b12);
   background-image:
+    radial-gradient(ellipse 105% 60% at var(--kk-light-x, 28%) var(--kk-light-y, 22%), color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 9%, transparent) 0%, transparent 62%),
     var(--kk-mat-text-veil),
-    radial-gradient(ellipse 100% 65% at var(--kk-light-x, 28%) var(--kk-light-y, 22%), rgba(255, 255, 255, 0.045) 0%, transparent 62%);
-  background-size: 100% 100%, 100% 100%;
-  text-shadow: var(--kk-text-shadow, 0 1px 2px rgba(2, 6, 14, 0.88));
+    var(--kk-mat-layers);
+  background-size: 100% 100%, 100% 100%, var(--kk-mat-sizes);
+  background-position: 0 0, 0 0, var(--kk-mat-pos);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 2px 10px rgba(0, 0, 0, 0.68);
+  text-shadow: var(--kk-text-shadow, 0 1px 2px rgba(2, 6, 14, 0.9));
 }
 :root .kk-zone-deck .kk-bezel-titanium--blue-edge {
-  border-color: color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 52%, rgba(148, 163, 184, 0.28));
+  border-color: color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 64%, rgba(226, 232, 240, 0.35));
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 0 0 1px color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 18%, transparent),
-    0 6px 20px rgba(0, 0, 0, 0.5);
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.72),
+    0 0 0 1px color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 22%, transparent),
+    0 10px 28px rgba(0, 0, 0, 0.6);
 }
 :root .kk-zone-deck .neo-tilt:hover {
   transform: none !important;
-  border-color: color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 68%, transparent);
+  border-color: color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 82%, #ffffff);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 0 14px color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 18%, transparent);
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 0 16px color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 28%, transparent),
+    0 10px 26px rgba(0, 0, 0, 0.58);
+}
+
+/* Data hierarchy elevation: harmonize KPI readouts, card headers, badges, and buttons with the active material */
+:root .kk-zone-deck .card-header h2,
+:root .kk-zone-deck .kk-card-hardware h3,
+:root .nx-rack-title {
+  color: color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 40%, #f1f5f9);
+  letter-spacing: 0.06em;
+}
+:root .kk-zone-deck .metric-val,
+:root .kk-zone-deck .nx-rune-tile__val {
+  color: color-mix(in srgb, var(--ds-text-link, #4cc9f0) 58%, #ffffff);
+  text-shadow: 0 0 14px color-mix(in srgb, var(--ds-text-link, #4cc9f0) 32%, transparent);
+}
+:root .kk-zone-deck .nx-audit-stat {
+  padding: 0.35rem 0.55rem;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 20%, rgba(148, 163, 184, 0.16));
+  background: rgba(2, 6, 14, 0.48);
+}
+:root .kk-zone-deck .nx-audit-stat__val {
+  color: color-mix(in srgb, var(--ds-text-link, #4cc9f0) 45%, #f8fafc);
+  font-weight: 700;
+}
+:root .kk-zone-sidebar.neo-card--mother {
+  padding: 0.65rem !important;
+  background-color: var(--kk-mat-mother-base, #04070c);
+  background-image:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--kk-mat-deck-top, #182638) 46%, transparent) 0%,
+      color-mix(in srgb, var(--kk-mat-deck-mid, #0c1624) 68%, transparent) 50%,
+      color-mix(in srgb, var(--kk-mat-deck-bot, #162334) 48%, transparent) 100%
+    ),
+    var(--kk-mat-layers);
+  background-size: 100% 100%, var(--kk-mat-sizes);
+  background-position: 0 0, var(--kk-mat-pos);
+}
+:root .kk-zone-nav .nav-btn.active,
+:root .kk-zone-nav .kk-liquid-metal-btn--nav-active {
+  border-color: color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 78%, #ffffff);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 0 12px color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 32%, transparent);
+}
+:root .kk-bevel-btn--cobalt {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ds-accent-primary-text, #3b82f6) 80%, #1d4ed8) 0%,
+    color-mix(in srgb, var(--ds-accent-primary-text, #2563eb) 42%, #0f172a) 100%
+  );
+  border: 1px solid color-mix(in srgb, var(--ds-accent-primary-text, #93c5fd) 75%, #ffffff);
 }
 
 /* Compact 4x2 subsystem card grid on Overview at desktop widths */
@@ -1705,9 +1779,21 @@ textarea {
   max-height: 86dvh;
   padding: 8px;
   border-radius: 16px;
-  border: 1px solid var(--ds-border-strong);
-  background: var(--ds-titanium-bezel-grad, linear-gradient(135deg, #3b475c 0%, #1c2433 48%, #334155 100%));
-  box-shadow: var(--ds-chassis-titanium-shadow, inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 0 1px rgba(56, 189, 248, 0.3));
+  border: 1px solid color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 48%, rgba(203, 213, 225, 0.35));
+  background:
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.26) 0%,
+      color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 22%, #334155) 28%,
+      #0f172a 54%,
+      color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 18%, #334155) 82%,
+      rgba(255, 255, 255, 0.2) 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.72),
+    0 0 28px color-mix(in srgb, var(--kk-mat-canvas-glow, rgba(37, 99, 235, 0.35)) 65%, transparent),
+    0 24px 60px rgba(0, 0, 0, 0.8);
 }
 .nx-settings-corner {
   position: absolute;
@@ -1781,13 +1867,14 @@ textarea {
   border-radius: 9999px;
 }
 .nx-settings-body .nx-settings-group {
-  border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 22%, rgba(148, 163, 184, 0.24));
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--ds-accent-primary-text, #4cc9f0) 34%, rgba(203, 213, 225, 0.24));
   background-color: var(--kk-mat-base, #070b12);
   background-image: var(--kk-mat-text-veil), var(--kk-mat-layers);
   background-size: 100% 100%, var(--kk-mat-sizes);
   background-position: 0 0, var(--kk-mat-pos);
   padding: 0.75rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 2px 8px rgba(0, 0, 0, 0.55);
   text-shadow: var(--kk-text-shadow, 0 1px 2px rgba(2, 6, 14, 0.88));
 }
 .nx-settings-footer {
