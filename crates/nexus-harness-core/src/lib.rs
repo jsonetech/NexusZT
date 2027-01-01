@@ -16,21 +16,27 @@
 pub mod commands;
 pub mod compaction;
 pub mod conversation;
+pub mod deliverables;
 pub mod dock;
 pub mod goal;
 pub mod guard;
 pub mod plan;
 pub mod plugin;
 pub mod preset;
+pub mod schedule;
 pub mod search;
 pub mod session;
 pub mod slots;
 pub mod spill;
+pub mod subagent;
 
 pub use commands::{CommandRegistry, CommandSpec};
 pub use compaction::{compact_session, CompactionConfig, CompactionResult};
 pub use conversation::{
     ChatNode, ConversationAssembler, ConversationTarget, GroupSnapshot, TrajectoryEntry,
+};
+pub use deliverables::{
+    project_deliverables, DeliverablesSnapshot, FileChangeSummary, PresentedFile,
 };
 pub use dock::{
     apply_op, plan_open_content, replay, DockError, DockState, LayoutOp, PaneId, PaneNode,
@@ -43,9 +49,13 @@ pub use guard::{
 pub use plan::{project_plan, PlanItem, PlanItemStatus, PlanSnapshot};
 pub use plugin::{EffectScope, PluginError, PluginId, PluginManifest, PluginRegistry};
 pub use preset::{AgentPreset, PersonaSpec, PresetError, PresetRegistry, PresetRevision};
+pub use schedule::{
+    ScheduleError, ScheduleRecord, ScheduleRegistry, ScheduleRule, ScheduleState, ScheduleTarget,
+};
 pub use search::{paginate_events, search_events, EventPage, SearchHit, SearchQuery};
 pub use session::{
     SessionError, SessionEvent, SessionEventKind, SessionLog, SessionProjection,
 };
 pub use slots::{SlotCore, SlotError, SlotKind, SlotSpec};
 pub use spill::{SpillPolicy, SpillRef, SpillStore};
+pub use subagent::{SubagentError, SubagentMode, SubagentRecord, SubagentRegistry, SubagentState};

@@ -629,6 +629,18 @@ export async function getHarnessGuards() {
   return gwRequest("/api/harness/guards");
 }
 
+export async function listHarnessSchedules() {
+  return gwRequest("/api/harness/schedules");
+}
+
+export async function listHarnessSubagents() {
+  return gwRequest("/api/harness/subagents");
+}
+
+export async function getHarnessDeliverables(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/deliverables`);
+}
+
 export function harnessEventsUrl() {
   return "/api/harness/events";
 }

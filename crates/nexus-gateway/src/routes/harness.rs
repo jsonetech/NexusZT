@@ -16,9 +16,11 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use nexus_harness_core::{
     ConversationAssembler, DockState, LayoutOp, PersonaSpec, PluginId, PluginManifest,
-    PluginRegistry, PresetRegistry, RepeatToolConfig, SearchQuery, Sequencer, SessionEventKind,
-    SessionLog, SlotCore, SlotKind, SlotSpec, TabId, TimeoutPolicy, paginate_events,
-    plan_open_content, project_goal, project_plan, search_events, EffectScope,
+    PluginRegistry, PresetRegistry, RepeatToolConfig, ScheduleRegistry, ScheduleRule,
+    ScheduleTarget, SearchQuery, Sequencer, SessionEventKind, SessionLog, SlotCore, SlotKind,
+    SlotSpec, SubagentMode, SubagentRegistry, TabId, TimeoutPolicy, paginate_events,
+    plan_open_content, project_deliverables, project_goal, project_plan, search_events,
+    EffectScope,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -331,6 +333,54 @@ pub async fn get_guards(Extension(_ctx): Extension<AuthContext>) -> Response {
         "timeoutPolicy": TimeoutPolicy::default(),
     }))
     .into_response()
+}
+
+/// `GET /api/harness/schedules`: host-owned scheduled tasks snapshot.
+pub async fn list_schedules(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let mut reg = ScheduleRegistry::new();
+    let _ = reg.create(
+        "receipt-health",
+        "Receipt Chain Audit",
+        "Verify Merkle receipt chain integrity",
+        ScheduleTarget::ExistingSession {
+            session_id: Uuid::nil(),
+        },
+        ScheduleRule::EveryMs {
+            interval_ms: 3_600_000,
+        },
+        0,
+    );
+    Json(json!({ "schedules": reg.list() })).into_response()
+}
+
+/// `GET /api/harness/subagents`: active and completed delegated subagents.
+pub async fn list_subagents(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let mut reg = SubagentRegistry::new();
+    let _ = reg.spawn(
+        Uuid::from_u128(1),
+        Uuid::nil(),
+        "Receipt Verifier",
+        "nexus-acp",
+        SubagentMode::AcpExternal,
+    );
+    Json(json!({ "subagents": reg.list_all() })).into_response()
+}
+
+/// `GET /api/harness/sessions/{session_id}/deliverables`: presented files and turn changes.
+pub async fn get_deliverables(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let log = sample_session_log(sid);
+    let deliverables = project_deliverables(&log);
+    Json(json!({ "sessionId": sid, "deliverables": deliverables })).into_response()
 }
 
 /// `GET /api/harness/events`: lightweight SSE heartbeat frame.
