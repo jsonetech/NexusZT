@@ -147,6 +147,8 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
         format!("/api/harness/sessions/{sid}/permissions"),
         format!("/api/harness/sessions/{sid}/title"),
         format!("/api/harness/sessions/{sid}/worktree"),
+        format!("/api/harness/sessions/{sid}/cwd"),
+        format!("/api/harness/sessions/{sid}/references"),
     ] {
         let (st_ep, _body) = send(router.clone(), "GET", &path, None, &token).await;
         assert_eq!(st_ep, StatusCode::OK, "GET {path} must return 200");
@@ -329,6 +331,65 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
     assert_eq!(st_title, StatusCode::OK);
     assert_eq!(title_body["title"]["title"], "Wave 13 Audit");
     assert_eq!(title_body["title"]["source"]["kind"], "user");
+
+    // Move session working directory and persist to SQLite.
+    let (st_cwd, cwd_body) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{mut_sid}/cwd"),
+        Some(json!({ "path": "crates/nexus-harness-core" })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_cwd, StatusCode::OK);
+    assert_eq!(cwd_body["update"]["committed"], true);
+    assert_eq!(cwd_body["update"]["queue_notice"], true);
+
+    // Validate webhook delivery and session request XOR rule.
+    let (st_wh_bad, _) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/webhooks/validate",
+        Some(json!({
+            "session_request": {
+                "workspace_id": "ws-1",
+                "workspace_path": "/repo",
+                "title": "PR",
+                "prompt": "Review",
+                "agent_preset": "default",
+                "permission_preset": "workspace-write"
+            }
+        })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_wh_bad, StatusCode::BAD_REQUEST);
+
+    let (st_wh_ok, wh_ok) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/webhooks/validate",
+        Some(json!({
+            "delivery": {
+                "kind": "github",
+                "source": "org/repo",
+                "delivery_id": "dlv-1",
+                "event": { "action": "opened" },
+                "received_at": 1700000000000u64
+            },
+            "session_request": {
+                "workspace_id": "ws-1",
+                "title": "PR",
+                "prompt": "Review",
+                "agent_preset": "default",
+                "permission_preset": "workspace-write"
+            }
+        })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_wh_ok, StatusCode::OK);
+    assert_eq!(wh_ok["valid"], true);
 
     let (st_c, conv) = send(
         router,

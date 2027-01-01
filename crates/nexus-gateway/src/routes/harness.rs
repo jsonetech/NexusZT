@@ -23,12 +23,14 @@ use nexus_harness_core::{
     PluginManifest, PluginRegistry, PresetRegistry, PromptContext, PromptSection,
     RepeatToolConfig, SandboxExecutionPolicy, SandboxMode, ScheduleRegistry, ScheduleRule,
     ScheduleState, ScheduleTarget, SearchQuery, Sequencer, SessionEventKind, SessionLog,
-    SettingDescriptor, SettingFieldType, SettingsRegistry, SlotCore, SlotKind, SlotSpec,
-    SubagentMode, SubagentRegistry, SubprocessPolicy, SystemPromptRegistry, TabId, TimeoutPolicy,
-    ToolDefinition, ToolHostMode, ToolRegistry, DEFAULT_TITLE_MAX_BYTES, apply_goal_command,
-    fold_session_title, fold_session_worktree, measure_tokens, paginate_events,
-    plan_open_content, project_approval_state, project_context_pressure, project_deliverables,
-    project_goal, project_plan, search_events, set_approval_policy, set_user_title, EffectScope,
+    SessionSummaryInput, SettingDescriptor, SettingFieldType, SettingsRegistry, SlotCore,
+    SlotKind, SlotSpec, SubagentMode, SubagentRegistry, SubprocessPolicy, SystemPromptRegistry,
+    TabId, TimeoutPolicy, ToolDefinition, ToolHostMode, ToolRegistry, VerifiedWebhookDelivery,
+    WebhookSessionRequest, WorkingDirectoryHost, DEFAULT_TITLE_MAX_BYTES, apply_goal_command,
+    fold_session_title, fold_session_worktree, fold_working_directory, list_reference_candidates,
+    measure_tokens, paginate_events, plan_open_content, project_approval_state,
+    project_context_pressure, project_deliverables, project_goal, project_plan, search_events,
+    set_approval_policy, set_user_title, set_working_directory, EffectScope,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -1261,6 +1263,199 @@ pub async fn get_session_worktree(
         "worktree": fold_session_worktree(&log),
     }))
     .into_response()
+}
+
+const DEFAULT_PROJECT_DIR: &str = "/workspace/nexus-zt";
+
+/// `GET /api/harness/sessions/{session_id}/cwd`: folded working directory and execution host.
+pub async fn get_session_cwd(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let log = load_or_seed_session(sid);
+    match fold_working_directory(&log, Some(DEFAULT_PROJECT_DIR), None) {
+        Ok(state) => Json(json!({ "sessionId": sid, "cwd": state })).into_response(),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": "cwd_unavailable", "detail": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SetSessionCwdRequest {
+    pub path: String,
+    #[serde(default)]
+    pub host: Option<Option<WorkingDirectoryHost>>,
+}
+
+/// `POST /api/harness/sessions/{session_id}/cwd`: move active directory and persist to SQLite.
+pub async fn set_session_cwd(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+    Json(req): Json<SetSessionCwdRequest>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let mut store = harness_sqlite_store().lock().unwrap_or_else(|e| e.into_inner());
+    let mut log = store
+        .load_session(sid)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| sample_session_log(sid));
+    match set_working_directory(
+        &mut log,
+        Some(DEFAULT_PROJECT_DIR),
+        None,
+        &req.path,
+        req.host,
+        unix_now_ms(),
+    ) {
+        Ok(update) => {
+            if update.committed {
+                if let Err(err) = store.save_session(&log) {
+                    return (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        Json(json!({ "error": "persist_failed", "detail": err.to_string() })),
+                    )
+                        .into_response();
+                }
+            }
+            Json(json!({ "sessionId": sid, "update": update })).into_response()
+        }
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_cwd", "detail": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReferenceQuery {
+    #[serde(default)]
+    pub q: String,
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
+/// `GET /api/harness/sessions/{session_id}/references`: workspace-ranked cross-session candidates.
+pub async fn list_session_references(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+    Query(params): Query<ReferenceQuery>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let store = harness_sqlite_store().lock().unwrap_or_else(|e| e.into_inner());
+    let self_cwd = store
+        .load_session(sid)
+        .ok()
+        .flatten()
+        .and_then(|l| fold_working_directory(&l, Some(DEFAULT_PROJECT_DIR), None).ok())
+        .map(|s| s.current_dir);
+
+    let mut summaries = Vec::new();
+    for id in store.list_sessions().unwrap_or_default() {
+        let log = store.load_session(id).ok().flatten();
+        let (label, cwd, created_at) = match log {
+            Some(ref l) => {
+                let title = fold_session_title(l)
+                    .map(|t| t.title)
+                    .unwrap_or_else(|| id.to_string());
+                let cwd = fold_working_directory(l, Some(DEFAULT_PROJECT_DIR), None)
+                    .ok()
+                    .map(|s| s.current_dir);
+                let created_at = l.events().first().map(|e| e.timestamp_ms).unwrap_or(0);
+                (title, cwd, created_at)
+            }
+            None => (id.to_string(), None, 0),
+        };
+        summaries.push(SessionSummaryInput {
+            session_id: id,
+            label,
+            display_title: None,
+            cwd,
+            created_at,
+        });
+    }
+    drop(store);
+
+    let limit = params.limit.unwrap_or(20).clamp(1, 100);
+    let candidates = list_reference_candidates(
+        sid,
+        self_cwd.as_deref(),
+        &summaries,
+        &params.q,
+        limit,
+    );
+    Json(json!({
+        "sessionId": sid,
+        "candidates": candidates,
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ValidateWebhookPayload {
+    #[serde(default)]
+    pub delivery: Option<VerifiedWebhookDelivery>,
+    #[serde(default)]
+    pub session_request: Option<WebhookSessionRequest>,
+}
+
+/// `POST /api/harness/webhooks/validate`: validate webhook delivery & session request invariants.
+pub async fn validate_webhook(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(req): Json<ValidateWebhookPayload>,
+) -> Response {
+    if req.delivery.is_none() && req.session_request.is_none() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "error": "missing_payload",
+                "detail": "provide delivery and/or session_request"
+            })),
+        )
+            .into_response();
+    }
+    if let Some(delivery) = &req.delivery {
+        if let Err(err) = delivery.validate() {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "valid": false, "error": "malformed_delivery", "detail": err.to_string() })),
+            )
+                .into_response();
+        }
+    }
+    if let Some(sr) = &req.session_request {
+        if let Err(err) = sr.validate() {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "valid": false, "error": "invalid_session_request", "detail": err.to_string() })),
+            )
+                .into_response();
+        }
+    }
+    Json(json!({ "valid": true })).into_response()
 }
 
 /// `GET /api/harness/events`: lightweight SSE heartbeat frame.
