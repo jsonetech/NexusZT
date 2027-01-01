@@ -31,6 +31,8 @@ pub mod search;
 pub mod session;
 pub mod slots;
 pub mod spill;
+#[cfg(feature = "sqlite")]
+pub mod sqlite_store;
 pub mod subagent;
 
 pub use attachment::{AttachmentError, AttachmentMeta, AttachmentPolicy, AttachmentRegistry};
@@ -66,4 +68,6 @@ pub use session::{
 };
 pub use slots::{SlotCore, SlotError, SlotKind, SlotSpec};
 pub use spill::{SpillPolicy, SpillRef, SpillStore};
+#[cfg(feature = "sqlite")]
+pub use sqlite_store::{HarnessSqliteStore, StoreError};
 pub use subagent::{SubagentError, SubagentMode, SubagentRecord, SubagentRegistry, SubagentState};

@@ -128,6 +128,14 @@ impl SessionLog {
         &self.events
     }
 
+    /// Reconstructs a [`SessionLog`] from persisted events, verifying the
+    /// complete SHA-256 hash chain fail-closed.
+    pub fn from_events(session_id: Uuid, events: Vec<SessionEvent>) -> Result<Self, SessionError> {
+        let log = Self { session_id, events };
+        log.verify_chain()?;
+        Ok(log)
+    }
+
     /// Verify every link and self-digest in ascending sequence order.
     pub fn verify_chain(&self) -> Result<(), SessionError> {
         let mut expected_prev = String::new();

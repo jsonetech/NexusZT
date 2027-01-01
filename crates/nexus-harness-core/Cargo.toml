@@ -5,7 +5,12 @@ edition.workspace = true
 license.workspace = true
 description = "Clean-room pure-Rust core inspired by deepseek-ai/deepseek-harness (MIT): Cordis-style effect-scoped plugin registry, append-only session log with projections, (kind, id) conversation assembly, typed SlotCore authorization, and invertible DockEngine split-tree layout."
 
+[features]
+default = []
+sqlite = ["dep:rusqlite"]
+
 [dependencies]
+rusqlite = { workspace = true, optional = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
