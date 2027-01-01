@@ -46,6 +46,7 @@ pub struct NvidiaSolverConfig {
     pub model: String,
     pub timeout: Duration,
     pub max_tokens: u32,
+    pub seed: Option<u64>,
 }
 
 impl fmt::Debug for NvidiaSolverConfig {
@@ -56,6 +57,7 @@ impl fmt::Debug for NvidiaSolverConfig {
             .field("model", &self.model)
             .field("timeout", &self.timeout)
             .field("max_tokens", &self.max_tokens)
+            .field("seed", &self.seed)
             .finish()
     }
 }
@@ -93,6 +95,7 @@ impl NvidiaSolverConfig {
             model,
             timeout: Duration::from_secs(DEFAULT_TIMEOUT_SECS),
             max_tokens: 4096,
+            seed: None,
         })
     }
 
@@ -121,6 +124,15 @@ impl NvidiaSolverConfig {
             }
             cfg.timeout = Duration::from_secs(secs);
         }
+        if let Ok(raw_seed) = std::env::var("NVIDIA_SEED") {
+            let trimmed = raw_seed.trim();
+            if !trimmed.is_empty() {
+                let seed = trimmed.parse::<u64>().map_err(|_| {
+                    RunnerError::InvalidConfig("NVIDIA_SEED must be an unsigned integer".into())
+                })?;
+                cfg.seed = Some(seed);
+            }
+        }
         Ok(cfg)
     }
 
@@ -136,6 +148,9 @@ struct ChatRequest<'a> {
     model: &'a str,
     messages: [ChatMessage<'a>; 2],
     max_tokens: u32,
+    stream: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seed: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -291,12 +306,15 @@ impl Solver for NvidiaSolver {
                 },
             ],
             max_tokens: self.config.max_tokens,
+            stream: false,
+            seed: self.config.seed,
         };
 
         let response = self
             .client
             .post(self.config.chat_completions_url())
             .bearer_auth(&self.config.api_key)
+            .header(reqwest::header::ACCEPT, "application/json")
             .json(&req_body)
             .send()
             .await
@@ -428,5 +446,36 @@ mod tests {
         assert_eq!(unique.len(), 8);
         assert!(unique.contains("qwen/qwen4-35b-a3b"));
         assert!(unique.contains("moonshotai/kimi-k3.1-pro"));
+    }
+
+    #[test]
+    fn chat_request_sets_stream_false_and_optional_seed() {
+        let req_no_seed = ChatRequest {
+            model: "z-ai/glm-5.3-flash",
+            messages: [
+                ChatMessage {
+                    role: "system",
+                    content: "sys".to_owned(),
+                },
+                ChatMessage {
+                    role: "user",
+                    content: "hi".to_owned(),
+                },
+            ],
+            max_tokens: 1024,
+            stream: false,
+            seed: None,
+        };
+        let v1 = serde_json::to_value(&req_no_seed).unwrap();
+        assert_eq!(v1["stream"], false);
+        assert!(v1.get("seed").is_none());
+
+        let req_with_seed = ChatRequest {
+            seed: Some(42),
+            ..req_no_seed
+        };
+        let v2 = serde_json::to_value(&req_with_seed).unwrap();
+        assert_eq!(v2["stream"], false);
+        assert_eq!(v2["seed"], 42);
     }
 }
