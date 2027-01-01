@@ -257,6 +257,9 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     tenant("/api/artex/tasks/{task_id}/lessons", ANY_ROLE),
     tenant("/api/artex/tasks/{task_id}/anchor", ANY_ROLE),
     tenant("/api/artex/events", ANY_ROLE),
+    // Clean-room AI-Infra-Guard scanner.
+    tenant("/api/ai-guard/rules", ANY_ROLE),
+    tenant("/api/ai-guard/scan", ANY_ROLE),
     // Always compiled: tests/route_policy.rs statically scans lib.rs source text
     // (cfg-unaware), so gating these entries on the a2a feature made default-feature
     // test runs report the registered a2a routes as missing a policy entry. Inert

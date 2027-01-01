@@ -17,6 +17,7 @@ All resolved crates in `Cargo.lock` are under purely permissive licenses (`MIT`,
 | Source | License | Target | Notes |
 |---|---|---|---|
 | `strands-agents/evals` (v1.14.0) | `Apache-2.0` | `crates/strands-evals/src/prompt.rs` | Prompt templates (`judge_output_template`, `helpfulness/` v0) and `compose_test_prompt` layout adapted faithfully for wire compatibility. |
+| `Autumn-27/AI-Infra-Guard` | `MIT` | `crates/nexus-ai-infra-guard/data/` | AI infrastructure service fingerprint and vulnerability YAML rule definitions (`data/fingerprints/`, `data/vuln/`); full license text preserved in `crates/nexus-ai-infra-guard/data/LICENSE-MIT.txt`. |
 
 ## Removed Copyleft / Non-Standard Dependencies
 

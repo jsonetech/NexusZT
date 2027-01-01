@@ -90,6 +90,8 @@ const SHELL_NOTIFICATIONS_JS: &str = include_str!("../../../../ui/shell/notifica
 const SHELL_VOCABULARY_JS: &str = include_str!("../../../../ui/shell/vocabulary.js");
 const WIDGETS_ADMIN_USERS_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/admin.users/render.js");
+const WIDGETS_AI_GUARD_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/aiguard.scan/render.js");
 const WIDGETS_ANCHOR_STATUS_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/anchor.status/render.js");
 const WIDGETS_ARTEX_ASSETS_RENDER_JS: &str =
@@ -466,6 +468,10 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
         "widgets/artex.lessons/render.js" => asset_response(
             "application/javascript; charset=utf-8",
             WIDGETS_ARTEX_LESSONS_RENDER_JS.as_bytes(),
+        ),
+        "widgets/aiguard.scan/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_AI_GUARD_RENDER_JS.as_bytes(),
         ),
         "widgets/artex.tasks/render.js" => asset_response(
             "application/javascript; charset=utf-8",

@@ -15,6 +15,7 @@
 // and tests/ui/widget-registry.test.mjs fails on either side of that equality.
 
 import { mount as mountAdminUsers } from "./admin.users/render.js";
+import { mount as mountAiGuard } from "./aiguard.scan/render.js";
 import { mount as mountAnchorStatus } from "./anchor.status/render.js";
 import { mount as mountArtexAssets } from "./artex.assets/render.js";
 import { mount as mountArtexCapabilities } from "./artex.capabilities/render.js";
@@ -88,6 +89,7 @@ export function createEvidenceRenderers() {
 /** The clean-room ARTEX widgets. */
 export function createArtexRenderers() {
   return new Map([
+    ["aiguard.scan", mountAiGuard],
     ["artex.assets", mountArtexAssets],
     ["artex.capabilities", mountArtexCapabilities],
     ["artex.findings", mountArtexFindings],

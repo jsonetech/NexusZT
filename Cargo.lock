@@ -3860,6 +3860,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexus-ai-infra-guard"
+version = "0.1.0"
+dependencies = [
+ "aho-corasick",
+ "regex",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror",
+]
+
+[[package]]
 name = "nexus-artex-agent"
 version = "0.1.0"
 dependencies = [
@@ -4226,6 +4239,7 @@ dependencies = [
  "nexus-acp-nexus",
  "nexus-acp-wire",
  "nexus-agent",
+ "nexus-ai-infra-guard",
  "nexus-artex-api",
  "nexus-artex-store",
  "nexus-auth",

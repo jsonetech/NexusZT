@@ -1,0 +1,13 @@
+info:
+  name: ComfyUI-Custom-Scripts
+  author:
+  severity: info
+  metadata:
+    product: ComfyUI-Custom-Scripts
+    vendor: comfyui
+    type: plugin
+http:
+  - method: GET
+    path: '/extensions'
+    matchers:
+      - body="extensions/ComfyUI-Custom-Scripts/js"

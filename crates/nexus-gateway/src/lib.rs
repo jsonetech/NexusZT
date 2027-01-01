@@ -337,6 +337,9 @@ pub fn build_router(state: AppState) -> Router {
             get(routes::artex::get_anchor),
         )
         .route("/api/artex/events", get(routes::artex::events))
+        // Clean-room AI-Infra-Guard scanner (MIT YAML rules, snapshot evaluation).
+        .route("/api/ai-guard/rules", get(routes::ai_guard::list_rules))
+        .route("/api/ai-guard/scan", post(routes::ai_guard::scan_snapshots))
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.
         .route(

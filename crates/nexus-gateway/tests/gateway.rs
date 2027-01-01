@@ -1114,6 +1114,11 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
             "application/javascript; charset=utf-8",
         ),
         (
+            "/ui/widgets/aiguard.scan/render.js",
+            "widgets/aiguard.scan/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
             "/ui/widgets/artex.tasks/render.js",
             "widgets/artex.tasks/render.js",
             "application/javascript; charset=utf-8",

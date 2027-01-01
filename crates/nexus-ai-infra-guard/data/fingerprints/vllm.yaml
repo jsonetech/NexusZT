@@ -1,0 +1,19 @@
+info:
+  name: vllm
+  author:
+  severity: info
+  metadata:
+    product: vllm
+    vendor: vllm-project
+http:
+  - method: GET
+    path: '/version'
+    matchers:
+      - body="{\"version\":\""
+version:
+  - method: GET
+    path: '/version'
+    extractor:
+      part: body
+      group: 1
+      regex: '{"version":"(\d+\.\d+\.?\d+?)'
