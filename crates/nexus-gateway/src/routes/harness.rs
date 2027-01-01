@@ -15,12 +15,13 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use nexus_harness_core::{
-    AnonymousUserId, AttachmentPolicy, AttachmentRegistry, ConversationAssembler, DockState,
-    FeedbackLedger, HarnessSqliteStore, IdentityContext, InteractionQueue, JobRegistry, LayoutOp,
-    PersonaSpec, PluginId, PluginManifest, PluginRegistry, PresetRegistry, RepeatToolConfig,
-    ScheduleRegistry, ScheduleRule, ScheduleTarget, SearchQuery, Sequencer, SessionEventKind,
-    SessionLog, SettingDescriptor, SettingFieldType, SettingsRegistry, SlotCore, SlotKind,
-    SlotSpec, SubagentMode, SubagentRegistry, TabId, TimeoutPolicy, paginate_events,
+    AnonymousUserId, AttachmentPolicy, AttachmentRegistry, AuthSelector, AuthSource,
+    AuthSourceKind, ConversationAssembler, DockState, DomainKvStore, FeedbackLedger,
+    HarnessSqliteStore, IdentityContext, InteractionQueue, JobRegistry, LayoutOp, PersonaSpec,
+    PluginId, PluginManifest, PluginRegistry, PresetRegistry, RepeatToolConfig, ScheduleRegistry,
+    ScheduleRule, ScheduleTarget, SearchQuery, Sequencer, SessionEventKind, SessionLog,
+    SettingDescriptor, SettingFieldType, SettingsRegistry, SlotCore, SlotKind, SlotSpec,
+    SubagentMode, SubagentRegistry, SubprocessPolicy, TabId, TimeoutPolicy, paginate_events,
     plan_open_content, project_deliverables, project_goal, project_plan, search_events,
     EffectScope,
 };
@@ -500,6 +501,32 @@ pub async fn list_jobs(
     };
     let reg = JobRegistry::default();
     Json(json!({ "sessionId": sid, "jobs": reg.list_for_session(sid) })).into_response()
+}
+
+/// `GET /api/harness/storage/changes`: domain KV change-feed snapshot.
+pub async fn list_storage_changes(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let store = DomainKvStore::new();
+    Json(json!({ "changes": store.changes() })).into_response()
+}
+
+/// `GET /api/harness/subprocess/policy`: active scrubbed subprocess execution policy.
+pub async fn get_subprocess_policy(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let policy = SubprocessPolicy::default();
+    Json(json!({ "policy": policy })).into_response()
+}
+
+/// `GET /api/harness/auth/sources`: non-secret credential source priority metadata.
+pub async fn list_auth_sources(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let mut sel = AuthSelector::new();
+    sel.register(AuthSource {
+        id: "env.nvidia".into(),
+        deployment: "nvidia-nim".into(),
+        kind: AuthSourceKind::ApiKey,
+        priority: 10,
+        enabled: true,
+        credential_handle: "env.NVIDIA_API_KEY".into(),
+    });
+    Json(json!({ "sources": sel.list() })).into_response()
 }
 
 /// `GET /api/harness/events`: lightweight SSE heartbeat frame.

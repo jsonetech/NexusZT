@@ -14,6 +14,7 @@
 #![forbid(unsafe_code)]
 
 pub mod attachment;
+pub mod auth_selector;
 pub mod commands;
 pub mod compaction;
 pub mod context;
@@ -39,12 +40,15 @@ pub mod slots;
 pub mod spill;
 #[cfg(feature = "sqlite")]
 pub mod sqlite_store;
+pub mod storage;
 pub mod subagent;
+pub mod subprocess_policy;
 pub mod team;
 pub mod telemetry;
 pub mod workspace;
 
 pub use attachment::{AttachmentError, AttachmentMeta, AttachmentPolicy, AttachmentRegistry};
+pub use auth_selector::{AuthSelectError, AuthSelector, AuthSource, AuthSourceKind};
 pub use commands::{CommandRegistry, CommandSpec};
 pub use compaction::{compact_session, CompactionConfig, CompactionResult};
 pub use context::{
@@ -89,7 +93,9 @@ pub use slots::{SlotCore, SlotError, SlotKind, SlotSpec};
 pub use spill::{SpillPolicy, SpillRef, SpillStore};
 #[cfg(feature = "sqlite")]
 pub use sqlite_store::{HarnessSqliteStore, StoreError};
+pub use storage::{DomainChangeEvent, DomainEntry, DomainKvStore, StorageError};
 pub use subagent::{SubagentError, SubagentMode, SubagentRecord, SubagentRegistry, SubagentState};
+pub use subprocess_policy::{ScrubbedSpawnSpec, SubprocessPolicy, SubprocessPolicyError};
 pub use team::{TeamBoard, TeamError, TeamMember, TeamMessage, TeamRole};
 pub use telemetry::{LatencySummary, TelemetryRegistry, TelemetrySnapshot};
 pub use workspace::{WorkspaceError, WorkspaceRoot};
