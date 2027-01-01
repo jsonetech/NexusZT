@@ -33,8 +33,27 @@ export function mountOperationsDock(host, slotRuntime, ctx = {}) {
 
   let activeId = "agent.chat";
   let activeGroup = "all";
+  let filterText = "";
+  const history = ["agent.chat"];
+  let historyIdx = 0;
 
   const shell = makeEl(doc, "div", "nx-harness-dock");
+  const toolbar = makeEl(doc, "div", "nx-harness-toolbar");
+  const searchInput = makeEl(doc, "input", "nx-harness-search");
+  searchInput.type = "search";
+  searchInput.placeholder = "Filter Operations widgets...";
+  searchInput.setAttribute("aria-label", "Filter Operations widgets");
+  const undoBtn = makeEl(doc, "button", "kk-bevel-btn kk-bevel-btn--obsidian nx-btn-sm", "Undo");
+  undoBtn.type = "button";
+  const redoBtn = makeEl(doc, "button", "kk-bevel-btn kk-bevel-btn--obsidian nx-btn-sm", "Redo");
+  redoBtn.type = "button";
+  const paletteBtn = makeEl(doc, "button", "kk-bevel-btn kk-bevel-btn--cobalt nx-btn-sm", "Palette (Ctrl+K)");
+  paletteBtn.type = "button";
+  toolbar.appendChild(searchInput);
+  toolbar.appendChild(undoBtn);
+  toolbar.appendChild(redoBtn);
+  toolbar.appendChild(paletteBtn);
+
   const filterBar = makeEl(doc, "div", "nx-harness-filters");
   const tabStrip = makeEl(doc, "div", "nx-harness-tabs");
   tabStrip.setAttribute("role", "tablist");
@@ -52,12 +71,28 @@ export function mountOperationsDock(host, slotRuntime, ctx = {}) {
     { id: "artex", label: "ARTEX (8)" },
   ];
 
+  function selectWidget(widgetId, pushHistory = true) {
+    activeId = widgetId;
+    if (pushHistory && history[historyIdx] !== widgetId) {
+      history.splice(historyIdx + 1);
+      history.push(widgetId);
+      historyIdx = history.length - 1;
+    }
+    undoBtn.disabled = historyIdx <= 0;
+    redoBtn.disabled = historyIdx >= history.length - 1;
+    renderTabs();
+    mountActive();
+  }
+
   function renderTabs() {
     tabStrip.replaceChildren();
-    const visible = activeGroup === "all"
-      ? ALL_OPS_WIDGETS
-      : ALL_OPS_WIDGETS.filter((w) => w.group === activeGroup);
-    if (!visible.some((w) => w.id === activeId) && visible.length > 0) {
+    const q = filterText.trim().toLowerCase();
+    const visible = ALL_OPS_WIDGETS.filter((w) => {
+      if (activeGroup !== "all" && w.group !== activeGroup) return false;
+      if (q && !w.label.toLowerCase().includes(q) && !w.id.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (visible.length > 0 && !visible.some((w) => w.id === activeId)) {
       activeId = visible[0].id;
     }
     for (const w of visible) {
@@ -69,14 +104,32 @@ export function mountOperationsDock(host, slotRuntime, ctx = {}) {
       btn.dataset.opsWidget = w.id;
       btn.setAttribute("role", "tab");
       btn.setAttribute("aria-selected", w.id === activeId ? "true" : "false");
-      btn.addEventListener("click", () => {
-        activeId = w.id;
-        renderTabs();
-        mountActive();
-      });
+      btn.addEventListener("click", () => selectWidget(w.id, true));
       tabStrip.appendChild(btn);
     }
   }
+
+  searchInput.addEventListener("input", () => {
+    filterText = searchInput.value;
+    renderTabs();
+  });
+  undoBtn.addEventListener("click", () => {
+    if (historyIdx > 0) {
+      historyIdx -= 1;
+      selectWidget(history[historyIdx], false);
+    }
+  });
+  redoBtn.addEventListener("click", () => {
+    if (historyIdx < history.length - 1) {
+      historyIdx += 1;
+      selectWidget(history[historyIdx], false);
+    }
+  });
+  paletteBtn.addEventListener("click", () => {
+    if (typeof ctx.onOpenPalette === "function") ctx.onOpenPalette();
+  });
+  undoBtn.disabled = true;
+  redoBtn.disabled = true;
 
   function mountActive() {
     const ok = slotRuntime.mountInto("ops.dock.active", activeId, body, ctx);
@@ -105,6 +158,7 @@ export function mountOperationsDock(host, slotRuntime, ctx = {}) {
     filterBar.appendChild(btn);
   }
 
+  shell.appendChild(toolbar);
   shell.appendChild(filterBar);
   shell.appendChild(tabStrip);
   shell.appendChild(body);

@@ -9,7 +9,8 @@ import { createProfileWizard } from "./wizard/profile-wizard.js";
 import { adminErrorCode, isOwnerRole } from "./widgets/admin.users/render.js";
 import { createAllRenderers } from "./widgets/renderers.js";
 import { SlotRuntime } from "./harness/slots.js";
-import { mountOperationsDock } from "./harness/dock.js";
+import { mountOperationsDock, ALL_OPS_WIDGETS } from "./harness/dock.js";
+import { createCommandPalette } from "./harness/palette.js";
 import { loadTenantKey } from "./widgets/tenant.keys/render.js";
 
 const $ = (id) => document.getElementById(id);
@@ -1955,16 +1956,73 @@ wireEvents();
 renderPasswordMeter();
 loadIdentity();
 let operationsDock = null;
+let commandPalette = null;
+
+function buildPaletteCommands() {
+  const cmds = [];
+  document.querySelectorAll(".nav-btn[data-view]").forEach((btn) => {
+    const view = btn.dataset.view;
+    const label = btn.textContent.trim();
+    cmds.push({
+      id: `view.${view}`,
+      label: `View: ${label}`,
+      category: "Navigation",
+      run: () => switchView(view, label),
+    });
+  });
+  for (const w of ALL_OPS_WIDGETS) {
+    cmds.push({
+      id: `widget.${w.id}`,
+      label: `Open ${w.label}`,
+      category: "Operations",
+      run: () => {
+        switchView("operations", "Operations");
+        document.querySelector(`[data-ops-widget="${w.id}"]`)?.click();
+      },
+    });
+  }
+  document.querySelectorAll("#material-picker-grid [data-material-opt]").forEach((btn) => {
+    const mat = btn.dataset.materialOpt;
+    cmds.push({
+      id: `material.${mat}`,
+      label: `Material: ${btn.textContent.trim()}`,
+      category: "8K Finish",
+      run: () => applyMaterial(mat),
+    });
+  });
+  cmds.push(
+    { id: "action.refresh", label: "Refresh All Telemetry", category: "Action", run: () => refreshAll() },
+    { id: "action.settings", label: "Open Settings", category: "Action", run: () => $("open-settings-btn")?.click() },
+    { id: "action.theme", label: "Toggle Color Theme", category: "Action", run: () => $("theme-toggle-btn")?.click() },
+  );
+  return cmds;
+}
+
+function initCommandPalette() {
+  if (commandPalette) return;
+  commandPalette = createCommandPalette(document, buildPaletteCommands());
+  $("open-palette-btn")?.addEventListener("click", () => commandPalette.open());
+  document.addEventListener("keydown", (ev) => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
+      ev.preventDefault();
+      commandPalette.toggle();
+    }
+  });
+}
 
 function initOperationsDeck() {
   const host = $("operations-dock-host");
   if (!host || operationsDock) return;
   const slots = new SlotRuntime(createAllRenderers());
-  operationsDock = mountOperationsDock(host, slots, { gwRequest });
+  operationsDock = mountOperationsDock(host, slots, {
+    gwRequest,
+    onOpenPalette: () => commandPalette?.open(),
+  });
 }
 
 initWidgetHome();
 initPublicVerifier();
+initCommandPalette();
 initOperationsDeck();
 initOpticalPhysics();
 initDesktopControls();

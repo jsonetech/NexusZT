@@ -1249,6 +1249,11 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
             "application/javascript; charset=utf-8",
         ),
         (
+            "/ui/harness/palette.js",
+            "harness/palette.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
             "/ui/harness/slots.js",
             "harness/slots.js",
             "application/javascript; charset=utf-8",

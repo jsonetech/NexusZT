@@ -153,6 +153,8 @@ const HARNESS_CONVERSATION_JS: &str =
     include_str!("../../../../ui/harness/conversation.js");
 const HARNESS_DOCK_JS: &str =
     include_str!("../../../../ui/harness/dock.js");
+const HARNESS_PALETTE_JS: &str =
+    include_str!("../../../../ui/harness/palette.js");
 const HARNESS_SLOTS_JS: &str =
     include_str!("../../../../ui/harness/slots.js");
 const WIDGETS_SCOPE_SCANS_RENDER_JS: &str =
@@ -590,6 +592,10 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
         "harness/dock.js" => asset_response(
             "application/javascript; charset=utf-8",
             HARNESS_DOCK_JS.as_bytes(),
+        ),
+        "harness/palette.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            HARNESS_PALETTE_JS.as_bytes(),
         ),
         "harness/slots.js" => asset_response(
             "application/javascript; charset=utf-8",
