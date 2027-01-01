@@ -21,6 +21,7 @@ pub use frontmatter::{parse_frontmatter, FrontmatterError, SkillFrontmatter};
 pub use scanner::{ScanFinding, ScanReport, ScanSeverity, ScanVerdict, SkillScanner};
 pub use signing::{
     hash_directory_deterministic, SkillDigestError, SkillSignatureError, SkillSignatureVerifier,
+    X509OmsVerifier,
 };
 pub use skill_card::{validate_skill_card, SkillCardError, SkillCardReport};
 pub use taxonomy::{AtlasTechnique, OwaspAgentic, OwaspLlm};
