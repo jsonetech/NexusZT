@@ -39,7 +39,10 @@ pub mod sandbox_policy;
 pub mod schedule;
 pub mod search;
 pub mod session;
+pub mod session_projection;
+pub mod session_query;
 pub mod session_reference;
+pub mod session_telemetry;
 pub mod session_title;
 pub mod settings;
 pub mod skill;
@@ -123,6 +126,17 @@ pub use search::{paginate_events, search_events, EventPage, SearchHit, SearchQue
 pub use session::{
     SessionError, SessionEvent, SessionEventKind, SessionLog, SessionProjection,
 };
+pub use session_projection::{
+    CachedSnapshotOptions, ProjectionApplyFn, ProjectionError, ProjectionInitFn,
+    ProjectionSnapshot, ProjectionStateMeta, ProjectionUnit, ProjectionViewFn,
+    SessionProjectionRegistry,
+};
+pub use session_query::{
+    filter_events, filter_sessions, read_event_window, trace_session_lineage, SessionAvailability,
+    SessionEventRecord, SessionEventResultFilter, SessionEventSurface, SessionEventWindow,
+    SessionLineageNode, SessionLineageTrace, SessionQueryError, SessionQueryErrorCode,
+    SessionRecord, SessionResultFilter,
+};
 pub use session_reference::{
     build_reference_snapshot, format_session_mention, list_reference_candidates,
     FileReferenceCandidate, FileReferenceKind, SessionReferenceCandidate, SessionReferenceEntry,
@@ -134,6 +148,11 @@ pub use session_title::{
     accept_automatic_title, fold_session_title, normalize_title, set_user_title,
     SessionTitleError, SessionTitleEventData, SessionTitleModelIdentity, SessionTitleSnapshot,
     SessionTitleSource, DEFAULT_TITLE_MAX_BYTES,
+};
+pub use session_telemetry::{
+    apply_redact_waterfall, capture_ledger_record, capture_ops_record, RedactRuleFn,
+    SessionTelemetryCapture, SessionTelemetryChannel, SessionTelemetryRecord,
+    SessionTelemetrySeverity, SessionTelemetrySharingStatus,
 };
 pub use settings::{
     SettingDescriptor, SettingFieldType, SettingsError, SettingsProjection, SettingsRegistry,
