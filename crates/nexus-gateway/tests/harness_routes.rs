@@ -119,6 +119,24 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
     assert_eq!(st_s, StatusCode::OK);
     let sid = sessions["sessions"][0]["id"].as_str().unwrap();
 
+    for path in [
+        format!("/api/harness/sessions/{sid}/search?q=Harness"),
+        format!("/api/harness/sessions/{sid}/plan"),
+        format!("/api/harness/sessions/{sid}/events?limit=10"),
+        format!("/api/harness/sessions/{sid}/goal"),
+        format!("/api/harness/sessions/{sid}/deliverables"),
+        "/api/harness/presets".to_owned(),
+        "/api/harness/guards".to_owned(),
+        "/api/harness/schedules".to_owned(),
+        "/api/harness/subagents".to_owned(),
+        "/api/harness/interactions".to_owned(),
+        "/api/harness/feedback".to_owned(),
+        "/api/harness/attachments".to_owned(),
+    ] {
+        let (st_ep, _body) = send(router.clone(), "GET", &path, None, &token).await;
+        assert_eq!(st_ep, StatusCode::OK, "GET {path} must return 200");
+    }
+
     let (st_c, conv) = send(
         router,
         "GET",

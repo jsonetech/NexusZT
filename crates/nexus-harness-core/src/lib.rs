@@ -31,12 +31,15 @@ pub mod preset;
 pub mod schedule;
 pub mod search;
 pub mod session;
+pub mod skill;
 pub mod slots;
 pub mod spill;
 #[cfg(feature = "sqlite")]
 pub mod sqlite_store;
 pub mod subagent;
 pub mod team;
+pub mod telemetry;
+pub mod workspace;
 
 pub use attachment::{AttachmentError, AttachmentMeta, AttachmentPolicy, AttachmentRegistry};
 pub use commands::{CommandRegistry, CommandSpec};
@@ -73,9 +76,12 @@ pub use search::{paginate_events, search_events, EventPage, SearchHit, SearchQue
 pub use session::{
     SessionError, SessionEvent, SessionEventKind, SessionLog, SessionProjection,
 };
+pub use skill::{SkillCatalog, SkillError, SkillSpec};
 pub use slots::{SlotCore, SlotError, SlotKind, SlotSpec};
 pub use spill::{SpillPolicy, SpillRef, SpillStore};
 #[cfg(feature = "sqlite")]
 pub use sqlite_store::{HarnessSqliteStore, StoreError};
 pub use subagent::{SubagentError, SubagentMode, SubagentRecord, SubagentRegistry, SubagentState};
 pub use team::{TeamBoard, TeamError, TeamMember, TeamMessage, TeamRole};
+pub use telemetry::{LatencySummary, TelemetryRegistry, TelemetrySnapshot};
+pub use workspace::{WorkspaceError, WorkspaceRoot};
