@@ -17,7 +17,7 @@ The architecture separates the **invariant layer** (portable, deterministic, ver
 
 ## Workspace layout
 
-The root Cargo workspace has **54 members** (`crates/*` (52), `libs/nx-receipt-format`, `xtask`); `apps/nexus-desktop` (Tauri) is a **separate** workspace with its own `Cargo.lock`.
+The root Cargo workspace has **58 members** (`crates/*` (56), `libs/nx-receipt-format`, `xtask`); `apps/nexus-desktop` (Tauri) is a **separate** workspace with its own `Cargo.lock`.
 
 ```
 NexusZT/
@@ -38,6 +38,10 @@ NexusZT/
 │   ├── nexus-artex-{core,store,graph,traffic,budget,intercept,capability,finding,worker,planner,agent,sandbox,wire,api}/  Layer 2 ARTEX (14 crates)
 │   ├── strands-evals/          Strands evals library & CLI (parity with Python 1.14.0)
 │   ├── nexus-eval-{core,attest,runner,cli,factory}/  Offline evals & Harbor runner (5 crates)
+│   ├── nexus-harness-core/     Clean-room deepseek-harness port (73/73 specs, 82 .rs files, forbid(unsafe_code))
+│   ├── nexus-ai-infra-guard/   Pure-Rust AI infra scanner (271 MIT YAML rules)
+│   ├── nexus-scope-scan/       Clean-room ScopeSentry orchestrator
+│   ├── nexus-skill-guard/      Skill frontmatter & static safety gate
 │   ├── nexus-verify/           Pure offline verifier + D2 C2SP checkpoint notes
 │   └── ...
 ├── libs/nx-receipt-format/     Receipt schema (Posture, SessionEnd, ...)

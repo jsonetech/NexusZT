@@ -1,6 +1,6 @@
 # NexusZT agent guide
 
-Rust workspace (edition 2021): root `Cargo.toml` has 57 members — 55 crates under `crates/`, `libs/nx-receipt-format`, `xtask`. `apps/nexus-desktop/` is a **separate** workspace with its own `Cargo.lock`; root `--workspace` commands do not touch it.
+Rust workspace (edition 2021): root `Cargo.toml` has 58 members — 56 crates under `crates/`, `libs/nx-receipt-format`, `xtask`. `apps/nexus-desktop/` is a **separate** workspace with its own `Cargo.lock`; root `--workspace` commands do not touch it.
 
 ## Toolchain & dependencies
 
@@ -61,6 +61,7 @@ Smoke boot needs Bash, curl, and an executable binary. It checks both shipped co
 - `nx-platform` is the **single platform crate**; `nx-runtime` sits on it.
 - `nx-crypto-ct` and `nx-assurance` are gate-enforced `no_std`.
 - Anchor implementations never live in `nexus-acp-nexus` (Sentinel links it); `nexus-gateway` hosts `TsaAnchor`, `FileCheckpointAnchor`, `AnchorAggregator`, and Ed25519 + ML-DSA-65 `DoubleSigner` (ML-DSA-65 signing itself is in `nexus-crypto::ml_dsa`).
+- `nexus-harness-core` keeps `forbid(unsafe_code)` and zero OS/network side effects (all 73/73 `deepseek-harness` specs, 82 `.rs` files, optional `sqlite` feature). Live external I/O adapters (SSH, LSP stdio, OTel HTTP/JSON, TTS/STT, SSRF-hardened web fetch) live in `crates/nexus-gateway/src/harness_adapters.rs` (79 total `/api/harness/*` routes, 31 UI widgets in `ui/registry.json`).
 - `nexus-acp-ffi` is the only crate with `unsafe` on the ACP path; its header is hand-written and compiled in CI, and its error-code table is a never-renumber contract.
 
 Run `cargo run -p xtask -- arch` to verify all boundaries. Do not add dependencies across these boundaries to resolve a dependency error.
