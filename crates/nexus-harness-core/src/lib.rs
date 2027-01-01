@@ -25,6 +25,7 @@ pub mod deliverables;
 pub mod dock;
 pub mod exec_host;
 pub mod feedback;
+pub mod filesystem;
 pub mod goal;
 pub mod guard;
 pub mod identity;
@@ -37,6 +38,7 @@ pub mod plugin;
 pub mod preset;
 pub mod sandbox_policy;
 pub mod schedule;
+pub mod scope;
 pub mod search;
 pub mod session;
 pub mod session_projection;
@@ -45,6 +47,7 @@ pub mod session_reference;
 pub mod session_telemetry;
 pub mod session_title;
 pub mod settings;
+pub mod shell_spec;
 pub mod skill;
 pub mod slots;
 pub mod spill;
@@ -95,6 +98,10 @@ pub use exec_host::{
     EXEC_HOST_PROTOCOL_MAJOR, EXEC_HOST_PROTOCOL_MINOR, MAX_PROGRESS_LINE_UTF16,
 };
 pub use feedback::{FeedbackEntry, FeedbackKind, FeedbackLedger};
+pub use filesystem::{
+    apply_literal_edit, validate_create_mode, FsEditRequest, FsEntryType, FsError, FsErrorCode,
+    FsObservation, FsTarget, FsWriteIntent, ObservationPolicy,
+};
 pub use goal::{apply_goal_command, project_goal, GoalCommand, GoalError, GoalRecord, GoalState};
 pub use guard::{
     RepeatOutcome, RepeatToolConfig, RepeatToolGuard, TimeoutDecision, TimeoutPolicy,
@@ -121,6 +128,9 @@ pub use sandbox_policy::{
 };
 pub use schedule::{
     ScheduleError, ScheduleRecord, ScheduleRegistry, ScheduleRule, ScheduleState, ScheduleTarget,
+};
+pub use scope::{
+    merge_named, AnonymousEntries, NamedEntries, ScopeError, ScopeKey, ScopeLayer, ScopedLayers,
 };
 pub use search::{paginate_events, search_events, EventPage, SearchHit, SearchQuery};
 pub use session::{
@@ -156,6 +166,11 @@ pub use session_telemetry::{
 };
 pub use settings::{
     SettingDescriptor, SettingFieldType, SettingsError, SettingsProjection, SettingsRegistry,
+};
+pub use shell_spec::{
+    parse_exit_status, resolve_shell_spec, ParsedExitStatus, ShellDialect, ShellExecRequest,
+    ShellExecSpec, ShellExpiryPolicy, ShellProgram, ShellResolverConfig, ShellRunResult,
+    ShellSandboxInfo, ShellSpecError,
 };
 pub use skill::{SkillCatalog, SkillError, SkillSpec};
 pub use slots::{SlotCore, SlotError, SlotKind, SlotSpec};

@@ -818,6 +818,24 @@ export async function getHarnessSessionTelemetryLedger(sessionId) {
   return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/telemetry/ledger`);
 }
 
+export async function resolveHarnessShellSpec(request) {
+  return gwRequest("/api/harness/shell/resolve", {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
+}
+
+export async function previewHarnessFsEdit(payload) {
+  return gwRequest("/api/harness/fs/edit/preview", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getHarnessScopesInfo() {
+  return gwRequest("/api/harness/scopes");
+}
+
 export function harnessEventsUrl() {
   return "/api/harness/events";
 }

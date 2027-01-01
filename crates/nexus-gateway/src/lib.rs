@@ -489,6 +489,15 @@ pub fn build_router(state: AppState) -> Router {
             "/api/harness/sessions/{session_id}/telemetry/ledger",
             get(routes::harness::get_session_telemetry_ledger),
         )
+        .route(
+            "/api/harness/shell/resolve",
+            post(routes::harness::resolve_shell_request),
+        )
+        .route(
+            "/api/harness/fs/edit/preview",
+            post(routes::harness::preview_fs_edit),
+        )
+        .route("/api/harness/scopes", get(routes::harness::get_scopes_info))
         .route("/api/harness/events", get(routes::harness::events))
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.
