@@ -564,6 +564,29 @@ impl<E: LlmProvider, T: ToolExecutor> Loop<E, T> {
         }
         Ok(collected)
     }
+
+    /// Cooperative streaming execution over pre-emitted token deltas.
+    ///
+    /// Delivers each chunk to `on_chunk` and halts immediately when `cancel`
+    /// is tripped, returning `(accumulated_text, cancelled)`.
+    pub fn stream_chunks_with_cancel<I>(
+        chunks: I,
+        cancel: &CancelFlag,
+        mut on_chunk: impl FnMut(&str),
+    ) -> (String, bool)
+    where
+        I: IntoIterator<Item = String>,
+    {
+        let mut acc = String::new();
+        for chunk in chunks {
+            if cancel.is_cancelled() {
+                return (acc, true);
+            }
+            on_chunk(&chunk);
+            acc.push_str(&chunk);
+        }
+        (acc, cancel.is_cancelled())
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -18,6 +18,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod noa;
+
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::{Arc, Mutex};

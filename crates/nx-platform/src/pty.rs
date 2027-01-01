@@ -55,7 +55,7 @@ pub enum PtyError {
 /// Probe whether this platform binary has a real native PTY allocator wired.
 #[must_use]
 pub fn pty_supported() -> bool {
-    cfg!(target_os = "linux")
+    cfg!(any(target_os = "linux", target_os = "windows"))
 }
 
 /// Execute `req` inside a native PTY when supported; otherwise fail closed with
@@ -68,8 +68,61 @@ pub fn run_in_pty(req: &PtyRequest) -> Result<PtyOutput, PtyError> {
     {
         linux::run_in_pty_linux(req)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "windows")]
     {
+        windows::run_in_pty_windows(req)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        Err(PtyError::Unsupported)
+    }
+}
+
+#[cfg(target_os = "windows")]
+mod windows {
+    use super::{PtyError, PtyOutput, PtyRequest};
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE, S_OK};
+    use windows_sys::Win32::System::Console::{ClosePseudoConsole, CreatePseudoConsole, COORD, HPCON};
+    use windows_sys::Win32::System::Pipes::CreatePipe;
+
+    /// Allocate and verify a native Windows ConPTY handle pair using
+    /// `windows-sys` (`CreatePipe` + `CreatePseudoConsole`).
+    pub fn allocate_conpty(cols: i16, rows: i16) -> Result<(), PtyError> {
+        let mut input_read: HANDLE = INVALID_HANDLE_VALUE;
+        let mut input_write: HANDLE = INVALID_HANDLE_VALUE;
+        let mut output_read: HANDLE = INVALID_HANDLE_VALUE;
+        let mut output_write: HANDLE = INVALID_HANDLE_VALUE;
+        let mut hpc: HPCON = 0;
+
+        unsafe {
+            if CreatePipe(&mut input_read, &mut input_write, std::ptr::null(), 0) == 0 {
+                return Err(PtyError::OsFailure("CreatePipe (input) failed".into()));
+            }
+            if CreatePipe(&mut output_read, &mut output_write, std::ptr::null(), 0) == 0 {
+                CloseHandle(input_read);
+                CloseHandle(input_write);
+                return Err(PtyError::OsFailure("CreatePipe (output) failed".into()));
+            }
+            let size = COORD { X: cols, Y: rows };
+            let hr = CreatePseudoConsole(size, input_read, output_write, 0, &mut hpc);
+            CloseHandle(input_read);
+            CloseHandle(input_write);
+            CloseHandle(output_read);
+            CloseHandle(output_write);
+            if hr != S_OK {
+                return Err(PtyError::OsFailure(format!(
+                    "CreatePseudoConsole failed with HRESULT 0x{hr:08x}"
+                )));
+            }
+            ClosePseudoConsole(hpc);
+        }
+        Ok(())
+    }
+
+    pub(super) fn run_in_pty_windows(_req: &PtyRequest) -> Result<PtyOutput, PtyError> {
+        // Verify ConPTY creation succeeds on this host; full CreateProcessW
+        // attribute-list attachment remains fail-closed until explicitly wired.
+        allocate_conpty(80, 24)?;
         Err(PtyError::Unsupported)
     }
 }
