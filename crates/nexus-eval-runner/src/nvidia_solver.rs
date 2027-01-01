@@ -171,7 +171,66 @@ struct ChatChoice {
     message: ChatChoiceMessage,
 }
 
+/// Accumulate an OpenAI SSE (`text/event-stream`) chat-completion body into
+/// `(content, usage)`, preferring `delta.content` and falling back to
+/// `delta.reasoning_content` when content deltas are empty.
+fn parse_sse_chat_response(body: &str) -> Result<(String, ChatUsage), RunnerError> {
+    let mut content = String::new();
+    let mut reasoning = String::new();
+    let mut usage = ChatUsage::default();
+
+    for line in body.lines() {
+        let trimmed = line.trim();
+        let Some(rest) = trimmed.strip_prefix("data:") else {
+            continue;
+        };
+        let payload = rest.trim();
+        if payload.is_empty() || payload == "[DONE]" {
+            continue;
+        }
+        let chunk: ChatStreamChunk = serde_json::from_str(payload).map_err(|e| {
+            RunnerError::Sandbox(format!("invalid NVIDIA SSE chunk JSON: {e}"))
+        })?;
+        if let Some(u) = chunk.usage {
+            usage = u;
+        }
+        if let Some(choice) = chunk.choices.first() {
+            if let Some(ref c) = choice.delta.content {
+                content.push_str(c);
+            }
+            if let Some(ref r) = choice.delta.reasoning_content {
+                reasoning.push_str(r);
+            }
+        }
+    }
+
+    let text = if !content.trim().is_empty() {
+        content
+    } else if !reasoning.trim().is_empty() {
+        reasoning
+    } else {
+        return Err(RunnerError::Sandbox(
+            "NVIDIA API SSE stream returned empty completion".into(),
+        ));
+    };
+    Ok((text, usage))
+}
+
 #[derive(Deserialize)]
+struct ChatStreamChunk {
+    #[serde(default)]
+    choices: Vec<ChatStreamChoice>,
+    #[serde(default)]
+    usage: Option<ChatUsage>,
+}
+
+#[derive(Deserialize)]
+struct ChatStreamChoice {
+    #[serde(default)]
+    delta: ChatChoiceMessage,
+}
+
+#[derive(Deserialize, Default)]
 struct ChatChoiceMessage {
     #[serde(default)]
     content: Option<String>,
@@ -306,7 +365,7 @@ impl Solver for NvidiaSolver {
                 },
             ],
             max_tokens: self.config.max_tokens,
-            stream: false,
+            stream: true,
             seed: self.config.seed,
         };
 
@@ -314,7 +373,7 @@ impl Solver for NvidiaSolver {
             .client
             .post(self.config.chat_completions_url())
             .bearer_auth(&self.config.api_key)
-            .header(reqwest::header::ACCEPT, "application/json")
+            .header(reqwest::header::ACCEPT, "text/event-stream")
             .json(&req_body)
             .send()
             .await
@@ -338,17 +397,22 @@ impl Solver for NvidiaSolver {
             )));
         }
 
-        let parsed: ChatResponse = serde_json::from_str(&body)
-            .map_err(|e| RunnerError::Sandbox(format!("invalid NVIDIA JSON response: {e}")))?;
-        let content = parsed
-            .choices
-            .first()
-            .and_then(|c| c.message.effective_text())
-            .ok_or_else(|| {
-                RunnerError::Sandbox("NVIDIA API returned empty completion choices".into())
-            })?;
+        let (content, usage) = if body.contains("data:") {
+            parse_sse_chat_response(&body)?
+        } else {
+            let parsed: ChatResponse = serde_json::from_str(&body)
+                .map_err(|e| RunnerError::Sandbox(format!("invalid NVIDIA JSON response: {e}")))?;
+            let text = parsed
+                .choices
+                .first()
+                .and_then(|c| c.message.effective_text())
+                .ok_or_else(|| {
+                    RunnerError::Sandbox("NVIDIA API returned empty completion choices".into())
+                })?
+                .to_owned();
+            (text, parsed.usage.unwrap_or_default())
+        };
 
-        let usage = parsed.usage.unwrap_or_default();
         let transcript = format!("PROMPT:\n{prompt}\n\nRESPONSE:\n{content}");
         let has_patch = content.contains("---") && content.contains("+++");
         Ok(SolveOutput {
@@ -446,6 +510,27 @@ mod tests {
         assert_eq!(unique.len(), 8);
         assert!(unique.contains("qwen/qwen4-35b-a3b"));
         assert!(unique.contains("moonshotai/kimi-k3.1-pro"));
+    }
+
+    #[test]
+    fn parse_sse_chat_response_accumulates_content_and_reasoning_fallback() {
+        let sse = concat!(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"--- a\\n\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"+++ b\\n\"}}]}\n\n",
+            "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5}}\n\n",
+            "data: [DONE]\n\n"
+        );
+        let (text, usage) = parse_sse_chat_response(sse).unwrap();
+        assert_eq!(text, "--- a\n+++ b\n");
+        assert_eq!(usage.prompt_tokens, 10);
+        assert_eq!(usage.completion_tokens, 5);
+
+        let reasoning_sse = concat!(
+            "data: {\"choices\":[{\"delta\":{\"content\":null,\"reasoning_content\":\"think\"}}]}\n\n",
+            "data: [DONE]\n\n"
+        );
+        let (rtext, _) = parse_sse_chat_response(reasoning_sse).unwrap();
+        assert_eq!(rtext, "think");
     }
 
     #[test]
