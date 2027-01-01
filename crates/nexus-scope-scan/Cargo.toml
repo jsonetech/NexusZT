@@ -1,0 +1,12 @@
+[package]
+name = "nexus-scope-scan"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Clean-room ScopeSentry orchestration crate: fail-closed target scope validation, bounded scan scheduler, and optional allowlisted CLI adapters for nuclei/subfinder/httpx."
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true, features = ["v4", "serde"] }
