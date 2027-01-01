@@ -8,6 +8,7 @@ license.workspace = true
 async-trait.workspace = true
 nexus-acp = { path = "../nexus-acp" }
 nx-agent-core = { path = "../nx-agent-core" }
+nx-compact = { path = "../nx-compact" }
 nexus-core = { path = "../nexus-core" }
 nexus-secrets = { path = "../nexus-secrets" }
 nexus-verify = { path = "../nexus-verify" }

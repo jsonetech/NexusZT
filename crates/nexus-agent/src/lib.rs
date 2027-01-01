@@ -32,6 +32,7 @@ mod budget;
 mod context;
 mod error;
 mod interceptor;
+mod noa_adapter;
 mod receipts;
 mod self_audit;
 mod session_injector;
@@ -62,3 +63,7 @@ pub use session_injector::{
 pub use tools::{SessionTools, UserId};
 pub use toon::{FormattedContext, Representation, ToonContextFormatter, ToonFormatError};
 pub use nx_core_adapter::{CoreAgentError, CoreAgentResult, CoreSessionId, NexusAgentCoreLoop};
+pub use noa_adapter::{
+    compact_tool_output, BlockKind as NoaBlockKind, ContextBlock as NoaContextBlock,
+    NoaError, RecoveryReport as NoaRecoveryReport, Tier as NoaTier,
+};

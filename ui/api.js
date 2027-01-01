@@ -511,6 +511,17 @@ export function artexEventsUrl() {
   return "/api/artex/events";
 }
 
+export async function listArtexApprovals() {
+  return gwRequest("/api/artex/approvals");
+}
+
+export async function decideArtexApproval(approvalId, decision) {
+  return gwRequest(`/api/artex/approvals/${encodeURIComponent(approvalId)}/decide`, {
+    method: "POST",
+    body: JSON.stringify({ decision }),
+  });
+}
+
 // --- Clean-room AI-Infra-Guard API (/api/ai-guard/*) ---
 
 export async function listAiGuardRules() {
