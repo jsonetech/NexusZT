@@ -161,6 +161,23 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
         "/api/harness/client/boot-graph".to_owned(),
         "/api/harness/client/resources".to_owned(),
         "/api/harness/extensions".to_owned(),
+        "/api/harness/boot/status".to_owned(),
+        "/api/harness/account/status".to_owned(),
+        "/api/harness/typert/status".to_owned(),
+        "/api/harness/otel/status".to_owned(),
+        "/api/harness/lsp/providers".to_owned(),
+        "/api/harness/forge/providers".to_owned(),
+        "/api/harness/im/status".to_owned(),
+        "/api/harness/liveshare/policy".to_owned(),
+        "/api/harness/terminal/sessions".to_owned(),
+        "/api/harness/web/providers".to_owned(),
+        "/api/harness/web-client/read-state".to_owned(),
+        "/api/harness/claude-code-mods".to_owned(),
+        "/api/harness/browser-use/status".to_owned(),
+        "/api/harness/computer-use/status".to_owned(),
+        "/api/harness/office-kit/status".to_owned(),
+        "/api/harness/shared-texture/status".to_owned(),
+        "/api/harness/voice-input/providers".to_owned(),
     ] {
         let (st_ep, _body) = send(router.clone(), "GET", &path, None, &token).await;
         assert_eq!(st_ep, StatusCode::OK, "GET {path} must return 200");
@@ -473,6 +490,69 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
     .await;
     assert_eq!(st_asm, StatusCode::OK);
     assert_eq!(asm_body["blocks"].as_array().map(Vec::len), Some(1));
+
+    // Wave 20-22 POST validators & planners.
+    let (st_ssh, ssh_body) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/ssh/validate",
+        Some(json!({
+            "host": "example.internal",
+            "launch": { "kind": "executable" },
+            "helper": "/usr/local/bin/dsh-helper",
+            "helper_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "workspace": "/work"
+        })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_ssh, StatusCode::OK);
+    assert_eq!(ssh_body["valid"], true);
+
+    let (st_ptc, ptc_body) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/ptc/resolve",
+        Some(json!({ "program": "return 1;", "bindings": ["tools"] })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_ptc, StatusCode::OK);
+    assert!(ptc_body["spec"].is_object());
+
+    let (st_ws, ws_body) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/web-server/validate-host",
+        Some(json!({ "host": "127.0.0.1" })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_ws, StatusCode::OK);
+    assert_eq!(ws_body["loopback"], true);
+    assert_eq!(ws_body["wildcard"], false);
+
+    let (st_ra, ra_body) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/read-aloud/plan",
+        Some(json!({ "text": "Hello world. Second sentence.", "max_chars": 20 })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_ra, StatusCode::OK);
+    assert!(ra_body["segmentCount"].as_u64().is_some_and(|n| n >= 2));
+
+    let (st_tr, tr_body) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/translation/resolve",
+        Some(json!({ "text": "hola", "target_language": "en" })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_tr, StatusCode::OK);
+    assert_eq!(tr_body["ok"], true);
 
     let (st_c, conv) = send(
         router,
