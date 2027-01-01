@@ -305,6 +305,9 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     tenant("/api/harness/sessions/{session_id}/cwd", ANY_ROLE),
     tenant("/api/harness/sessions/{session_id}/references", ANY_ROLE),
     tenant("/api/harness/webhooks/validate", ANY_ROLE),
+    tenant("/api/harness/sessions/{session_id}/todos", ANY_ROLE),
+    tenant("/api/harness/exec-hosts", ANY_ROLE),
+    tenant("/api/harness/sessions/{session_id}/questions", ANY_ROLE),
     tenant("/api/harness/events", ANY_ROLE),
     // Always compiled: tests/route_policy.rs statically scans lib.rs source text
     // (cfg-unaware), so gating these entries on the a2a feature made default-feature

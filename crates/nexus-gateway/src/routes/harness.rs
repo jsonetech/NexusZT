@@ -17,7 +17,8 @@ use axum::Json;
 use nexus_harness_core::{
     AnonymousUserId, ApprovalOutcome, ApprovalPolicy, ApprovalRequest, ApprovalService,
     AttachmentPolicy, AttachmentRegistry, AuthSelector, AuthSource, AuthSourceKind,
-    ConversationAssembler, DockState, DomainKvStore, FeedbackLedger, GoalCommand,
+    ConversationAssembler, DockState, DomainKvStore, ExecHostInfo, ExecHostRegistry,
+    FeedbackLedger, GoalCommand,
     HarnessSqliteStore, IdentityContext, InteractionQueue, JobError, JobRegistry, JobState,
     LayoutOp, McpServerManager, McpTransport, PermissionPresetService, PersonaSpec, PluginId,
     PluginManifest, PluginRegistry, PresetRegistry, PromptContext, PromptSection,
@@ -25,12 +26,14 @@ use nexus_harness_core::{
     ScheduleState, ScheduleTarget, SearchQuery, Sequencer, SessionEventKind, SessionLog,
     SessionSummaryInput, SettingDescriptor, SettingFieldType, SettingsRegistry, SlotCore,
     SlotKind, SlotSpec, SubagentMode, SubagentRegistry, SubprocessPolicy, SystemPromptRegistry,
-    TabId, TimeoutPolicy, ToolDefinition, ToolHostMode, ToolRegistry, VerifiedWebhookDelivery,
-    WebhookSessionRequest, WorkingDirectoryHost, DEFAULT_TITLE_MAX_BYTES, apply_goal_command,
-    fold_session_title, fold_session_worktree, fold_working_directory, list_reference_candidates,
-    measure_tokens, paginate_events, plan_open_content, project_approval_state,
-    project_context_pressure, project_deliverables, project_goal, project_plan, search_events,
-    set_approval_policy, set_user_title, set_working_directory, EffectScope,
+    TabId, TimeoutPolicy, TodoItem, ToolDefinition, ToolHostMode, ToolRegistry,
+    VerifiedWebhookDelivery, WebhookSessionRequest, WorkingDirectoryHost,
+    DEFAULT_TITLE_MAX_BYTES, EXEC_HOST_PROTOCOL_MAJOR, EXEC_HOST_PROTOCOL_MINOR,
+    apply_goal_command, fold_session_title, fold_session_worktree, fold_todos,
+    fold_user_questions, fold_working_directory, list_reference_candidates, measure_tokens,
+    paginate_events, plan_open_content, project_approval_state, project_context_pressure,
+    project_deliverables, project_goal, project_plan, search_events, set_approval_policy,
+    set_user_title, set_working_directory, todo_reminder_snapshot, write_todos, EffectScope,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -1456,6 +1459,110 @@ pub async fn validate_webhook(
         }
     }
     Json(json!({ "valid": true })).into_response()
+}
+
+/// `GET /api/harness/sessions/{session_id}/todos`: folded todo list and reminder snapshot.
+pub async fn get_session_todos(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let log = load_or_seed_session(sid);
+    Json(json!({
+        "sessionId": sid,
+        "todos": fold_todos(&log),
+        "reminder": todo_reminder_snapshot(&log, 4, 5),
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WriteTodosRequest {
+    pub todos: Vec<TodoItem>,
+}
+
+/// `POST /api/harness/sessions/{session_id}/todos`: wholesale replace todo list in SQLite.
+pub async fn replace_session_todos(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+    Json(req): Json<WriteTodosRequest>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let mut store = harness_sqlite_store().lock().unwrap_or_else(|e| e.into_inner());
+    let mut log = store
+        .load_session(sid)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| sample_session_log(sid));
+    match write_todos(&mut log, req.todos, unix_now_ms()) {
+        Ok(()) => {
+            if let Err(err) = store.save_session(&log) {
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "error": "persist_failed", "detail": err.to_string() })),
+                )
+                    .into_response();
+            }
+            Json(json!({
+                "sessionId": sid,
+                "todos": fold_todos(&log),
+                "reminder": todo_reminder_snapshot(&log, 4, 5),
+            }))
+            .into_response()
+        }
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_todos", "detail": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+/// `GET /api/harness/exec-hosts`: registered execution-host metadata snapshot.
+pub async fn list_exec_hosts(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let mut reg = ExecHostRegistry::new();
+    let _ = reg.register(ExecHostInfo {
+        handle: "local".into(),
+        display_name: "Local Gateway Host".into(),
+    });
+    Json(json!({
+        "protocol": { "major": EXEC_HOST_PROTOCOL_MAJOR, "minor": EXEC_HOST_PROTOCOL_MINOR },
+        "changeSeq": reg.change_seq(),
+        "hosts": reg.list(),
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/sessions/{session_id}/questions`: folded timed userQuestions projection.
+pub async fn get_session_questions(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let log = load_or_seed_session(sid);
+    Json(json!({
+        "sessionId": sid,
+        "questions": fold_user_questions(&log),
+    }))
+    .into_response()
 }
 
 /// `GET /api/harness/events`: lightweight SSE heartbeat frame.

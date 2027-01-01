@@ -465,6 +465,18 @@ pub fn build_router(state: AppState) -> Router {
             "/api/harness/webhooks/validate",
             post(routes::harness::validate_webhook),
         )
+        .route(
+            "/api/harness/sessions/{session_id}/todos",
+            get(routes::harness::get_session_todos).post(routes::harness::replace_session_todos),
+        )
+        .route(
+            "/api/harness/exec-hosts",
+            get(routes::harness::list_exec_hosts),
+        )
+        .route(
+            "/api/harness/sessions/{session_id}/questions",
+            get(routes::harness::get_session_questions),
+        )
         .route("/api/harness/events", get(routes::harness::events))
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.

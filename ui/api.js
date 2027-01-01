@@ -786,6 +786,25 @@ export async function validateHarnessWebhook(payload) {
   });
 }
 
+export async function getHarnessSessionTodos(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/todos`);
+}
+
+export async function replaceHarnessSessionTodos(sessionId, todos) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/todos`, {
+    method: "POST",
+    body: JSON.stringify({ todos }),
+  });
+}
+
+export async function listHarnessExecHosts() {
+  return gwRequest("/api/harness/exec-hosts");
+}
+
+export async function getHarnessSessionQuestions(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/questions`);
+}
+
 export function harnessEventsUrl() {
   return "/api/harness/events";
 }

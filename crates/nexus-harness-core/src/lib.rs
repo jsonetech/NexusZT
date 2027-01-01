@@ -23,6 +23,7 @@ pub mod conversation;
 pub mod credentials;
 pub mod deliverables;
 pub mod dock;
+pub mod exec_host;
 pub mod feedback;
 pub mod goal;
 pub mod guard;
@@ -52,8 +53,10 @@ pub mod subprocess_policy;
 pub mod system_prompt;
 pub mod team;
 pub mod telemetry;
+pub mod todo;
 pub mod token_meter;
 pub mod tools;
+pub mod user_questions;
 pub mod webhook;
 pub mod working_directory;
 pub mod workspace;
@@ -81,6 +84,12 @@ pub use deliverables::{
 pub use dock::{
     apply_op, plan_open_content, replay, DockError, DockState, LayoutOp, PaneId, PaneNode,
     Sequencer, SplitDirection, SplitId, SplitNode, TabId, TabRecord,
+};
+pub use exec_host::{
+    clip_progress_line, verify_handshake, ExecHostCapabilities, ExecHostError,
+    ExecHostHandshakeReply, ExecHostHandshakeRequest, ExecHostInfo, ExecHostOpenStage,
+    ExecHostProtocolVersion, ExecHostRegistry, ExecHostSandboxCapability,
+    EXEC_HOST_PROTOCOL_MAJOR, EXEC_HOST_PROTOCOL_MINOR, MAX_PROGRESS_LINE_UTF16,
 };
 pub use feedback::{FeedbackEntry, FeedbackKind, FeedbackLedger};
 pub use goal::{apply_goal_command, project_goal, GoalCommand, GoalError, GoalRecord, GoalState};
@@ -143,11 +152,20 @@ pub use system_prompt::{
 };
 pub use team::{TeamBoard, TeamError, TeamMember, TeamMessage, TeamRole};
 pub use telemetry::{LatencySummary, TelemetryRegistry, TelemetrySnapshot};
+pub use todo::{
+    fold_todos, todo_reminder_snapshot, write_todos, TodoError, TodoItem, TodoReminder, TodoStatus,
+};
 pub use token_meter::{
     estimate_event_tokens, estimate_text_tokens, measure_tokens, project_context_pressure,
     ContextPressureProjection, TokenMeasurement, TokenMeasurementBaseline, TokenSurfaceNode,
 };
 pub use tools::{ToolDefinition, ToolHostMode, ToolRegistry, ToolRegistryError, ToolSchema};
+pub use user_questions::{
+    fold_user_questions, validate_answer_batch, validate_question_request, ApprovalRememberLabels,
+    AskUserQuestionAnswer, AskUserQuestionAnswerItem, AskUserQuestionIntent, AskUserQuestionItem,
+    AskUserQuestionOption, PendingUserQuestion, SettledUserQuestion, UserQuestionError,
+    UserQuestionProjectionView, UserQuestionState, MAX_QUESTION_TIMEOUT_MS,
+};
 pub use webhook::{
     VerifiedWebhookDelivery, WebhookDispatchOutcome, WebhookError, WebhookModelSelection,
     WebhookRuleFn, WebhookRuntime, WebhookSessionRequest, MAX_SAFE_INTEGER,
