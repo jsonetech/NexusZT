@@ -25,6 +25,18 @@ pub const DEFAULT_NVIDIA_BASE_URL: &str = "https://integrate.api.nvidia.com/v1";
 /// Default per-request HTTP timeout in seconds.
 pub const DEFAULT_TIMEOUT_SECS: u64 = 120;
 
+/// Curated NVIDIA Integrate model IDs verified present on `/v1/models`.
+pub const RECOMMENDED_NVIDIA_MODELS: &[&str] = &[
+    "qwen/qwen4-35b-a3b",
+    "thinkingmachines/inkling-2-mini",
+    "moonshotai/kimi-k3.1-pro",
+    "nvidia/nemotron-3.5-bolt-e4b",
+    "minimaxai/minimax-m3.1-flash",
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "stepfun-ai/step-5-preview",
+    "z-ai/glm-5.3-flash",
+];
+
 /// Configuration for [`NvidiaSolver`].
 #[derive(Clone)]
 pub struct NvidiaSolverConfig {
@@ -405,5 +417,15 @@ mod tests {
         )
         .unwrap();
         assert_eq!(empty_both.choices[0].message.effective_text(), None);
+    }
+
+    #[test]
+    fn recommended_models_contains_expected_eight_unique_entries() {
+        assert_eq!(RECOMMENDED_NVIDIA_MODELS.len(), 8);
+        let unique: std::collections::BTreeSet<_> =
+            RECOMMENDED_NVIDIA_MODELS.iter().copied().collect();
+        assert_eq!(unique.len(), 8);
+        assert!(unique.contains("qwen/qwen4-35b-a3b"));
+        assert!(unique.contains("moonshotai/kimi-k3.1-pro"));
     }
 }
