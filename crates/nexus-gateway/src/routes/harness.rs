@@ -20,13 +20,15 @@ use nexus_harness_core::{
     ConversationAssembler, DockState, DomainKvStore, FeedbackLedger, GoalCommand,
     HarnessSqliteStore, IdentityContext, InteractionQueue, JobError, JobRegistry, JobState,
     LayoutOp, McpServerManager, McpTransport, PersonaSpec, PluginId, PluginManifest,
-    PluginRegistry, PresetRegistry, RepeatToolConfig, ScheduleRegistry, ScheduleRule,
-    ScheduleState, ScheduleTarget, SearchQuery, Sequencer, SessionEventKind, SessionLog,
-    SettingDescriptor, SettingFieldType, SettingsRegistry, SlotCore, SlotKind, SlotSpec,
-    SubagentMode, SubagentRegistry, SubprocessPolicy, TabId, TimeoutPolicy,
-    apply_goal_command, measure_tokens, paginate_events, plan_open_content,
-    project_approval_state, project_context_pressure, project_deliverables, project_goal,
-    project_plan, search_events, set_approval_policy, EffectScope,
+    PluginRegistry, PresetRegistry, PromptContext, PromptSection, RepeatToolConfig,
+    SandboxExecutionPolicy, SandboxMode, ScheduleRegistry, ScheduleRule, ScheduleState,
+    ScheduleTarget, SearchQuery, Sequencer, SessionEventKind, SessionLog, SettingDescriptor,
+    SettingFieldType, SettingsRegistry, SlotCore, SlotKind, SlotSpec, SubagentMode,
+    SubagentRegistry, SubprocessPolicy, SystemPromptRegistry, TabId, TimeoutPolicy,
+    ToolDefinition, ToolHostMode, ToolRegistry, apply_goal_command, measure_tokens,
+    paginate_events, plan_open_content, project_approval_state, project_context_pressure,
+    project_deliverables, project_goal, project_plan, search_events, set_approval_policy,
+    EffectScope,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -1011,6 +1013,89 @@ pub async fn list_mcp_servers(Extension(_ctx): Extension<AuthContext>) -> Respon
         ],
     );
     Json(json!({ "servers": mgr.list() })).into_response()
+}
+
+/// `GET /api/harness/prompt/assembly`: deterministic system-prompt and runtime-context assembly.
+pub async fn get_prompt_assembly(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let mut reg = SystemPromptRegistry::new();
+    let _ = reg.add_section(PromptSection {
+        name: "deployment:persona-prefix".into(),
+        order: 100,
+        text: "You are the NexusZT {{role}} operating on verified cryptographic receipts.".into(),
+        interpolate: true,
+        complete: false,
+        replacement: None,
+        retirement: None,
+        scope_depth: 0,
+    });
+    let _ = reg.add_context(PromptContext {
+        name: "approval:policy".into(),
+        order: 10,
+        text: "Approval prompts fail closed unless explicitly allowed-once.".into(),
+        interpolate: false,
+        required: true,
+        scope_depth: 0,
+    });
+    let mut vars = HashMap::new();
+    vars.insert("role".into(), "Operator".into());
+    match reg.assemble(&vars) {
+        Ok(assembly) => Json(json!({ "assembly": assembly })).into_response(),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": "prompt_assembly_failed", "detail": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+/// `GET /api/harness/tools`: strictly allowlisted model-facing tool schemas.
+pub async fn list_tools(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let mut reg = ToolRegistry::new();
+    let _ = reg.register(ToolDefinition {
+        name: "verify_receipt".into(),
+        description: "Verify a signed ACP receipt proof and Merkle inclusion path.".into(),
+        parameters: json!({
+            "type": "object",
+            "properties": { "receipt_id": { "type": "string" } },
+            "required": ["receipt_id"]
+        }),
+        timeout_ms: Some(15_000),
+        host_mode: ToolHostMode::Independent,
+        concurrency_safe: true,
+    });
+    let _ = reg.register(ToolDefinition {
+        name: "ai_guard_scan".into(),
+        description: "Run static AI-Infra-Guard rules against a target descriptor.".into(),
+        parameters: json!({
+            "type": "object",
+            "properties": { "target": { "type": "string" } },
+            "required": ["target"]
+        }),
+        timeout_ms: Some(60_000),
+        host_mode: ToolHostMode::Local,
+        concurrency_safe: true,
+    });
+    Json(json!({
+        "knownNames": reg.known_names(),
+        "schemas": reg.project_schemas(),
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/sandbox/policy`: default confined file-effect sandbox policy.
+pub async fn get_sandbox_policy(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let policy = SandboxExecutionPolicy {
+        mode: SandboxMode::WorkspaceWrite,
+        workspace_root: ".".into(),
+        additional_writable_roots: Vec::new(),
+        session_id: None,
+    };
+    Json(json!({
+        "confined": policy.is_confined(),
+        "effectiveWritableRoots": policy.effective_writable_roots(),
+        "policy": policy,
+    }))
+    .into_response()
 }
 
 /// `GET /api/harness/events`: lightweight SSE heartbeat frame.

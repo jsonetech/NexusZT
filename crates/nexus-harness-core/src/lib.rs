@@ -33,6 +33,7 @@ pub mod mcp_manager;
 pub mod plan;
 pub mod plugin;
 pub mod preset;
+pub mod sandbox_policy;
 pub mod schedule;
 pub mod search;
 pub mod session;
@@ -45,9 +46,11 @@ pub mod sqlite_store;
 pub mod storage;
 pub mod subagent;
 pub mod subprocess_policy;
+pub mod system_prompt;
 pub mod team;
 pub mod telemetry;
 pub mod token_meter;
+pub mod tools;
 pub mod workspace;
 
 pub use approval::{
@@ -90,6 +93,10 @@ pub use mcp_manager::{
 pub use plan::{project_plan, PlanItem, PlanItemStatus, PlanSnapshot};
 pub use plugin::{EffectScope, PluginError, PluginId, PluginManifest, PluginRegistry};
 pub use preset::{AgentPreset, PersonaSpec, PresetError, PresetRegistry, PresetRevision};
+pub use sandbox_policy::{
+    classify_sandbox_stderr, RunnerFailureRule, SandboxEnforcement, SandboxExecutionPolicy,
+    SandboxMode, SandboxOutcomeClass,
+};
 pub use schedule::{
     ScheduleError, ScheduleRecord, ScheduleRegistry, ScheduleRule, ScheduleState, ScheduleTarget,
 };
@@ -108,10 +115,15 @@ pub use sqlite_store::{HarnessSqliteStore, StoreError};
 pub use storage::{DomainChangeEvent, DomainEntry, DomainKvStore, StorageError};
 pub use subagent::{SubagentError, SubagentMode, SubagentRecord, SubagentRegistry, SubagentState};
 pub use subprocess_policy::{ScrubbedSpawnSpec, SubprocessPolicy, SubprocessPolicyError};
+pub use system_prompt::{
+    interpolate_vars, AssembledContext as AssembledPromptContext, AssembledSection,
+    PromptAssembly, PromptContext, PromptSection, SystemPromptError, SystemPromptRegistry,
+};
 pub use team::{TeamBoard, TeamError, TeamMember, TeamMessage, TeamRole};
 pub use telemetry::{LatencySummary, TelemetryRegistry, TelemetrySnapshot};
 pub use token_meter::{
     estimate_event_tokens, estimate_text_tokens, measure_tokens, project_context_pressure,
     ContextPressureProjection, TokenMeasurement, TokenMeasurementBaseline, TokenSurfaceNode,
 };
+pub use tools::{ToolDefinition, ToolHostMode, ToolRegistry, ToolRegistryError, ToolSchema};
 pub use workspace::{WorkspaceError, WorkspaceRoot};

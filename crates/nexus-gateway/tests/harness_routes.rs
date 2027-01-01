@@ -141,6 +141,9 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
         format!("/api/harness/sessions/{sid}/approval"),
         format!("/api/harness/sessions/{sid}/tokens"),
         "/api/harness/mcp/servers".to_owned(),
+        "/api/harness/prompt/assembly".to_owned(),
+        "/api/harness/tools".to_owned(),
+        "/api/harness/sandbox/policy".to_owned(),
     ] {
         let (st_ep, _body) = send(router.clone(), "GET", &path, None, &token).await;
         assert_eq!(st_ep, StatusCode::OK, "GET {path} must return 200");

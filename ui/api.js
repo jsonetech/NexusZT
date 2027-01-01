@@ -724,6 +724,18 @@ export async function mutateHarnessJob(sessionId, action) {
   });
 }
 
+export async function getHarnessPromptAssembly() {
+  return gwRequest("/api/harness/prompt/assembly");
+}
+
+export async function listHarnessTools() {
+  return gwRequest("/api/harness/tools");
+}
+
+export async function getHarnessSandboxPolicy() {
+  return gwRequest("/api/harness/sandbox/policy");
+}
+
 export function harnessEventsUrl() {
   return "/api/harness/events";
 }

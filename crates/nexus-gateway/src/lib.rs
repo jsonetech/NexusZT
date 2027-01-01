@@ -430,6 +430,15 @@ pub fn build_router(state: AppState) -> Router {
             "/api/harness/mcp/servers",
             get(routes::harness::list_mcp_servers),
         )
+        .route(
+            "/api/harness/prompt/assembly",
+            get(routes::harness::get_prompt_assembly),
+        )
+        .route("/api/harness/tools", get(routes::harness::list_tools))
+        .route(
+            "/api/harness/sandbox/policy",
+            get(routes::harness::get_sandbox_policy),
+        )
         .route("/api/harness/events", get(routes::harness::events))
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.

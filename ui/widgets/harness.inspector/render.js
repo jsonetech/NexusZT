@@ -47,6 +47,9 @@ export function mount(container, ctx = {}) {
     ["approval", "Approval Policy"],
     ["tokens", "Token Meter"],
     ["mcp", "MCP Servers"],
+    ["prompt", "System Prompt"],
+    ["tools", "Tool Schemas"],
+    ["sandbox", "Sandbox Policy"],
   ];
   for (const [val, label] of sections) {
     const opt = makeEl(doc, "option", "", label);
@@ -104,6 +107,9 @@ export function mount(container, ctx = {}) {
       approval: `/api/harness/sessions/${sid}/approval`,
       tokens: `/api/harness/sessions/${sid}/tokens`,
       mcp: "/api/harness/mcp/servers",
+      prompt: "/api/harness/prompt/assembly",
+      tools: "/api/harness/tools",
+      sandbox: "/api/harness/sandbox/policy",
     };
 
     try {
