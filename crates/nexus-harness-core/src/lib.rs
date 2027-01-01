@@ -18,6 +18,7 @@ pub mod approval;
 pub mod attachment;
 pub mod auth_selector;
 pub mod boot;
+pub mod claude_code_mods;
 pub mod client_modules;
 pub mod client_resources;
 pub mod commands;
@@ -31,11 +32,14 @@ pub mod exec_host;
 pub mod extensions;
 pub mod feedback;
 pub mod filesystem;
+pub mod forge;
 pub mod goal;
 pub mod guard;
 pub mod identity;
+pub mod im;
 pub mod interaction;
 pub mod jobs;
+pub mod liveshare;
 pub mod llm_streaming;
 pub mod lsp;
 pub mod mcp_manager;
@@ -71,11 +75,15 @@ pub mod subprocess_policy;
 pub mod system_prompt;
 pub mod team;
 pub mod telemetry;
+pub mod terminal;
 pub mod todo;
 pub mod token_meter;
 pub mod tools;
 pub mod typert;
 pub mod user_questions;
+pub mod web;
+pub mod web_client;
+pub mod web_server;
 pub mod webhook;
 pub mod working_directory;
 pub mod workspace;
@@ -98,6 +106,7 @@ pub use boot::{
     PendingModuleReason, ProfileReconciliation, ProfileRestartReason, VersionExemptionStore,
     MAX_MARKET_QUERY_LIMIT,
 };
+pub use claude_code_mods::{ModEntry, ModError, ModRegistry, MAX_MOD_STORE_BYTES, SUPPORTED_MOD_EVENTS};
 pub use client_modules::{
     compose_boot_graph, escape_boot_json_for_script, ClientIsolation, WebBootBatch,
     WebBootBatchPhase, WebBootEntry, WebBootGraph, WebBootRelease, MAX_COMBO_URL_BYTES,
@@ -136,15 +145,29 @@ pub use filesystem::{
     apply_literal_edit, validate_create_mode, FsEditRequest, FsEntryType, FsError, FsErrorCode,
     FsObservation, FsTarget, FsWriteIntent, ObservationPolicy,
 };
+pub use forge::{
+    change_request_key, ChangeRequestNoun, ChangeRequestRef, ChangeRequestState,
+    ChangeRequestStateChange, ForgeError, ForgeProviderDesc, ForgeReadinessState, ForgeRegistry,
+    ForgeRepository,
+};
 pub use goal::{apply_goal_command, project_goal, GoalCommand, GoalError, GoalRecord, GoalState};
 pub use guard::{
     RepeatOutcome, RepeatToolConfig, RepeatToolGuard, TimeoutDecision, TimeoutPolicy,
 };
 pub use identity::{AnonymousUserId, IdentityContext};
+pub use im::{
+    im_chat_key, im_message_key, validate_received_media_url, ImDeliveryMode, ImError, ImReceipt,
+    ImReceiptStore, ImSendOutcome,
+};
 pub use interaction::{
     InteractionError, InteractionPrompt, InteractionQueue, PromptMode, PromptOption, PromptState,
 };
 pub use jobs::{JobCompletionNotice, JobError, JobRecord, JobRegistry, JobState};
+pub use liveshare::{
+    classify_relay_status, is_tool_allowed_for_viewer, parse_viewer_mode, ForkOperationLedger,
+    LiveshareError, RelayAuthorityAction, ViewerSessionMode, READ_ONLY_FORK_CEILING,
+    WRITE_EXTRA_TOOLS,
+};
 pub use llm_streaming::{
     AssembledBlock, BlockAssembler, FinishReason, StreamBlockKind, StreamChunk, TokenUsage,
 };
@@ -248,6 +271,10 @@ pub use system_prompt::{
 };
 pub use team::{TeamBoard, TeamError, TeamMember, TeamMessage, TeamRole};
 pub use telemetry::{LatencySummary, TelemetryRegistry, TelemetrySnapshot};
+pub use terminal::{
+    TerminalError, TerminalRegistry, TerminalSessionSnapshot, TerminalSessionStatus,
+    TerminalWaitReason,
+};
 pub use todo::{
     fold_todos, todo_reminder_snapshot, write_todos, TodoError, TodoItem, TodoReminder, TodoStatus,
 };
@@ -265,6 +292,15 @@ pub use user_questions::{
     AskUserQuestionAnswer, AskUserQuestionAnswerItem, AskUserQuestionIntent, AskUserQuestionItem,
     AskUserQuestionOption, PendingUserQuestion, SettledUserQuestion, UserQuestionError,
     UserQuestionProjectionView, UserQuestionState, MAX_QUESTION_TIMEOUT_MS,
+};
+pub use web::{
+    enforce_max_results, select_web_provider, WebError, WebFetchBody, WebFetchResult,
+    WebProviderInfo, WebSearchResult, WebSearchSource,
+};
+pub use web_client::{apply_read_action, SessionReadAction, SessionReadState};
+pub use web_server::{
+    is_loopback_host, is_wildcard_host, validate_bind_host, WebAuthRule, WebRouteEntry,
+    WebRouteKind, WebRouteTable, WebServerError,
 };
 pub use webhook::{
     VerifiedWebhookDelivery, WebhookDispatchOutcome, WebhookError, WebhookModelSelection,
