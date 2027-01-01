@@ -10,6 +10,7 @@ pub mod counter_reporter;
 pub mod error;
 pub mod evidence;
 pub mod ha;
+pub mod harness_adapters;
 pub mod key_custody;
 pub mod landmark;
 pub mod landmark_scheduler;
@@ -522,6 +523,38 @@ pub fn build_router(state: AppState) -> Router {
             "/api/harness/extensions",
             get(routes::harness::list_extensions),
         )
+        // Wave 20: boot, account, typert, otel, lsp, ssh, ptc_runtime
+        .route("/api/harness/boot/status", get(routes::harness::get_boot_status))
+        .route("/api/harness/account/status", get(routes::harness::get_account_status))
+        .route("/api/harness/typert/status", get(routes::harness::get_typert_status))
+        .route("/api/harness/otel/status", get(routes::harness::get_otel_status))
+        .route("/api/harness/lsp/providers", get(routes::harness::list_lsp_providers))
+        .route("/api/harness/ssh/validate", post(routes::harness::validate_ssh))
+        .route("/api/harness/ptc/resolve", post(routes::harness::resolve_ptc))
+        // Wave 21: forge, im, liveshare, terminal, web, web_client, web_server, claude_code_mods
+        .route("/api/harness/forge/providers", get(routes::harness::list_forge_providers))
+        .route("/api/harness/im/status", get(routes::harness::get_im_status))
+        .route("/api/harness/liveshare/policy", get(routes::harness::get_liveshare_policy))
+        .route("/api/harness/terminal/sessions", get(routes::harness::list_harness_terminal_sessions))
+        .route("/api/harness/web/providers", get(routes::harness::list_web_providers))
+        .route("/api/harness/web-client/read-state", get(routes::harness::get_web_client_read_state))
+        .route("/api/harness/web-server/validate-host", post(routes::harness::validate_web_server_host))
+        .route("/api/harness/claude-code-mods", get(routes::harness::get_claude_code_mods))
+        // Wave 22: browser_use, computer_use, office_kit, read_aloud, shared_texture, translation, voice_input
+        .route("/api/harness/browser-use/status", get(routes::harness::get_browser_use_status))
+        .route("/api/harness/computer-use/status", get(routes::harness::get_computer_use_status))
+        .route("/api/harness/office-kit/status", get(routes::harness::get_office_kit_status))
+        .route("/api/harness/read-aloud/plan", post(routes::harness::plan_read_aloud))
+        .route("/api/harness/shared-texture/status", get(routes::harness::get_shared_texture_status))
+        .route("/api/harness/translation/resolve", post(routes::harness::resolve_translation_request))
+        .route("/api/harness/voice-input/providers", get(routes::harness::list_voice_input_providers))
+        // Live external I/O adapters (SSH, LSP stdio, OTel HTTP, TTS/STT, SSRF-hardened web fetch)
+        .route("/api/harness/adapters/ssh/probe", post(routes::harness::adapter_ssh_probe))
+        .route("/api/harness/adapters/lsp/probe", post(routes::harness::adapter_lsp_probe))
+        .route("/api/harness/adapters/otel/export", post(routes::harness::adapter_otel_export))
+        .route("/api/harness/adapters/speech/status", get(routes::harness::adapter_speech_status))
+        .route("/api/harness/adapters/speech/tts", post(routes::harness::adapter_speech_tts))
+        .route("/api/harness/adapters/web/fetch", post(routes::harness::adapter_web_fetch))
         .route("/api/harness/events", get(routes::harness::events))
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.

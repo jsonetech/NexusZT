@@ -66,6 +66,34 @@ export function mount(container, ctx = {}) {
     ["boot_graph", "Client Boot Graph"],
     ["resources", "Client Resources"],
     ["extensions", "Dynamic Extensions"],
+    ["boot_status", "Boot Status"],
+    ["account_status", "Account Status"],
+    ["typert_status", "Typert RPC Status"],
+    ["otel_status", "OTel Telemetry Status"],
+    ["lsp_providers", "LSP Providers"],
+    ["forge_providers", "Forge Providers"],
+    ["im_status", "IM Receipts Status"],
+    ["liveshare_policy", "Liveshare Policy"],
+    ["terminal_sessions", "Terminal Sessions"],
+    ["web_providers", "Web Providers"],
+    ["web_client_read_state", "Web Client Read State"],
+    ["claude_code_mods", "Claude Code Mods"],
+    ["browser_use_status", "Browser Use Slot"],
+    ["computer_use_status", "Computer Use Slot"],
+    ["office_kit_status", "Office Kit Status"],
+    ["shared_texture_status", "Shared Texture Claims"],
+    ["voice_input_providers", "Voice Input Providers"],
+    ["ssh_validate", "POST: SSH Config Validate"],
+    ["ptc_resolve", "POST: PTC Run Resolve"],
+    ["web_server_validate_host", "POST: Web Server Validate Host"],
+    ["read_aloud_plan", "POST: Read Aloud Plan"],
+    ["translation_resolve", "POST: Translation Resolve"],
+    ["adapter_speech_status", "Adapter: Speech Status"],
+    ["adapter_ssh_probe", "POST: Adapter SSH Probe"],
+    ["adapter_lsp_probe", "POST: Adapter LSP Probe"],
+    ["adapter_otel_export", "POST: Adapter OTel Export"],
+    ["adapter_speech_tts", "POST: Adapter Speech TTS"],
+    ["adapter_web_fetch", "POST: Adapter Web Fetch"],
   ];
   for (const [val, label] of sections) {
     const opt = makeEl(doc, "option", "", label);
@@ -75,6 +103,12 @@ export function mount(container, ctx = {}) {
 
   const refreshBtn = makeEl(doc, "button", "kk-bevel-btn kk-bevel-btn--cobalt nx-btn-sm", "Inspect");
   refreshBtn.type = "button";
+  const payloadBox = makeEl(doc, "textarea", "nx-harness-search");
+  payloadBox.rows = 4;
+  payloadBox.setAttribute("aria-label", "JSON payload for POST actions");
+  payloadBox.style.display = "none";
+  payloadBox.style.width = "100%";
+  payloadBox.style.marginTop = "0.5rem";
   const output = makeEl(doc, "pre", "nx-code mono", "Click Inspect to query Harness Core.");
   output.style.maxHeight = "22rem";
   output.style.overflow = "auto";
@@ -84,14 +118,82 @@ export function mount(container, ctx = {}) {
   controls.appendChild(sectionSelect);
   controls.appendChild(refreshBtn);
   root.appendChild(controls);
+  root.appendChild(payloadBox);
   root.appendChild(output);
   container.appendChild(root);
 
   let destroyed = false;
 
-  async function req(path) {
+  const postActions = {
+    ssh_validate: {
+      path: "/api/harness/ssh/validate",
+      sample: {
+        host: "example.internal",
+        launch: { kind: "executable" },
+        helper: "/usr/local/bin/dsh-helper",
+        helper_hash: "0000000000000000000000000000000000000000000000000000000000000000",
+        workspace: "/work",
+      },
+    },
+    ptc_resolve: {
+      path: "/api/harness/ptc/resolve",
+      sample: { program: "return 1;", bindings: ["tools"] },
+    },
+    web_server_validate_host: {
+      path: "/api/harness/web-server/validate-host",
+      sample: { host: "127.0.0.1" },
+    },
+    read_aloud_plan: {
+      path: "/api/harness/read-aloud/plan",
+      sample: { text: "Hello world. Second sentence.", max_chars: 20 },
+    },
+    translation_resolve: {
+      path: "/api/harness/translation/resolve",
+      sample: { text: "hola", target_language: "en" },
+    },
+    adapter_ssh_probe: {
+      path: "/api/harness/adapters/ssh/probe",
+      sample: {
+        host: "example.internal",
+        launch: { kind: "executable" },
+        helper: "/usr/local/bin/dsh-helper",
+        helper_hash: "0000000000000000000000000000000000000000000000000000000000000000",
+        workspace: "/work",
+      },
+    },
+    adapter_lsp_probe: {
+      path: "/api/harness/adapters/lsp/probe",
+      sample: { command: "rust-analyzer", args: [], timeout_ms: 5000 },
+    },
+    adapter_otel_export: {
+      path: "/api/harness/adapters/otel/export",
+      sample: { endpoint: "http://127.0.0.1:4318/v1/logs", payloads: [{ body: "ping" }] },
+    },
+    adapter_speech_tts: {
+      path: "/api/harness/adapters/speech/tts",
+      sample: { text: "NexusZT online", voice: "alloy", model: "tts-1" },
+    },
+    adapter_web_fetch: {
+      path: "/api/harness/adapters/web/fetch",
+      sample: { url: "https://example.com/", max_bytes: 16384, timeout_ms: 5000 },
+    },
+  };
+
+  function syncPayloadBox() {
+    const action = postActions[sectionSelect.value];
+    if (action) {
+      payloadBox.style.display = "block";
+      payloadBox.value = JSON.stringify(action.sample, null, 2);
+      refreshBtn.textContent = "Run POST";
+    } else {
+      payloadBox.style.display = "none";
+      refreshBtn.textContent = "Inspect";
+    }
+  }
+
+  async function req(path, opts) {
     if (typeof ctx.gwRequest === "function") {
-      return ctx.gwRequest(path);
+      return ctx.gwRequest(path, opts);
     }
     return { status: 0, ok: false, json: null, text: "gwRequest unavailable" };
   }
@@ -142,10 +244,42 @@ export function mount(container, ctx = {}) {
       boot_graph: "/api/harness/client/boot-graph",
       resources: "/api/harness/client/resources",
       extensions: "/api/harness/extensions",
+      boot_status: "/api/harness/boot/status",
+      account_status: "/api/harness/account/status",
+      typert_status: "/api/harness/typert/status",
+      otel_status: "/api/harness/otel/status",
+      lsp_providers: "/api/harness/lsp/providers",
+      forge_providers: "/api/harness/forge/providers",
+      im_status: "/api/harness/im/status",
+      liveshare_policy: "/api/harness/liveshare/policy",
+      terminal_sessions: "/api/harness/terminal/sessions",
+      web_providers: "/api/harness/web/providers",
+      web_client_read_state: "/api/harness/web-client/read-state",
+      claude_code_mods: "/api/harness/claude-code-mods",
+      browser_use_status: "/api/harness/browser-use/status",
+      computer_use_status: "/api/harness/computer-use/status",
+      office_kit_status: "/api/harness/office-kit/status",
+      shared_texture_status: "/api/harness/shared-texture/status",
+      voice_input_providers: "/api/harness/voice-input/providers",
+      adapter_speech_status: "/api/harness/adapters/speech/status",
     };
 
     try {
-      if (kind === "all") {
+      const action = postActions[kind];
+      if (action) {
+        let body;
+        try {
+          body = JSON.parse(payloadBox.value || "{}");
+        } catch (parseErr) {
+          output.textContent = `Invalid JSON: ${parseErr?.message || String(parseErr)}`;
+          return;
+        }
+        const res = await req(action.path, { method: "POST", body });
+        if (destroyed) return;
+        output.textContent = res.ok
+          ? JSON.stringify(res.json, null, 2)
+          : `Error: HTTP ${res.status}\n${res.text || ""}`;
+      } else if (kind === "all") {
         const keys = Object.keys(endpoints);
         const results = await Promise.all(keys.map((k) => req(endpoints[k])));
         if (destroyed) return;
@@ -168,7 +302,10 @@ export function mount(container, ctx = {}) {
   }
 
   refreshBtn.addEventListener("click", refresh);
-  sectionSelect.addEventListener("change", refresh);
+  sectionSelect.addEventListener("change", () => {
+    syncPayloadBox();
+    if (!postActions[sectionSelect.value]) refresh();
+  });
 
   return {
     refresh,

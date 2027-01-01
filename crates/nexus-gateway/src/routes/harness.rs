@@ -31,14 +31,23 @@ use nexus_harness_core::{
     SlotKind, SlotSpec, StreamChunk, SubagentMode, SubagentRegistry, SubprocessPolicy,
     SystemPromptRegistry, TabId, TabPriorityBand, TimeoutPolicy, TodoItem, ToolDefinition,
     ToolHostMode, ToolRegistry, VerifiedWebhookDelivery, WebhookSessionRequest, WebBootEntry,
-    WebBootRelease, WorkingDirectoryHost, DEFAULT_TITLE_MAX_BYTES, EXEC_HOST_PROTOCOL_MAJOR,
-    EXEC_HOST_PROTOCOL_MINOR, apply_goal_command, apply_literal_edit, capture_ledger_record,
+    WebBootRelease, WorkingDirectoryHost, DEFAULT_SESSION_LOG_MAX_BYTES, DEFAULT_TITLE_MAX_BYTES,
+    EXEC_HOST_PROTOCOL_MAJOR, EXEC_HOST_PROTOCOL_MINOR, MAX_API_RESPONSE_BYTES,
+    MAX_MARKET_QUERY_LIMIT, MAX_MOD_STORE_BYTES, MAX_SSH_REQUEST_TIMEOUT_MS,
+    READ_ONLY_FORK_CEILING, RESERVED_BINDING_GLOBALS, RESERVED_ERROR_MEMBERS,
+    SUPPORTED_MOD_EVENTS, WRITE_EXTRA_TOOLS, CUA_ACTIVE_WINDOW_MS,
+    BrowserUseRegistry, ComputerUseRegistry, ForgeRegistry, LspRegistry, ModRegistry,
+    PtcRunRequest, SharedTextureClaimManager, SshConfig, TerminalRegistry, TranslationProvider,
+    TranslationRequest, TypertRegistry,
+    apply_goal_command, apply_literal_edit, capture_ledger_record,
     compose_boot_graph, filter_events, fold_session_title, fold_session_worktree, fold_todos,
-    fold_user_questions, fold_working_directory, list_reference_candidates, measure_tokens,
-    paginate_events, plan_open_content, project_approval_state, project_context_pressure,
-    project_deliverables, project_goal, project_plan, read_event_window, resolve_shell_spec,
-    search_events, search_within_session, set_approval_policy, set_user_title,
-    set_working_directory, todo_reminder_snapshot, write_todos, EffectScope,
+    fold_user_questions, fold_working_directory, is_loopback_host, is_wildcard_host,
+    list_reference_candidates, measure_tokens, paginate_events, plan_open_content,
+    plan_reading_segments, project_approval_state, project_context_pressure, project_deliverables,
+    project_goal, project_plan, read_event_window, resolve_ptc_spec, resolve_shell_spec,
+    resolve_translation, search_events, search_within_session, set_approval_policy, set_user_title,
+    set_working_directory, todo_reminder_snapshot, validate_bind_host, validate_ssh_config,
+    write_todos, EffectScope,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -1883,6 +1892,379 @@ pub async fn get_client_resources(Extension(_ctx): Extension<AuthContext>) -> Re
 pub async fn list_extensions(Extension(_ctx): Extension<AuthContext>) -> Response {
     let reg = DynamicPluginRegistry::new();
     Json(json!({ "plugins": reg.inventory() })).into_response()
+}
+
+// ---------------------------------------------------------------------------
+// Wave 20: boot, account, typert, otel, lsp, ssh, ptc_runtime
+// ---------------------------------------------------------------------------
+
+/// `GET /api/harness/boot/status`: boot reconciliation and market query limits.
+pub async fn get_boot_status(Extension(_ctx): Extension<AuthContext>) -> Response {
+    Json(json!({
+        "engine": "nexus-harness-core",
+        "maxMarketQueryLimit": MAX_MARKET_QUERY_LIMIT,
+        "restartReasons": ["profile-changed", "dependency-updated", "exemption-changed"],
+        "updateMethods": ["hot-reload", "restart", "manual"],
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/account/status`: account API bounds and task-tracker contract.
+pub async fn get_account_status(Extension(_ctx): Extension<AuthContext>) -> Response {
+    Json(json!({
+        "engine": "nexus-harness-core",
+        "maxApiResponseBytes": MAX_API_RESPONSE_BYTES,
+        "bizDomains": ["billing", "profile", "quota"],
+        "runningTasks": 0,
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/typert/status`: Typert RPC lookup registry snapshot.
+pub async fn get_typert_status(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let reg = TypertRegistry::new();
+    Json(json!({
+        "engine": "nexus-harness-core",
+        "registeredEndpoints": reg.list_endpoints().len(),
+        "remoteAccessResources": ["session", "artifact", "settings"],
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/otel/status`: OpenTelemetry bounded queue and shell classification.
+pub async fn get_otel_status(Extension(_ctx): Extension<AuthContext>) -> Response {
+    Json(json!({
+        "engine": "nexus-harness-core",
+        "defaultSessionLogMaxBytes": DEFAULT_SESSION_LOG_MAX_BYTES,
+        "boundedQueue": true,
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/lsp/providers`: registered LSP providers.
+pub async fn list_lsp_providers(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let reg = LspRegistry::new();
+    Json(json!({
+        "providers": reg.list(),
+        "operations": ["hover", "definition", "references", "diagnostics"],
+    }))
+    .into_response()
+}
+
+/// `POST /api/harness/ssh/validate`: validate an `SshConfig` payload.
+pub async fn validate_ssh(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(cfg): Json<SshConfig>,
+) -> Response {
+    match validate_ssh_config(&cfg) {
+        Ok(()) => Json(json!({
+            "valid": true,
+            "host": cfg.host,
+            "maxRequestTimeoutMs": MAX_SSH_REQUEST_TIMEOUT_MS,
+        }))
+        .into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "valid": false, "error": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+/// `POST /api/harness/ptc/resolve`: resolve a `PtcRunRequest` into a validated `PtcRunSpec`.
+pub async fn resolve_ptc(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(req): Json<PtcRunRequest>,
+) -> Response {
+    match resolve_ptc_spec(&req, DEFAULT_PROJECT_DIR, 30_000, 120_000) {
+        Ok(spec) => Json(json!({
+            "spec": spec,
+            "reservedBindingGlobals": RESERVED_BINDING_GLOBALS,
+            "reservedErrorMembers": RESERVED_ERROR_MEMBERS,
+        }))
+        .into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_ptc_request", "detail": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Wave 21: forge, im, liveshare, terminal, web, web_client, web_server, claude_code_mods
+// ---------------------------------------------------------------------------
+
+/// `GET /api/harness/forge/providers`: registered forge providers.
+pub async fn list_forge_providers(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let reg = ForgeRegistry::new();
+    Json(json!({
+        "githubConfigured": reg.describe("github").is_ok(),
+        "gitlabConfigured": reg.describe("gitlab").is_ok(),
+        "nouns": ["pull-request", "merge-request"],
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/im/status`: IM receipt store and media validation contract.
+pub async fn get_im_status(Extension(_ctx): Extension<AuthContext>) -> Response {
+    Json(json!({
+        "engine": "nexus-harness-core",
+        "deliveryModes": ["webhook", "poll"],
+        "mediaUrlValidation": "https-only",
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/liveshare/policy`: viewer-mode capability policy.
+pub async fn get_liveshare_policy(Extension(_ctx): Extension<AuthContext>) -> Response {
+    Json(json!({
+        "readOnlyForkCeiling": READ_ONLY_FORK_CEILING,
+        "writeExtraTools": WRITE_EXTRA_TOOLS,
+        "modes": ["read-only", "write"],
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/terminal/sessions`: harness terminal session registry snapshot.
+pub async fn list_harness_terminal_sessions(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let reg = TerminalRegistry::new();
+    Json(json!({
+        "sessions": reg.list(Uuid::nil()),
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/web/providers`: web search/fetch provider contract.
+pub async fn list_web_providers(Extension(_ctx): Extension<AuthContext>) -> Response {
+    Json(json!({
+        "providers": [],
+        "maxResultsEnforced": true,
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/web-client/read-state`: web client session read-state contract.
+pub async fn get_web_client_read_state(Extension(_ctx): Extension<AuthContext>) -> Response {
+    Json(json!({
+        "actions": ["mark-read", "mark-unread", "reset"],
+        "engine": "nexus-harness-core",
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ValidateBindHostRequest {
+    pub host: String,
+}
+
+/// `POST /api/harness/web-server/validate-host`: validate a bind host IP.
+pub async fn validate_web_server_host(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(req): Json<ValidateBindHostRequest>,
+) -> Response {
+    match validate_bind_host(&req.host) {
+        Ok(ip) => Json(json!({
+            "valid": true,
+            "ip": ip.to_string(),
+            "loopback": is_loopback_host(&req.host),
+            "wildcard": is_wildcard_host(&req.host),
+        }))
+        .into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "valid": false, "error": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+/// `GET /api/harness/claude-code-mods`: mod registry limits and supported hook events.
+pub async fn get_claude_code_mods(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let reg = ModRegistry::new();
+    Json(json!({
+        "maxStoreBytes": MAX_MOD_STORE_BYTES,
+        "supportedEvents": SUPPORTED_MOD_EVENTS,
+        "mods": reg.list(),
+    }))
+    .into_response()
+}
+
+// ---------------------------------------------------------------------------
+// Wave 22: browser_use, computer_use, office_kit, read_aloud, shared_texture, translation, voice_input
+// ---------------------------------------------------------------------------
+
+/// `GET /api/harness/browser-use/status`: sole-provider browser slot status.
+pub async fn get_browser_use_status(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let reg = BrowserUseRegistry::new();
+    Json(json!({
+        "provider": reg.provider(),
+        "exclusiveAttachmentReservation": true,
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/computer-use/status`: sole-provider CUA slot and active window.
+pub async fn get_computer_use_status(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let reg = ComputerUseRegistry::new();
+    Json(json!({
+        "soleProviderSlot": true,
+        "activeWindowMs": CUA_ACTIVE_WINDOW_MS,
+        "probeGranted": reg.is_granted("probe"),
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/office-kit/status`: supported office extensions and backends.
+pub async fn get_office_kit_status(Extension(_ctx): Extension<AuthContext>) -> Response {
+    Json(json!({
+        "extensions": ["pdf", "docx", "xlsx", "pptx"],
+        "pdfOnlyBackends": ["poppler"],
+        "generationScopedCache": true,
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReadAloudPlanRequest {
+    pub text: String,
+    #[serde(default = "default_read_aloud_max_chars")]
+    pub max_chars: usize,
+}
+
+fn default_read_aloud_max_chars() -> usize {
+    240
+}
+
+/// `POST /api/harness/read-aloud/plan`: segment text into sentence-boundary reading chunks.
+pub async fn plan_read_aloud(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(req): Json<ReadAloudPlanRequest>,
+) -> Response {
+    let segments = plan_reading_segments(&req.text, req.max_chars.max(1));
+    Json(json!({
+        "segmentCount": segments.len(),
+        "segments": segments,
+    }))
+    .into_response()
+}
+
+/// `GET /api/harness/shared-texture/status`: single-claim shared texture manager status.
+pub async fn get_shared_texture_status(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let mgr = SharedTextureClaimManager::new();
+    Json(json!({
+        "initialFrameValid": mgr.validate_frame(0).is_ok(),
+        "exclusiveSingleClaim": true,
+    }))
+    .into_response()
+}
+
+/// `POST /api/harness/translation/resolve`: validate and route a `TranslationRequest`.
+pub async fn resolve_translation_request(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(req): Json<TranslationRequest>,
+) -> Response {
+    match resolve_translation(&req, TranslationProvider::Bing, 4_000) {
+        Ok(spec) => Json(json!({ "ok": true, "spec": spec })).into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "code": err.code, "detail": err.message })),
+        )
+            .into_response(),
+    }
+}
+
+/// `GET /api/harness/voice-input/providers`: speech-to-text provider contract.
+pub async fn list_voice_input_providers(Extension(_ctx): Extension<AuthContext>) -> Response {
+    Json(json!({
+        "providers": [],
+        "autoSelection": "ready-first",
+    }))
+    .into_response()
+}
+
+// ---------------------------------------------------------------------------
+// Live external I/O adapters (delegated to `crate::harness_adapters`)
+// ---------------------------------------------------------------------------
+
+/// `POST /api/harness/adapters/ssh/probe`: validate config and probe local `ssh -V`.
+pub async fn adapter_ssh_probe(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(cfg): Json<SshConfig>,
+) -> Response {
+    match crate::harness_adapters::probe_ssh_transport(&cfg).await {
+        Ok(res) => Json(res).into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": err })),
+        )
+            .into_response(),
+    }
+}
+
+/// `POST /api/harness/adapters/lsp/probe`: spawn an LSP server over stdio and send `initialize`.
+pub async fn adapter_lsp_probe(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(req): Json<crate::harness_adapters::LspProbeRequest>,
+) -> Response {
+    match crate::harness_adapters::probe_lsp_stdio(&req).await {
+        Ok(res) => Json(res).into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": err })),
+        )
+            .into_response(),
+    }
+}
+
+/// `POST /api/harness/adapters/otel/export`: flush bounded OTLP/JSON payloads over HTTP.
+pub async fn adapter_otel_export(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(req): Json<crate::harness_adapters::OtelExportRequest>,
+) -> Response {
+    match crate::harness_adapters::export_otel_http(&req).await {
+        Ok(res) => Json(res).into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": err })),
+        )
+            .into_response(),
+    }
+}
+
+/// `GET /api/harness/adapters/speech/status`: report live TTS/STT backend configuration.
+pub async fn adapter_speech_status(Extension(_ctx): Extension<AuthContext>) -> Response {
+    Json(crate::harness_adapters::speech_adapter_status()).into_response()
+}
+
+/// `POST /api/harness/adapters/speech/tts`: synthesize speech via `NEXUS_ZT_TTS_URL`.
+pub async fn adapter_speech_tts(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(req): Json<crate::harness_adapters::TtsRequest>,
+) -> Response {
+    match crate::harness_adapters::synthesize_tts_http(&req).await {
+        Ok(res) => Json(res).into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": err })),
+        )
+            .into_response(),
+    }
+}
+
+/// `POST /api/harness/adapters/web/fetch`: SSRF-hardened HTTP GET fetch.
+pub async fn adapter_web_fetch(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(req): Json<crate::harness_adapters::WebFetchAdapterRequest>,
+) -> Response {
+    match crate::harness_adapters::fetch_web_url(&req).await {
+        Ok(res) => Json(res).into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": err })),
+        )
+            .into_response(),
+    }
 }
 
 /// `GET /api/harness/events`: lightweight SSE heartbeat frame.
