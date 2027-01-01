@@ -1,6 +1,6 @@
 # NexusZT agent guide
 
-Rust workspace (edition 2021): root `Cargo.toml` has 54 members — 52 crates under `crates/`, `libs/nx-receipt-format`, `xtask`. `apps/nexus-desktop/` is a **separate** workspace with its own `Cargo.lock`; root `--workspace` commands do not touch it.
+Rust workspace (edition 2021): root `Cargo.toml` has 57 members — 55 crates under `crates/`, `libs/nx-receipt-format`, `xtask`. `apps/nexus-desktop/` is a **separate** workspace with its own `Cargo.lock`; root `--workspace` commands do not touch it.
 
 ## Toolchain & dependencies
 
