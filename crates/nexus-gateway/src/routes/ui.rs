@@ -149,6 +149,8 @@ const WIDGETS_TENANT_KEYS_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/tenant.keys/render.js");
 const WIDGETS_VERIFY_UPLOAD_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/verify.upload/render.js");
+const WIDGETS_SCOPE_SCANS_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/scope.scans/render.js");
 const WIDGETS_SYSTEM_TERMINAL_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/system.terminal/render.js");
 const WIZARD_HOME_PREVIEW_JS: &str = include_str!("../../../../ui/wizard/home-preview.js");
@@ -486,6 +488,10 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
         "widgets/agent.chat/render.js" => asset_response(
             "application/javascript; charset=utf-8",
             WIDGETS_AGENT_CHAT_RENDER_JS.as_bytes(),
+        ),
+        "widgets/scope.scans/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_SCOPE_SCANS_RENDER_JS.as_bytes(),
         ),
         "widgets/system.terminal/render.js" => asset_response(
             "application/javascript; charset=utf-8",

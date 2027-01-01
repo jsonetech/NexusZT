@@ -38,7 +38,21 @@ test("parseCommand maps ARTEX, AI-Guard, Evidence, and Terminal slash commands",
     path: "/api/terminal/exec",
     body: { command: "echo ok" },
   });
+  assert.deepEqual(parseCommand("/scope validate example.com api.example.com"), {
+    type: "http",
+    method: "POST",
+    path: "/api/scope/validate",
+    body: { allowed_domains: ["example.com"], target: "api.example.com" },
+  });
+  assert.deepEqual(parseCommand("/evidence decide int-1 approve verified"), {
+    type: "http",
+    method: "POST",
+    path: "/v1/evidence/oversight/int-1/decide",
+    body: { choice: "approve", reviewerNote: "verified" },
+  });
   assert.equal(parseCommand("/sh").type, "error");
+  assert.equal(parseCommand("/scope validate only-one").type, "error");
+  assert.equal(parseCommand("/evidence decide int-1 maybe").type, "error");
 });
 
 test("parseSseChunk decodes multi-frame OpenAI deltas and [DONE]", () => {

@@ -263,6 +263,10 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     // Opt-in, Owner-only local terminal.
     tenant("/api/terminal/status", ANY_ROLE),
     tenant("/api/terminal/exec", OWNER_ONLY),
+    // Clean-room ScopeSentry orchestration (no host execution).
+    tenant("/api/scope/status", ANY_ROLE),
+    tenant("/api/scope/validate", ANY_ROLE),
+    tenant("/api/scope/prepare", ANY_ROLE),
     // Always compiled: tests/route_policy.rs statically scans lib.rs source text
     // (cfg-unaware), so gating these entries on the a2a feature made default-feature
     // test runs report the registered a2a routes as missing a policy entry. Inert

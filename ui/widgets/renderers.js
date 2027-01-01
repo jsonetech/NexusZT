@@ -40,6 +40,7 @@ import { mount as mountQuickNav } from "./nav.quick/render.js";
 import { mount as mountOfflineQueue } from "./offline.queue/render.js";
 import { mount as mountProfileSummary } from "./profile.summary/render.js";
 import { mount as mountSealForm } from "./seal.form/render.js";
+import { mount as mountScopeScans } from "./scope.scans/render.js";
 import { mount as mountSystemTerminal } from "./system.terminal/render.js";
 import { mount as mountTenantKeys } from "./tenant.keys/render.js";
 import { mount as mountVerifyUpload } from "./verify.upload/render.js";
@@ -93,6 +94,7 @@ export function createArtexRenderers() {
   return new Map([
     ["agent.chat", mountAgentChat],
     ["aiguard.scan", mountAiGuard],
+    ["scope.scans", mountScopeScans],
     ["system.terminal", mountSystemTerminal],
     ["artex.assets", mountArtexAssets],
     ["artex.capabilities", mountArtexCapabilities],

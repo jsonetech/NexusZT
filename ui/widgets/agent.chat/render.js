@@ -39,6 +39,7 @@ export function mount(container, ctx = {}) {
   let activeModel = "";
   let activeAbort = null;
   let sseTimer = null;
+  let eventsAbort = null;
 
   const root = makeEl(doc, "div", "agent-chat-widget");
   const controls = makeEl(doc, "div", "artex-toolbar");
@@ -61,7 +62,31 @@ export function mount(container, ctx = {}) {
   stopBtn.type = "button";
   stopBtn.hidden = true;
 
+  const arbiterLabel = makeEl(doc, "label", "mono agent-chat-opt");
+  const arbiterToggle = makeEl(doc, "input", "");
+  arbiterToggle.type = "checkbox";
+  arbiterToggle.checked = true;
+  arbiterLabel.appendChild(arbiterToggle);
+  arbiterLabel.appendChild(doc.createTextNode(" TOON Arbiter"));
+
+  const preprocessLabel = makeEl(doc, "label", "mono agent-chat-opt");
+  const preprocessToggle = makeEl(doc, "input", "");
+  preprocessToggle.type = "checkbox";
+  preprocessToggle.checked = true;
+  preprocessLabel.appendChild(preprocessToggle);
+  preprocessLabel.appendChild(doc.createTextNode(" Preprocess"));
+
+  const eventsLabel = makeEl(doc, "label", "mono agent-chat-opt");
+  const eventsToggle = makeEl(doc, "input", "");
+  eventsToggle.type = "checkbox";
+  eventsToggle.checked = false;
+  eventsLabel.appendChild(eventsToggle);
+  eventsLabel.appendChild(doc.createTextNode(" Live Events"));
+
   controls.appendChild(modelInput);
+  controls.appendChild(arbiterLabel);
+  controls.appendChild(preprocessLabel);
+  controls.appendChild(eventsLabel);
   controls.appendChild(stopBtn);
   controls.appendChild(exportBtn);
   controls.appendChild(clearBtn);
@@ -185,6 +210,10 @@ export function mount(container, ctx = {}) {
       const res = await gwRequest("/v1/chat/completions", {
         method: "POST",
         signal: activeAbort.signal,
+        headers: {
+          "x-format-arbiter": arbiterToggle.checked ? "true" : "false",
+          "x-preprocess-structured": preprocessToggle.checked ? "true" : "false",
+        },
         body: JSON.stringify(payload),
       });
       const ms = Date.now() - t0;
@@ -224,6 +253,52 @@ export function mount(container, ctx = {}) {
   });
   stopBtn.addEventListener("click", () => activeAbort?.abort());
   exportBtn.addEventListener("click", exportJsonl);
+  function stopEventMonitor() {
+    eventsAbort?.abort();
+    eventsAbort = null;
+    if (sseTimer) {
+      clearInterval(sseTimer);
+      sseTimer = null;
+    }
+  }
+
+  async function pollArtexEvents() {
+    const gwRequest = ctx.gwRequest ?? defaultGwRequest;
+    eventsAbort?.abort();
+    eventsAbort = new AbortController();
+    try {
+      const res = await gwRequest("/api/artex/events", {
+        method: "GET",
+        signal: eventsAbort.signal,
+      });
+      if (!res.ok) {
+        statusBar.textContent = `Live events HTTP ${res.status}`;
+        return;
+      }
+      const body = typeof res.text === "string" ? res.text.trim() : "";
+      if (body && body.includes("data:")) {
+        appendCard("event", body, "GET /api/artex/events");
+      }
+    } catch (err) {
+      if (err?.name !== "AbortError") {
+        statusBar.textContent = `Live events error: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    }
+  }
+
+  eventsToggle.addEventListener("change", () => {
+    stopEventMonitor();
+    if (!eventsToggle.checked) {
+      statusBar.textContent = "Live events stopped.";
+      return;
+    }
+    statusBar.textContent = "Monitoring /api/artex/events...";
+    void pollArtexEvents();
+    sseTimer = setInterval(() => {
+      void pollArtexEvents();
+    }, 5000);
+  });
+
   clearBtn.addEventListener("click", () => {
     clearChildren(thread);
     transcript.length = 0;
@@ -235,7 +310,7 @@ export function mount(container, ctx = {}) {
     refresh: () => Promise.resolve(),
     destroy: () => {
       activeAbort?.abort();
-      if (sseTimer) clearInterval(sseTimer);
+      stopEventMonitor();
       clearChildren(container);
     },
   };
