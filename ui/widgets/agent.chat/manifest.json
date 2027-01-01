@@ -1,0 +1,22 @@
+{
+  "id": "agent.chat",
+  "capability": "attestation.history",
+  "titleKey": "widget.agent.chat.title",
+  "category": "action",
+  "defaultSize": { "w": 8, "h": 6 },
+  "minSize": { "w": 4, "h": 4 },
+  "roles": ["Owner", "Operator", "Verifier", "Auditor"],
+  "data": [
+    { "source": "receipts.list", "refresh": "on-action" }
+  ],
+  "actions": [],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "endpoint": { "type": "string" }
+    },
+    "additionalProperties": false
+  },
+  "states": ["empty", "loading", "error", "data"],
+  "telemetry": ["render_ms", "data_ms"]
+}

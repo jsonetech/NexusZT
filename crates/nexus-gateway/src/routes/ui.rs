@@ -90,6 +90,10 @@ const SHELL_NOTIFICATIONS_JS: &str = include_str!("../../../../ui/shell/notifica
 const SHELL_VOCABULARY_JS: &str = include_str!("../../../../ui/shell/vocabulary.js");
 const WIDGETS_ADMIN_USERS_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/admin.users/render.js");
+const WIDGETS_AGENT_CHAT_COMMANDS_JS: &str =
+    include_str!("../../../../ui/widgets/agent.chat/commands.js");
+const WIDGETS_AGENT_CHAT_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/agent.chat/render.js");
 const WIDGETS_AI_GUARD_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/aiguard.scan/render.js");
 const WIDGETS_ANCHOR_STATUS_RENDER_JS: &str =
@@ -145,6 +149,8 @@ const WIDGETS_TENANT_KEYS_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/tenant.keys/render.js");
 const WIDGETS_VERIFY_UPLOAD_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/verify.upload/render.js");
+const WIDGETS_SYSTEM_TERMINAL_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/system.terminal/render.js");
 const WIZARD_HOME_PREVIEW_JS: &str = include_str!("../../../../ui/wizard/home-preview.js");
 const WIZARD_PROFILE_MAPPING_JS: &str = include_str!("../../../../ui/wizard/profile-mapping.js");
 const WIZARD_PROFILE_WIZARD_JS: &str = include_str!("../../../../ui/wizard/profile-wizard.js");
@@ -472,6 +478,18 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
         "widgets/aiguard.scan/render.js" => asset_response(
             "application/javascript; charset=utf-8",
             WIDGETS_AI_GUARD_RENDER_JS.as_bytes(),
+        ),
+        "widgets/agent.chat/commands.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_AGENT_CHAT_COMMANDS_JS.as_bytes(),
+        ),
+        "widgets/agent.chat/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_AGENT_CHAT_RENDER_JS.as_bytes(),
+        ),
+        "widgets/system.terminal/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_SYSTEM_TERMINAL_RENDER_JS.as_bytes(),
         ),
         "widgets/artex.tasks/render.js" => asset_response(
             "application/javascript; charset=utf-8",

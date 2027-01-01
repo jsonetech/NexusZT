@@ -523,3 +523,19 @@ export async function scanAiGuardSnapshots(snapshots) {
     body: JSON.stringify({ snapshots }),
   });
 }
+
+// --- Opt-in, Owner-only local terminal (/api/terminal/*) ---
+
+export async function getTerminalStatus() {
+  return gwRequest("/api/terminal/status");
+}
+
+export async function execTerminalCommand(command, cwd = undefined, timeoutSecs = undefined) {
+  const payload = { command };
+  if (cwd) payload.cwd = cwd;
+  if (timeoutSecs) payload.timeout_secs = timeoutSecs;
+  return gwRequest("/api/terminal/exec", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
