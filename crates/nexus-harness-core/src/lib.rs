@@ -13,9 +13,11 @@
 
 #![forbid(unsafe_code)]
 
+pub mod account;
 pub mod approval;
 pub mod attachment;
 pub mod auth_selector;
+pub mod boot;
 pub mod client_modules;
 pub mod client_resources;
 pub mod commands;
@@ -35,11 +37,14 @@ pub mod identity;
 pub mod interaction;
 pub mod jobs;
 pub mod llm_streaming;
+pub mod lsp;
 pub mod mcp_manager;
+pub mod otel;
 pub mod permission_presets;
 pub mod plan;
 pub mod plugin;
 pub mod preset;
+pub mod ptc_runtime;
 pub mod sandbox_policy;
 pub mod schedule;
 pub mod scope;
@@ -59,6 +64,7 @@ pub mod slots;
 pub mod spill;
 #[cfg(feature = "sqlite")]
 pub mod sqlite_store;
+pub mod ssh;
 pub mod storage;
 pub mod subagent;
 pub mod subprocess_policy;
@@ -68,12 +74,17 @@ pub mod telemetry;
 pub mod todo;
 pub mod token_meter;
 pub mod tools;
+pub mod typert;
 pub mod user_questions;
 pub mod webhook;
 pub mod working_directory;
 pub mod workspace;
 pub mod worktrees;
 
+pub use account::{
+    authorize_biz_path, parse_api_response, AccountApiResponse, AccountBizApiDomain,
+    AccountClientMetadata, AccountError, AccountView, RunningTaskTracker, MAX_API_RESPONSE_BYTES,
+};
 pub use approval::{
     project_approval_state, set_approval_policy, ApprovalDecision, ApprovalError,
     ApprovalOutcome, ApprovalPolicy, ApprovalRequest, ApprovalRequestId, ApprovalService,
@@ -81,6 +92,12 @@ pub use approval::{
 };
 pub use attachment::{AttachmentError, AttachmentMeta, AttachmentPolicy, AttachmentRegistry};
 pub use auth_selector::{AuthSelectError, AuthSelector, AuthSource, AuthSourceKind};
+pub use boot::{
+    validate_exemption_key, validate_market_query, BootError, BundleAvailability,
+    BundleUpdateMethod, ChangeApplication, ChangeResult, MarketQuery, PendingModule,
+    PendingModuleReason, ProfileReconciliation, ProfileRestartReason, VersionExemptionStore,
+    MAX_MARKET_QUERY_LIMIT,
+};
 pub use client_modules::{
     compose_boot_graph, escape_boot_json_for_script, ClientIsolation, WebBootBatch,
     WebBootBatchPhase, WebBootEntry, WebBootGraph, WebBootRelease, MAX_COMBO_URL_BYTES,
@@ -131,9 +148,17 @@ pub use jobs::{JobCompletionNotice, JobError, JobRecord, JobRegistry, JobState};
 pub use llm_streaming::{
     AssembledBlock, BlockAssembler, FinishReason, StreamBlockKind, StreamChunk, TokenUsage,
 };
+pub use lsp::{
+    LspError, LspErrorCode, LspHover, LspLocation, LspOperation, LspPosition, LspProviderInfo,
+    LspRange, LspRegistry,
+};
 pub use mcp_manager::{
     qualify_tool_name, McpErrorCode, McpManagedServerView, McpManagerError, McpServerManager,
     McpServerState, McpToolEntry, McpTransport,
+};
+pub use otel::{
+    classify_shell_impl, ByteBoundedQueue, ExecutionEnvironmentSnapshot, ShellImplementation,
+    DEFAULT_SESSION_LOG_MAX_BYTES,
 };
 pub use permission_presets::{
     PermissionPresetError, PermissionPresetOption, PermissionPresetService, PermissionPresetSpec,
@@ -142,6 +167,10 @@ pub use permission_presets::{
 pub use plan::{project_plan, PlanItem, PlanItemStatus, PlanSnapshot};
 pub use plugin::{EffectScope, PluginError, PluginId, PluginManifest, PluginRegistry};
 pub use preset::{AgentPreset, PersonaSpec, PresetError, PresetRegistry, PresetRevision};
+pub use ptc_runtime::{
+    resolve_ptc_spec, validate_binding_global, PtcProgramFormat, PtcRunFailure, PtcRunFailureKind,
+    PtcRunRequest, PtcRunSpec, PtcRuntimeError, RESERVED_BINDING_GLOBALS, RESERVED_ERROR_MEMBERS,
+};
 pub use sandbox_policy::{
     classify_sandbox_stderr, RunnerFailureRule, SandboxEnforcement, SandboxExecutionPolicy,
     SandboxMode, SandboxOutcomeClass,
@@ -206,6 +235,10 @@ pub use slots::{SlotCore, SlotError, SlotKind, SlotSpec};
 pub use spill::{SpillPolicy, SpillRef, SpillStore};
 #[cfg(feature = "sqlite")]
 pub use sqlite_store::{HarnessSqliteStore, StoreError};
+pub use ssh::{
+    validate_ssh_config, HelperLaunch, SshConfig, SshConfigError, SshConnectionState,
+    MAX_SSH_REQUEST_TIMEOUT_MS,
+};
 pub use storage::{DomainChangeEvent, DomainEntry, DomainKvStore, StorageError};
 pub use subagent::{SubagentError, SubagentMode, SubagentRecord, SubagentRegistry, SubagentState};
 pub use subprocess_policy::{ScrubbedSpawnSpec, SubprocessPolicy, SubprocessPolicyError};
@@ -223,6 +256,10 @@ pub use token_meter::{
     ContextPressureProjection, TokenMeasurement, TokenMeasurementBaseline, TokenSurfaceNode,
 };
 pub use tools::{ToolDefinition, ToolHostMode, ToolRegistry, ToolRegistryError, ToolSchema};
+pub use typert::{
+    InvocationDescriptor, RemoteAccessResource, TypertError, TypertGatewayErrorCode,
+    TypertLookupDefinition, TypertRegistry,
+};
 pub use user_questions::{
     fold_user_questions, validate_answer_batch, validate_question_request, ApprovalRememberLabels,
     AskUserQuestionAnswer, AskUserQuestionAnswerItem, AskUserQuestionIntent, AskUserQuestionItem,
