@@ -1650,6 +1650,113 @@ textarea {
   font-size: 0.68rem;
   font-weight: 600;
 }
+
+/* ============================================================================
+ * Settings Dialog — Outer Chassis-Matched Shell + Real Vertical Scroll
+ * ============================================================================ */
+:root #settings-dialog.nx-settings-dialog {
+  width: min(92vw, 680px);
+  max-height: 86dvh;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.78);
+  border-radius: 16px;
+  overflow: visible;
+}
+:root #settings-dialog.nx-settings-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.nx-settings-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 86dvh;
+  padding: 8px;
+  border-radius: 16px;
+  border: 1px solid var(--ds-border-strong);
+  background: var(--ds-titanium-bezel-grad, linear-gradient(135deg, #3b475c 0%, #1c2433 48%, #334155 100%));
+  box-shadow: var(--ds-chassis-titanium-shadow, inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 0 1px rgba(56, 189, 248, 0.3));
+}
+.nx-settings-corner {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  z-index: 4;
+  pointer-events: none;
+  background: var(--ds-corner-plate-grad);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+.nx-settings-corner--tl { top: 4px; left: 4px; border-top-left-radius: 12px; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.nx-settings-corner--tr { top: 4px; right: 4px; border-top-right-radius: 12px; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.nx-settings-corner--bl { bottom: 4px; left: 4px; border-bottom-left-radius: 12px; clip-path: polygon(0 0, 0 100%, 100% 100%); }
+.nx-settings-corner--br { bottom: 4px; right: 4px; border-bottom-right-radius: 12px; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.nx-settings-core {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(86dvh - 18px);
+  padding: 0 !important;
+  gap: 0 !important;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  background-color: var(--ds-surface-abyss, #070b14);
+  background-image: var(--ds-clearcoat-satin), var(--ds-texture-carbon);
+  background-size: 100% 100%, var(--ds-carbon-tile);
+  overflow: hidden;
+}
+.nx-settings-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(6, 10, 18, 0.9);
+}
+.nx-settings-header h2 {
+  margin: 0;
+  font-family: var(--ds-font-headline);
+  font-size: 0.95rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.nx-settings-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(56, 189, 248, 0.5) rgba(2, 6, 14, 0.6);
+}
+.nx-settings-body::-webkit-scrollbar {
+  width: 7px;
+}
+.nx-settings-body::-webkit-scrollbar-track {
+  background: rgba(2, 6, 14, 0.55);
+}
+.nx-settings-body::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.52);
+  border-radius: 9999px;
+}
+.nx-settings-body .nx-settings-group {
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(6, 10, 18, 0.76);
+  padding: 0.75rem;
+}
+.nx-settings-footer {
+  flex: 0 0 auto;
+  padding: 0.65rem 1rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(6, 10, 18, 0.92);
+}
 .nx-kill-hash {
   display: flex;
   flex-direction: column;

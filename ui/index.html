@@ -785,58 +785,69 @@
     </div>
   </div>
 
-  <!-- Settings Modal Dialog -->
-  <dialog id="settings-dialog" class="modal ds-glass-dialog" closedby="any">
-    <form method="dialog" class="modal-form">
-      <h2>Settings</h2>
-      <fieldset class="nx-settings-group">
-        <legend>Appearance</legend>
-        <label>Theme skin
-          <select id="cfg-skin" class="neo-well-input">
-            <option value="enterprise">Enterprise Neutral (default)</option>
-            <option value="operator">Operator / Liquid Metal</option>
-          </select>
-        </label>
-        <div class="nx-rack-section">
-          <span class="nx-rack-title">Accent finish</span>
-          <div class="nx-mat-grid nx-accent-grid" id="accent-picker-grid">
-            <button type="button" class="nx-mat-btn active" data-lm-finish="chrome"><span class="nx-mat-swatch nx-acc-swatch nx-lm-chrome"></span>CHROME</button>
-            <button type="button" class="nx-mat-btn" data-lm-finish="gold"><span class="nx-mat-swatch nx-acc-swatch nx-lm-gold"></span>GOLD</button>
-            <button type="button" class="nx-mat-btn" data-lm-finish="rose"><span class="nx-mat-swatch nx-acc-swatch nx-lm-rose"></span>ROSE GOLD</button>
-            <button type="button" class="nx-mat-btn" data-lm-finish="gunmetal"><span class="nx-mat-swatch nx-acc-swatch nx-lm-gunmetal"></span>GUNMETAL</button>
-            <button type="button" class="nx-mat-btn" data-lm-finish="border-chrome"><span class="nx-mat-swatch nx-acc-swatch nx-lm-border-chrome"></span>CHROME BORDER</button>
-            <button type="button" class="nx-mat-btn" data-lm-finish="border-rose"><span class="nx-mat-swatch nx-acc-swatch nx-lm-border-rose"></span>ROSE BORDER</button>
-          </div>
+  <!-- Settings Modal Dialog (Outer Chassis-Matched Shell + Scrollable Body) -->
+  <dialog id="settings-dialog" class="modal ds-glass-dialog nx-settings-dialog" closedby="any">
+    <div class="nx-settings-shell">
+      <div class="nx-settings-corner nx-settings-corner--tl" aria-hidden="true"></div>
+      <div class="nx-settings-corner nx-settings-corner--tr" aria-hidden="true"></div>
+      <div class="nx-settings-corner nx-settings-corner--bl" aria-hidden="true"></div>
+      <div class="nx-settings-corner nx-settings-corner--br" aria-hidden="true"></div>
+      <form method="dialog" class="modal-form nx-settings-core">
+        <div class="nx-settings-header">
+          <h2>Settings</h2>
+          <span class="pill pill-muted">Chassis &amp; Gateway</span>
         </div>
-        <div class="nx-rack-section">
-          <span class="nx-rack-title">Chassis material</span>
-          <div class="nx-mat-grid" id="material-picker-grid">
-            <button type="button" class="nx-mat-btn active" data-material-opt="carbon-3k"><span class="nx-mat-swatch kk-mat-preview" data-material="carbon-3k"></span>Carbon 3K</button>
-            <button type="button" class="nx-mat-btn" data-material-opt="forged-carbon"><span class="nx-mat-swatch kk-mat-preview" data-material="forged-carbon"></span>Forged</button>
-            <button type="button" class="nx-mat-btn" data-material-opt="brushed-titanium"><span class="nx-mat-swatch kk-mat-preview" data-material="brushed-titanium"></span>Titanium</button>
-            <button type="button" class="nx-mat-btn" data-material-opt="anodized-matte"><span class="nx-mat-swatch kk-mat-preview" data-material="anodized-matte"></span>Anodized</button>
-            <button type="button" class="nx-mat-btn" data-material-opt="kevlar-hex"><span class="nx-mat-swatch kk-mat-preview" data-material="kevlar-hex"></span>Kevlar</button>
-            <button type="button" class="nx-mat-btn" data-material-opt="obsidian-graphene"><span class="nx-mat-swatch kk-mat-preview" data-material="obsidian-graphene"></span>Obsidian</button>
-            <button type="button" class="nx-mat-btn" data-material-opt="nero-marquina"><span class="nx-mat-swatch kk-mat-preview" data-material="nero-marquina"></span>Marquina</button>
-            <button type="button" class="nx-mat-btn" data-material-opt="verde-alpi"><span class="nx-mat-swatch kk-mat-preview" data-material="verde-alpi"></span>Verde Alpi</button>
-            <button type="button" class="nx-mat-btn" data-material-opt="smoked-amber"><span class="nx-mat-swatch kk-mat-preview" data-material="smoked-amber"></span>Amber</button>
-          </div>
+        <div class="nx-settings-body">
+          <fieldset class="nx-settings-group">
+            <legend>Appearance</legend>
+            <label>Theme skin
+              <select id="cfg-skin" class="neo-well-input">
+                <option value="enterprise">Enterprise Neutral (default)</option>
+                <option value="operator">Operator / Liquid Metal</option>
+              </select>
+            </label>
+            <div class="nx-rack-section">
+              <span class="nx-rack-title">Accent finish</span>
+              <div class="nx-mat-grid nx-accent-grid" id="accent-picker-grid">
+                <button type="button" class="nx-mat-btn active" data-lm-finish="chrome"><span class="nx-mat-swatch nx-acc-swatch nx-lm-chrome"></span>CHROME</button>
+                <button type="button" class="nx-mat-btn" data-lm-finish="gold"><span class="nx-mat-swatch nx-acc-swatch nx-lm-gold"></span>GOLD</button>
+                <button type="button" class="nx-mat-btn" data-lm-finish="rose"><span class="nx-mat-swatch nx-acc-swatch nx-lm-rose"></span>ROSE GOLD</button>
+                <button type="button" class="nx-mat-btn" data-lm-finish="gunmetal"><span class="nx-mat-swatch nx-acc-swatch nx-lm-gunmetal"></span>GUNMETAL</button>
+                <button type="button" class="nx-mat-btn" data-lm-finish="border-chrome"><span class="nx-mat-swatch nx-acc-swatch nx-lm-border-chrome"></span>CHROME BORDER</button>
+                <button type="button" class="nx-mat-btn" data-lm-finish="border-rose"><span class="nx-mat-swatch nx-acc-swatch nx-lm-border-rose"></span>ROSE BORDER</button>
+              </div>
+            </div>
+            <div class="nx-rack-section">
+              <span class="nx-rack-title">Chassis material</span>
+              <div class="nx-mat-grid" id="material-picker-grid">
+                <button type="button" class="nx-mat-btn active" data-material-opt="carbon-3k"><span class="nx-mat-swatch kk-mat-preview" data-material="carbon-3k"></span>Carbon 3K</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="forged-carbon"><span class="nx-mat-swatch kk-mat-preview" data-material="forged-carbon"></span>Forged</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="brushed-titanium"><span class="nx-mat-swatch kk-mat-preview" data-material="brushed-titanium"></span>Titanium</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="anodized-matte"><span class="nx-mat-swatch kk-mat-preview" data-material="anodized-matte"></span>Anodized</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="kevlar-hex"><span class="nx-mat-swatch kk-mat-preview" data-material="kevlar-hex"></span>Kevlar</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="obsidian-graphene"><span class="nx-mat-swatch kk-mat-preview" data-material="obsidian-graphene"></span>Obsidian</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="nero-marquina"><span class="nx-mat-swatch kk-mat-preview" data-material="nero-marquina"></span>Marquina</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="verde-alpi"><span class="nx-mat-swatch kk-mat-preview" data-material="verde-alpi"></span>Verde Alpi</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="smoked-amber"><span class="nx-mat-swatch kk-mat-preview" data-material="smoked-amber"></span>Amber</button>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset class="nx-settings-group">
+            <legend>Gateway connection</legend>
+            <label>Gateway Base URL
+              <input type="url" id="cfg-url" class="neo-well-input" value="http://127.0.0.1:3002" required />
+            </label>
+            <label>Bearer Token (NEXUS_ZT_TOKEN)
+              <input type="password" id="cfg-token" class="neo-well-input" placeholder="Enter Bearer token" />
+            </label>
+          </fieldset>
         </div>
-      </fieldset>
-      <fieldset class="nx-settings-group">
-        <legend>Gateway connection</legend>
-        <label>Gateway Base URL
-          <input type="url" id="cfg-url" class="neo-well-input" value="http://127.0.0.1:3002" required />
-        </label>
-        <label>Bearer Token (NEXUS_ZT_TOKEN)
-          <input type="password" id="cfg-token" class="neo-well-input" placeholder="Enter Bearer token" />
-        </label>
-      </fieldset>
-      <div class="modal-actions">
-        <button type="button" id="cfg-cancel-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Cancel</button>
-        <button type="submit" id="cfg-save-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Save &amp; Reconnect</button>
-      </div>
-    </form>
+        <div class="modal-actions nx-settings-footer">
+          <button type="button" id="cfg-cancel-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Cancel</button>
+          <button type="submit" id="cfg-save-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Save &amp; Reconnect</button>
+        </div>
+      </form>
+    </div>
   </dialog>
 
   <script type="module" src="./app.js"></script>
