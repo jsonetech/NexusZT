@@ -342,6 +342,12 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     tenant("/api/harness/shared-texture/status", ANY_ROLE),
     tenant("/api/harness/translation/resolve", ANY_ROLE),
     tenant("/api/harness/voice-input/providers", ANY_ROLE),
+    tenant("/api/harness/adapters/ssh/probe", OWNER_ONLY),
+    tenant("/api/harness/adapters/lsp/probe", OWNER_ONLY),
+    tenant("/api/harness/adapters/otel/export", SEAL_ROLES),
+    tenant("/api/harness/adapters/speech/status", ANY_ROLE),
+    tenant("/api/harness/adapters/speech/tts", SEAL_ROLES),
+    tenant("/api/harness/adapters/web/fetch", SEAL_ROLES),
     tenant("/api/harness/events", ANY_ROLE),
     // Always compiled: tests/route_policy.rs statically scans lib.rs source text
     // (cfg-unaware), so gating these entries on the a2a feature made default-feature

@@ -178,6 +178,7 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
         "/api/harness/office-kit/status".to_owned(),
         "/api/harness/shared-texture/status".to_owned(),
         "/api/harness/voice-input/providers".to_owned(),
+        "/api/harness/adapters/speech/status".to_owned(),
     ] {
         let (st_ep, _body) = send(router.clone(), "GET", &path, None, &token).await;
         assert_eq!(st_ep, StatusCode::OK, "GET {path} must return 200");
@@ -553,6 +554,54 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
     .await;
     assert_eq!(st_tr, StatusCode::OK);
     assert_eq!(tr_body["ok"], true);
+
+    // Live external I/O adapter guards (fail-closed without requiring external network).
+    let (st_sp, sp_body) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/adapters/ssh/probe",
+        Some(json!({
+            "host": "example.internal",
+            "launch": { "kind": "executable" },
+            "helper": "/usr/local/bin/dsh-helper",
+            "helper_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "workspace": "/work"
+        })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_sp, StatusCode::OK);
+    assert_eq!(sp_body["valid_config"], true);
+
+    let (st_wf_block, _) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/adapters/web/fetch",
+        Some(json!({ "url": "http://127.0.0.1/secret" })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_wf_block, StatusCode::BAD_REQUEST);
+
+    let (st_otel_block, _) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/adapters/otel/export",
+        Some(json!({ "endpoint": "http://otel.example.com/v1/logs", "payloads": [] })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_otel_block, StatusCode::BAD_REQUEST);
+
+    let (st_tts_unconf, _) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/adapters/speech/tts",
+        Some(json!({ "text": "hello" })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_tts_unconf, StatusCode::BAD_REQUEST);
 
     let (st_c, conv) = send(
         router,

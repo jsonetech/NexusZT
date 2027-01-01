@@ -88,6 +88,12 @@ export function mount(container, ctx = {}) {
     ["web_server_validate_host", "POST: Web Server Validate Host"],
     ["read_aloud_plan", "POST: Read Aloud Plan"],
     ["translation_resolve", "POST: Translation Resolve"],
+    ["adapter_speech_status", "Adapter: Speech Status"],
+    ["adapter_ssh_probe", "POST: Adapter SSH Probe"],
+    ["adapter_lsp_probe", "POST: Adapter LSP Probe"],
+    ["adapter_otel_export", "POST: Adapter OTel Export"],
+    ["adapter_speech_tts", "POST: Adapter Speech TTS"],
+    ["adapter_web_fetch", "POST: Adapter Web Fetch"],
   ];
   for (const [val, label] of sections) {
     const opt = makeEl(doc, "option", "", label);
@@ -144,6 +150,32 @@ export function mount(container, ctx = {}) {
     translation_resolve: {
       path: "/api/harness/translation/resolve",
       sample: { text: "hola", target_language: "en" },
+    },
+    adapter_ssh_probe: {
+      path: "/api/harness/adapters/ssh/probe",
+      sample: {
+        host: "example.internal",
+        launch: { kind: "executable" },
+        helper: "/usr/local/bin/dsh-helper",
+        helper_hash: "0000000000000000000000000000000000000000000000000000000000000000",
+        workspace: "/work",
+      },
+    },
+    adapter_lsp_probe: {
+      path: "/api/harness/adapters/lsp/probe",
+      sample: { command: "rust-analyzer", args: [], timeout_ms: 5000 },
+    },
+    adapter_otel_export: {
+      path: "/api/harness/adapters/otel/export",
+      sample: { endpoint: "http://127.0.0.1:4318/v1/logs", payloads: [{ body: "ping" }] },
+    },
+    adapter_speech_tts: {
+      path: "/api/harness/adapters/speech/tts",
+      sample: { text: "NexusZT online", voice: "alloy", model: "tts-1" },
+    },
+    adapter_web_fetch: {
+      path: "/api/harness/adapters/web/fetch",
+      sample: { url: "https://example.com/", max_bytes: 16384, timeout_ms: 5000 },
     },
   };
 
@@ -229,6 +261,7 @@ export function mount(container, ctx = {}) {
       office_kit_status: "/api/harness/office-kit/status",
       shared_texture_status: "/api/harness/shared-texture/status",
       voice_input_providers: "/api/harness/voice-input/providers",
+      adapter_speech_status: "/api/harness/adapters/speech/status",
     };
 
     try {

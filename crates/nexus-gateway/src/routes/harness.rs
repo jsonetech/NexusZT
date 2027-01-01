@@ -2183,6 +2183,90 @@ pub async fn list_voice_input_providers(Extension(_ctx): Extension<AuthContext>)
     .into_response()
 }
 
+// ---------------------------------------------------------------------------
+// Live external I/O adapters (delegated to `crate::harness_adapters`)
+// ---------------------------------------------------------------------------
+
+/// `POST /api/harness/adapters/ssh/probe`: validate config and probe local `ssh -V`.
+pub async fn adapter_ssh_probe(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(cfg): Json<SshConfig>,
+) -> Response {
+    match crate::harness_adapters::probe_ssh_transport(&cfg).await {
+        Ok(res) => Json(res).into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": err })),
+        )
+            .into_response(),
+    }
+}
+
+/// `POST /api/harness/adapters/lsp/probe`: spawn an LSP server over stdio and send `initialize`.
+pub async fn adapter_lsp_probe(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(req): Json<crate::harness_adapters::LspProbeRequest>,
+) -> Response {
+    match crate::harness_adapters::probe_lsp_stdio(&req).await {
+        Ok(res) => Json(res).into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": err })),
+        )
+            .into_response(),
+    }
+}
+
+/// `POST /api/harness/adapters/otel/export`: flush bounded OTLP/JSON payloads over HTTP.
+pub async fn adapter_otel_export(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(req): Json<crate::harness_adapters::OtelExportRequest>,
+) -> Response {
+    match crate::harness_adapters::export_otel_http(&req).await {
+        Ok(res) => Json(res).into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": err })),
+        )
+            .into_response(),
+    }
+}
+
+/// `GET /api/harness/adapters/speech/status`: report live TTS/STT backend configuration.
+pub async fn adapter_speech_status(Extension(_ctx): Extension<AuthContext>) -> Response {
+    Json(crate::harness_adapters::speech_adapter_status()).into_response()
+}
+
+/// `POST /api/harness/adapters/speech/tts`: synthesize speech via `NEXUS_ZT_TTS_URL`.
+pub async fn adapter_speech_tts(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(req): Json<crate::harness_adapters::TtsRequest>,
+) -> Response {
+    match crate::harness_adapters::synthesize_tts_http(&req).await {
+        Ok(res) => Json(res).into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": err })),
+        )
+            .into_response(),
+    }
+}
+
+/// `POST /api/harness/adapters/web/fetch`: SSRF-hardened HTTP GET fetch.
+pub async fn adapter_web_fetch(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(req): Json<crate::harness_adapters::WebFetchAdapterRequest>,
+) -> Response {
+    match crate::harness_adapters::fetch_web_url(&req).await {
+        Ok(res) => Json(res).into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": err })),
+        )
+            .into_response(),
+    }
+}
+
 /// `GET /api/harness/events`: lightweight SSE heartbeat frame.
 pub async fn events(Extension(ctx): Extension<AuthContext>) -> Response {
     let body = format!(

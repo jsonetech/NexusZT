@@ -10,6 +10,7 @@ pub mod counter_reporter;
 pub mod error;
 pub mod evidence;
 pub mod ha;
+pub mod harness_adapters;
 pub mod key_custody;
 pub mod landmark;
 pub mod landmark_scheduler;
@@ -547,6 +548,13 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/harness/shared-texture/status", get(routes::harness::get_shared_texture_status))
         .route("/api/harness/translation/resolve", post(routes::harness::resolve_translation_request))
         .route("/api/harness/voice-input/providers", get(routes::harness::list_voice_input_providers))
+        // Live external I/O adapters (SSH, LSP stdio, OTel HTTP, TTS/STT, SSRF-hardened web fetch)
+        .route("/api/harness/adapters/ssh/probe", post(routes::harness::adapter_ssh_probe))
+        .route("/api/harness/adapters/lsp/probe", post(routes::harness::adapter_lsp_probe))
+        .route("/api/harness/adapters/otel/export", post(routes::harness::adapter_otel_export))
+        .route("/api/harness/adapters/speech/status", get(routes::harness::adapter_speech_status))
+        .route("/api/harness/adapters/speech/tts", post(routes::harness::adapter_speech_tts))
+        .route("/api/harness/adapters/web/fetch", post(routes::harness::adapter_web_fetch))
         .route("/api/harness/events", get(routes::harness::events))
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.
