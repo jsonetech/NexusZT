@@ -149,6 +149,9 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
         format!("/api/harness/sessions/{sid}/worktree"),
         format!("/api/harness/sessions/{sid}/cwd"),
         format!("/api/harness/sessions/{sid}/references"),
+        format!("/api/harness/sessions/{sid}/todos"),
+        "/api/harness/exec-hosts".to_owned(),
+        format!("/api/harness/sessions/{sid}/questions"),
     ] {
         let (st_ep, _body) = send(router.clone(), "GET", &path, None, &token).await;
         assert_eq!(st_ep, StatusCode::OK, "GET {path} must return 200");
@@ -390,6 +393,24 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
     .await;
     assert_eq!(st_wh_ok, StatusCode::OK);
     assert_eq!(wh_ok["valid"], true);
+
+    // Replace session todo list and verify SQLite persistence.
+    let (st_td, td_body) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{mut_sid}/todos"),
+        Some(json!({
+            "todos": [
+                { "content": "Port Wave 15", "status": "completed" },
+                { "content": "Verify gateway", "status": "in_progress" }
+            ]
+        })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_td, StatusCode::OK);
+    assert_eq!(td_body["todos"].as_array().map(Vec::len), Some(2));
+    assert_eq!(td_body["reminder"]["unfinished_count"], 1);
 
     let (st_c, conv) = send(
         router,

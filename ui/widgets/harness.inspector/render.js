@@ -55,6 +55,9 @@ export function mount(container, ctx = {}) {
     ["worktree", "Worktree State"],
     ["cwd", "Working Directory"],
     ["references", "Session References"],
+    ["todos", "Todos"],
+    ["exec_hosts", "Execution Hosts"],
+    ["questions", "User Questions"],
   ];
   for (const [val, label] of sections) {
     const opt = makeEl(doc, "option", "", label);
@@ -120,6 +123,9 @@ export function mount(container, ctx = {}) {
       worktree: `/api/harness/sessions/${sid}/worktree`,
       cwd: `/api/harness/sessions/${sid}/cwd`,
       references: `/api/harness/sessions/${sid}/references`,
+      todos: `/api/harness/sessions/${sid}/todos`,
+      exec_hosts: "/api/harness/exec-hosts",
+      questions: `/api/harness/sessions/${sid}/questions`,
     };
 
     try {
