@@ -1798,18 +1798,18 @@ textarea {
   backdrop-filter: blur(8px);
 }
 
-/* Full-viewport 8K Material Fusion — binds body, outer canvas, deck & scrollbars to active finish */
+/* Full-viewport 8K Material Fusion — binds body, outer canvas, deck & scrollbars to active finish.
+ * IMPORTANT: --kk-mat-clearcoat MUST stay a SINGLE gradient so background-size/position indices
+ * align 1:1 with var(--kk-mat-sizes) and the 32px carbon SVG tile never stretches to 100% 100%. */
 :root[data-material='carbon-3k'] {
-  --kk-mat-clearcoat:
-    radial-gradient(ellipse 90% 52% at var(--kk-light-x, 28%) var(--kk-light-y, 22%), rgba(224, 242, 254, 0.14) 0%, transparent 56%),
-    linear-gradient(
-      126deg,
-      rgba(241, 248, 255, 0.2) 0%,
-      rgba(210, 236, 255, 0.07) 22%,
-      transparent 24.4%,
-      transparent 73%,
-      rgba(56, 189, 248, 0.11) 100%
-    );
+  --kk-mat-clearcoat: linear-gradient(
+    126deg,
+    rgba(241, 248, 255, 0.18) 0%,
+    rgba(210, 236, 255, 0.06) 22%,
+    transparent 24.4%,
+    transparent 73%,
+    rgba(56, 189, 248, 0.1) 100%
+  );
 }
 html,
 body {
