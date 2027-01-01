@@ -337,6 +337,11 @@ pub fn build_router(state: AppState) -> Router {
             get(routes::artex::get_anchor),
         )
         .route("/api/artex/events", get(routes::artex::events))
+        .route("/api/artex/approvals", get(routes::artex::list_approvals))
+        .route(
+            "/api/artex/approvals/{approval_id}/decide",
+            post(routes::artex::decide_approval),
+        )
         // Clean-room AI-Infra-Guard scanner (MIT YAML rules, snapshot evaluation).
         .route("/api/ai-guard/rules", get(routes::ai_guard::list_rules))
         .route("/api/ai-guard/scan", post(routes::ai_guard::scan_snapshots))

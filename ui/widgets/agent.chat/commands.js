@@ -6,6 +6,7 @@ export const COMMAND_HELP = [
   "metrics — fetch Prometheus metrics",
   "/anchor status — fetch trust anchor status",
   "/artex tasks — list ARTEX tasks",
+  "/artex approvals — list pending ARTEX approvals",
   "/artex task <goal> :: <scope> — create ARTEX task",
   "/artex goals <taskId> — list task goals",
   "/artex findings <taskId> — list task findings",
@@ -51,6 +52,7 @@ export function parseCommand(raw) {
 
   if (cmd === "/artex") {
     if (rest === "tasks") return { type: "http", method: "GET", path: "/api/artex/tasks" };
+    if (rest === "approvals") return { type: "http", method: "GET", path: "/api/artex/approvals" };
     if (rest.startsWith("task ")) {
       const payload = rest.slice(5).trim();
       const parts = payload.split("::");

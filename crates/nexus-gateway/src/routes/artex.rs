@@ -483,3 +483,73 @@ pub async fn events(Extension(context): Extension<AuthContext>) -> Response {
     )
         .into_response()
 }
+
+// --- Human-in-the-loop Approvals Queue (tenant-scoped) ---
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PendingApproval {
+    pub id: Uuid,
+    pub task_id: Uuid,
+    pub target: String,
+    pub goal: String,
+    pub status: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalDecisionRequest {
+    pub decision: String,
+}
+
+fn approvals_store() -> &'static std::sync::Mutex<std::collections::HashMap<String, Vec<PendingApproval>>> {
+    static STORE: OnceLock<std::sync::Mutex<std::collections::HashMap<String, Vec<PendingApproval>>>> =
+        OnceLock::new();
+    STORE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+/// `GET /api/artex/approvals`: list pending ARTEX approvals for the caller's tenant.
+pub async fn list_approvals(Extension(context): Extension<AuthContext>) -> Response {
+    let guard = approvals_store().lock().unwrap_or_else(|e| e.into_inner());
+    let items: Vec<PendingApproval> = guard
+        .get(&context.tenant_id)
+        .cloned()
+        .unwrap_or_default();
+    (StatusCode::OK, Json(json!({ "approvals": items }))).into_response()
+}
+
+/// `POST /api/artex/approvals/{approval_id}/decide`: approve or reject one pending intent.
+pub async fn decide_approval(
+    Extension(context): Extension<AuthContext>,
+    Path(approval_id): Path<String>,
+    Json(req): Json<ApprovalDecisionRequest>,
+) -> Response {
+    let id = match parse_uuid(&approval_id, "approval_id") {
+        Ok(id) => id,
+        Err(r) => return r,
+    };
+    let decision = req.decision.trim().to_ascii_lowercase();
+    if decision != "approve" && decision != "reject" && decision != "deny" {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_decision", "detail": "decision must be approve, reject, or deny" })),
+        )
+            .into_response();
+    }
+    let mut guard = approvals_store().lock().unwrap_or_else(|e| e.into_inner());
+    let list = guard.entry(context.tenant_id.clone()).or_default();
+    let Some(pos) = list.iter().position(|item| item.id == id) else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": "not_found", "detail": "approval not found" })),
+        )
+            .into_response();
+    };
+    let mut item = list.remove(pos);
+    item.status = if decision == "approve" {
+        "approved".into()
+    } else {
+        "rejected".into()
+    };
+    let _ = event_bus().send((context.tenant_id, json!({ "type": "approval", "item": item }).to_string()));
+    (StatusCode::OK, Json(item)).into_response()
+}

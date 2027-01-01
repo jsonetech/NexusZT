@@ -257,6 +257,8 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     tenant("/api/artex/tasks/{task_id}/lessons", ANY_ROLE),
     tenant("/api/artex/tasks/{task_id}/anchor", ANY_ROLE),
     tenant("/api/artex/events", ANY_ROLE),
+    tenant("/api/artex/approvals", ANY_ROLE),
+    tenant("/api/artex/approvals/{approval_id}/decide", SEAL_ROLES),
     // Clean-room AI-Infra-Guard scanner.
     tenant("/api/ai-guard/rules", ANY_ROLE),
     tenant("/api/ai-guard/scan", ANY_ROLE),
