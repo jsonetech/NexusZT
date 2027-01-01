@@ -510,6 +510,18 @@ pub fn build_router(state: AppState) -> Router {
             "/api/harness/stream/assemble",
             post(routes::harness::assemble_stream),
         )
+        .route(
+            "/api/harness/client/boot-graph",
+            get(routes::harness::get_client_boot_graph),
+        )
+        .route(
+            "/api/harness/client/resources",
+            get(routes::harness::get_client_resources),
+        )
+        .route(
+            "/api/harness/extensions",
+            get(routes::harness::list_extensions),
+        )
         .route("/api/harness/events", get(routes::harness::events))
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.

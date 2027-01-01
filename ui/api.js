@@ -852,6 +852,18 @@ export async function assembleHarnessStream(chunks) {
   });
 }
 
+export async function getHarnessClientBootGraph() {
+  return gwRequest("/api/harness/client/boot-graph");
+}
+
+export async function listHarnessClientResources() {
+  return gwRequest("/api/harness/client/resources");
+}
+
+export async function listHarnessExtensions() {
+  return gwRequest("/api/harness/extensions");
+}
+
 export function harnessEventsUrl() {
   return "/api/harness/events";
 }

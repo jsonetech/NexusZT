@@ -17,8 +17,9 @@ use axum::Json;
 use nexus_harness_core::{
     AnonymousUserId, ApprovalOutcome, ApprovalPolicy, ApprovalRequest, ApprovalService,
     AttachmentPolicy, AttachmentRegistry, AuthSelector, AuthSource, AuthSourceKind,
-    BlockAssembler, ConversationAssembler, DockState, DomainKvStore, ExecHostInfo,
-    ExecHostRegistry, FeedbackLedger, FsEditRequest, GoalCommand,
+    BlockAssembler, ClientIsolation, ClientResourceRegistry, ConversationAssembler, DockState,
+    DomainKvStore, DynamicPluginRegistry, ExecHostInfo, ExecHostRegistry, FeedbackLedger,
+    FsEditRequest, GoalCommand,
     HarnessSqliteStore, IdentityContext, InteractionQueue, JobError, JobRegistry, JobState,
     LayoutOp, McpServerManager, McpTransport, PermissionPresetService, PersonaSpec, PluginId,
     PluginManifest, PluginRegistry, PresetRegistry, PromptContext, PromptSection,
@@ -29,15 +30,15 @@ use nexus_harness_core::{
     ShellExecRequest, ShellResolverConfig, SidebarTabRegistry, SidebarTabTypeDef, SlotCore,
     SlotKind, SlotSpec, StreamChunk, SubagentMode, SubagentRegistry, SubprocessPolicy,
     SystemPromptRegistry, TabId, TabPriorityBand, TimeoutPolicy, TodoItem, ToolDefinition,
-    ToolHostMode, ToolRegistry, VerifiedWebhookDelivery, WebhookSessionRequest,
-    WorkingDirectoryHost, DEFAULT_TITLE_MAX_BYTES, EXEC_HOST_PROTOCOL_MAJOR,
+    ToolHostMode, ToolRegistry, VerifiedWebhookDelivery, WebhookSessionRequest, WebBootEntry,
+    WebBootRelease, WorkingDirectoryHost, DEFAULT_TITLE_MAX_BYTES, EXEC_HOST_PROTOCOL_MAJOR,
     EXEC_HOST_PROTOCOL_MINOR, apply_goal_command, apply_literal_edit, capture_ledger_record,
-    filter_events, fold_session_title, fold_session_worktree, fold_todos, fold_user_questions,
-    fold_working_directory, list_reference_candidates, measure_tokens, paginate_events,
-    plan_open_content, project_approval_state, project_context_pressure, project_deliverables,
-    project_goal, project_plan, read_event_window, resolve_shell_spec, search_events,
-    search_within_session, set_approval_policy, set_user_title, set_working_directory,
-    todo_reminder_snapshot, write_todos, EffectScope,
+    compose_boot_graph, filter_events, fold_session_title, fold_session_worktree, fold_todos,
+    fold_user_questions, fold_working_directory, list_reference_candidates, measure_tokens,
+    paginate_events, plan_open_content, project_approval_state, project_context_pressure,
+    project_deliverables, project_goal, project_plan, read_event_window, resolve_shell_spec,
+    search_events, search_within_session, set_approval_policy, set_user_title,
+    set_working_directory, todo_reminder_snapshot, write_todos, EffectScope,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -1840,6 +1841,48 @@ pub async fn assemble_stream(
         "finish": asm.finish(),
     }))
     .into_response()
+}
+
+/// `GET /api/harness/client/boot-graph`: composed `WebBootGraph` with 3 KiB batching.
+pub async fn get_client_boot_graph(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let entries = vec![
+        WebBootEntry {
+            id: "nexus.core.kernel".into(),
+            url: "plugins/??nexus.core.kernel/client.js&rev=1".into(),
+            rev: "1".into(),
+            immediately: true,
+            isolation: ClientIsolation::None,
+        },
+        WebBootEntry {
+            id: "nexus.core.dock".into(),
+            url: "plugins/??nexus.core.dock/client.js&rev=1".into(),
+            rev: "1".into(),
+            immediately: false,
+            isolation: ClientIsolation::None,
+        },
+    ];
+    let graph = compose_boot_graph(
+        entries,
+        Some(WebBootRelease {
+            version: env!("CARGO_PKG_VERSION").into(),
+            commit: None,
+        }),
+    );
+    Json(graph).into_response()
+}
+
+/// `GET /api/harness/client/resources`: registered client resource protocols.
+pub async fn get_client_resources(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let mut reg = ClientResourceRegistry::new();
+    let _ = reg.register_provider("file");
+    let _ = reg.register_provider("subagentchat");
+    Json(json!({ "protocols": reg.providers() })).into_response()
+}
+
+/// `GET /api/harness/extensions`: source-free dynamic plugin inventory.
+pub async fn list_extensions(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let reg = DynamicPluginRegistry::new();
+    Json(json!({ "plugins": reg.inventory() })).into_response()
 }
 
 /// `GET /api/harness/events`: lightweight SSE heartbeat frame.
