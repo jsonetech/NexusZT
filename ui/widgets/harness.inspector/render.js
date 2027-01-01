@@ -62,6 +62,7 @@ export function mount(container, ctx = {}) {
     ["query_events", "Query Events"],
     ["telemetry_ledger", "Telemetry Ledger"],
     ["scopes", "Scope Layers"],
+    ["sidebar_tabs", "Sidebar Tabs"],
   ];
   for (const [val, label] of sections) {
     const opt = makeEl(doc, "option", "", label);
@@ -134,6 +135,7 @@ export function mount(container, ctx = {}) {
       query_events: `/api/harness/sessions/${sid}/query/events`,
       telemetry_ledger: `/api/harness/sessions/${sid}/telemetry/ledger`,
       scopes: "/api/harness/scopes",
+      sidebar_tabs: "/api/harness/sidebar/tabs",
     };
 
     try {

@@ -836,6 +836,22 @@ export async function getHarnessScopesInfo() {
   return gwRequest("/api/harness/scopes");
 }
 
+export async function searchHarnessSessionFields(sessionId, q, limit = 20) {
+  const qs = `q=${encodeURIComponent(q)}&limit=${encodeURIComponent(String(limit))}`;
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/search/fields?${qs}`);
+}
+
+export async function listHarnessSidebarTabs() {
+  return gwRequest("/api/harness/sidebar/tabs");
+}
+
+export async function assembleHarnessStream(chunks) {
+  return gwRequest("/api/harness/stream/assemble", {
+    method: "POST",
+    body: JSON.stringify({ chunks }),
+  });
+}
+
 export function harnessEventsUrl() {
   return "/api/harness/events";
 }
