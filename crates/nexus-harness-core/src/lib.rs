@@ -30,6 +30,7 @@ pub mod identity;
 pub mod interaction;
 pub mod jobs;
 pub mod mcp_manager;
+pub mod permission_presets;
 pub mod plan;
 pub mod plugin;
 pub mod preset;
@@ -37,6 +38,7 @@ pub mod sandbox_policy;
 pub mod schedule;
 pub mod search;
 pub mod session;
+pub mod session_title;
 pub mod settings;
 pub mod skill;
 pub mod slots;
@@ -52,6 +54,7 @@ pub mod telemetry;
 pub mod token_meter;
 pub mod tools;
 pub mod workspace;
+pub mod worktrees;
 
 pub use approval::{
     project_approval_state, set_approval_policy, ApprovalDecision, ApprovalError,
@@ -90,6 +93,10 @@ pub use mcp_manager::{
     qualify_tool_name, McpErrorCode, McpManagedServerView, McpManagerError, McpServerManager,
     McpServerState, McpToolEntry, McpTransport,
 };
+pub use permission_presets::{
+    PermissionPresetError, PermissionPresetOption, PermissionPresetService, PermissionPresetSpec,
+    AUTO_PRESET, CUSTOM_PRESET,
+};
 pub use plan::{project_plan, PlanItem, PlanItemStatus, PlanSnapshot};
 pub use plugin::{EffectScope, PluginError, PluginId, PluginManifest, PluginRegistry};
 pub use preset::{AgentPreset, PersonaSpec, PresetError, PresetRegistry, PresetRevision};
@@ -103,6 +110,11 @@ pub use schedule::{
 pub use search::{paginate_events, search_events, EventPage, SearchHit, SearchQuery};
 pub use session::{
     SessionError, SessionEvent, SessionEventKind, SessionLog, SessionProjection,
+};
+pub use session_title::{
+    accept_automatic_title, fold_session_title, normalize_title, set_user_title,
+    SessionTitleError, SessionTitleEventData, SessionTitleModelIdentity, SessionTitleSnapshot,
+    SessionTitleSource, DEFAULT_TITLE_MAX_BYTES,
 };
 pub use settings::{
     SettingDescriptor, SettingFieldType, SettingsError, SettingsProjection, SettingsRegistry,
@@ -127,3 +139,7 @@ pub use token_meter::{
 };
 pub use tools::{ToolDefinition, ToolHostMode, ToolRegistry, ToolRegistryError, ToolSchema};
 pub use workspace::{WorkspaceError, WorkspaceRoot};
+pub use worktrees::{
+    fold_session_worktree, resolve_pool_path, validate_request_mutation, SessionWorktree,
+    SessionWorktreeState, WorktreeError, WorktreeRecord, WorktreeRequest, DEFAULT_WORKTREE_POOL,
+};

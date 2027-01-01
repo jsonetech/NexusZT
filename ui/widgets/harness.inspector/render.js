@@ -50,6 +50,9 @@ export function mount(container, ctx = {}) {
     ["prompt", "System Prompt"],
     ["tools", "Tool Schemas"],
     ["sandbox", "Sandbox Policy"],
+    ["permissions", "Permission Presets"],
+    ["title", "Session Title"],
+    ["worktree", "Worktree State"],
   ];
   for (const [val, label] of sections) {
     const opt = makeEl(doc, "option", "", label);
@@ -110,6 +113,9 @@ export function mount(container, ctx = {}) {
       prompt: "/api/harness/prompt/assembly",
       tools: "/api/harness/tools",
       sandbox: "/api/harness/sandbox/policy",
+      permissions: `/api/harness/sessions/${sid}/permissions`,
+      title: `/api/harness/sessions/${sid}/title`,
+      worktree: `/api/harness/sessions/${sid}/worktree`,
     };
 
     try {
