@@ -269,6 +269,13 @@ pub static ROUTE_POLICIES: &[RoutePolicy] = &[
     tenant("/api/scope/status", ANY_ROLE),
     tenant("/api/scope/validate", ANY_ROLE),
     tenant("/api/scope/prepare", ANY_ROLE),
+    // Clean-room DeepSeek Harness core.
+    tenant("/api/harness/manifest", ANY_ROLE),
+    tenant("/api/harness/layout", ANY_ROLE),
+    tenant("/api/harness/layout/op", ANY_ROLE),
+    tenant("/api/harness/sessions", ANY_ROLE),
+    tenant("/api/harness/sessions/{session_id}/conversation", ANY_ROLE),
+    tenant("/api/harness/events", ANY_ROLE),
     // Always compiled: tests/route_policy.rs statically scans lib.rs source text
     // (cfg-unaware), so gating these entries on the a2a feature made default-feature
     // test runs report the registered a2a routes as missing a policy entry. Inert

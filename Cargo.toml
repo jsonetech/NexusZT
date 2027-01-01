@@ -57,6 +57,7 @@ members = [
     "crates/nexus-skill-guard",
     "crates/nexus-ai-infra-guard",
     "crates/nexus-scope-scan",
+    "crates/nexus-harness-core",
     "xtask",
 ]
 

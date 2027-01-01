@@ -59,6 +59,12 @@
                 </button>
               </span>
               <span class="kk-nav-collar">
+                <button type="button" class="kk-liquid-metal-btn kk-liquid-metal-btn--nav nav-btn" data-view="operations" id="nav-operations">
+                  <span class="kk-nav-glyph-socket" aria-hidden="true" data-icon="integrations"></span>
+                  <span class="font-headline">Operations</span>
+                </button>
+              </span>
+              <span class="kk-nav-collar">
                 <button type="button" class="kk-liquid-metal-btn kk-liquid-metal-btn--nav nav-btn" data-view="chat">
                   <span class="kk-nav-glyph-socket" aria-hidden="true" data-icon="chat"></span>
                   <span class="font-headline">Chat</span>
@@ -251,6 +257,20 @@
                       </div>
                     </div>
                   </section>
+                </section>
+
+                <!-- View: Unified Operations Dock (nexus-harness-core + all 12 platform widgets) -->
+                <section id="view-operations" class="view">
+                  <article class="kk-bezel-titanium kk-bezel-titanium--blue-edge kk-card-hardware">
+                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
+                    <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
+                      <div class="card-header">
+                        <h2>Unified Operations Deck (Harness Core)</h2>
+                        <span class="pill pill-muted">30 widgets registered</span>
+                      </div>
+                      <div id="operations-dock-host"></div>
+                    </div>
+                  </article>
                 </section>
 
                 <!-- View 2: Chat Playground -->

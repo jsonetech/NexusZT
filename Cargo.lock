@@ -4248,6 +4248,7 @@ dependencies = [
  "nexus-core",
  "nexus-crypto",
  "nexus-durable",
+ "nexus-harness-core",
  "nexus-network",
  "nexus-providers",
  "nexus-scope-scan",
@@ -4286,6 +4287,17 @@ dependencies = [
  "uuid",
  "windows-service",
  "x509-cert",
+]
+
+[[package]]
+name = "nexus-harness-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror",
+ "uuid",
 ]
 
 [[package]]

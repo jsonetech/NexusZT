@@ -352,6 +352,19 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/scope/status", get(routes::scope::status))
         .route("/api/scope/validate", post(routes::scope::validate_target))
         .route("/api/scope/prepare", post(routes::scope::prepare_adapter))
+        // Clean-room DeepSeek Harness core (plugins, slots, dock, conversation views).
+        .route("/api/harness/manifest", get(routes::harness::manifest))
+        .route("/api/harness/layout", get(routes::harness::get_layout))
+        .route(
+            "/api/harness/layout/op",
+            post(routes::harness::apply_layout_op),
+        )
+        .route("/api/harness/sessions", get(routes::harness::list_sessions))
+        .route(
+            "/api/harness/sessions/{session_id}/conversation",
+            get(routes::harness::get_conversation),
+        )
+        .route("/api/harness/events", get(routes::harness::events))
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.
         .route(

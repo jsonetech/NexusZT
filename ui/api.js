@@ -577,3 +577,32 @@ export async function prepareScopeAdapter(allowedDomains, enabledScanners, scann
     }),
   });
 }
+
+// --- Clean-room DeepSeek Harness core (/api/harness/*) ---
+
+export async function getHarnessManifest() {
+  return gwRequest("/api/harness/manifest");
+}
+
+export async function getHarnessLayout() {
+  return gwRequest("/api/harness/layout");
+}
+
+export async function applyHarnessLayoutOp(payload) {
+  return gwRequest("/api/harness/layout/op", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function listHarnessSessions() {
+  return gwRequest("/api/harness/sessions");
+}
+
+export async function getHarnessConversation(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/conversation`);
+}
+
+export function harnessEventsUrl() {
+  return "/api/harness/events";
+}

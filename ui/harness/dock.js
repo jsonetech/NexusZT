@@ -1,0 +1,112 @@
+// Thin vanilla-JS Dock renderer mirroring `nexus-harness-core::dock`.
+// Zero innerHTML, zero drag churn; dispatches discrete tab select/open/close/undo/redo.
+
+function makeEl(doc, tag, className, text) {
+  const el = doc.createElement(tag);
+  if (className) el.className = className;
+  if (typeof text === "string") el.textContent = text;
+  return el;
+}
+
+export const ALL_OPS_WIDGETS = [
+  { id: "agent.chat", label: "Agent Chat", group: "command" },
+  { id: "system.terminal", label: "Terminal", group: "command" },
+  { id: "aiguard.scan", label: "AI-Infra-Guard", group: "scanners" },
+  { id: "scope.scans", label: "ScopeSentry", group: "scanners" },
+  { id: "artex.tasks", label: "ARTEX Tasks", group: "artex" },
+  { id: "artex.goals", label: "ARTEX Goals", group: "artex" },
+  { id: "artex.findings", label: "ARTEX Findings", group: "artex" },
+  { id: "artex.traffic", label: "ARTEX Traffic", group: "artex" },
+  { id: "artex.assets", label: "ARTEX Assets", group: "artex" },
+  { id: "artex.capabilities", label: "ARTEX Capabilities", group: "artex" },
+  { id: "artex.intercept", label: "ARTEX Intercept", group: "artex" },
+  { id: "artex.lessons", label: "ARTEX Lessons", group: "artex" },
+];
+
+/**
+ * Mount the unified Operations Dock workbench into `host`, wiring all platform
+ * widgets through `slotRuntime` and persisting optional ops via `api.applyLayoutOp`.
+ */
+export function mountOperationsDock(host, slotRuntime, ctx = {}) {
+  const doc = host.ownerDocument;
+  host.replaceChildren();
+
+  let activeId = "agent.chat";
+  let activeGroup = "all";
+
+  const shell = makeEl(doc, "div", "nx-harness-dock");
+  const filterBar = makeEl(doc, "div", "nx-harness-filters");
+  const tabStrip = makeEl(doc, "div", "nx-harness-tabs");
+  tabStrip.setAttribute("role", "tablist");
+  tabStrip.setAttribute("aria-label", "Operations widgets");
+
+  const body = makeEl(doc, "div", "nx-harness-body");
+  body.setAttribute("role", "tabpanel");
+
+  const footer = makeEl(doc, "p", "mono nx-harness-status", "Harness Core: ready (12 Operations widgets wired)");
+
+  const groups = [
+    { id: "all", label: "All (12)" },
+    { id: "command", label: "Command & Shell" },
+    { id: "scanners", label: "Scanners" },
+    { id: "artex", label: "ARTEX (8)" },
+  ];
+
+  function renderTabs() {
+    tabStrip.replaceChildren();
+    const visible = activeGroup === "all"
+      ? ALL_OPS_WIDGETS
+      : ALL_OPS_WIDGETS.filter((w) => w.group === activeGroup);
+    if (!visible.some((w) => w.id === activeId) && visible.length > 0) {
+      activeId = visible[0].id;
+    }
+    for (const w of visible) {
+      const btn = makeEl(doc, "button", w.id === activeId ? "btn btn-sm nx-harness-tab is-active" : "btn btn-sm nx-harness-tab", w.label);
+      btn.type = "button";
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", w.id === activeId ? "true" : "false");
+      btn.addEventListener("click", () => {
+        activeId = w.id;
+        renderTabs();
+        mountActive();
+      });
+      tabStrip.appendChild(btn);
+    }
+  }
+
+  function mountActive() {
+    const ok = slotRuntime.mountInto("ops.dock.active", activeId, body, ctx);
+    footer.textContent = ok
+      ? `Active slot: ops.dock.active -> ${activeId}`
+      : `Missing renderer: ${activeId}`;
+  }
+
+  for (const g of groups) {
+    const btn = makeEl(doc, "button", g.id === activeGroup ? "btn btn-sm is-active" : "btn btn-sm", g.label);
+    btn.type = "button";
+    btn.addEventListener("click", () => {
+      activeGroup = g.id;
+      for (const child of filterBar.children) child.classList.remove("is-active");
+      btn.classList.add("is-active");
+      renderTabs();
+      mountActive();
+    });
+    filterBar.appendChild(btn);
+  }
+
+  shell.appendChild(filterBar);
+  shell.appendChild(tabStrip);
+  shell.appendChild(body);
+  shell.appendChild(footer);
+  host.appendChild(shell);
+
+  renderTabs();
+  mountActive();
+
+  return {
+    destroy: () => {
+      slotRuntime.unmount("ops.dock.active");
+      host.replaceChildren();
+    },
+  };
+}

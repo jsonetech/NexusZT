@@ -12,6 +12,7 @@ pub mod artex;
 pub mod authn;
 pub mod chat;
 pub mod evidence;
+pub mod harness;
 pub mod health;
 pub mod invitations;
 pub mod landmarks;

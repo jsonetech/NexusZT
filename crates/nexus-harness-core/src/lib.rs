@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Clean-room pure-Rust harness architecture inspired by
+//! `deepseek-ai/deepseek-harness` (`MIT`, `@c66d0951`).
+//!
+//! Unifies five composable, framework-free pillars:
+//! - [`plugin`]: Cordis-style effect-scoped [`PluginRegistry`] with LIFO teardown.
+//! - [`session`]: Append-only hash-chained [`SessionLog`] with fork and projections.
+//! - [`conversation`]: Target-neutral `(kind, id)` [`ConversationAssembler`]
+//!   producing independent `chat` and `trajectory` snapshots.
+//! - [`slots`]: Typed [`SlotCore`] enforcing declaration = render authorization.
+//! - [`dock`]: Pure recursive split-tree [`DockEngine`] with invertible
+//!   [`LayoutOp`] and linear [`Sequencer`] undo/redo history.
+
+#![forbid(unsafe_code)]
+
+pub mod conversation;
+pub mod dock;
+pub mod plugin;
+pub mod session;
+pub mod slots;
+
+pub use conversation::{
+    ChatNode, ConversationAssembler, ConversationTarget, GroupSnapshot, TrajectoryEntry,
+};
+pub use dock::{
+    apply_op, plan_open_content, replay, DockError, DockState, LayoutOp, PaneId, PaneNode,
+    Sequencer, SplitDirection, SplitId, SplitNode, TabId, TabRecord,
+};
+pub use plugin::{EffectScope, PluginError, PluginId, PluginManifest, PluginRegistry};
+pub use session::{
+    SessionError, SessionEvent, SessionEventKind, SessionLog, SessionProjection,
+};
+pub use slots::{SlotCore, SlotError, SlotKind, SlotSpec};

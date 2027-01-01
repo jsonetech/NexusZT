@@ -8,6 +8,8 @@ import { arbitrateOfflineWasm } from "./wasm_bridge.js";
 import { createProfileWizard } from "./wizard/profile-wizard.js";
 import { adminErrorCode, isOwnerRole } from "./widgets/admin.users/render.js";
 import { createAllRenderers } from "./widgets/renderers.js";
+import { SlotRuntime } from "./harness/slots.js";
+import { mountOperationsDock } from "./harness/dock.js";
 import { loadTenantKey } from "./widgets/tenant.keys/render.js";
 
 const $ = (id) => document.getElementById(id);
@@ -1945,8 +1947,18 @@ applyVocabulary();
 wireEvents();
 renderPasswordMeter();
 loadIdentity();
+let operationsDock = null;
+
+function initOperationsDeck() {
+  const host = $("operations-dock-host");
+  if (!host || operationsDock) return;
+  const slots = new SlotRuntime(createAllRenderers());
+  operationsDock = mountOperationsDock(host, slots, { gwRequest });
+}
+
 initWidgetHome();
 initPublicVerifier();
+initOperationsDeck();
 initOpticalPhysics();
 initDesktopControls();
 initExperimentalBrowserApis();
