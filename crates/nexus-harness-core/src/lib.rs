@@ -18,11 +18,13 @@ pub mod approval;
 pub mod attachment;
 pub mod auth_selector;
 pub mod boot;
+pub mod browser_use;
 pub mod claude_code_mods;
 pub mod client_modules;
 pub mod client_resources;
 pub mod commands;
 pub mod compaction;
+pub mod computer_use;
 pub mod context;
 pub mod conversation;
 pub mod credentials;
@@ -43,12 +45,14 @@ pub mod liveshare;
 pub mod llm_streaming;
 pub mod lsp;
 pub mod mcp_manager;
+pub mod office_kit;
 pub mod otel;
 pub mod permission_presets;
 pub mod plan;
 pub mod plugin;
 pub mod preset;
 pub mod ptc_runtime;
+pub mod read_aloud;
 pub mod sandbox_policy;
 pub mod schedule;
 pub mod scope;
@@ -61,6 +65,7 @@ pub mod session_search;
 pub mod session_telemetry;
 pub mod session_title;
 pub mod settings;
+pub mod shared_texture;
 pub mod shell_spec;
 pub mod sidebar_right;
 pub mod skill;
@@ -79,8 +84,10 @@ pub mod terminal;
 pub mod todo;
 pub mod token_meter;
 pub mod tools;
+pub mod translation;
 pub mod typert;
 pub mod user_questions;
+pub mod voice_input;
 pub mod web;
 pub mod web_client;
 pub mod web_server;
@@ -106,6 +113,7 @@ pub use boot::{
     PendingModuleReason, ProfileReconciliation, ProfileRestartReason, VersionExemptionStore,
     MAX_MARKET_QUERY_LIMIT,
 };
+pub use browser_use::{BrowserUseError, BrowserUseRegistry};
 pub use claude_code_mods::{ModEntry, ModError, ModRegistry, MAX_MOD_STORE_BYTES, SUPPORTED_MOD_EVENTS};
 pub use client_modules::{
     compose_boot_graph, escape_boot_json_for_script, ClientIsolation, WebBootBatch,
@@ -117,6 +125,10 @@ pub use client_resources::{
 };
 pub use commands::{CommandRegistry, CommandSpec};
 pub use compaction::{compact_session, CompactionConfig, CompactionResult};
+pub use computer_use::{
+    compute_session_app_status, ComputerUseError, ComputerUseRegistry, CuaSessionAppStatus,
+    CuaSystemPermission, CUA_ACTIVE_WINDOW_MS,
+};
 pub use context::{
     assemble_context, AssembledContext, ContextBudget, ContextPriority, ContextSection,
 };
@@ -179,6 +191,10 @@ pub use mcp_manager::{
     qualify_tool_name, McpErrorCode, McpManagedServerView, McpManagerError, McpServerManager,
     McpServerState, McpToolEntry, McpTransport,
 };
+pub use office_kit::{
+    office_cache_key, validate_render_backend, OfficeExtension, OfficeKitError, OfficeKitPriority,
+    OfficeRenderer,
+};
 pub use otel::{
     classify_shell_impl, ByteBoundedQueue, ExecutionEnvironmentSnapshot, ShellImplementation,
     DEFAULT_SESSION_LOG_MAX_BYTES,
@@ -193,6 +209,10 @@ pub use preset::{AgentPreset, PersonaSpec, PresetError, PresetRegistry, PresetRe
 pub use ptc_runtime::{
     resolve_ptc_spec, validate_binding_global, PtcProgramFormat, PtcRunFailure, PtcRunFailureKind,
     PtcRunRequest, PtcRunSpec, PtcRuntimeError, RESERVED_BINDING_GLOBALS, RESERVED_ERROR_MEMBERS,
+};
+pub use read_aloud::{
+    plan_reading_segments, resolve_voice, validate_segment_request, ReadAloudError, ReadingPlan,
+    ReadingSegment, SynthesisLocation,
 };
 pub use sandbox_policy::{
     classify_sandbox_stderr, RunnerFailureRule, SandboxEnforcement, SandboxExecutionPolicy,
@@ -244,6 +264,7 @@ pub use session_telemetry::{
 pub use settings::{
     SettingDescriptor, SettingFieldType, SettingsError, SettingsProjection, SettingsRegistry,
 };
+pub use shared_texture::{SharedTextureClaim, SharedTextureClaimManager, SharedTextureError};
 pub use shell_spec::{
     parse_exit_status, resolve_shell_spec, ParsedExitStatus, ShellDialect, ShellExecRequest,
     ShellExecSpec, ShellExpiryPolicy, ShellProgram, ShellResolverConfig, ShellRunResult,
@@ -283,6 +304,10 @@ pub use token_meter::{
     ContextPressureProjection, TokenMeasurement, TokenMeasurementBaseline, TokenSurfaceNode,
 };
 pub use tools::{ToolDefinition, ToolHostMode, ToolRegistry, ToolRegistryError, ToolSchema};
+pub use translation::{
+    resolve_translation, TranslationError, TranslationErrorCode, TranslationProvider,
+    TranslationRequest, TranslationSpec,
+};
 pub use typert::{
     InvocationDescriptor, RemoteAccessResource, TypertError, TypertGatewayErrorCode,
     TypertLookupDefinition, TypertRegistry,
@@ -292,6 +317,10 @@ pub use user_questions::{
     AskUserQuestionAnswer, AskUserQuestionAnswerItem, AskUserQuestionIntent, AskUserQuestionItem,
     AskUserQuestionOption, PendingUserQuestion, SettledUserQuestion, UserQuestionError,
     UserQuestionProjectionView, UserQuestionState, MAX_QUESTION_TIMEOUT_MS,
+};
+pub use voice_input::{
+    normalize_language_hint, select_speech_provider, SpeechError, SpeechLocation,
+    SpeechProviderInfo, SpeechReadiness,
 };
 pub use web::{
     enforce_max_results, select_web_provider, WebError, WebFetchBody, WebFetchResult,
