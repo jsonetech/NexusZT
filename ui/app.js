@@ -129,11 +129,7 @@ function applyTheme(theme) {
 
 function applyMaterial(materialId) {
   const mat = materialId || "carbon-3k";
-  if (mat === "carbon-3k") {
-    delete document.documentElement.dataset.material;
-  } else {
-    document.documentElement.dataset.material = mat;
-  }
+  document.documentElement.dataset.material = mat;
   try {
     localStorage.setItem("nexus_zt_material", mat);
   } catch { /* ignore */ }
