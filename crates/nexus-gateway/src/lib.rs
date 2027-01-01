@@ -343,6 +343,10 @@ pub fn build_router(state: AppState) -> Router {
         // Opt-in, Owner-only local terminal (fail-closed unless NEXUS_ZT_TERMINAL_ENABLED=1).
         .route("/api/terminal/status", get(routes::terminal::status))
         .route("/api/terminal/exec", post(routes::terminal::exec_command))
+        // Clean-room ScopeSentry orchestration (validate & shell-free argv preview).
+        .route("/api/scope/status", get(routes::scope::status))
+        .route("/api/scope/validate", post(routes::scope::validate_target))
+        .route("/api/scope/prepare", post(routes::scope::prepare_adapter))
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.
         .route(

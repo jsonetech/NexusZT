@@ -1129,6 +1129,11 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
             "application/javascript; charset=utf-8",
         ),
         (
+            "/ui/widgets/scope.scans/render.js",
+            "widgets/scope.scans/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
             "/ui/widgets/system.terminal/render.js",
             "widgets/system.terminal/render.js",
             "application/javascript; charset=utf-8",

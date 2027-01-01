@@ -539,3 +539,30 @@ export async function execTerminalCommand(command, cwd = undefined, timeoutSecs 
     body: JSON.stringify(payload),
   });
 }
+
+// --- Clean-room ScopeSentry orchestration (/api/scope/*) ---
+
+export async function getScopeStatus() {
+  return gwRequest("/api/scope/status");
+}
+
+export async function validateScopeTarget(allowedDomains, target, port = undefined) {
+  const payload = { allowed_domains: allowedDomains, target };
+  if (port) payload.port = port;
+  return gwRequest("/api/scope/validate", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function prepareScopeAdapter(allowedDomains, enabledScanners, scanner, target) {
+  return gwRequest("/api/scope/prepare", {
+    method: "POST",
+    body: JSON.stringify({
+      allowed_domains: allowedDomains,
+      enabled_scanners: enabledScanners,
+      scanner,
+      target,
+    }),
+  });
+}

@@ -61,7 +61,23 @@ export function mount(container, ctx = {}) {
   stopBtn.type = "button";
   stopBtn.hidden = true;
 
+  const arbiterLabel = makeEl(doc, "label", "mono agent-chat-opt");
+  const arbiterToggle = makeEl(doc, "input", "");
+  arbiterToggle.type = "checkbox";
+  arbiterToggle.checked = true;
+  arbiterLabel.appendChild(arbiterToggle);
+  arbiterLabel.appendChild(doc.createTextNode(" TOON Arbiter"));
+
+  const preprocessLabel = makeEl(doc, "label", "mono agent-chat-opt");
+  const preprocessToggle = makeEl(doc, "input", "");
+  preprocessToggle.type = "checkbox";
+  preprocessToggle.checked = true;
+  preprocessLabel.appendChild(preprocessToggle);
+  preprocessLabel.appendChild(doc.createTextNode(" Preprocess"));
+
   controls.appendChild(modelInput);
+  controls.appendChild(arbiterLabel);
+  controls.appendChild(preprocessLabel);
   controls.appendChild(stopBtn);
   controls.appendChild(exportBtn);
   controls.appendChild(clearBtn);
@@ -185,6 +201,10 @@ export function mount(container, ctx = {}) {
       const res = await gwRequest("/v1/chat/completions", {
         method: "POST",
         signal: activeAbort.signal,
+        headers: {
+          "x-format-arbiter": arbiterToggle.checked ? "true" : "false",
+          "x-preprocess-structured": preprocessToggle.checked ? "true" : "false",
+        },
         body: JSON.stringify(payload),
       });
       const ms = Date.now() - t0;

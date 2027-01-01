@@ -1268,6 +1268,52 @@
       ],
       "titleKey": "widget.profile_summary.title"
     },
+    "scope.scans": {
+      "actions": [],
+      "capability": "attestation.history",
+      "category": "data",
+      "configSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "data": [
+        {
+          "refresh": "on-action",
+          "source": "receipts.list"
+        }
+      ],
+      "defaultSize": {
+        "h": 4,
+        "w": 6
+      },
+      "id": "scope.scans",
+      "minSize": {
+        "h": 3,
+        "w": 4
+      },
+      "roles": [
+        "Owner",
+        "Operator",
+        "Verifier",
+        "Auditor"
+      ],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "data"
+      ],
+      "telemetry": [
+        "render_ms",
+        "data_ms"
+      ],
+      "titleKey": "widget.scope.scans.title"
+    },
     "seal.form": {
       "actions": [
         "receipt.seal"

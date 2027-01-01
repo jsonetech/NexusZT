@@ -12,8 +12,11 @@ export const COMMAND_HELP = [
   "/artex anchor <taskId> — fetch task anchor",
   "/aiguard rules — list AI-Infra-Guard rules",
   "/aiguard scan <path> <status> <body> — scan HTTP snapshot",
+  "/scope status — show ScopeSentry stages and adapters",
+  "/scope validate <domain> <target> — validate target against allowlist",
   "/evidence systems — list registered AI systems",
   "/evidence oversight — fetch oversight queue",
+  "/evidence decide <id> <approve|deny> [note] — decide oversight interrupt",
   "/sh <command> — execute audited command (Owner-only, opt-in)",
   "/model <model_id> — set active chat model (empty uses server default)",
   "/clear — clear local chat transcript",
@@ -92,7 +95,39 @@ export function parseCommand(raw) {
   if (cmd === "/evidence") {
     if (rest === "systems") return { type: "http", method: "GET", path: "/v1/evidence/systems" };
     if (rest === "oversight") return { type: "http", method: "GET", path: "/v1/evidence/oversight/queue" };
-    return { type: "error", message: "Usage: /evidence systems | oversight" };
+    if (rest.startsWith("decide ")) {
+      const tokens = rest.slice(7).trim().split(/\s+/);
+      const id = tokens[0];
+      const choice = tokens[1];
+      if (!id || (choice !== "approve" && choice !== "deny")) {
+        return { type: "error", message: "Usage: /evidence decide <id> <approve|deny> [note]" };
+      }
+      const note = tokens.slice(2).join(" ");
+      return {
+        type: "http",
+        method: "POST",
+        path: `/v1/evidence/oversight/${encodeURIComponent(id)}/decide`,
+        body: note ? { choice, reviewerNote: note } : { choice },
+      };
+    }
+    return { type: "error", message: "Usage: /evidence systems | oversight | decide <id> <approve|deny> [note]" };
+  }
+
+  if (cmd === "/scope") {
+    if (rest === "status") return { type: "http", method: "GET", path: "/api/scope/status" };
+    if (rest.startsWith("validate ")) {
+      const [domain, target] = rest.slice(9).trim().split(/\s+/);
+      if (!domain || !target) {
+        return { type: "error", message: "Usage: /scope validate <domain> <target>" };
+      }
+      return {
+        type: "http",
+        method: "POST",
+        path: "/api/scope/validate",
+        body: { allowed_domains: [domain], target },
+      };
+    }
+    return { type: "error", message: "Usage: /scope status | validate <domain> <target>" };
   }
 
   if (cmd === "/sh" || cmd === "/term") {
