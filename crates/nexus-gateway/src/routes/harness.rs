@@ -16,11 +16,12 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use nexus_harness_core::{
     AttachmentPolicy, AttachmentRegistry, ConversationAssembler, DockState, FeedbackLedger,
-    InteractionQueue, LayoutOp, PersonaSpec, PluginId, PluginManifest, PluginRegistry,
-    PresetRegistry, RepeatToolConfig, ScheduleRegistry, ScheduleRule, ScheduleTarget,
-    SearchQuery, Sequencer, SessionEventKind, SessionLog, SlotCore, SlotKind, SlotSpec,
-    SubagentMode, SubagentRegistry, TabId, TimeoutPolicy, paginate_events, plan_open_content,
-    project_deliverables, project_goal, project_plan, search_events, EffectScope,
+    HarnessSqliteStore, InteractionQueue, LayoutOp, PersonaSpec, PluginId, PluginManifest,
+    PluginRegistry, PresetRegistry, RepeatToolConfig, ScheduleRegistry, ScheduleRule,
+    ScheduleTarget, SearchQuery, Sequencer, SessionEventKind, SessionLog, SlotCore, SlotKind,
+    SlotSpec, SubagentMode, SubagentRegistry, TabId, TimeoutPolicy, paginate_events,
+    plan_open_content, project_deliverables, project_goal, project_plan, search_events,
+    EffectScope,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -94,6 +95,49 @@ fn default_sequencer() -> Sequencer {
 fn layout_store() -> &'static Mutex<HashMap<String, Sequencer>> {
     static STORE: OnceLock<Mutex<HashMap<String, Sequencer>>> = OnceLock::new();
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn harness_sqlite_store() -> &'static Mutex<HarnessSqliteStore> {
+    static DB: OnceLock<Mutex<HarnessSqliteStore>> = OnceLock::new();
+    DB.get_or_init(|| {
+        let mut store = match std::env::var("NEXUS_ZT_HARNESS_DB") {
+            Ok(path) if !path.trim().is_empty() => HarnessSqliteStore::open(
+                std::path::Path::new(path.trim()),
+            )
+            .unwrap_or_else(|_| HarnessSqliteStore::open_in_memory().expect("in-memory sqlite")),
+            _ => HarnessSqliteStore::open_in_memory().expect("in-memory sqlite"),
+        };
+        if store.load_session(Uuid::nil()).ok().flatten().is_none() {
+            let log = sample_session_log(Uuid::nil());
+            let _ = store.save_session(&log);
+        }
+        if store.list_schedules().map(|s| s.is_empty()).unwrap_or(true) {
+            let mut reg = ScheduleRegistry::new();
+            if let Ok(rec) = reg.create(
+                "receipt-health",
+                "Receipt Chain Audit",
+                "Verify Merkle receipt chain integrity",
+                ScheduleTarget::ExistingSession {
+                    session_id: Uuid::nil(),
+                },
+                ScheduleRule::EveryMs {
+                    interval_ms: 3_600_000,
+                },
+                0,
+            ) {
+                let _ = store.save_schedule(rec);
+            }
+        }
+        Mutex::new(store)
+    })
+}
+
+fn load_or_seed_session(session_id: Uuid) -> SessionLog {
+    let store = harness_sqlite_store().lock().unwrap_or_else(|e| e.into_inner());
+    match store.load_session(session_id) {
+        Ok(Some(log)) => log,
+        _ => sample_session_log(session_id),
+    }
 }
 
 fn sample_session_log(session_id: Uuid) -> SessionLog {
@@ -174,15 +218,23 @@ pub async fn apply_layout_op(
     }
 }
 
-/// `GET /api/harness/sessions`: list available harness sessions.
+/// `GET /api/harness/sessions`: list available harness sessions from SQLite.
 pub async fn list_sessions(Extension(_ctx): Extension<AuthContext>) -> Response {
-    let sid = Uuid::nil();
-    Json(json!({
-        "sessions": [
-            { "id": sid, "title": "Default Control Session", "turns": 1 }
-        ]
-    }))
-    .into_response()
+    let store = harness_sqlite_store().lock().unwrap_or_else(|e| e.into_inner());
+    let ids = store.list_sessions().unwrap_or_else(|_| vec![Uuid::nil()]);
+    let sessions: Vec<_> = ids
+        .into_iter()
+        .map(|id| {
+            let turns = store
+                .load_session(id)
+                .ok()
+                .flatten()
+                .map(|l| l.events().len())
+                .unwrap_or(0);
+            json!({ "id": id, "title": if id == Uuid::nil() { "Default Control Session" } else { "Harness Session" }, "events": turns })
+        })
+        .collect();
+    Json(json!({ "sessions": sessions })).into_response()
 }
 
 /// `GET /api/harness/sessions/{session_id}/conversation`: assembled Chat & Trajectory snapshot.
@@ -197,7 +249,7 @@ pub async fn get_conversation(
         )
             .into_response();
     };
-    let log = sample_session_log(sid);
+    let log = load_or_seed_session(sid);
     let snapshot = ConversationAssembler::assemble(log.events());
     Json(json!({
         "sessionId": sid,
@@ -231,7 +283,7 @@ pub async fn search_session(
         )
             .into_response();
     };
-    let log = sample_session_log(sid);
+    let log = load_or_seed_session(sid);
     let hits = search_events(
         &log,
         &SearchQuery {
@@ -256,7 +308,7 @@ pub async fn get_plan(
         )
             .into_response();
     };
-    let log = sample_session_log(sid);
+    let log = load_or_seed_session(sid);
     let plan = project_plan(&log);
     Json(json!({ "sessionId": sid, "plan": plan })).into_response()
 }
@@ -274,7 +326,7 @@ pub async fn list_events(
         )
             .into_response();
     };
-    let log = sample_session_log(sid);
+    let log = load_or_seed_session(sid);
     let page = paginate_events(&log, params.cursor, params.limit.unwrap_or(50));
     Json(json!({ "sessionId": sid, "page": page })).into_response()
 }
@@ -291,7 +343,7 @@ pub async fn get_goal(
         )
             .into_response();
     };
-    let log = sample_session_log(sid);
+    let log = load_or_seed_session(sid);
     let goal = project_goal(&log);
     Json(json!({ "sessionId": sid, "goal": goal })).into_response()
 }
@@ -335,22 +387,11 @@ pub async fn get_guards(Extension(_ctx): Extension<AuthContext>) -> Response {
     .into_response()
 }
 
-/// `GET /api/harness/schedules`: host-owned scheduled tasks snapshot.
+/// `GET /api/harness/schedules`: host-owned scheduled tasks loaded from SQLite.
 pub async fn list_schedules(Extension(_ctx): Extension<AuthContext>) -> Response {
-    let mut reg = ScheduleRegistry::new();
-    let _ = reg.create(
-        "receipt-health",
-        "Receipt Chain Audit",
-        "Verify Merkle receipt chain integrity",
-        ScheduleTarget::ExistingSession {
-            session_id: Uuid::nil(),
-        },
-        ScheduleRule::EveryMs {
-            interval_ms: 3_600_000,
-        },
-        0,
-    );
-    Json(json!({ "schedules": reg.list() })).into_response()
+    let store = harness_sqlite_store().lock().unwrap_or_else(|e| e.into_inner());
+    let schedules = store.list_schedules().unwrap_or_default();
+    Json(json!({ "schedules": schedules })).into_response()
 }
 
 /// `GET /api/harness/subagents`: active and completed delegated subagents.
@@ -378,7 +419,7 @@ pub async fn get_deliverables(
         )
             .into_response();
     };
-    let log = sample_session_log(sid);
+    let log = load_or_seed_session(sid);
     let deliverables = project_deliverables(&log);
     Json(json!({ "sessionId": sid, "deliverables": deliverables })).into_response()
 }

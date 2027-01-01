@@ -16,7 +16,9 @@
 pub mod attachment;
 pub mod commands;
 pub mod compaction;
+pub mod context;
 pub mod conversation;
+pub mod credentials;
 pub mod deliverables;
 pub mod dock;
 pub mod feedback;
@@ -34,13 +36,18 @@ pub mod spill;
 #[cfg(feature = "sqlite")]
 pub mod sqlite_store;
 pub mod subagent;
+pub mod team;
 
 pub use attachment::{AttachmentError, AttachmentMeta, AttachmentPolicy, AttachmentRegistry};
 pub use commands::{CommandRegistry, CommandSpec};
 pub use compaction::{compact_session, CompactionConfig, CompactionResult};
+pub use context::{
+    assemble_context, AssembledContext, ContextBudget, ContextPriority, ContextSection,
+};
 pub use conversation::{
     ChatNode, ConversationAssembler, ConversationTarget, GroupSnapshot, TrajectoryEntry,
 };
+pub use credentials::{CredentialError, CredentialRef, CredentialRegistry, CredentialScope};
 pub use deliverables::{
     project_deliverables, DeliverablesSnapshot, FileChangeSummary, PresentedFile,
 };
@@ -71,3 +78,4 @@ pub use spill::{SpillPolicy, SpillRef, SpillStore};
 #[cfg(feature = "sqlite")]
 pub use sqlite_store::{HarnessSqliteStore, StoreError};
 pub use subagent::{SubagentError, SubagentMode, SubagentRecord, SubagentRegistry, SubagentState};
+pub use team::{TeamBoard, TeamError, TeamMember, TeamMessage, TeamRole};
