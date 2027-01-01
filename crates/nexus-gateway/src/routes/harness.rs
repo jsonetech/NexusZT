@@ -15,10 +15,11 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use nexus_harness_core::{
-    AttachmentPolicy, AttachmentRegistry, ConversationAssembler, DockState, FeedbackLedger,
-    HarnessSqliteStore, InteractionQueue, LayoutOp, PersonaSpec, PluginId, PluginManifest,
-    PluginRegistry, PresetRegistry, RepeatToolConfig, ScheduleRegistry, ScheduleRule,
-    ScheduleTarget, SearchQuery, Sequencer, SessionEventKind, SessionLog, SlotCore, SlotKind,
+    AnonymousUserId, AttachmentPolicy, AttachmentRegistry, ConversationAssembler, DockState,
+    FeedbackLedger, HarnessSqliteStore, IdentityContext, InteractionQueue, JobRegistry, LayoutOp,
+    PersonaSpec, PluginId, PluginManifest, PluginRegistry, PresetRegistry, RepeatToolConfig,
+    ScheduleRegistry, ScheduleRule, ScheduleTarget, SearchQuery, Sequencer, SessionEventKind,
+    SessionLog, SettingDescriptor, SettingFieldType, SettingsRegistry, SlotCore, SlotKind,
     SlotSpec, SubagentMode, SubagentRegistry, TabId, TimeoutPolicy, paginate_events,
     plan_open_content, project_deliverables, project_goal, project_plan, search_events,
     EffectScope,
@@ -441,6 +442,64 @@ pub async fn list_attachments(Extension(_ctx): Extension<AuthContext>) -> Respon
     let policy = AttachmentPolicy::default();
     let reg = AttachmentRegistry::new(policy.clone());
     Json(json!({ "policy": policy, "attachments": reg.list() })).into_response()
+}
+
+/// `GET /api/harness/identity`: anonymous per-installation correlation ID.
+pub async fn get_identity(Extension(ctx): Extension<AuthContext>) -> Response {
+    let anon = AnonymousUserId::derive_from_seed(&ctx.tenant_id);
+    let id_ctx = IdentityContext::new(anon, "nexus-zt-gateway");
+    Json(json!({ "identity": id_ctx })).into_response()
+}
+
+/// `GET /api/harness/settings`: revisioned plugin settings projections (secrets redacted).
+pub async fn list_settings(Extension(_ctx): Extension<AuthContext>) -> Response {
+    let mut reg = SettingsRegistry::new();
+    reg.register_plugin(
+        "core.llm",
+        vec![
+            SettingDescriptor {
+                key: "timeout_ms".into(),
+                label: "Request timeout (ms)".into(),
+                field_type: SettingFieldType::Integer {
+                    min: Some(1_000),
+                    max: Some(300_000),
+                },
+                default_value: json!(300_000),
+                secret: false,
+            },
+            SettingDescriptor {
+                key: "stream".into(),
+                label: "SSE Streaming".into(),
+                field_type: SettingFieldType::Boolean,
+                default_value: json!(true),
+                secret: false,
+            },
+            SettingDescriptor {
+                key: "api_key".into(),
+                label: "Provider API key".into(),
+                field_type: SettingFieldType::String,
+                default_value: json!(""),
+                secret: true,
+            },
+        ],
+    );
+    Json(json!({ "settings": reg.list_projections() })).into_response()
+}
+
+/// `GET /api/harness/sessions/{session_id}/jobs`: owner-fenced background jobs for a session.
+pub async fn list_jobs(
+    Extension(_ctx): Extension<AuthContext>,
+    Path(session_id): Path<String>,
+) -> Response {
+    let Ok(sid) = Uuid::parse_str(&session_id) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_session_id", "detail": "session_id must be a UUID" })),
+        )
+            .into_response();
+    };
+    let reg = JobRegistry::default();
+    Json(json!({ "sessionId": sid, "jobs": reg.list_for_session(sid) })).into_response()
 }
 
 /// `GET /api/harness/events`: lightweight SSE heartbeat frame.

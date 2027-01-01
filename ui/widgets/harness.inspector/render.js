@@ -38,6 +38,9 @@ export function mount(container, ctx = {}) {
     ["interactions", "Interactions"],
     ["feedback", "Feedback"],
     ["attachments", "Attachments"],
+    ["identity", "Identity"],
+    ["settings", "Settings"],
+    ["jobs", "Jobs"],
   ];
   for (const [val, label] of sections) {
     const opt = makeEl(doc, "option", "", label);
@@ -86,6 +89,9 @@ export function mount(container, ctx = {}) {
       interactions: "/api/harness/interactions",
       feedback: "/api/harness/feedback",
       attachments: "/api/harness/attachments",
+      identity: "/api/harness/identity",
+      settings: "/api/harness/settings",
+      jobs: `/api/harness/sessions/${sid}/jobs`,
     };
 
     try {

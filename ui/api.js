@@ -653,6 +653,18 @@ export async function listHarnessAttachments() {
   return gwRequest("/api/harness/attachments");
 }
 
+export async function getHarnessIdentity() {
+  return gwRequest("/api/harness/identity");
+}
+
+export async function listHarnessSettings() {
+  return gwRequest("/api/harness/settings");
+}
+
+export async function listHarnessJobs(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/jobs`);
+}
+
 export function harnessEventsUrl() {
   return "/api/harness/events";
 }

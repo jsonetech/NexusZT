@@ -24,13 +24,16 @@ pub mod dock;
 pub mod feedback;
 pub mod goal;
 pub mod guard;
+pub mod identity;
 pub mod interaction;
+pub mod jobs;
 pub mod plan;
 pub mod plugin;
 pub mod preset;
 pub mod schedule;
 pub mod search;
 pub mod session;
+pub mod settings;
 pub mod skill;
 pub mod slots;
 pub mod spill;
@@ -63,9 +66,11 @@ pub use goal::{apply_goal_command, project_goal, GoalCommand, GoalError, GoalRec
 pub use guard::{
     RepeatOutcome, RepeatToolConfig, RepeatToolGuard, TimeoutDecision, TimeoutPolicy,
 };
+pub use identity::{AnonymousUserId, IdentityContext};
 pub use interaction::{
     InteractionError, InteractionPrompt, InteractionQueue, PromptMode, PromptOption, PromptState,
 };
+pub use jobs::{JobCompletionNotice, JobError, JobRecord, JobRegistry, JobState};
 pub use plan::{project_plan, PlanItem, PlanItemStatus, PlanSnapshot};
 pub use plugin::{EffectScope, PluginError, PluginId, PluginManifest, PluginRegistry};
 pub use preset::{AgentPreset, PersonaSpec, PresetError, PresetRegistry, PresetRevision};
@@ -75,6 +80,9 @@ pub use schedule::{
 pub use search::{paginate_events, search_events, EventPage, SearchHit, SearchQuery};
 pub use session::{
     SessionError, SessionEvent, SessionEventKind, SessionLog, SessionProjection,
+};
+pub use settings::{
+    SettingDescriptor, SettingFieldType, SettingsError, SettingsProjection, SettingsRegistry,
 };
 pub use skill::{SkillCatalog, SkillError, SkillSpec};
 pub use slots::{SlotCore, SlotError, SlotKind, SlotSpec};
