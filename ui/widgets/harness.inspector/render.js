@@ -53,6 +53,8 @@ export function mount(container, ctx = {}) {
     ["permissions", "Permission Presets"],
     ["title", "Session Title"],
     ["worktree", "Worktree State"],
+    ["cwd", "Working Directory"],
+    ["references", "Session References"],
   ];
   for (const [val, label] of sections) {
     const opt = makeEl(doc, "option", "", label);
@@ -116,6 +118,8 @@ export function mount(container, ctx = {}) {
       permissions: `/api/harness/sessions/${sid}/permissions`,
       title: `/api/harness/sessions/${sid}/title`,
       worktree: `/api/harness/sessions/${sid}/worktree`,
+      cwd: `/api/harness/sessions/${sid}/cwd`,
+      references: `/api/harness/sessions/${sid}/references`,
     };
 
     try {

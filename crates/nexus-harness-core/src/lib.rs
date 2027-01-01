@@ -38,6 +38,7 @@ pub mod sandbox_policy;
 pub mod schedule;
 pub mod search;
 pub mod session;
+pub mod session_reference;
 pub mod session_title;
 pub mod settings;
 pub mod skill;
@@ -53,6 +54,8 @@ pub mod team;
 pub mod telemetry;
 pub mod token_meter;
 pub mod tools;
+pub mod webhook;
+pub mod working_directory;
 pub mod workspace;
 pub mod worktrees;
 
@@ -111,6 +114,13 @@ pub use search::{paginate_events, search_events, EventPage, SearchHit, SearchQue
 pub use session::{
     SessionError, SessionEvent, SessionEventKind, SessionLog, SessionProjection,
 };
+pub use session_reference::{
+    build_reference_snapshot, format_session_mention, list_reference_candidates,
+    FileReferenceCandidate, FileReferenceKind, SessionReferenceCandidate, SessionReferenceEntry,
+    SessionReferenceError, SessionReferenceErrorCode, SessionReferenceInput,
+    SessionReferenceMentionCandidate, SessionReferenceSource, SessionSummaryInput,
+    DEFAULT_MAX_REFERENCES, DEFAULT_REFERENCE_BUDGET_BYTES,
+};
 pub use session_title::{
     accept_automatic_title, fold_session_title, normalize_title, set_user_title,
     SessionTitleError, SessionTitleEventData, SessionTitleModelIdentity, SessionTitleSnapshot,
@@ -138,6 +148,15 @@ pub use token_meter::{
     ContextPressureProjection, TokenMeasurement, TokenMeasurementBaseline, TokenSurfaceNode,
 };
 pub use tools::{ToolDefinition, ToolHostMode, ToolRegistry, ToolRegistryError, ToolSchema};
+pub use webhook::{
+    VerifiedWebhookDelivery, WebhookDispatchOutcome, WebhookError, WebhookModelSelection,
+    WebhookRuleFn, WebhookRuntime, WebhookSessionRequest, MAX_SAFE_INTEGER,
+};
+pub use working_directory::{
+    fold_working_directory, recover_original_project, set_execution_host, set_working_directory,
+    WorkingDirectoryError, WorkingDirectoryHost, WorkingDirectoryState, WorkingDirectoryUpdate,
+    WorkspaceRootChange,
+};
 pub use workspace::{WorkspaceError, WorkspaceRoot};
 pub use worktrees::{
     fold_session_worktree, resolve_pool_path, validate_request_mutation, SessionWorktree,

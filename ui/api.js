@@ -762,6 +762,30 @@ export async function getHarnessSessionWorktree(sessionId) {
   return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/worktree`);
 }
 
+export async function getHarnessSessionCwd(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/cwd`);
+}
+
+export async function setHarnessSessionCwd(sessionId, path, host) {
+  const payload = host === undefined ? { path } : { path, host };
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/cwd`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function listHarnessSessionReferences(sessionId, q = "") {
+  const qs = q ? `?q=${encodeURIComponent(q)}` : "";
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/references${qs}`);
+}
+
+export async function validateHarnessWebhook(payload) {
+  return gwRequest("/api/harness/webhooks/validate", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export function harnessEventsUrl() {
   return "/api/harness/events";
 }
