@@ -577,3 +577,165 @@ export async function prepareScopeAdapter(allowedDomains, enabledScanners, scann
     }),
   });
 }
+
+// --- Clean-room DeepSeek Harness core (/api/harness/*) ---
+
+export async function getHarnessManifest() {
+  return gwRequest("/api/harness/manifest");
+}
+
+export async function getHarnessLayout() {
+  return gwRequest("/api/harness/layout");
+}
+
+export async function applyHarnessLayoutOp(payload) {
+  return gwRequest("/api/harness/layout/op", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function listHarnessSessions() {
+  return gwRequest("/api/harness/sessions");
+}
+
+export async function getHarnessConversation(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/conversation`);
+}
+
+export async function searchHarnessSession(sessionId, query = "", limit = 50) {
+  const q = encodeURIComponent(query);
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/search?q=${q}&limit=${limit}`);
+}
+
+export async function getHarnessPlan(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/plan`);
+}
+
+export async function listHarnessSessionEvents(sessionId, cursor = null, limit = 50) {
+  const c = cursor === null ? "" : `&cursor=${encodeURIComponent(String(cursor))}`;
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/events?limit=${limit}${c}`);
+}
+
+export async function getHarnessGoal(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/goal`);
+}
+
+export async function listHarnessPresets() {
+  return gwRequest("/api/harness/presets");
+}
+
+export async function getHarnessGuards() {
+  return gwRequest("/api/harness/guards");
+}
+
+export async function listHarnessSchedules() {
+  return gwRequest("/api/harness/schedules");
+}
+
+export async function listHarnessSubagents() {
+  return gwRequest("/api/harness/subagents");
+}
+
+export async function getHarnessDeliverables(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/deliverables`);
+}
+
+export async function listHarnessInteractions() {
+  return gwRequest("/api/harness/interactions");
+}
+
+export async function listHarnessFeedback() {
+  return gwRequest("/api/harness/feedback");
+}
+
+export async function listHarnessAttachments() {
+  return gwRequest("/api/harness/attachments");
+}
+
+export async function getHarnessIdentity() {
+  return gwRequest("/api/harness/identity");
+}
+
+export async function listHarnessSettings() {
+  return gwRequest("/api/harness/settings");
+}
+
+export async function listHarnessJobs(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/jobs`);
+}
+
+export async function listHarnessStorageChanges() {
+  return gwRequest("/api/harness/storage/changes");
+}
+
+export async function getHarnessSubprocessPolicy() {
+  return gwRequest("/api/harness/subprocess/policy");
+}
+
+export async function listHarnessAuthSources() {
+  return gwRequest("/api/harness/auth/sources");
+}
+
+export async function getHarnessApprovalState(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/approval`);
+}
+
+export async function getHarnessTokenMeter(sessionId) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/tokens`);
+}
+
+export async function listHarnessMcpServers() {
+  return gwRequest("/api/harness/mcp/servers");
+}
+
+export async function appendHarnessEvent(sessionId, payload) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/events`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function mutateHarnessGoal(sessionId, command) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/goal`, {
+    method: "POST",
+    body: JSON.stringify(command),
+  });
+}
+
+export async function mutateHarnessApproval(sessionId, action) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/approval`, {
+    method: "POST",
+    body: JSON.stringify(action),
+  });
+}
+
+export async function mutateHarnessSchedule(action) {
+  return gwRequest("/api/harness/schedules", {
+    method: "POST",
+    body: JSON.stringify(action),
+  });
+}
+
+export async function mutateHarnessJob(sessionId, action) {
+  return gwRequest(`/api/harness/sessions/${encodeURIComponent(sessionId)}/jobs`, {
+    method: "POST",
+    body: JSON.stringify(action),
+  });
+}
+
+export async function getHarnessPromptAssembly() {
+  return gwRequest("/api/harness/prompt/assembly");
+}
+
+export async function listHarnessTools() {
+  return gwRequest("/api/harness/tools");
+}
+
+export async function getHarnessSandboxPolicy() {
+  return gwRequest("/api/harness/sandbox/policy");
+}
+
+export function harnessEventsUrl() {
+  return "/api/harness/events";
+}

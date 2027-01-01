@@ -149,6 +149,16 @@ const WIDGETS_TENANT_KEYS_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/tenant.keys/render.js");
 const WIDGETS_VERIFY_UPLOAD_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/verify.upload/render.js");
+const HARNESS_CONVERSATION_JS: &str =
+    include_str!("../../../../ui/harness/conversation.js");
+const HARNESS_DOCK_JS: &str =
+    include_str!("../../../../ui/harness/dock.js");
+const HARNESS_PALETTE_JS: &str =
+    include_str!("../../../../ui/harness/palette.js");
+const WIDGETS_HARNESS_INSPECTOR_RENDER_JS: &str =
+    include_str!("../../../../ui/widgets/harness.inspector/render.js");
+const HARNESS_SLOTS_JS: &str =
+    include_str!("../../../../ui/harness/slots.js");
 const WIDGETS_SCOPE_SCANS_RENDER_JS: &str =
     include_str!("../../../../ui/widgets/scope.scans/render.js");
 const WIDGETS_SYSTEM_TERMINAL_RENDER_JS: &str =
@@ -576,6 +586,26 @@ pub async fn asset_handler(Path(path): Path<String>) -> Response {
         "widgets/verify.upload/render.js" => asset_response(
             "application/javascript; charset=utf-8",
             WIDGETS_VERIFY_UPLOAD_RENDER_JS.as_bytes(),
+        ),
+        "harness/conversation.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            HARNESS_CONVERSATION_JS.as_bytes(),
+        ),
+        "harness/dock.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            HARNESS_DOCK_JS.as_bytes(),
+        ),
+        "harness/palette.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            HARNESS_PALETTE_JS.as_bytes(),
+        ),
+        "widgets/harness.inspector/render.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            WIDGETS_HARNESS_INSPECTOR_RENDER_JS.as_bytes(),
+        ),
+        "harness/slots.js" => asset_response(
+            "application/javascript; charset=utf-8",
+            HARNESS_SLOTS_JS.as_bytes(),
         ),
         "wizard/home-preview.js" => asset_response(
             "application/javascript; charset=utf-8",

@@ -1,0 +1,315 @@
+// SPDX-License-Identifier: Apache-2.0
+//! End-to-end integration tests for `/api/harness/*` routes.
+
+use std::path::PathBuf;
+
+use axum::body::Body;
+use axum::http::{header::AUTHORIZATION, header::CONTENT_TYPE, Request, StatusCode};
+use axum::Router;
+use nexus_core::config::{AuthnConfig, Config};
+use nexus_gateway::authn::{sessions, store::AuthStore};
+use nexus_gateway::build_router;
+use nexus_gateway::state::AppState;
+use rusqlite::params;
+use serde_json::{json, Value};
+use tower::ServiceExt;
+
+const OPERATOR_TOKEN: &str = "harness-routes-operator-token";
+const CREATED: &str = "2026-01-01T00:00:00Z";
+const FAR_FUTURE: &str = "2999-01-01T00:00:00Z";
+
+struct TestApp {
+    _dir: tempfile::TempDir,
+    path: PathBuf,
+}
+
+impl TestApp {
+    fn open(&self) -> AuthStore {
+        AuthStore::open(&self.path).expect("open auth store")
+    }
+
+    fn router(&self) -> Router {
+        let mut config = Config::default();
+        config.gateway.token = OPERATOR_TOKEN.to_owned();
+        config.authn = Some(AuthnConfig {
+            database: Some(self.path.clone()),
+        });
+        build_router(AppState::new(config))
+    }
+}
+
+fn seed_owner(store: &AuthStore) -> String {
+    let conn = store.connection();
+    conn.execute(
+        "INSERT INTO tenants (id, name, created_at) VALUES ('acme', 'acme', ?1) \
+         ON CONFLICT(id) DO NOTHING",
+        params![CREATED],
+    )
+    .expect("tenant");
+    conn.execute(
+        "INSERT INTO users (id, tenant_id, email, password_hash, role, created_at) \
+         VALUES ('u1', 'acme', 'u1@acme.test', 'hash', 'owner', ?1)",
+        params![CREATED],
+    )
+    .expect("user");
+    let token = sessions::generate_token();
+    store
+        .create_session("u1", &sessions::hash_token(&token), CREATED, FAR_FUTURE)
+        .expect("session");
+    token
+}
+
+async fn send(
+    router: Router,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+    token: &str,
+) -> (StatusCode, Value) {
+    let builder = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(AUTHORIZATION, format!("Bearer {token}"));
+    let req = match body {
+        Some(b) => builder
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(b.to_string()))
+            .expect("req"),
+        None => builder.body(Body::empty()).expect("req"),
+    };
+    let resp = router.oneshot(req).await.expect("resp");
+    let status = resp.status();
+    let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+        .await
+        .expect("bytes");
+    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn harness_manifest_layout_undo_redo_and_conversation_work() {
+    let dir = tempfile::tempdir().expect("dir");
+    let app = TestApp {
+        path: dir.path().join("tenants.sqlite3"),
+        _dir: dir,
+    };
+    let token = seed_owner(&app.open());
+    let router = app.router();
+
+    let (st, m) = send(router.clone(), "GET", "/api/harness/manifest", None, &token).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(m["engine"], "nexus-harness-core");
+    assert!(m["plugins"].as_array().is_some_and(|a| a.len() >= 5));
+
+    let (st_l, layout) = send(router.clone(), "GET", "/api/harness/layout", None, &token).await;
+    assert_eq!(st_l, StatusCode::OK);
+    assert_eq!(layout["undoDepth"], 5);
+
+    let (st_u, undone) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/layout/op",
+        Some(json!({ "action": "undo" })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_u, StatusCode::OK);
+    assert_eq!(undone["redoDepth"], 1);
+
+    let (st_s, sessions) = send(router.clone(), "GET", "/api/harness/sessions", None, &token).await;
+    assert_eq!(st_s, StatusCode::OK);
+    let sid = sessions["sessions"][0]["id"].as_str().unwrap();
+
+    for path in [
+        format!("/api/harness/sessions/{sid}/search?q=Harness"),
+        format!("/api/harness/sessions/{sid}/plan"),
+        format!("/api/harness/sessions/{sid}/events?limit=10"),
+        format!("/api/harness/sessions/{sid}/goal"),
+        format!("/api/harness/sessions/{sid}/deliverables"),
+        "/api/harness/presets".to_owned(),
+        "/api/harness/guards".to_owned(),
+        "/api/harness/schedules".to_owned(),
+        "/api/harness/subagents".to_owned(),
+        "/api/harness/interactions".to_owned(),
+        "/api/harness/feedback".to_owned(),
+        "/api/harness/attachments".to_owned(),
+        "/api/harness/identity".to_owned(),
+        "/api/harness/settings".to_owned(),
+        format!("/api/harness/sessions/{sid}/jobs"),
+        "/api/harness/storage/changes".to_owned(),
+        "/api/harness/subprocess/policy".to_owned(),
+        "/api/harness/auth/sources".to_owned(),
+        format!("/api/harness/sessions/{sid}/approval"),
+        format!("/api/harness/sessions/{sid}/tokens"),
+        "/api/harness/mcp/servers".to_owned(),
+        "/api/harness/prompt/assembly".to_owned(),
+        "/api/harness/tools".to_owned(),
+        "/api/harness/sandbox/policy".to_owned(),
+    ] {
+        let (st_ep, _body) = send(router.clone(), "GET", &path, None, &token).await;
+        assert_eq!(st_ep, StatusCode::OK, "GET {path} must return 200");
+    }
+
+    // Exercise mutating POST endpoints backed by SQLite & owner-fenced JobRegistry.
+    let mut_sid = "00000000-0000-0000-0000-000000000077";
+    let other_sid = "00000000-0000-0000-0000-000000000088";
+
+    // Open a turn and append a real hash-chained event.
+    let (st_ev, ev_body) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{mut_sid}/events"),
+        Some(json!({
+            "turn": 1,
+            "step": 0,
+            "correlation_id": "t1",
+            "kind": "turn_start",
+            "payload": {}
+        })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_ev, StatusCode::OK);
+    assert!(ev_body["event"]["self_hash"].as_str().is_some_and(|h| h.len() == 64));
+
+    // Create and persist a real goal in SQLite, then read it back.
+    let (st_gc, gc_body) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{mut_sid}/goal"),
+        Some(json!({
+            "op": "create",
+            "id": "goal-live",
+            "objective": "Verify SQLite POST persistence",
+            "criteria": ["roundtrip"]
+        })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_gc, StatusCode::OK);
+    assert_eq!(gc_body["goal"]["state"], "active");
+
+    let (st_gr, gr_body) = send(
+        router.clone(),
+        "GET",
+        &format!("/api/harness/sessions/{mut_sid}/goal"),
+        None,
+        &token,
+    )
+    .await;
+    assert_eq!(st_gr, StatusCode::OK);
+    assert_eq!(gr_body["goal"]["id"], "goal-live");
+
+    // Set approval policy to `never`, then verify request resolves deterministically to `rejected`.
+    let (st_ap, ap_body) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{mut_sid}/approval"),
+        Some(json!({ "action": "set_policy", "policy": "never", "source": "operator" })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_ap, StatusCode::OK);
+    assert_eq!(ap_body["effectivePolicy"], "never");
+
+    let (st_ar, ar_body) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{mut_sid}/approval"),
+        Some(json!({
+            "action": "request",
+            "turn": 1,
+            "step": 1,
+            "request": { "tool_name": "shell", "call_id": "c1", "reason": "test", "cancelled": false },
+            "decision": "allowed-once"
+        })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_ar, StatusCode::OK);
+    assert_eq!(ar_body["decision"]["outcome"], "rejected");
+
+    // Create, pause, and delete a real schedule in SQLite.
+    let (st_sc, _sc_body) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/schedules",
+        Some(json!({
+            "action": "create",
+            "id": "sched-post-test",
+            "label": "POST Test",
+            "prompt": "check",
+            "target": { "kind": "new_session", "title": "Audit" },
+            "rule": { "kind": "every_ms", "interval_ms": 60000 }
+        })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_sc, StatusCode::CREATED);
+
+    let (st_sp, sp_body) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/schedules",
+        Some(json!({ "action": "pause", "id": "sched-post-test" })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_sp, StatusCode::OK);
+    assert_eq!(sp_body["schedule"]["state"], "paused");
+
+    let (st_sd, sd_body) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/schedules",
+        Some(json!({ "action": "delete", "id": "sched-post-test" })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_sd, StatusCode::OK);
+    assert_eq!(sd_body["deleted"], true);
+
+    // Start an owner-fenced job, verify cross-session cancel returns 403, then finish it.
+    let (st_js, js_body) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{mut_sid}/jobs"),
+        Some(json!({ "action": "start", "label": "verify-job" })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_js, StatusCode::CREATED);
+    let job_id = js_body["job"]["id"].as_str().unwrap();
+
+    let (st_cross, _) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{other_sid}/jobs"),
+        Some(json!({ "action": "cancel", "id": job_id })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_cross, StatusCode::FORBIDDEN);
+
+    let (st_jf, jf_body) = send(
+        router.clone(),
+        "POST",
+        &format!("/api/harness/sessions/{mut_sid}/jobs"),
+        Some(json!({ "action": "finish", "id": job_id, "state": "completed", "exit_code": 0 })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_jf, StatusCode::OK);
+    assert_eq!(jf_body["notice"]["state"], "completed");
+
+    let (st_c, conv) = send(
+        router,
+        "GET",
+        &format!("/api/harness/sessions/{sid}/conversation"),
+        None,
+        &token,
+    )
+    .await;
+    assert_eq!(st_c, StatusCode::OK);
+    assert_eq!(conv["snapshot"]["trajectory"].as_array().map(Vec::len), Some(3));
+    assert_eq!(conv["snapshot"]["chat_nodes"].as_array().map(Vec::len), Some(1));
+}

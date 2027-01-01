@@ -1134,6 +1134,11 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
             "application/javascript; charset=utf-8",
         ),
         (
+            "/ui/widgets/harness.inspector/render.js",
+            "widgets/harness.inspector/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
             "/ui/widgets/system.terminal/render.js",
             "widgets/system.terminal/render.js",
             "application/javascript; charset=utf-8",
@@ -1236,6 +1241,26 @@ async fn ui_files_are_served_unchanged_with_security_headers() {
         (
             "/ui/widgets/verify.upload/render.js",
             "widgets/verify.upload/render.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/harness/conversation.js",
+            "harness/conversation.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/harness/dock.js",
+            "harness/dock.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/harness/palette.js",
+            "harness/palette.js",
+            "application/javascript; charset=utf-8",
+        ),
+        (
+            "/ui/harness/slots.js",
+            "harness/slots.js",
             "application/javascript; charset=utf-8",
         ),
         (

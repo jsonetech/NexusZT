@@ -15,6 +15,7 @@ nexus-acp-wire = { path = "../nexus-acp-wire" }
 nexus-ai-infra-guard = { path = "../nexus-ai-infra-guard" }
 nexus-artex-api = { path = "../nexus-artex-api" }
 nexus-artex-store = { path = "../nexus-artex-store" }
+nexus-harness-core = { path = "../nexus-harness-core", features = ["sqlite"] }
 nexus-scope-scan = { path = "../nexus-scope-scan" }
 nexus-a2a = { path = "../nexus-a2a", optional = true }
 async-trait = { workspace = true }

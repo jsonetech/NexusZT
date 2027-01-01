@@ -352,6 +352,94 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/scope/status", get(routes::scope::status))
         .route("/api/scope/validate", post(routes::scope::validate_target))
         .route("/api/scope/prepare", post(routes::scope::prepare_adapter))
+        // Clean-room DeepSeek Harness core (plugins, slots, dock, conversation views).
+        .route("/api/harness/manifest", get(routes::harness::manifest))
+        .route("/api/harness/layout", get(routes::harness::get_layout))
+        .route(
+            "/api/harness/layout/op",
+            post(routes::harness::apply_layout_op),
+        )
+        .route("/api/harness/sessions", get(routes::harness::list_sessions))
+        .route(
+            "/api/harness/sessions/{session_id}/conversation",
+            get(routes::harness::get_conversation),
+        )
+        .route(
+            "/api/harness/sessions/{session_id}/search",
+            get(routes::harness::search_session),
+        )
+        .route(
+            "/api/harness/sessions/{session_id}/plan",
+            get(routes::harness::get_plan),
+        )
+        .route(
+            "/api/harness/sessions/{session_id}/events",
+            get(routes::harness::list_events).post(routes::harness::append_event),
+        )
+        .route(
+            "/api/harness/sessions/{session_id}/goal",
+            get(routes::harness::get_goal).post(routes::harness::mutate_goal),
+        )
+        .route("/api/harness/presets", get(routes::harness::list_presets))
+        .route("/api/harness/guards", get(routes::harness::get_guards))
+        .route(
+            "/api/harness/schedules",
+            get(routes::harness::list_schedules).post(routes::harness::mutate_schedule),
+        )
+        .route("/api/harness/subagents", get(routes::harness::list_subagents))
+        .route(
+            "/api/harness/sessions/{session_id}/deliverables",
+            get(routes::harness::get_deliverables),
+        )
+        .route(
+            "/api/harness/interactions",
+            get(routes::harness::list_interactions),
+        )
+        .route("/api/harness/feedback", get(routes::harness::list_feedback))
+        .route(
+            "/api/harness/attachments",
+            get(routes::harness::list_attachments),
+        )
+        .route("/api/harness/identity", get(routes::harness::get_identity))
+        .route("/api/harness/settings", get(routes::harness::list_settings))
+        .route(
+            "/api/harness/sessions/{session_id}/jobs",
+            get(routes::harness::list_jobs).post(routes::harness::mutate_job),
+        )
+        .route(
+            "/api/harness/storage/changes",
+            get(routes::harness::list_storage_changes),
+        )
+        .route(
+            "/api/harness/subprocess/policy",
+            get(routes::harness::get_subprocess_policy),
+        )
+        .route(
+            "/api/harness/auth/sources",
+            get(routes::harness::list_auth_sources),
+        )
+        .route(
+            "/api/harness/sessions/{session_id}/approval",
+            get(routes::harness::get_approval_state).post(routes::harness::mutate_approval),
+        )
+        .route(
+            "/api/harness/sessions/{session_id}/tokens",
+            get(routes::harness::get_token_meter),
+        )
+        .route(
+            "/api/harness/mcp/servers",
+            get(routes::harness::list_mcp_servers),
+        )
+        .route(
+            "/api/harness/prompt/assembly",
+            get(routes::harness::get_prompt_assembly),
+        )
+        .route("/api/harness/tools", get(routes::harness::list_tools))
+        .route(
+            "/api/harness/sandbox/policy",
+            get(routes::harness::get_sandbox_policy),
+        )
+        .route("/api/harness/events", get(routes::harness::events))
         // The batch form of /v1/records: one result per item, its own
         // (smaller) body cap and per-tenant limiter.
         .route(

@@ -59,6 +59,12 @@
                 </button>
               </span>
               <span class="kk-nav-collar">
+                <button type="button" class="kk-liquid-metal-btn kk-liquid-metal-btn--nav nav-btn" data-view="operations" id="nav-operations">
+                  <span class="kk-nav-glyph-socket" aria-hidden="true" data-icon="integrations"></span>
+                  <span class="font-headline">Operations</span>
+                </button>
+              </span>
+              <span class="kk-nav-collar">
                 <button type="button" class="kk-liquid-metal-btn kk-liquid-metal-btn--nav nav-btn" data-view="chat">
                   <span class="kk-nav-glyph-socket" aria-hidden="true" data-icon="chat"></span>
                   <span class="font-headline">Chat</span>
@@ -116,10 +122,6 @@
             <section class="kk-zone-visor kk-visor-cobalt ds-scanlines" aria-label="Central console viewport">
               <!-- Titanium Bezel Status Strip -->
               <div class="kk-bezel-titanium kk-bezel-titanium--blue-edge kk-card-hardware">
-                <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span>
-                <span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span>
-                <span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span>
-                <span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
 
                 <div class="kk-carbon-bay">
                   <div class="topbar-title">
@@ -140,10 +142,6 @@
               </div>
 
               <main class="neo-card neo-card--screwed neo-card--mother" style="flex:1;min-height:0;display:flex;flex-direction:column;">
-                <span class="neo-torx neo-torx--tl" aria-hidden="true"></span>
-                <span class="neo-torx neo-torx--tr" aria-hidden="true"></span>
-                <span class="neo-torx neo-torx--bl" aria-hidden="true"></span>
-                <span class="neo-torx neo-torx--br" aria-hidden="true"></span>
 
                 <div class="ds-visor-scroll kk-visor-viewport kk-visor-container">
                 <!-- View 1: Overview & Telemetry -->
@@ -155,10 +153,6 @@
 
                   <!-- Audit & Receipts Strip (T19: binding violations + decisions + receipt chain first) -->
                   <section class="kk-bezel-titanium kk-bezel-titanium--blue-edge kk-card-hardware" id="overview-audit-strip" aria-label="Binding violations and audit receipts">
-                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span>
-                    <span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span>
-                    <span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span>
-                    <span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
                     <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
                       <div class="card-header">
                         <h2>Binding Violations &amp; Receipt Chain</h2>
@@ -185,19 +179,18 @@
                   </section>
 
                   <div class="grid-cards" id="subsystem-grid">
-                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Crypto</h3><p class="metric-val" id="sub-crypto">--</p><p class="nx-sub-desc" title="ML-KEM · ChaCha20 · Ed25519 · ML-DSA-65">ML-KEM · ChaCha20 · Ed25519 · ML-DSA-65</p></div></article>
-                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Durable</h3><p class="metric-val" id="sub-durable">--</p><p class="nx-sub-desc" title="SQLite Journal · Crash-Safe">SQLite Journal · Crash-Safe</p></div></article>
-                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Secrets</h3><p class="metric-val" id="sub-secrets">--</p><p class="nx-sub-desc" title="OS Keyring · Zeroize Memory">OS Keyring · Zeroize Memory</p></div></article>
-                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Agent</h3><p class="metric-val" id="sub-agent">--</p><p class="nx-sub-desc" title="Smart Router · Fallback Chains">Smart Router · Fallback Chains</p></div></article>
-                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Network</h3><p class="metric-val" id="sub-network">--</p><p class="nx-sub-desc" title="WireGuard · Shadowsocks 2022">WireGuard · Shadowsocks 2022</p></div></article>
-                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Auth Store</h3><p class="metric-val" id="sub-auth">--</p><p class="nx-sub-desc" title="Token Hash · Scope Guard">Token Hash · Scope Guard</p></div></article>
-                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>ACP Hub</h3><p class="metric-val" id="sub-acp-hub">--</p><p class="nx-sub-desc" title="Native ACP v1.2 · Policy Gate">Native ACP v1.2 · Policy Gate</p></div></article>
-                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>TOON Arbiter</h3><p class="metric-val" id="sub-arbiter">--</p><p class="nx-sub-desc" title="FormatArbiter · Response Cache">FormatArbiter · Response Cache</p></div></article>
+                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Crypto</h3><p class="metric-val" id="sub-crypto">--</p><p class="nx-sub-desc" title="ML-KEM · ChaCha20 · Ed25519 · ML-DSA-65">ML-KEM · ChaCha20 · Ed25519 · ML-DSA-65</p></div></article>
+                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Durable</h3><p class="metric-val" id="sub-durable">--</p><p class="nx-sub-desc" title="SQLite Journal · Crash-Safe">SQLite Journal · Crash-Safe</p></div></article>
+                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Secrets</h3><p class="metric-val" id="sub-secrets">--</p><p class="nx-sub-desc" title="OS Keyring · Zeroize Memory">OS Keyring · Zeroize Memory</p></div></article>
+                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Agent</h3><p class="metric-val" id="sub-agent">--</p><p class="nx-sub-desc" title="Smart Router · Fallback Chains">Smart Router · Fallback Chains</p></div></article>
+                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Network</h3><p class="metric-val" id="sub-network">--</p><p class="nx-sub-desc" title="WireGuard · Shadowsocks 2022">WireGuard · Shadowsocks 2022</p></div></article>
+                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>Auth Store</h3><p class="metric-val" id="sub-auth">--</p><p class="nx-sub-desc" title="Token Hash · Scope Guard">Token Hash · Scope Guard</p></div></article>
+                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>ACP Hub</h3><p class="metric-val" id="sub-acp-hub">--</p><p class="nx-sub-desc" title="Native ACP v1.2 · Policy Gate">Native ACP v1.2 · Policy Gate</p></div></article>
+                    <article class="kk-bezel-titanium kk-card-hardware neo-tilt"><div class="kk-carbon-bay" style="flex-direction:column;align-items:flex-start;"><h3>TOON Arbiter</h3><p class="metric-val" id="sub-arbiter">--</p><p class="nx-sub-desc" title="FormatArbiter · Response Cache">FormatArbiter · Response Cache</p></div></article>
                   </div>
 
                   <div class="split-grid">
                     <article class="kk-bezel-titanium kk-card-hardware">
-                      <span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span>
                       <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
                         <div class="card-header">
                           <h2>Arbiter &amp; Prometheus Metrics</h2>
@@ -220,7 +213,6 @@
                     </article>
 
                     <article class="kk-bezel-titanium kk-card-hardware">
-                      <span class="neo-torx neo-torx--mini neo-torx--tl"></span><span class="neo-torx neo-torx--mini neo-torx--tr"></span><span class="neo-torx neo-torx--mini neo-torx--bl"></span><span class="neo-torx neo-torx--mini neo-torx--br"></span>
                       <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
                         <div class="card-header">
                           <h2>Recent Errors</h2>
@@ -233,10 +225,6 @@
 
                   <!-- Hero Strip (decorative; moved below operator-facing health per T19) -->
                   <section class="kk-bezel-titanium kk-bezel-titanium--blue-edge kk-card-hardware">
-                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span>
-                    <span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span>
-                    <span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span>
-                    <span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
                     <div class="kk-carbon-bay nx-hero-bay">
                       <div class="nx-hero-left">
                         <img src="/assets/aistudio/edited-photo__71__66b94315.png" class="nx-hero-keycap" alt="NexusZT Command Center" />
@@ -253,10 +241,22 @@
                   </section>
                 </section>
 
+                <!-- View: Unified Operations Dock (nexus-harness-core + all 12 platform widgets) -->
+                <section id="view-operations" class="view">
+                  <article class="kk-bezel-titanium kk-bezel-titanium--blue-edge kk-card-hardware">
+                    <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
+                      <div class="card-header">
+                        <h2>Unified Operations Deck (Harness Core)</h2>
+                        <span class="pill pill-muted">30 widgets registered</span>
+                      </div>
+                      <div id="operations-dock-host"></div>
+                    </div>
+                  </article>
+                </section>
+
                 <!-- View 2: Chat Playground -->
                 <section id="view-chat" class="view">
                   <article class="kk-bezel-titanium kk-card-hardware">
-                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
                     <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
                     <div class="card-header">
                       <h2>Gateway Chat Completions (/v1/chat/completions)</h2>
@@ -323,7 +323,6 @@
                 <!-- View 3: TOON Arbiter Studio -->
                 <section id="view-toon" class="view">
                   <article class="kk-bezel-titanium kk-card-hardware">
-                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
                     <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
                     <div class="card-header">
                       <h2>TOON FormatArbiter Studio</h2>
@@ -393,7 +392,6 @@
                   <div class="acp-section">
                     <h2 class="acp-section-title">Correlation Trace Explorer (/admin/acp/correlation)</h2>
                     <article class="kk-bezel-titanium kk-card-hardware">
-                      <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
                       <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
                         <div class="actions-row" style="margin:0;">
                           <input type="text" id="acp-trace-id" class="neo-well-input" style="max-width:340px;" placeholder="Enter trace_id (or leave blank for latest)..." />
@@ -473,14 +471,12 @@
                 <section id="view-network" class="view">
                   <div class="split-grid">
                     <article class="kk-bezel-titanium kk-card-hardware">
-                      <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
                       <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
                         <h2>Outbound Network &amp; Tunnels (/admin/network)</h2>
                         <pre id="network-json" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen">Loading...</pre>
                       </div>
                     </article>
                     <article class="kk-bezel-titanium kk-card-hardware">
-                      <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
                       <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
                         <h2>Browser Pool &amp; Sidecar (/admin/browsers)</h2>
                         <pre id="browsers-json" class="code-box neo-well-input kk-lcd-glass kk-scanline-screen">Loading...</pre>
@@ -489,7 +485,6 @@
                   </div>
 
                   <article class="kk-bezel-titanium kk-card-hardware">
-                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
                     <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
                       <div class="card-header">
                         <h2>Native MCP JSON-RPC 2.0 Console (POST /v1/mcp)</h2>
@@ -519,7 +514,6 @@
                 <!-- View 6: Desktop & Runtime -->
                 <section id="view-desktop" class="view">
                   <article class="kk-bezel-titanium kk-card-hardware">
-                    <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span><span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
                     <div class="kk-carbon-bay" style="flex-direction:column;align-items:stretch;">
                     <div class="card-header">
                       <h2>Desktop Gateway &amp; Runtime Controller</h2>
@@ -751,22 +745,14 @@
               </main>
             </section>
 
-            <!-- Right Contextual Hardware Sidebar (8K Carbon Mother Card) -->
-            <aside class="kk-zone-sidebar neo-card neo-card--screwed neo-card--mother" aria-label="Hardware controls">
-              <span class="neo-torx neo-torx--tl" aria-hidden="true"></span>
-              <span class="neo-torx neo-torx--tr" aria-hidden="true"></span>
-              <span class="neo-torx neo-torx--bl" aria-hidden="true"></span>
-              <span class="neo-torx neo-torx--br" aria-hidden="true"></span>
+            <!-- Right Contextual Hardware Sidebar (Unified Quick Rack) -->
+            <aside class="kk-zone-sidebar neo-card neo-card--mother" aria-label="Hardware controls">
 
-              <span class="nx-rack-title">HIGHLIGHTS · QUICK RACK</span>
+              <span class="nx-rack-title">QUICK RACK</span>
 
               <div class="nx-rack-section nx-kill-rack">
                 <span class="nx-rack-title">Enforcement Control</span>
-                <div class="kk-bezel-titanium kk-bezel-titanium--blue-edge" style="padding: 0.5rem; border-radius: 14px; position: relative;">
-                  <span class="neo-torx neo-torx--mini neo-torx--tl" aria-hidden="true"></span>
-                  <span class="neo-torx neo-torx--mini neo-torx--tr" aria-hidden="true"></span>
-                  <span class="neo-torx neo-torx--mini neo-torx--bl" aria-hidden="true"></span>
-                  <span class="neo-torx neo-torx--mini neo-torx--br" aria-hidden="true"></span>
+                <div class="nx-rack-control-box">
                   <button type="button" id="kill-switch-rack-btn" class="kk-ctrl-stop-cap" aria-describedby="kill-switch-status">Disable enforcement (pass-through)</button>
                   <p class="nx-kill-status" id="kill-switch-status" aria-live="polite">Enforcement: active</p>
                   <p class="nx-kill-hash" id="kill-switch-policy-hash" hidden>
@@ -776,9 +762,18 @@
                 </div>
               </div>
 
+              <div class="nx-rack-section nx-rack-jump" aria-label="Quick navigation">
+                <span class="nx-rack-title">Quick Launch · 31 Widgets</span>
+                <button type="button" id="open-palette-btn" class="kk-bevel-btn kk-bevel-btn--cobalt nx-btn-sm nx-rack-btn">Command Palette (Ctrl+K)</button>
+                <button type="button" class="kk-bevel-btn kk-bevel-btn--obsidian nx-btn-sm nx-rack-btn" data-rack-jump="operations">Operations Deck</button>
+                <button type="button" class="kk-bevel-btn kk-bevel-btn--obsidian nx-btn-sm nx-rack-btn" data-rack-jump="operations" data-rack-widget="agent.chat">Agent Chat</button>
+                <button type="button" class="kk-bevel-btn kk-bevel-btn--obsidian nx-btn-sm nx-rack-btn" data-rack-jump="operations" data-rack-widget="system.terminal">Terminal</button>
+                <button type="button" class="kk-bevel-btn kk-bevel-btn--obsidian nx-btn-sm nx-rack-btn" data-rack-jump="verify">Verify Receipt</button>
+              </div>
+
               <div class="nx-rack-section" style="margin-top:auto;">
-                <button type="button" id="open-settings-btn" class="kk-bevel-btn kk-bevel-btn--cobalt" style="width:100%;">Settings</button>
-                <button type="button" id="theme-toggle-btn" class="neo-keycap" style="width:100%;" aria-label="Toggle color theme">Theme: Auto</button>
+                <button type="button" id="open-settings-btn" class="kk-bevel-btn kk-bevel-btn--cobalt nx-rack-btn">Settings</button>
+                <button type="button" id="theme-toggle-btn" class="kk-bevel-btn kk-bevel-btn--obsidian nx-rack-btn" aria-label="Toggle color theme">Theme: Auto</button>
               </div>
             </aside>
           </div>
@@ -791,58 +786,78 @@
     </div>
   </div>
 
-  <!-- Settings Modal Dialog -->
-  <dialog id="settings-dialog" class="modal ds-glass-dialog" closedby="any">
-    <form method="dialog" class="modal-form">
-      <h2>Settings</h2>
-      <fieldset class="nx-settings-group">
-        <legend>Appearance</legend>
-        <label>Theme skin
-          <select id="cfg-skin" class="neo-well-input">
-            <option value="enterprise">Enterprise Neutral (default)</option>
-            <option value="operator">Operator / Liquid Metal</option>
-          </select>
-        </label>
-        <div class="nx-rack-section">
-          <span class="nx-rack-title">Accent finish</span>
-          <div class="nx-mat-grid nx-accent-grid" id="accent-picker-grid">
-            <button type="button" class="nx-mat-btn active" data-lm-finish="chrome"><span class="nx-mat-swatch nx-acc-swatch nx-lm-chrome"></span>CHROME</button>
-            <button type="button" class="nx-mat-btn" data-lm-finish="gold"><span class="nx-mat-swatch nx-acc-swatch nx-lm-gold"></span>GOLD</button>
-            <button type="button" class="nx-mat-btn" data-lm-finish="rose"><span class="nx-mat-swatch nx-acc-swatch nx-lm-rose"></span>ROSE GOLD</button>
-            <button type="button" class="nx-mat-btn" data-lm-finish="gunmetal"><span class="nx-mat-swatch nx-acc-swatch nx-lm-gunmetal"></span>GUNMETAL</button>
-            <button type="button" class="nx-mat-btn" data-lm-finish="border-chrome"><span class="nx-mat-swatch nx-acc-swatch nx-lm-border-chrome"></span>CHROME BORDER</button>
-            <button type="button" class="nx-mat-btn" data-lm-finish="border-rose"><span class="nx-mat-swatch nx-acc-swatch nx-lm-border-rose"></span>ROSE BORDER</button>
-          </div>
+  <!-- Settings Modal Dialog (Outer Chassis-Matched Shell + Scrollable Body) -->
+  <dialog id="settings-dialog" class="modal ds-glass-dialog nx-settings-dialog" closedby="any">
+    <div class="nx-settings-shell">
+      <div class="nx-settings-corner nx-settings-corner--tl" aria-hidden="true"></div>
+      <div class="nx-settings-corner nx-settings-corner--tr" aria-hidden="true"></div>
+      <div class="nx-settings-corner nx-settings-corner--bl" aria-hidden="true"></div>
+      <div class="nx-settings-corner nx-settings-corner--br" aria-hidden="true"></div>
+      <form method="dialog" class="modal-form nx-settings-core">
+        <div class="nx-settings-header">
+          <h2>Settings</h2>
+          <span class="pill pill-muted">Chassis &amp; Gateway</span>
         </div>
-        <div class="nx-rack-section">
-          <span class="nx-rack-title">Chassis material</span>
-          <div class="nx-mat-grid" id="material-picker-grid">
-            <button type="button" class="nx-mat-btn active" data-material-opt="carbon-3k"><span class="nx-mat-swatch kk-mat-preview" data-material="carbon-3k"></span>Carbon 3K</button>
-            <button type="button" class="nx-mat-btn" data-material-opt="forged-carbon"><span class="nx-mat-swatch kk-mat-preview" data-material="forged-carbon"></span>Forged</button>
-            <button type="button" class="nx-mat-btn" data-material-opt="brushed-titanium"><span class="nx-mat-swatch kk-mat-preview" data-material="brushed-titanium"></span>Titanium</button>
-            <button type="button" class="nx-mat-btn" data-material-opt="anodized-matte"><span class="nx-mat-swatch kk-mat-preview" data-material="anodized-matte"></span>Anodized</button>
-            <button type="button" class="nx-mat-btn" data-material-opt="kevlar-hex"><span class="nx-mat-swatch kk-mat-preview" data-material="kevlar-hex"></span>Kevlar</button>
-            <button type="button" class="nx-mat-btn" data-material-opt="obsidian-graphene"><span class="nx-mat-swatch kk-mat-preview" data-material="obsidian-graphene"></span>Obsidian</button>
-            <button type="button" class="nx-mat-btn" data-material-opt="nero-marquina"><span class="nx-mat-swatch kk-mat-preview" data-material="nero-marquina"></span>Marquina</button>
-            <button type="button" class="nx-mat-btn" data-material-opt="verde-alpi"><span class="nx-mat-swatch kk-mat-preview" data-material="verde-alpi"></span>Verde Alpi</button>
-            <button type="button" class="nx-mat-btn" data-material-opt="smoked-amber"><span class="nx-mat-swatch kk-mat-preview" data-material="smoked-amber"></span>Amber</button>
-          </div>
+        <div class="nx-settings-body">
+          <fieldset class="nx-settings-group">
+            <legend>Appearance</legend>
+            <label>Theme skin
+              <select id="cfg-skin" class="neo-well-input">
+                <option value="enterprise">Enterprise Neutral (default)</option>
+                <option value="operator">Operator / Liquid Metal</option>
+              </select>
+            </label>
+            <div class="nx-rack-section">
+              <span class="nx-rack-title">Accent finish</span>
+              <div class="nx-mat-grid nx-accent-grid" id="accent-picker-grid">
+                <button type="button" class="nx-mat-btn active" data-lm-finish="chrome"><span class="nx-mat-swatch nx-acc-swatch nx-lm-chrome"></span>CHROME</button>
+                <button type="button" class="nx-mat-btn" data-lm-finish="gold"><span class="nx-mat-swatch nx-acc-swatch nx-lm-gold"></span>GOLD</button>
+                <button type="button" class="nx-mat-btn" data-lm-finish="rose"><span class="nx-mat-swatch nx-acc-swatch nx-lm-rose"></span>ROSE GOLD</button>
+                <button type="button" class="nx-mat-btn" data-lm-finish="gunmetal"><span class="nx-mat-swatch nx-acc-swatch nx-lm-gunmetal"></span>GUNMETAL</button>
+                <button type="button" class="nx-mat-btn" data-lm-finish="border-chrome"><span class="nx-mat-swatch nx-acc-swatch nx-lm-border-chrome"></span>CHROME BORDER</button>
+                <button type="button" class="nx-mat-btn" data-lm-finish="border-rose"><span class="nx-mat-swatch nx-acc-swatch nx-lm-border-rose"></span>ROSE BORDER</button>
+              </div>
+            </div>
+            <div class="nx-rack-section">
+              <span class="nx-rack-title">Chassis material · 18 finishes</span>
+              <div class="nx-mat-grid" id="material-picker-grid">
+                <button type="button" class="nx-mat-btn active" data-material-opt="carbon-3k"><span class="nx-mat-swatch kk-mat-preview" data-material="carbon-3k"></span>Carbon 3K</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="forged-carbon"><span class="nx-mat-swatch kk-mat-preview" data-material="forged-carbon"></span>Forged</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="brushed-titanium"><span class="nx-mat-swatch kk-mat-preview" data-material="brushed-titanium"></span>Titanium</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="anodized-matte"><span class="nx-mat-swatch kk-mat-preview" data-material="anodized-matte"></span>Anodized</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="kevlar-hex"><span class="nx-mat-swatch kk-mat-preview" data-material="kevlar-hex"></span>Kevlar</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="obsidian-graphene"><span class="nx-mat-swatch kk-mat-preview" data-material="obsidian-graphene"></span>Obsidian</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="nero-marquina"><span class="nx-mat-swatch kk-mat-preview" data-material="nero-marquina"></span>Marquina</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="verde-alpi"><span class="nx-mat-swatch kk-mat-preview" data-material="verde-alpi"></span>Verde Alpi</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="smoked-amber"><span class="nx-mat-swatch kk-mat-preview" data-material="smoked-amber"></span>Amber</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="volcanic-basalt"><span class="nx-mat-swatch kk-mat-preview" data-material="volcanic-basalt"></span>Basalt</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="cleft-slate"><span class="nx-mat-swatch kk-mat-preview" data-material="cleft-slate"></span>Slate</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="dark-walnut"><span class="nx-mat-swatch kk-mat-preview" data-material="dark-walnut"></span>Walnut</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="grained-leather"><span class="nx-mat-swatch kk-mat-preview" data-material="grained-leather"></span>Leather</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="raku-ceramic"><span class="nx-mat-swatch kk-mat-preview" data-material="raku-ceramic"></span>Raku</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="dichroic-glass"><span class="nx-mat-swatch kk-mat-preview" data-material="dichroic-glass"></span>Dichroic</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="abalone-nacre"><span class="nx-mat-swatch kk-mat-preview" data-material="abalone-nacre"></span>Nacre</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="dark-terrazzo"><span class="nx-mat-swatch kk-mat-preview" data-material="dark-terrazzo"></span>Terrazzo</button>
+                <button type="button" class="nx-mat-btn" data-material-opt="acoustic-weave"><span class="nx-mat-swatch kk-mat-preview" data-material="acoustic-weave"></span>Acoustic</button>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset class="nx-settings-group">
+            <legend>Gateway connection</legend>
+            <label>Gateway Base URL
+              <input type="url" id="cfg-url" class="neo-well-input" value="http://127.0.0.1:3002" required />
+            </label>
+            <label>Bearer Token (NEXUS_ZT_TOKEN)
+              <input type="password" id="cfg-token" class="neo-well-input" placeholder="Enter Bearer token" />
+            </label>
+          </fieldset>
         </div>
-      </fieldset>
-      <fieldset class="nx-settings-group">
-        <legend>Gateway connection</legend>
-        <label>Gateway Base URL
-          <input type="url" id="cfg-url" class="neo-well-input" value="http://127.0.0.1:3002" required />
-        </label>
-        <label>Bearer Token (NEXUS_ZT_TOKEN)
-          <input type="password" id="cfg-token" class="neo-well-input" placeholder="Enter Bearer token" />
-        </label>
-      </fieldset>
-      <div class="modal-actions">
-        <button type="button" id="cfg-cancel-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Cancel</button>
-        <button type="submit" id="cfg-save-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Save &amp; Reconnect</button>
-      </div>
-    </form>
+        <div class="modal-actions nx-settings-footer">
+          <button type="button" id="cfg-cancel-btn" class="kk-bevel-btn kk-bevel-btn--obsidian">Cancel</button>
+          <button type="submit" id="cfg-save-btn" class="kk-bevel-btn kk-bevel-btn--cobalt">Save &amp; Reconnect</button>
+        </div>
+      </form>
+    </div>
   </dialog>
 
   <script type="module" src="./app.js"></script>

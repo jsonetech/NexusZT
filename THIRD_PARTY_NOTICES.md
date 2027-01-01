@@ -18,6 +18,7 @@ All resolved crates in `Cargo.lock` are under purely permissive licenses (`MIT`,
 |---|---|---|---|
 | `strands-agents/evals` (v1.14.0) | `Apache-2.0` | `crates/strands-evals/src/prompt.rs` | Prompt templates (`judge_output_template`, `helpfulness/` v0) and `compose_test_prompt` layout adapted faithfully for wire compatibility. |
 | `Autumn-27/AI-Infra-Guard` | `MIT` | `crates/nexus-ai-infra-guard/data/` | AI infrastructure service fingerprint and vulnerability YAML rule definitions (`data/fingerprints/`, `data/vuln/`); full license text preserved in `crates/nexus-ai-infra-guard/data/LICENSE-MIT.txt`. |
+| `deepseek-ai/deepseek-harness` (`@c66d0951`) | `MIT` | `crates/nexus-harness-core/`, `ui/harness/` | Architectural design of Cordis effect-scoped plugins, append-only session projections, `(kind, id)` conversation assembly, typed slot authorization (`SlotCore`), and invertible split-tree docking (`DockEngine`), reimplemented cleanly in pure Rust and vanilla JS. |
 
 ## Removed Copyleft / Non-Standard Dependencies
 

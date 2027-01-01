@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Clean-room pure-Rust harness architecture inspired by
+//! `deepseek-ai/deepseek-harness` (`MIT`, `@c66d0951`).
+//!
+//! Unifies five composable, framework-free pillars:
+//! - [`plugin`]: Cordis-style effect-scoped [`PluginRegistry`] with LIFO teardown.
+//! - [`session`]: Append-only hash-chained [`SessionLog`] with fork and projections.
+//! - [`conversation`]: Target-neutral `(kind, id)` [`ConversationAssembler`]
+//!   producing independent `chat` and `trajectory` snapshots.
+//! - [`slots`]: Typed [`SlotCore`] enforcing declaration = render authorization.
+//! - [`dock`]: Pure recursive split-tree [`DockEngine`] with invertible
+//!   [`LayoutOp`] and linear [`Sequencer`] undo/redo history.
+
+#![forbid(unsafe_code)]
+
+pub mod approval;
+pub mod attachment;
+pub mod auth_selector;
+pub mod commands;
+pub mod compaction;
+pub mod context;
+pub mod conversation;
+pub mod credentials;
+pub mod deliverables;
+pub mod dock;
+pub mod feedback;
+pub mod goal;
+pub mod guard;
+pub mod identity;
+pub mod interaction;
+pub mod jobs;
+pub mod mcp_manager;
+pub mod plan;
+pub mod plugin;
+pub mod preset;
+pub mod sandbox_policy;
+pub mod schedule;
+pub mod search;
+pub mod session;
+pub mod settings;
+pub mod skill;
+pub mod slots;
+pub mod spill;
+#[cfg(feature = "sqlite")]
+pub mod sqlite_store;
+pub mod storage;
+pub mod subagent;
+pub mod subprocess_policy;
+pub mod system_prompt;
+pub mod team;
+pub mod telemetry;
+pub mod token_meter;
+pub mod tools;
+pub mod workspace;
+
+pub use approval::{
+    project_approval_state, set_approval_policy, ApprovalDecision, ApprovalError,
+    ApprovalOutcome, ApprovalPolicy, ApprovalRequest, ApprovalRequestId, ApprovalService,
+    ApprovalState,
+};
+pub use attachment::{AttachmentError, AttachmentMeta, AttachmentPolicy, AttachmentRegistry};
+pub use auth_selector::{AuthSelectError, AuthSelector, AuthSource, AuthSourceKind};
+pub use commands::{CommandRegistry, CommandSpec};
+pub use compaction::{compact_session, CompactionConfig, CompactionResult};
+pub use context::{
+    assemble_context, AssembledContext, ContextBudget, ContextPriority, ContextSection,
+};
+pub use conversation::{
+    ChatNode, ConversationAssembler, ConversationTarget, GroupSnapshot, TrajectoryEntry,
+};
+pub use credentials::{CredentialError, CredentialRef, CredentialRegistry, CredentialScope};
+pub use deliverables::{
+    project_deliverables, DeliverablesSnapshot, FileChangeSummary, PresentedFile,
+};
+pub use dock::{
+    apply_op, plan_open_content, replay, DockError, DockState, LayoutOp, PaneId, PaneNode,
+    Sequencer, SplitDirection, SplitId, SplitNode, TabId, TabRecord,
+};
+pub use feedback::{FeedbackEntry, FeedbackKind, FeedbackLedger};
+pub use goal::{apply_goal_command, project_goal, GoalCommand, GoalError, GoalRecord, GoalState};
+pub use guard::{
+    RepeatOutcome, RepeatToolConfig, RepeatToolGuard, TimeoutDecision, TimeoutPolicy,
+};
+pub use identity::{AnonymousUserId, IdentityContext};
+pub use interaction::{
+    InteractionError, InteractionPrompt, InteractionQueue, PromptMode, PromptOption, PromptState,
+};
+pub use jobs::{JobCompletionNotice, JobError, JobRecord, JobRegistry, JobState};
+pub use mcp_manager::{
+    qualify_tool_name, McpErrorCode, McpManagedServerView, McpManagerError, McpServerManager,
+    McpServerState, McpToolEntry, McpTransport,
+};
+pub use plan::{project_plan, PlanItem, PlanItemStatus, PlanSnapshot};
+pub use plugin::{EffectScope, PluginError, PluginId, PluginManifest, PluginRegistry};
+pub use preset::{AgentPreset, PersonaSpec, PresetError, PresetRegistry, PresetRevision};
+pub use sandbox_policy::{
+    classify_sandbox_stderr, RunnerFailureRule, SandboxEnforcement, SandboxExecutionPolicy,
+    SandboxMode, SandboxOutcomeClass,
+};
+pub use schedule::{
+    ScheduleError, ScheduleRecord, ScheduleRegistry, ScheduleRule, ScheduleState, ScheduleTarget,
+};
+pub use search::{paginate_events, search_events, EventPage, SearchHit, SearchQuery};
+pub use session::{
+    SessionError, SessionEvent, SessionEventKind, SessionLog, SessionProjection,
+};
+pub use settings::{
+    SettingDescriptor, SettingFieldType, SettingsError, SettingsProjection, SettingsRegistry,
+};
+pub use skill::{SkillCatalog, SkillError, SkillSpec};
+pub use slots::{SlotCore, SlotError, SlotKind, SlotSpec};
+pub use spill::{SpillPolicy, SpillRef, SpillStore};
+#[cfg(feature = "sqlite")]
+pub use sqlite_store::{HarnessSqliteStore, StoreError};
+pub use storage::{DomainChangeEvent, DomainEntry, DomainKvStore, StorageError};
+pub use subagent::{SubagentError, SubagentMode, SubagentRecord, SubagentRegistry, SubagentState};
+pub use subprocess_policy::{ScrubbedSpawnSpec, SubprocessPolicy, SubprocessPolicyError};
+pub use system_prompt::{
+    interpolate_vars, AssembledContext as AssembledPromptContext, AssembledSection,
+    PromptAssembly, PromptContext, PromptSection, SystemPromptError, SystemPromptRegistry,
+};
+pub use team::{TeamBoard, TeamError, TeamMember, TeamMessage, TeamRole};
+pub use telemetry::{LatencySummary, TelemetryRegistry, TelemetrySnapshot};
+pub use token_meter::{
+    estimate_event_tokens, estimate_text_tokens, measure_tokens, project_context_pressure,
+    ContextPressureProjection, TokenMeasurement, TokenMeasurementBaseline, TokenSurfaceNode,
+};
+pub use tools::{ToolDefinition, ToolHostMode, ToolRegistry, ToolRegistryError, ToolSchema};
+pub use workspace::{WorkspaceError, WorkspaceRoot};
