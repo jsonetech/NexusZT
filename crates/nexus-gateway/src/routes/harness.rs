@@ -18,7 +18,7 @@ use nexus_harness_core::{
     AnonymousUserId, ApprovalOutcome, ApprovalPolicy, ApprovalRequest, ApprovalService,
     AttachmentPolicy, AttachmentRegistry, AuthSelector, AuthSource, AuthSourceKind,
     ConversationAssembler, DockState, DomainKvStore, ExecHostInfo, ExecHostRegistry,
-    FeedbackLedger, GoalCommand,
+    FeedbackLedger, FsEditRequest, GoalCommand,
     HarnessSqliteStore, IdentityContext, InteractionQueue, JobError, JobRegistry, JobState,
     LayoutOp, McpServerManager, McpTransport, PermissionPresetService, PersonaSpec, PluginId,
     PluginManifest, PluginRegistry, PresetRegistry, PromptContext, PromptSection,
@@ -26,16 +26,17 @@ use nexus_harness_core::{
     ScheduleState, ScheduleTarget, SearchQuery, Sequencer, SessionEventKind,
     SessionEventResultFilter, SessionLog, SessionProjectionRegistry, SessionSummaryInput,
     SessionTelemetrySharingStatus, SettingDescriptor, SettingFieldType, SettingsRegistry,
-    SlotCore, SlotKind, SlotSpec, SubagentMode, SubagentRegistry, SubprocessPolicy,
-    SystemPromptRegistry, TabId, TimeoutPolicy, TodoItem, ToolDefinition, ToolHostMode,
-    ToolRegistry, VerifiedWebhookDelivery, WebhookSessionRequest, WorkingDirectoryHost,
-    DEFAULT_TITLE_MAX_BYTES, EXEC_HOST_PROTOCOL_MAJOR, EXEC_HOST_PROTOCOL_MINOR,
-    apply_goal_command, capture_ledger_record, filter_events, fold_session_title,
-    fold_session_worktree, fold_todos, fold_user_questions, fold_working_directory,
-    list_reference_candidates, measure_tokens, paginate_events, plan_open_content,
-    project_approval_state, project_context_pressure, project_deliverables, project_goal,
-    project_plan, read_event_window, search_events, set_approval_policy, set_user_title,
-    set_working_directory, todo_reminder_snapshot, write_todos, EffectScope,
+    ShellExecRequest, ShellResolverConfig, SlotCore, SlotKind, SlotSpec, SubagentMode,
+    SubagentRegistry, SubprocessPolicy, SystemPromptRegistry, TabId, TimeoutPolicy, TodoItem,
+    ToolDefinition, ToolHostMode, ToolRegistry, VerifiedWebhookDelivery, WebhookSessionRequest,
+    WorkingDirectoryHost, DEFAULT_TITLE_MAX_BYTES, EXEC_HOST_PROTOCOL_MAJOR,
+    EXEC_HOST_PROTOCOL_MINOR, apply_goal_command, apply_literal_edit, capture_ledger_record,
+    filter_events, fold_session_title, fold_session_worktree, fold_todos, fold_user_questions,
+    fold_working_directory, list_reference_candidates, measure_tokens, paginate_events,
+    plan_open_content, project_approval_state, project_context_pressure, project_deliverables,
+    project_goal, project_plan, read_event_window, resolve_shell_spec, search_events,
+    set_approval_policy, set_user_title, set_working_directory, todo_reminder_snapshot,
+    write_todos, EffectScope,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -1690,6 +1691,61 @@ pub async fn get_session_telemetry_ledger(
         "sessionId": sid,
         "sharing": SessionTelemetrySharingStatus::Disabled,
         "records": records,
+    }))
+    .into_response()
+}
+
+/// `POST /api/harness/shell/resolve`: resolve a `ShellExecRequest` with `DSH_*` isolation.
+pub async fn resolve_shell_request(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(req): Json<ShellExecRequest>,
+) -> Response {
+    let cfg = ShellResolverConfig {
+        default_workdir: DEFAULT_PROJECT_DIR.into(),
+        default_timeout_ms: 30_000,
+        max_timeout_ms: 120_000,
+        default_stdout_max_bytes: 65_536,
+        max_stdout_max_bytes: 262_144,
+    };
+    match resolve_shell_spec(&req, &cfg) {
+        Ok(spec) => Json(json!({ "spec": spec })).into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "invalid_shell_request", "detail": err.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct FsEditPreviewRequest {
+    pub content: String,
+    #[serde(flatten)]
+    pub edit: FsEditRequest,
+}
+
+/// `POST /api/harness/fs/edit/preview`: preview a literal edit with LF normalization.
+pub async fn preview_fs_edit(
+    Extension(_ctx): Extension<AuthContext>,
+    Json(req): Json<FsEditPreviewRequest>,
+) -> Response {
+    match apply_literal_edit(&req.content, &req.edit) {
+        Ok(after) => Json(json!({ "ok": true, "after": after })).into_response(),
+        Err(err) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "code": err.code, "detail": err.message })),
+        )
+            .into_response(),
+    }
+}
+
+/// `GET /api/harness/scopes`: report scope-layer capability semantics.
+pub async fn get_scopes_info(Extension(_ctx): Extension<AuthContext>) -> Response {
+    Json(json!({
+        "engine": "nexus-harness-core",
+        "layers": ["global", "exact-scope"],
+        "tables": ["named-entries", "anonymous-entries"],
+        "reclaimOnEmpty": true
     }))
     .into_response()
 }

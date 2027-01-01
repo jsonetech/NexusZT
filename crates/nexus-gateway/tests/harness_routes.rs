@@ -155,6 +155,7 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
         format!("/api/harness/sessions/{sid}/projections"),
         format!("/api/harness/sessions/{sid}/query/events?seq=0&before=1&after=1"),
         format!("/api/harness/sessions/{sid}/telemetry/ledger"),
+        "/api/harness/scopes".to_owned(),
     ] {
         let (st_ep, _body) = send(router.clone(), "GET", &path, None, &token).await;
         assert_eq!(st_ep, StatusCode::OK, "GET {path} must return 200");
@@ -414,6 +415,41 @@ async fn harness_manifest_layout_undo_redo_and_conversation_work() {
     assert_eq!(st_td, StatusCode::OK);
     assert_eq!(td_body["todos"].as_array().map(Vec::len), Some(2));
     assert_eq!(td_body["reminder"]["unfinished_count"], 1);
+
+    // Resolve shell request and verify DSH_* namespace isolation.
+    let (st_sh, sh_body) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/shell/resolve",
+        Some(json!({
+            "command": "echo ok",
+            "timeout_ms": 999999,
+            "env": { "DSH_SESSION_ID": "spoof", "KEEP": "1" },
+            "dsh_env": { "DSH_SESSION_ID": "trusted" }
+        })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_sh, StatusCode::OK);
+    assert_eq!(sh_body["spec"]["timeout_ms"], 120000);
+    assert_eq!(sh_body["spec"]["env"]["DSH_SESSION_ID"], "trusted");
+
+    // Preview literal fs edit.
+    let (st_fs, fs_body) = send(
+        router.clone(),
+        "POST",
+        "/api/harness/fs/edit/preview",
+        Some(json!({
+            "content": "hello\r\nworld\r\n",
+            "old_string": "world",
+            "new_string": "nexus",
+            "replace_all": false
+        })),
+        &token,
+    )
+    .await;
+    assert_eq!(st_fs, StatusCode::OK);
+    assert_eq!(fs_body["after"], "hello\nnexus\n");
 
     let (st_c, conv) = send(
         router,

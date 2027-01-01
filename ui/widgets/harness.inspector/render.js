@@ -61,6 +61,7 @@ export function mount(container, ctx = {}) {
     ["projections", "Session Projections"],
     ["query_events", "Query Events"],
     ["telemetry_ledger", "Telemetry Ledger"],
+    ["scopes", "Scope Layers"],
   ];
   for (const [val, label] of sections) {
     const opt = makeEl(doc, "option", "", label);
@@ -132,6 +133,7 @@ export function mount(container, ctx = {}) {
       projections: `/api/harness/sessions/${sid}/projections`,
       query_events: `/api/harness/sessions/${sid}/query/events`,
       telemetry_ledger: `/api/harness/sessions/${sid}/telemetry/ledger`,
+      scopes: "/api/harness/scopes",
     };
 
     try {
