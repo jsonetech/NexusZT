@@ -1,43 +1,59 @@
-# NEXUS-ZT — Zero-Trust AI Gateway & Verifiable Evidence Plane
+# NEXUS-ZT — Drop-In Trust Layer & Verifiable Receipts for AI Agents
 
 [![NexusZT production attestations](https://nexus-zt-attestation-counter.sonet-bcn.workers.dev/v1/counter/badge.svg)](docs/attestation-counter.md)
 
-> **Verifiable, tamper-evident execution logs for autonomous AI agents** — built in Rust with RFC 9162 Merkle receipts, optional Ed25519 + ML-DSA-65 dual signing, RFC 3161 TSA anchoring, C2SP-compatible D2 checkpoints, Active-Passive PostgreSQL HA, S3 Object Lock WORM archival, and A2A/MCP correlation.
+> **Plug-and-play fail-closed guardrails and tamper-evident proof for autonomous AI agents — without migrating your infrastructure.**
+> Point your existing agents at `nexus-gateway` as an HTTP sidecar; every action gets policy-gated and cryptographically receipted so any auditor can verify it offline with [ZeroTrust](https://github.com/jsonetech/ZeroTrust).
 
-## The Problem
+## Why Not Just Kong, Cloudflare, or Observability Logs?
 
-Most AI governance tools are dashboards sitting on top of mutable databases. When an autonomous agent invokes tools, touches sensitive data, or crosses multi-agent boundaries (MCP + A2A + AG-UI), operators cannot **mathematically prove** after the fact that the audit log was never altered, backdated, or pruned.
+| Capability | Classic API Gateways (Kong / Apigee / Cloudflare) | LLM Observability (Logs / Traces) | **NexusZT + ZeroTrust** |
+|---|---|---|---|
+| Rate limits, routing, WAF | ✅ Yes | ❌ No | Complementary (sit behind or next to them) |
+| Fail-closed gate for agent tool calls (`MCP` / `A2A`) | ⚠️ Generic HTTP rules | ❌ Post-hoc only | ✅ Signed policy gate (`nexus-sentinel` + ACP) |
+| SSRF / DNS-rebinding & egress pinning | ⚠️ Partial | ❌ No | ✅ `PinnedResolver` at socket boundary |
+| Tamper-evident, append-only receipts (`RFC 9162`) | ❌ Mutable logs | ❌ Mutable DB | ✅ Merkle log + Ed25519 / optional ML-DSA-65 |
+| **Offline verification without trusting the server** | ❌ No | ❌ No | ✅ 7 independent `ZeroTrust` clients (fail-closed exit codes) |
+| **Infrastructure migration required** | Often yes | SDK inside app | **No — drop-in HTTP sidecar / CLI** |
 
-## Who It's For
+## Connect in 5 Minutes (Keep Your Current Infra)
 
-- **Platform & security engineers** running autonomous AI agents or coding-agent fleets who need fail-closed permission gates and tamper-evident receipts.
-- **Regulated enterprises & compliance teams** preparing for EU AI Act obligations (**Annex III high-risk: 2 December 2027**; **Annex I: 2 August 2028**; **Art. 50 transparency: 2 August 2026** under Regulation (EU) 2026/1744).
-- **Independent auditors & verifiers** who verify exported bundles, checkpoints, and Evidence Packs offline using the companion [ZeroTrust](https://github.com/jsonetech/ZeroTrust) verifier (Go, TypeScript, Python, C#, Java, C, Swift).
+Pick **one switch** — you do not need to deploy the whole platform or touch the UI to start:
 
-## 5-Minute Quickstart
+### 1. Drop-in HTTP Sidecar (recommended for existing agent fleets)
+Run `nexus-gateway` next to your current backend using a minimal sidecar config (see [`config/nexus-zt.sazn-sidecar.toml`](config/nexus-zt.sazn-sidecar.toml) — 27 lines, HTTP-only, registration disabled):
 
+```sh
+export NEXUS_ZT_TOKEN="replace-with-shared-bearer-token"
+export NEXUS_ZT_CONFIG="config/nexus-zt.sazn-sidecar.toml"
+cargo run --locked -p nexus-gateway --bin nexus-gateway
+
+# Verify liveness & readiness (public)
+curl -sf http://127.0.0.1:3002/health
+curl -sf http://127.0.0.1:3002/readyz
+```
+
+Keep your existing LLM providers, orchestrators, and databases; route sensitive calls through the sidecar with `Authorization: Bearer $NEXUS_ZT_TOKEN`.
+
+### 2. Local Single-Node Evaluation (UI + API)
 ```sh
 git clone https://github.com/jsonetech/NexusZT.git
 cd NexusZT
-
-# 1. Start the gateway locally (single-node SQLite default)
 export NEXUS_ZT_TOKEN="dev-operator-token-change-me"
-cargo run --locked -p nexus-gateway --bin nexus-gateway
-
-# 2. Check liveness & HA readiness (in another terminal)
+cargo run --locked -p nexus-gateway --bin nexus-gateway   # default port 8080
 curl -sf http://127.0.0.1:8080/health
-curl -sf http://127.0.0.1:8080/readyz
-
-# 3. Bootstrap the first Owner account and log in
-curl -sf -X POST http://127.0.0.1:8080/v1/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"tenant_name":"Acme","email":"owner@acme.example","password":"strong-password-123"}'
-
-# 4. Run the Control Center UI & contract tests (no npm install required)
-node --test tests/ui/contract.test.mjs
 ```
 
-> **Optional enterprise features:** rebuild with `--features postgres,a2a` for Active-Passive PostgreSQL HA + full A2A v1 `AgentExecutor`, or `-p nx-signer-service --features vault` for HashiCorp Vault / OpenBao Transit custody.
+### 3. Independent Offline Verification (Auditors & CI)
+Export an Evidence Pack (`checkpoint.note`/`json`, `root.bin`, `witness-keys`) and verify it **offline** with any of the 7 [ZeroTrust](https://github.com/jsonetech/ZeroTrust) clients (Go, TypeScript, Python, C#, Java, C, Swift). Every verifier fails closed with explicit exit codes (`0` = verified, nonzero = reject).
+
+> **Optional enterprise modules** (only when you need them): `--features postgres,a2a` for Active-Passive PostgreSQL HA + A2A v1 `AgentExecutor`, `-p nx-signer-service --features vault` for Vault/OpenBao Transit custody, and S3 Object Lock `COMPLIANCE` WORM archival.
+
+## Who It's For
+
+- **Engineering teams running agents 24/7** who want fail-closed policy gates, SSRF protection, and `BudgetGuard` limits without rewriting their stack.
+- **Regulated teams & compliance leads** preparing for EU AI Act obligations (**Annex III high-risk: 2 Dec 2027**; **Annex I: 2 Aug 2028**; **Art. 50 transparency: 2 Aug 2026**).
+- **Independent auditors** who need mathematically verifiable Evidence Packs they can check offline without trusting the operator's database.
 
 ## What's Done vs. What's Not (Honest Status)
 
