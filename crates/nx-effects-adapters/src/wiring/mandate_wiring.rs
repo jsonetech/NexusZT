@@ -384,6 +384,38 @@ impl FileCredentialRegistry {
         self.persist()
     }
 
+    /// Registers an attested credential and seals a `credential_registered`
+    /// receipt before returning. If sealing fails, rolls back the registration.
+    pub fn register_attested_with_receipt(
+        &mut self,
+        cred: AnchoredCredential,
+        sealer: &mut dyn nx_effects::ports::ReceiptSealer,
+        now_ms: u64,
+    ) -> Result<nx_effects::ports::ReceiptRef, Denial> {
+        let cred_id = cred.credential_id.clone();
+        let originator = cred.originator.clone();
+        let alg = cred.alg;
+        self.register_attested(cred)?;
+        let receipt = sealer
+            .seal(&serde_json::json!({
+                "kind": "credential_registered",
+                "originator": originator,
+                "credential_id_hash": nx_effects::sha256_hex(&cred_id),
+                "alg": alg,
+                "ts": now_ms,
+            }))
+            .map_err(|e| {
+                self.creds.remove(&cred_id);
+                let _ = self.persist();
+                Denial::new(
+                    Code::SealFailed,
+                    &format!("failed to seal credential_registered: {e}"),
+                    "check ACP log durability",
+                )
+            })?;
+        Ok(receipt)
+    }
+
     /// Path of the backing JSON file.
     #[must_use]
     pub fn path(&self) -> &Path {

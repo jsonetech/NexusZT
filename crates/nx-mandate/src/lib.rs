@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_debug_implementations)]
 
+pub mod attestation;
 pub mod ceremony;
 pub mod challenge;
 pub mod policy;
@@ -45,4 +46,6 @@ pub struct SignedMandate {
     pub created_receipt: nx_effects::ports::ReceiptRef,
 }
 
-pub fn deny(code: Code, reason: &str, fix: &str) -> Denial { Denial::new(code, reason, fix) }
+pub fn deny(code: Code, reason: &str, fix: &str) -> Denial {
+    Denial::new(code, reason, fix)
+}

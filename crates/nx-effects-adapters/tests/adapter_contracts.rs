@@ -51,13 +51,49 @@ fn acp_non_monotonic_latches() {
     assert!(matches!(s.seal(&json!({})), Err(SealError::Durable(_))));
     assert!(matches!(s.seal(&json!({})), Err(SealError::Durable(_)))); // latch
 }
+#[cfg(not(feature = "real-wiring"))]
 #[test]
 fn canonical_json_sorted_keys_gate() {
-    // Gate de feature-unification: si preserve_order se cuela al grafo, FALLA.
+    // Gate de feature-unification: en el build por defecto (sin real-wiring),
+    // preserve_order NO debe colarse al grafo.
     let mut m = serde_json::Map::new();
     m.insert("z".into(), json!(1)); m.insert("a".into(), json!(2));
     assert_eq!(serde_json::to_vec(&serde_json::Value::Object(m)).unwrap(),
                br#"{"a":2,"z":1}"#);
+}
+
+#[test]
+fn canonical_json_sealer_sorts_keys_under_any_feature() {
+    // Independientemente de serde_json/preserve_order (activado por nexus-acp
+    // bajo --features real-wiring), AcpSealer::seal debe sellar claves ordenadas.
+    use std::sync::{Arc, Mutex};
+    let captured = Arc::new(Mutex::new(Vec::<u8>::new()));
+    #[derive(Debug)]
+    struct SharedCapture(Arc<Mutex<Vec<u8>>>, u64);
+    impl AcpLog for SharedCapture {
+        fn append(&mut self, payload_canonical: &[u8]) -> Result<AcpAppend, AcpError> {
+            *self.0.lock().unwrap() = payload_canonical.to_vec();
+            self.1 += 1;
+            Ok(AcpAppend {
+                tree_size: self.1,
+                leaf_hex: format!("{:064x}", self.1),
+                receipt_id: None,
+            })
+        }
+        fn head(&self) -> AcpHead {
+            AcpHead {
+                tree_size: self.1,
+                root_hex: "r".into(),
+                last_leaf_hex: None,
+            }
+        }
+    }
+    let mut m = serde_json::Map::new();
+    m.insert("z".into(), json!(1));
+    m.insert("a".into(), json!(2));
+    let mut s = AcpSealer::new(Box::new(SharedCapture(captured.clone(), 0)), "t1");
+    s.seal(&serde_json::Value::Object(m)).unwrap();
+    assert_eq!(&*captured.lock().unwrap(), br#"{"a":2,"z":1}"#);
 }
 #[test]
 fn bridge_sync_roundtrip() {

@@ -4371,13 +4371,16 @@ dependencies = [
 name = "nexus-mandate-sign"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "axum",
  "getrandom 0.2.17",
  "nx-effects",
+ "nx-effects-adapters",
  "nx-mandate",
  "serde",
  "serde_json",
  "tokio",
+ "tower",
 ]
 
 [[package]]

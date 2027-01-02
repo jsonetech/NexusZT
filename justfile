@@ -87,5 +87,5 @@ mandate-kani:
 mandate-real:       # ROJO hasta WIRE-8..11
     cargo test -p nx-effects-adapters --features real-wiring -- --include-ignored
 e2e-o-to-a0:        # ciclo completo: mint → A0 commit → export → verify-d2
-    cargo test -p nx-effects --test e2e_mandate --locked
+    cargo test -p nx-e2e --test e2e_mandate --locked
     cd ../ZeroTrust && go run ./cmd/verify-d2 ./export --json   # exit 0 exigido

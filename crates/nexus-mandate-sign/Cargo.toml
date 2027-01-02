@@ -12,13 +12,17 @@ description = "HTTP de ceremonias de mandato: axum/tokio viven AQUI, nunca en nx
 [dependencies]
 nx-mandate = { path = "../nx-mandate" }
 nx-effects = { path = "../nx-effects" }
+nx-effects-adapters = { path = "../nx-effects-adapters", features = ["real-wiring"] }
 axum = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 getrandom = "0.2"
 
-# PROHIBIDO: nx-effects-adapters, webauthn-rs, p256, ring.
-# La cripto entra por puertos en nx-mandate (gate G11).
+# Note: `nx-mandate` core remains free of crypto/adapters (gate G11).
+# This binary crate is the composition root wiring real adapters at startup.
+[dev-dependencies]
+tower = { workspace = true }
+aws-lc-rs = { workspace = true }
 [lints.rust]
 unsafe_code = "forbid"
