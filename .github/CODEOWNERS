@@ -1,0 +1,31 @@
+# CODEOWNERS for NexusZT.
+#
+# Protects the paths that enforce the project's kill criteria and gates. Changes
+# here must be reviewed by an owner; the CI gate
+# `tools/ci/check_protected_paths.py` additionally blocks fix-labeled changes to
+# these paths and any diff that adds #[ignore]/xfail/--skip-*/should_panic or
+# deletes tests.
+#
+# Owner token: TODO(jsonetech) — replace `@jsonetech` with the real owning team
+# handle before this file is enforced by a branch-protection rule. It is left as
+# a placeholder on purpose; do not invent a real user.
+
+# Test surface (never weaken, never delete to make a gate green).
+/tests/
+/crates/*/tests/
+/crates/*/benches/
+
+# Architecture and AF gates.
+/xtask/
+/tools/ci/
+
+# Golden / canonical fixtures (byte-exact signed-token inputs).
+**/*.golden
+/crates/nexus-gateway/tests/fixtures/
+
+# Dependency and license policy.
+/deny.toml
+/Cargo.lock
+
+# Reproducibility / provenance harnesses.
+/tools/e2e/
