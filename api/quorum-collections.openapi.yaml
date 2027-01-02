@@ -1,0 +1,633 @@
+openapi: 3.0.3
+info:
+  title: NexusZT Quorum Collections API
+  version: 0.1.0-draft
+  description: >-
+    Ceremonia de cuórum para co-firma de checkpoints D2/C2SP. Orquesta la
+    recolección de cosignaturas de witnesses independientes sobre un checkpoint
+    canónico v1.2, aplica B1 (firma de log obligatoria) y B2 (quórum por
+    operadores distintos) y sella cada evento de la ceremonia como receipt
+    Merkle (meta-evidencia). Fail-closed: nunca OK sin verificación criptográfica.
+    Patrón de workflow adaptado de Fabric Operations Console (Apache-2.0); ver NOTICE.
+  license:
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
+  x-provenance:
+    pattern-source: hyperledger-labs/fabric-operations-console (Apache-2.0)
+    implementation: clean-room Rust (NexusZT)
+    adr: docs/adr/ADR-0001-quorum-collections.md
+servers:
+  - url: https://{host}:{port}
+    variables:
+      host: { default: localhost }
+      port: { default: "8443" }
+security:
+  - bearerAuth: []
+tags:
+  - name: ceremonies
+    description: Ciclo de vida de la ceremonia de cuórum.
+  - name: signatures
+    description: Append de cosignaturas y redistribución.
+  - name: evidence
+    description: Checkpoint final y cadena de receipts de la ceremonia.
+x-validate_error_messages:
+  missing_required: "Expected parameter '$PROPERTY_NAME' to exist."
+  invalid_type: "Expected parameter '$PROPERTY_NAME' to be of type '$PROPERTY_TYPE', but instead was '$TYPE'."
+  too_small: "Parameter '$PROPERTY_NAME' is out of range. Must be >= $MIN."
+  too_large: "Parameter '$PROPERTY_NAME' is out of range. Must be <= $MAX."
+  invalid_value: "Expected parameter '$PROPERTY_NAME' to be one of these values: $VALUES."
+  no_extra_keys: "Parameter '$PROPERTY_NAME' is an unknown key for object."
+  str_too_small: "Parameter '$PROPERTY_NAME' is too short. Must be >= $MIN characters."
+  str_too_large: "Parameter '$PROPERTY_NAME' is too long. Must be <= $MAX characters."
+  regex_fail_valid_id: "The field '$PROPERTY_NAME' must start with a letter, be lowercase and only contain letters, numbers, dashes or underscores."
+  invalid_base64: "Expected parameter '$PROPERTY_NAME' to be canonical base64."
+  invalid_cosig_line: "Parameter '$PROPERTY_NAME' is not a valid D2 cosignature line (type 0x04=76B, 0x06=2432B)."
+  invalid_duration: "Parameter '$PROPERTY_NAME' must be a valid duration in seconds within [$MIN, $MAX]."
+paths:
+  /v1/quorum-collections:
+    post:
+      tags: [ceremonies]
+      operationId: createQuorumCollection
+      summary: Crear ceremonia de cuórum
+      description: >-
+        Valida el checkpoint (formato canónico v1.2, firma de origen B1 contra el
+        trust store del tenant), fija los witnesses por key_id pre-anclado y abre
+        la ceremonia. Sella receipt de evento `ceremony_created`. Con dry_run=true
+        valida y devuelve el veredicto proyectado sin sellar ni mutar nada.
+      parameters:
+        - $ref: '#/components/parameters/RequestLabel'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCollectionRequest' }
+      responses:
+        '201':
+          description: Ceremonia creada (status=open).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        '200':
+          description: Resultado de dry_run (nada sellado).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DryRunResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    get:
+      tags: [ceremonies]
+      operationId: listQuorumCollections
+      summary: Listar ceremonias
+      description: Paginación limit/skip. Respuesta única 200 con discriminador (sin códigos 210/222).
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [all, open, closed, cancelled, expired], default: all } }
+        - { name: operator, in: query, required: false, schema: { type: string, maxLength: 128 } }
+        - { name: checkpoint_origin, in: query, required: false, schema: { type: string, maxLength: 256 } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Skip'
+      responses:
+        '200':
+          description: Página de ceremonias (puede ser vacía; total=0).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/quorum-collections/{collection_id}:
+    get:
+      tags: [ceremonies]
+      operationId: getQuorumCollection
+      summary: Detalle de ceremonia
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - { name: cache, in: query, required: false, schema: { type: string, enum: [use, skip], default: use }, description: "skip fuerza re-verificación en vivo de firmas." }
+      responses:
+        '200':
+          description: Estado completo, por witness y quórum.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/quorum-collections/{collection_id}/signatures:
+    post:
+      tags: [signatures]
+      operationId: appendCosignatures
+      summary: Append de cosignaturas (append-only)
+      description: >-
+        Cada línea de cosignatura se verifica criptográficamente contra la clave
+        pre-anclada del witness. El operador se resuelve server-side desde el
+        trust store (nunca del body). Válido => receipt `cosig_appended`;
+        inválido => receipt `cosig_rejected` + estado invalid (nunca cuenta).
+        Dedup B2 por operador. Si el quórum se satisface, la ceremonia pasa a
+        closed y se ensambla el checkpoint final. Replay protegido por
+        Idempotency-Key y por dedup natural (witness_id + hash de línea).
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - $ref: '#/components/parameters/RequestLabel'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AppendSignaturesRequest' }
+      responses:
+        '200':
+          description: Resultado del append (colección actualizada + receipts).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppendResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ConflictState' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/quorum-collections/{collection_id}/redistribute:
+    post:
+      tags: [signatures]
+      operationId: redistributeCollection
+      summary: Redistribuir solicitud de co-firma
+      description: >-
+        Reenvía el checkpoint a los witnesses según mode. `missing` solo toca
+        pending/unreachable; `all` reintenta todos; `none` no distribuye.
+        Asíncrono (202); cada intento queda sellado como receipt `distributed`.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - $ref: '#/components/parameters/RequestLabel'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RedistributeRequest' }
+      responses:
+        '202':
+          description: Distribución aceptada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DistributionAccepted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ConflictState' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/quorum-collections/{collection_id}/cancel:
+    post:
+      tags: [ceremonies]
+      operationId: cancelQuorumCollection
+      summary: Cancelar ceremonia (rol manager)
+      description: Transición open -> cancelled. Sella receipt `ceremony_cancelled`. Terminal.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - $ref: '#/components/parameters/RequestLabel'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              x-validate_no_extra_keys: true
+              properties:
+                reason: { type: string, maxLength: 512 }
+      responses:
+        '200':
+          description: Ceremonia cancelada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ConflictState' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/quorum-collections/{collection_id}/archive:
+    post:
+      tags: [ceremonies]
+      operationId: archiveQuorumCollection
+      summary: Archivar (visibility=archive). No existe DELETE.
+      description: >-
+        Solo cambia la visibilidad en el registro. Los receipts y el checkpoint
+        permanecen en el log WORM para siempre. Sella receipt `ceremony_archived`.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+      responses:
+        '200':
+          description: Visibilidad actualizada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/quorum-collections/{collection_id}/checkpoint:
+    get:
+      tags: [evidence]
+      operationId: getFinalCheckpoint
+      summary: Checkpoint final co-firmado (solo status=closed)
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+      responses:
+        '200':
+          description: Nota D2 final (origin 0x01 + cosigs 0x04/0x06).
+          content:
+            text/plain:
+              schema: { type: string, description: "Nota checkpoint canónica v1.2 en texto." }
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckpointDocument' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ConflictState' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/quorum-collections/{collection_id}/receipts:
+    get:
+      tags: [evidence]
+      operationId: listCeremonyReceipts
+      summary: Cadena de meta-evidencia de la ceremonia
+      description: Todos los eventos sellados, verificables offline con ZeroTrust.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Skip'
+      responses:
+        '200':
+          description: Página de receipts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReceiptChainPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: >-
+        Token corto obtenido por intercambio key->token. Scopes: quorum.read
+        (reader), quorum.write (writer), quorum.manage (manager). Sin BasicAuth.
+  parameters:
+    CollectionId:
+      name: collection_id
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[a-z][a-z0-9-]{2,63}$' }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 1000, default: 100 }
+    Skip:
+      name: skip
+      in: query
+      required: false
+      schema: { type: integer, minimum: 0, maximum: 100000, default: 0 }
+    RequestLabel:
+      name: X-Request-Label
+      in: header
+      required: false
+      description: Etiqueta legible sellada DENTRO del receipt (trazabilidad auditable).
+      schema: { type: string, maxLength: 256 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: UUID. Replay en 24h devuelve la respuesta original con header Idempotent-Replay=true.
+      schema: { type: string, format: uuid }
+  responses:
+    Unauthorized:
+      description: Credenciales ausentes o inválidas.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Rol/scope insuficiente.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: collection_id inexistente. reason distingue missing vs archived.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ConflictState:
+      description: >-
+        Transición inválida (append sobre closed/cancelled/expired, checkpoint
+        solicitado sobre open, cancel sobre terminal).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Cuota por minuto excedida (cuotas independientes /v1 máquina vs /admin UI).
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ValidationFailed:
+      description: >-
+        Validación o verificación fallida. error.verifier_exit_code mapea al
+        contrato determinista de ZeroTrust (2,3,4,10,17,18).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    CanonicalVersion:
+      type: string
+      enum: [v1.2]
+      description: Versión de bytes canónicos del checkpoint. Mismatch => FORMAT(4).
+    CreateCollectionRequest:
+      type: object
+      x-validate_no_extra_keys: true
+      required: [checkpoint, policy, witnesses, originator]
+      properties:
+        collection_id:
+          type: string
+          pattern: '^[a-z][a-z0-9-]{2,63}$'
+          description: Opcional; si se omite se genera server-side.
+        checkpoint: { $ref: '#/components/schemas/CheckpointInput' }
+        policy: { $ref: '#/components/schemas/QuorumPolicy' }
+        witnesses:
+          type: array
+          minItems: 2
+          maxItems: 64
+          items: { $ref: '#/components/schemas/WitnessTarget' }
+        originator:
+          type: string
+          maxLength: 128
+          description: Identidad organizacional del convocante (server-resolved desde el token; informativo).
+        distribute: { type: string, enum: [none, all, missing], default: all }
+        dry_run: { type: boolean, default: false }
+        tags:
+          type: array
+          maxItems: 32
+          items: { type: string, maxLength: 32 }
+    CheckpointInput:
+      type: object
+      x-validate_no_extra_keys: true
+      required: [note_b64, canonical_version]
+      properties:
+        note_b64:
+          type: string
+          description: Nota D2/C2SP completa (origin, tree_size, root_b64, firma 0x01). Base64 canónico.
+          x-validate_base64: true
+        canonical_version: { $ref: '#/components/schemas/CanonicalVersion' }
+    QuorumPolicy:
+      type: object
+      x-validate_no_extra_keys: true
+      required: [min_distinct_operators]
+      properties:
+        min_distinct_operators:
+          type: integer
+          minimum: 2
+          maximum: 32
+          default: 2
+          description: B2. Dos witnesses del mismo operador cuentan como 1.
+        required_operators:
+          type: array
+          maxItems: 32
+          items: { type: string, maxLength: 128 }
+          description: Operadores que DEBEN estar entre los firmantes (además del mínimo).
+        deadline_secs:
+          type: integer
+          minimum: 60
+          maximum: 604800
+          default: 86400
+          description: Al vencer => expired + receipt. Terminal.
+    WitnessTarget:
+      type: object
+      x-validate_no_extra_keys: true
+      required: [witness_id, key_id, endpoint]
+      properties:
+        witness_id: { type: string, maxLength: 128 }
+        key_id:
+          type: string
+          maxLength: 128
+          description: >-
+            Referencia a clave YA anclada en el trust store del tenant
+            (GET /v1/tenant/keys). Clave no anclada => POLICY(18), fail-closed.
+        endpoint:
+          type: string
+          format: uri
+          pattern: '^https://'
+          description: Inbox del cliente de ceremonia ZeroTrust del witness. Solo HTTPS.
+        timeout_ms: { type: integer, minimum: 1000, maximum: 120000, default: 10000 }
+    AppendSignaturesRequest:
+      type: object
+      x-validate_no_extra_keys: true
+      required: [signatures, canonical_version]
+      properties:
+        canonical_version: { $ref: '#/components/schemas/CanonicalVersion' }
+        signatures:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items: { $ref: '#/components/schemas/CosignatureInput' }
+        dry_run: { type: boolean, default: false }
+    CosignatureInput:
+      type: object
+      x-validate_no_extra_keys: true
+      required: [witness_id, cosig_line_b64]
+      properties:
+        witness_id: { type: string, maxLength: 128 }
+        cosig_line_b64:
+          type: string
+          description: >-
+            Línea de cosignatura D2 completa y canónica. Tipo 0x04 (Ed25519,
+            76 bytes decodificados) o 0x06 (ML-DSA-44, 2432 bytes). El servidor
+            valida prefijo, longitud exacta, timestamp y firma sobre el cuerpo
+            canónico del checkpoint de ESTA ceremonia (anti-replay cruzado).
+          x-validate_base64: true
+          x-validate_cosig_line: true
+    RedistributeRequest:
+      type: object
+      x-validate_no_extra_keys: true
+      required: [mode]
+      properties:
+        mode: { type: string, enum: [none, all, missing] }
+        witness_ids:
+          type: array
+          maxItems: 64
+          items: { type: string, maxLength: 128 }
+          description: Subconjunto opcional; si se omite aplica a todos los elegibles por mode.
+    Collection:
+      type: object
+      properties:
+        collection_id: { type: string }
+        status: { type: string, enum: [open, closed, cancelled, expired] }
+        visibility: { type: string, enum: [inbox, archive] }
+        checkpoint: { $ref: '#/components/schemas/CheckpointParsed' }
+        policy: { $ref: '#/components/schemas/QuorumPolicy' }
+        witnesses:
+          type: array
+          items: { $ref: '#/components/schemas/WitnessState' }
+        quorum: { $ref: '#/components/schemas/QuorumState' }
+        originator: { type: string }
+        created_ts: { type: integer, format: int64, description: "UTC ms." }
+        deadline_ts: { type: integer, format: int64 }
+        closed_ts: { type: integer, format: int64, nullable: true }
+        receipt_chain: { $ref: '#/components/schemas/ReceiptChainHead' }
+        tags:
+          type: array
+          items: { type: string }
+    CheckpointParsed:
+      type: object
+      properties:
+        origin: { type: string }
+        tree_size: { type: integer, format: int64, minimum: 0 }
+        root_b64: { type: string }
+        note_b64: { type: string }
+        canonical_version: { $ref: '#/components/schemas/CanonicalVersion' }
+        b1_log_signature_valid: { type: boolean }
+    WitnessState:
+      type: object
+      properties:
+        witness_id: { type: string }
+        key_id: { type: string }
+        operator:
+          type: string
+          description: Resuelto server-side desde el trust store. Nunca del body del cliente.
+        state: { type: string, enum: [pending, signed, invalid, unreachable] }
+        cosignature: { $ref: '#/components/schemas/StoredCosignature' }
+        distribution:
+          type: object
+          properties:
+            attempts: { type: integer, minimum: 0 }
+            last_status_code: { type: integer, nullable: true }
+            last_attempt_ts: { type: integer, format: int64, nullable: true }
+    StoredCosignature:
+      type: object
+      nullable: true
+      properties:
+        cosig_line_b64: { type: string }
+        sig_type: { type: integer, enum: [4, 6] }
+        signed_ts: { type: integer, format: int64, description: "Timestamp de la línea D2." }
+        appended_ts: { type: integer, format: int64, description: "Asignado por el servidor." }
+        receipt_id: { type: string }
+    QuorumState:
+      type: object
+      properties:
+        distinct_operators_signed: { type: integer, minimum: 0 }
+        required: { type: integer, minimum: 2 }
+        required_operators_satisfied: { type: boolean }
+        satisfied: { type: boolean }
+        verdict_if_closed_now:
+          type: string
+          enum: [OK, QUORUM, POLICY]
+          description: Proyección fail-closed; nunca OK si B1/B2 no verificados.
+    ReceiptChainHead:
+      type: object
+      properties:
+        count: { type: integer, minimum: 0 }
+        head_receipt_id: { type: string, nullable: true }
+    ReceiptRef:
+      type: object
+      properties:
+        receipt_id: { type: string }
+        event_type:
+          type: string
+          enum: [ceremony_created, cosig_appended, cosig_rejected, distributed, ceremony_closed, ceremony_cancelled, ceremony_expired, ceremony_archived]
+        ts: { type: integer, format: int64 }
+        leaf_hash: { type: string }
+        tree_size: { type: integer, format: int64 }
+        request_label: { type: string, nullable: true }
+    AppendResult:
+      type: object
+      properties:
+        collection: { $ref: '#/components/schemas/Collection' }
+        appended:
+          type: array
+          items: { $ref: '#/components/schemas/ReceiptRef' }
+        rejected:
+          type: array
+          items:
+            type: object
+            properties:
+              witness_id: { type: string }
+              verifier_exit_code: { type: integer, enum: [4, 10, 17, 18] }
+              reason: { type: string }
+              receipt_id: { type: string, description: "Receipt del rechazo (meta-evidencia)." }
+        deduplicated:
+          type: array
+          items: { type: string }
+          description: witness_ids cuya línea ya existía (no re-sellada).
+    DryRunResult:
+      type: object
+      properties:
+        dry_run: { type: boolean, enum: [true] }
+        valid: { type: boolean }
+        projected_verdict: { type: string, enum: [OK, QUORUM, POLICY, FORMAT, CRYPTO] }
+        would_seal_events:
+          type: array
+          items: { type: string }
+        errors:
+          type: array
+          items: { $ref: '#/components/schemas/ErrorDetail' }
+    DistributionAccepted:
+      type: object
+      properties:
+        collection_id: { type: string }
+        mode: { type: string, enum: [none, all, missing] }
+        targets:
+          type: array
+          items: { type: string }
+        receipt_id: { type: string }
+    CheckpointDocument:
+      type: object
+      properties:
+        note_b64: { type: string }
+        canonical_version: { $ref: '#/components/schemas/CanonicalVersion' }
+        closed_ts: { type: integer, format: int64 }
+        receipt_id: { type: string }
+    CollectionPage:
+      type: object
+      properties:
+        total: { type: integer, minimum: 0 }
+        returning: { type: integer, minimum: 0 }
+        collections:
+          type: array
+          items: { $ref: '#/components/schemas/Collection' }
+    ReceiptChainPage:
+      type: object
+      properties:
+        total: { type: integer, minimum: 0 }
+        returning: { type: integer, minimum: 0 }
+        receipts:
+          type: array
+          items: { $ref: '#/components/schemas/ReceiptRef' }
+    ErrorDetail:
+      type: object
+      properties:
+        property: { type: string, nullable: true }
+        code: { type: string }
+        message: { type: string, description: "Template determinista con $PROPERTY_NAME/$MIN/$MAX." }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [USAGE, READ, FORMAT, CRYPTO, QUORUM, POLICY, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT_STATE, RATE_LIMITED, IDEMPOTENCY_CONFLICT]
+            message: { type: string }
+            verifier_exit_code:
+              type: integer
+              nullable: true
+              enum: [2, 3, 4, 10, 17, 18]
+              description: Mapeo al contrato CLI de ZeroTrust (solo errores de verificación/política).
+            request_label: { type: string, nullable: true }
+            details:
+              type: array
+              items: { $ref: '#/components/schemas/ErrorDetail' }

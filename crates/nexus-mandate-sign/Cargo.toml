@@ -1,0 +1,28 @@
+[package]
+name = "nexus-mandate-sign"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "HTTP de ceremonias de mandato: axum/tokio viven AQUI, nunca en nx-mandate. WIRE-10/11."
+
+# [DEV-3C-2] No Cargo.toml existed in staging for this crate; authored against
+# the REAL workspace pins: axum 0.8 (Cargo.lock axum 0.8.9) and tokio 1
+# (Cargo.lock tokio 1.55.0), both inherited from [workspace.dependencies] so
+# nexus-gateway and this bin share one version. No version bumps.
+[dependencies]
+nx-mandate = { path = "../nx-mandate" }
+nx-effects = { path = "../nx-effects" }
+nx-effects-adapters = { path = "../nx-effects-adapters", features = ["real-wiring"] }
+axum = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+getrandom = "0.2"
+
+# Note: `nx-mandate` core remains free of crypto/adapters (gate G11).
+# This binary crate is the composition root wiring real adapters at startup.
+[dev-dependencies]
+tower = { workspace = true }
+aws-lc-rs = { workspace = true }
+[lints.rust]
+unsafe_code = "forbid"

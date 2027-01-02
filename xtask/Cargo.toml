@@ -4,6 +4,11 @@ version = "0.0.0"
 edition = "2021"
 publish = false
 license = "Apache-2.0"
+# Adding `src/bin/arch_af.rs` introduced a second binary, which made
+# `cargo run -p xtask` ambiguous and broke the documented invocation used by
+# CI, mise.toml, pitchfork.toml and AGENTS.md. Pinning the default keeps
+# `cargo run -p xtask -- arch` working; `arch_af` stays reachable via --bin.
+default-run = "xtask"
 
 [dependencies]
 anyhow = "1"

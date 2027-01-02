@@ -1,0 +1,17 @@
+# Estilo config NexusZT (${ENV} expansion [V·repo])
+[stream]
+telemetry_interval_secs = 5.0     # TELEMETRY: conflable (0.1–86400)
+audit_interval_secs = 0.0         # AUDIT: 0 = inmediato; >0 = solo batching, jamás pérdida
+max_event_queue_size = 10000
+high_watermark_ratio = 0.8
+low_watermark_ratio = 0.4
+heartbeat_secs = 15
+sse_retry_ms = 3000
+resume_ttl_secs = 3600
+fanout = "per_subscription"       # o "merged"
+
+[stream.auth]
+token = "${NEXUS_ZT_TOKEN}"
+
+[stream.tls]
+mode = "terminate"                # o "passthrough" detrás de su LB

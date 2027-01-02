@@ -33,3 +33,8 @@ mutants.out/
 
 # Local code-graph cache owned by ctx (manifest contains machine-local absolute paths).
 .graf/
+
+# Generated audit/evidence output (E2E probes, synthetic bundles, layout artifacts).
+# These are reproducible build outputs, not source; committing them would leak
+# machine-local paths and churn every run.
+audit/

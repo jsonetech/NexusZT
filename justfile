@@ -61,3 +61,31 @@ docs-check:
 # Build the mdBook from its source root (needs mdbook).
 docs-build:
     cd book && mdbook build
+
+# Save a Criterion baseline named `pre` for regression comparison. Run this
+# BEFORE a perf-sensitive change, then `cargo bench --baseline pre` afterwards
+# to diff. Target the nexus-acp Merkle benches by default.
+bench-baseline target="nexus-acp" bench="merkle":
+    cargo bench -p {{ target }} --bench {{ bench }} -- --save-baseline pre
+
+adapters:            # lógica de adaptación + cripto de referencia (verde hoy tras compilar)
+    cargo test -p nx-effects-adapters --locked
+
+adapters-real:       # ROJO deliberado hasta WIRE-1..7; verde = producto probado
+    cargo test -p nx-effects-adapters --features real-wiring --locked -- --include-ignored
+
+adapters-probe:      # sonda de compilación del pegamento
+    cargo check -p nx-effects-adapters --features real-wiring
+
+precedence-report:
+    cargo test -p nx-effects-adapters assurance_precedence_report -- --ignored
+
+mandate:            # núcleo + invariantes (verde tras compilar)
+    cargo test -p nx-mandate --locked
+mandate-kani:
+    cargo kani -p nx-mandate
+mandate-real:       # ROJO hasta WIRE-8..11
+    cargo test -p nx-effects-adapters --features real-wiring -- --include-ignored
+e2e-o-to-a0:        # ciclo completo: mint → A0 commit → export → verify-d2
+    cargo test -p nx-e2e --test e2e_mandate --locked
+    cd ../ZeroTrust && go run ./cmd/verify-d2 ./export --json   # exit 0 exigido

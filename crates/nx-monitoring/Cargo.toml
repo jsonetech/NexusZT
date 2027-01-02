@@ -1,0 +1,13 @@
+[package]
+name = "nx-monitoring"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "P1 operational counters for the NexusZT invariants (sealer latch, canonical hash, crypto panic, gap receipts)."
+
+[dependencies]
+prometheus = { workspace = true }
+
+[lints.rust]
+unsafe_code = "forbid"

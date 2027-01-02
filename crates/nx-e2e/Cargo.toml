@@ -1,0 +1,24 @@
+[package]
+name = "nx-e2e"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Test-only E2E harness (O -> A0 -> bundle). No shipped binary links this crate."
+
+[dependencies]
+nx-evidence-export = { path = "../nx-evidence-export" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+
+[features]
+# Reserved for the real adapters materialized in Block 3 (T3.2/T3.4).
+# C2: enabling this feature alone never asserts production evidence.
+real-wiring = []
+
+[lints.rust]
+unsafe_code = "forbid"

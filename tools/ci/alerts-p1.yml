@@ -1,0 +1,59 @@
+# Alertmanager rules for the four P1 NexusZT invariant counters.
+#
+# Each rule fires when its counter increases above zero within the evaluation
+# window: any single increment is a P1 incident for these invariants (a sealer
+# latch trip, a canonical-hash mismatch, a caught crypto panic, or a gap receipt
+# all indicate a correctness or liveness regression that must page, not wait).
+#
+# Counters are exposed by nexus-gateway on GET /metrics (Prometheus text format)
+# and defined in crates/nx-monitoring/src/lib.rs.
+#
+# NOTE: `expr` uses `increase(...[5m]) > 0` so a counter that has merely been
+# registered (value 0) never fires; only actual increments alert.
+
+groups:
+  - name: nexuszt-p1-invariants
+    rules:
+      - alert: NexusSealerLatchTripped
+        expr: increase(nexus_sealer_latch_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: P1
+          component: nexus-acp
+          invariant: sealer-latch
+        annotations:
+          summary: "Receipt sealer latch tripped (sealing refused, fail-closed)"
+          description: "nexus_sealer_latch_total increased by {{ $value }} in the last 5m. The log was not in a sealable state and sealing was refused. Investigate the sealing path and log state."
+
+      - alert: NexusCanonicalHashMismatch
+        expr: increase(nexus_canonical_hash_mismatch_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: P1
+          component: nx-evidence-export
+          invariant: canonical-hash-r2
+        annotations:
+          summary: "Canonical-hash mismatch between Rust and Go journal canonicalization (R2)"
+          description: "nexus_canonical_hash_mismatch_total increased by {{ $value }} in the last 5m. serde_json::to_vec and Go json.Encoder disagree on a journal entry; the export aborts. Diff the canonicalization of the offending entry."
+
+      - alert: NexusCryptoPanicCaught
+        expr: increase(nexus_crypto_panic_caught_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: P1
+          component: crypto-adapter
+          invariant: crypto-panic
+        annotations:
+          summary: "Panic raised inside a crypto primitive was caught"
+          description: "nexus_crypto_panic_caught_total increased by {{ $value }} in the last 5m. A signing/verification primitive panicked and was converted to an error. Inspect the panic backtrace; a caught panic is still a defect."
+
+      - alert: NexusGapReceiptsEmitted
+        expr: increase(nexus_gap_receipts_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: P1
+          component: nexus-acp
+          invariant: gap-receipt
+        annotations:
+          summary: "Gap receipt emitted (monotonic log gap detected)"
+          description: "nexus_gap_receipts_total increased by {{ $value }} in the last 5m. A checkpoint revealed a gap in the monotonic log the local node had not seen. Verify log sync and the checkpoint source."

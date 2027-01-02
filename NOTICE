@@ -5,3 +5,9 @@ This product includes software developed by jsonetech and contributors,
 licensed under the Apache License, Version 2.0 (see LICENSE-APACHE).
 
 Third-party dependency notices are recorded in THIRD_PARTY_NOTICES.md.
+
+This product includes API design patterns and validation-message templates
+adapted from the Fabric Operations Console
+(https://github.com/hyperledger-labs/fabric-operations-console),
+licensed under the Apache License, Version 2.0.
+Implementation is an independent clean-room Rust work; no source code copied.

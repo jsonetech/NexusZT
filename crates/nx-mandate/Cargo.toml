@@ -1,0 +1,23 @@
+[package]
+name = "nx-mandate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Emisión de mandatos: binding WebAuthn + DoubleSigner + evidencia. Sin ejecución de efectos."
+
+[dependencies]
+nx-effects = { path = "../nx-effects" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+sha2 = { workspace = true }
+base64 = { workspace = true }
+# PROHIBIDO: tokio, axum, webauthn-rs, p256, ring, nx-effects-adapters.
+# La cripto WebAuthn y la doble firma entran por puertos (gate G11).
+
+[dev-dependencies]
+proptest = "1"
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
