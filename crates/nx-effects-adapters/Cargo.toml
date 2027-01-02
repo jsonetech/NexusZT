@@ -42,7 +42,7 @@ proptest = "1"
 # ya expone verify PQ vía aws-lc-rs, eliminar esta dev-dep en F2 (no duplicar stacks).
 ed25519-dalek = { workspace = true, features = ["rand_core"] }
 ml-dsa = "0.1"          # [H] RustCrypto FIPS 204; verificar versión exacta
-getrandom = "0.2"  # [H] for random byte generation (rand_core 0.10 has no OsRng)
+getrandom = "0.4"  # [H] for random byte generation (rand_core 0.10 has no OsRng)
 
 [lints.rust]
 unsafe_code = "forbid"
