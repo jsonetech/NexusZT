@@ -170,7 +170,7 @@ cms = "0.2"
 # (two der generations in one signature path). cms 0.3.0-rc.2 is the only
 # newer release and it is a release candidate, not a stable one.
 der = { version = "0.7", features = ["derive"] }
-spki = "0.7"
+spki = "0.8"
 x509-cert = "0.2"
 
 # v5.0 TOON (Token-Oriented Object Notation) context encoding (F10). The default
