@@ -5,7 +5,7 @@ use crate::sha256_hex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Read, Write};
 use std::path::Path;
 
 pub mod sync {
@@ -74,9 +74,17 @@ impl FileJournal {
         let torn = (buf.len() as u64) - valid_end;
         if torn > 0 {
             // I12: prefijo válido conservado; cola parcial eliminada y señalizada.
-            file.set_len(valid_end).map_err(|e| JournalError::Io(e.to_string()))?;
-            file.seek(SeekFrom::End(0)).map_err(|e| JournalError::Io(e.to_string()))?;
-            file.sync_all().map_err(|e| JournalError::Io(e.to_string()))?;
+            // Windows: an append-mode handle rejects set_len() with ERROR_ACCESS_DENIED,
+            // so the truncation runs through a separate non-append read+write handle,
+            // fsynced before the append handle is re-established (ack-after-durable).
+            drop(file);
+            let trunc = OpenOptions::new().read(true).write(true).open(path)
+                .map_err(|e| JournalError::Io(e.to_string()))?;
+            trunc.set_len(valid_end).map_err(|e| JournalError::Io(e.to_string()))?;
+            trunc.sync_all().map_err(|e| JournalError::Io(e.to_string()))?;
+            drop(trunc);
+            file = OpenOptions::new().create(true).read(true).append(true).open(path)
+                .map_err(|e| JournalError::Io(e.to_string()))?;
         }
         Ok(Self { file, entries, fence, torn_tail_bytes: torn })
     }
