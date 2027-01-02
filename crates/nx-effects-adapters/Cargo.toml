@@ -16,10 +16,11 @@ base64 = { workspace = true }
 nexus-acp        = { path = "../nexus-acp", optional = true }
 nx-signer-service = { path = "../nx-signer-service", optional = true }
 nx-assurance     = { path = "../nx-assurance", optional = true }
+nx-mandate       = { path = "../nx-mandate", optional = true }
 
 [features]
 default = []
-real-wiring = ["dep:nexus-acp", "dep:nx-signer-service", "dep:nx-assurance"]
+real-wiring = ["dep:nexus-acp", "dep:nx-signer-service", "dep:nx-assurance", "dep:nx-mandate"]
 
 [dev-dependencies]
 proptest = "1"

@@ -60,6 +60,8 @@ members = [
     "crates/nexus-harness-core",
     "crates/nx-effects",
     "crates/nx-effects-adapters",
+    "crates/nx-mandate",
+    "crates/nexus-mandate-sign",
     "crates/nx-evidence-export",
     "crates/nx-e2e",
     "crates/nx-monitoring",

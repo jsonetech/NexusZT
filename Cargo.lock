@@ -4368,6 +4368,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexus-mandate-sign"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "nx-mandate",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "nexus-mcp"
 version = "0.1.0"
 dependencies = [
@@ -4702,6 +4713,7 @@ dependencies = [
  "nexus-acp",
  "nx-assurance",
  "nx-effects",
+ "nx-mandate",
  "nx-signer-service",
  "proptest",
  "serde_json",
@@ -4733,6 +4745,20 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "nx-mandate"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "nx-effects",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
