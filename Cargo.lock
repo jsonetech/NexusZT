@@ -4601,6 +4601,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "nx-e2e"
+version = "0.1.0"
+dependencies = [
+ "nx-evidence-export",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+]
+
+[[package]]
+name = "nx-evidence-export"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "ed25519-dalek",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "nx-llm"
 version = "0.1.0"
 dependencies = [

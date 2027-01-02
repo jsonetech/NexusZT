@@ -1,0 +1,9 @@
+{
+  "go": "cd {repo} && go run ./cmd/verify-d2 {bundle} {keys} --policy {policy} --json",
+  "typescript": "node {repo}/typescript/dist/cli.js {bundle} {keys} --policy {policy} --json",
+  "python": "{repo}/python/.venv/Scripts/verify-d2.exe {bundle} {keys} --policy {policy} --json",
+  "csharp": "{repo}/csharp/bin/Debug/net11.0/verify-d2.exe {bundle} {keys} --policy {policy} --json",
+  "java": "wsl.exe -d kali-linux -- bash -c 'B=$(wslpath -u \"{bundle}\"); K=$(wslpath -u \"{keys}\"); P=$(wslpath -u \"{policy}\"); J=$(wslpath -u \"{repo}\")/java/target/d2note-verify-1.0.0.jar; CP=$(cat /tmp/d2note-java.cp); java -cp \"$J:$CP\" com.jsonetech.d2note.Main \"$B\" \"$K\" --policy \"$P\" --json'",
+  "c": "wsl.exe -d kali-linux -- bash -c 'B=$(wslpath -u \"{bundle}\"); K=$(wslpath -u \"{keys}\"); P=$(wslpath -u \"{policy}\"); /tmp/d2note-c-build/verify-d2 \"$B\" \"$K\" --policy \"$P\" --json'",
+  "swift": "wsl.exe -d kali-linux -- bash -c 'B=$(wslpath -u \"{bundle}\"); K=$(wslpath -u \"{keys}\"); P=$(wslpath -u \"{policy}\"); /tmp/d2note-swift-build/debug/verify-d2 \"$B\" \"$K\" --policy \"$P\" --json'"
+}

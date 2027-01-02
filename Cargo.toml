@@ -58,6 +58,8 @@ members = [
     "crates/nexus-ai-infra-guard",
     "crates/nexus-scope-scan",
     "crates/nexus-harness-core",
+    "crates/nx-evidence-export",
+    "crates/nx-e2e",
     "xtask",
 ]
 

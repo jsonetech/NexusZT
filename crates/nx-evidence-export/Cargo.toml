@@ -1,0 +1,25 @@
+[package]
+name = "nx-evidence-export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Journal A0 to ZeroTrust checkpoint bundle; RFC 9162 Merkle tree; fail-closed on layout probe."
+
+[dependencies]
+sha2 = { workspace = true }
+base64 = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+# Prohibited: tokio, inference, signing crypto. This crate only assembles bytes
+# and verifies structure; signing belongs to the witness ceremony.
+
+[dev-dependencies]
+ed25519-dalek = { workspace = true }
+proptest = "1"
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
