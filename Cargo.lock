@@ -1069,7 +1069,7 @@ dependencies = [
  "regex",
  "rustc-hash",
  "shlex",
- "syn 3.0.10",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -3879,7 +3879,7 @@ name = "nexus-acp-nexus"
 version = "0.1.0"
 dependencies = [
  "chacha20poly1305",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "keyring",
  "nexus-acp",
  "nexus-acp-wire",
@@ -4298,7 +4298,7 @@ dependencies = [
  "deadpool-postgres",
  "der 0.7.10",
  "ed25519-dalek",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "hex",
  "nexus-a2a",
  "nexus-acp",
@@ -4373,7 +4373,7 @@ version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
- "getrandom 0.2.17",
+ "getrandom 0.4.4",
  "nx-effects",
  "nx-effects-adapters",
  "nx-mandate",
@@ -4714,7 +4714,7 @@ dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
  "ed25519-dalek",
- "getrandom 0.2.17",
+ "getrandom 0.4.4",
  "ml-dsa",
  "nexus-acp",
  "nexus-crypto",
@@ -4790,7 +4790,7 @@ dependencies = [
 name = "nx-platform"
 version = "0.0.0"
 dependencies = [
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "libc",
  "nx-assurance",
  "thiserror",
@@ -4824,7 +4824,7 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "chacha20poly1305",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "nexus-crypto",
  "nx-assurance",
  "nx-crypto-ct",

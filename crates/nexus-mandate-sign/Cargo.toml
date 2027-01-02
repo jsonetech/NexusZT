@@ -17,7 +17,7 @@ axum = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-getrandom = "0.2"
+getrandom = "0.4"
 
 # Note: `nx-mandate` core remains free of crypto/adapters (gate G11).
 # This binary crate is the composition root wiring real adapters at startup.
