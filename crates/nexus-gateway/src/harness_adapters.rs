@@ -51,26 +51,133 @@ fn is_loopback_host(host: &str) -> bool {
     trimmed.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
+fn is_private_or_special_v4(v4: std::net::Ipv4Addr) -> bool {
+    v4.is_private()
+        || v4.is_loopback()
+        || v4.is_link_local()
+        || v4.is_broadcast()
+        || v4.is_documentation()
+        || v4.is_unspecified()
+        || v4.is_multicast()
+        || (v4.octets()[0] == 100 && (64..=127).contains(&v4.octets()[1]))
+}
+
 fn is_private_or_special_ip(ip: IpAddr) -> bool {
     match ip {
-        IpAddr::V4(v4) => {
-            v4.is_private()
-                || v4.is_loopback()
-                || v4.is_link_local()
-                || v4.is_broadcast()
-                || v4.is_documentation()
-                || v4.is_unspecified()
-                || v4.is_multicast()
-                || (v4.octets()[0] == 100 && (64..=127).contains(&v4.octets()[1]))
-        }
+        IpAddr::V4(v4) => is_private_or_special_v4(v4),
         IpAddr::V6(v6) => {
-            v6.is_loopback()
+            let s = v6.segments();
+            if v6.is_loopback()
                 || v6.is_unspecified()
                 || v6.is_multicast()
-                || ((v6.segments()[0] & 0xfe00) == 0xfc00)
-                || ((v6.segments()[0] & 0xffc0) == 0xfe80)
+                // Unique local fc00::/7 and link-local fe80::/10.
+                || ((s[0] & 0xfe00) == 0xfc00)
+                || ((s[0] & 0xffc0) == 0xfe80)
+                // Deprecated site-local fec0::/10 (RFC 3879).
+                || ((s[0] & 0xffc0) == 0xfec0)
+            {
+                return true;
+            }
+            // IPv4-mapped ::ffff:0:0/96 (RFC 4291).
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_private_or_special_v4(v4);
+            }
+            let embedded_v4 =
+                || std::net::Ipv4Addr::from((u32::from(s[6]) << 16) | u32::from(s[7]));
+            // SIIT translation prefix ::ffff:0:0:0/96 (RFC 6052), distinct
+            // from IPv4-mapped ::ffff:0:0/96.
+            if s[0] == 0 && s[1] == 0 && s[2] == 0 && s[3] == 0 && s[4] == 0xffff && s[5] == 0 {
+                return is_private_or_special_v4(embedded_v4());
+            }
+            // IPv4-compatible ::/96 (deprecated) and IPv4-translatable ::/96.
+            if s[0] == 0 && s[1] == 0 && s[2] == 0 && s[3] == 0 && s[4] == 0 && s[5] == 0 {
+                return is_private_or_special_v4(embedded_v4());
+            }
+            // Well-known NAT64 64:ff9b::/96 (RFC 6052).
+            if s[0] == 0x0064 && s[1] == 0xff9b && s[2] == 0 && s[3] == 0 && s[4] == 0 && s[5] == 0
+            {
+                return is_private_or_special_v4(embedded_v4());
+            }
+            // Local-use NAT64 64:ff9b:1::/48 (RFC 8215): fail closed.
+            if s[0] == 0x0064 && s[1] == 0xff9b && s[2] == 1 {
+                return true;
+            }
+            // 6to4 2002::/16 (RFC 3056): embedded IPv4 spans s[1] and s[2].
+            if s[0] == 0x2002 {
+                let v4_bits = (u32::from(s[1]) << 16) | u32::from(s[2]);
+                return is_private_or_special_v4(std::net::Ipv4Addr::from(v4_bits));
+            }
+            // Teredo 2001::/32 (RFC 4380): server IPv4 in s[2], client IPv4
+            // obfuscated in s[3] -> fail closed on the whole prefix.
+            s[0] == 0x2001 && s[1] == 0
         }
     }
+}
+
+/// Fail-closed `reqwest::dns::Resolve` implementation that only ever returns
+/// the pre-validated `SocketAddr`s, preventing DNS rebinding between policy
+/// validation and TCP/TLS connect.
+struct PinnedResolver {
+    host: String,
+    addrs: Vec<std::net::SocketAddr>,
+}
+
+impl reqwest::dns::Resolve for PinnedResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let expected = self
+            .host
+            .trim_matches(|c| c == '[' || c == ']')
+            .to_ascii_lowercase();
+        let requested = name
+            .as_str()
+            .trim_matches(|c| c == '[' || c == ']')
+            .to_ascii_lowercase();
+        let result = if requested == expected {
+            Ok(Box::new(self.addrs.clone().into_iter()) as reqwest::dns::Addrs)
+        } else {
+            Err(format!("refusing unpinned DNS resolution for '{requested}'").into())
+        };
+        Box::pin(std::future::ready(result))
+    }
+}
+
+/// Validates `url` against SSRF policy and returns it together with every
+/// checked `SocketAddr`, so callers can pin those addresses at connect time.
+async fn resolve_validated_url(raw: &str) -> Result<(Url, Vec<std::net::SocketAddr>), String> {
+    let url = Url::parse(raw).map_err(|e| format!("invalid URL: {e}"))?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err("only http:// and https:// schemes are allowed".into());
+    }
+    let host = url
+        .host_str()
+        .ok_or_else(|| "URL must include a host".to_owned())?;
+    let trimmed = host.trim_matches(|c| c == '[' || c == ']');
+    let port = url.port_or_known_default().unwrap_or(80);
+    let addrs: Vec<std::net::SocketAddr> = if let Ok(ip) = trimmed.parse::<IpAddr>() {
+        if is_private_or_special_ip(ip) {
+            return Err(format!("blocked private/special IP address: {ip}"));
+        }
+        vec![std::net::SocketAddr::new(ip, port)]
+    } else {
+        let resolved = tokio::net::lookup_host((trimmed, port))
+            .await
+            .map_err(|e| format!("DNS resolution failed for {trimmed}: {e}"))?;
+        let mut checked = Vec::new();
+        for addr in resolved {
+            if is_private_or_special_ip(addr.ip()) {
+                return Err(format!(
+                    "blocked host '{trimmed}' resolving to private/special IP {}",
+                    addr.ip()
+                ));
+            }
+            checked.push(addr);
+        }
+        if checked.is_empty() {
+            return Err(format!("DNS returned no addresses for {trimmed}"));
+        }
+        checked
+    };
+    Ok((url, addrs))
 }
 
 fn reject_unsafe_ssh_token(token: &str, label: &str) -> Result<(), String> {
@@ -405,6 +512,12 @@ pub async fn export_otel_http(req: &OtelExportRequest) -> Result<OtelExportResul
     if !is_allowed_transport_url(&url) {
         return Err("OTel endpoint must use https:// (or http:// on loopback only)".into());
     }
+    let host = url
+        .host_str()
+        .ok_or_else(|| "OTel endpoint must include a host".to_owned())?
+        .trim_matches(|c| c == '[' || c == ']')
+        .to_ascii_lowercase();
+    let (_, checked_addrs) = resolve_validated_url(&req.endpoint).await?;
 
     let mut queue = ByteBoundedQueue::new(DEFAULT_ADAPTER_MAX_BYTES);
     let mut dropped = 0usize;
@@ -421,6 +534,10 @@ pub async fn export_otel_http(req: &OtelExportRequest) -> Result<OtelExportResul
     let client = reqwest::Client::builder()
         .timeout(timeout)
         .redirect(reqwest::redirect::Policy::none())
+        .dns_resolver(PinnedResolver {
+            host,
+            addrs: checked_addrs,
+        })
         .build()
         .map_err(|e| format!("failed to build OTel HTTP client: {e}"))?;
 
@@ -510,6 +627,27 @@ pub async fn synthesize_tts_http(req: &TtsRequest) -> Result<TtsResult, String> 
     if !is_allowed_transport_url(&url) {
         return Err("NEXUS_ZT_TTS_URL must use https:// (or http:// on loopback only)".into());
     }
+    let host = url
+        .host_str()
+        .ok_or_else(|| "NEXUS_ZT_TTS_URL must include a host".to_owned())?
+        .trim_matches(|c| c == '[' || c == ']')
+        .to_ascii_lowercase();
+    let checked_addrs = if is_loopback_host(&host) {
+        let port = url.port_or_known_default().unwrap_or(80);
+        let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host.as_str(), port))
+            .await
+            .map_err(|e| format!("DNS resolution failed for {host}: {e}"))?
+            .filter(|a| a.ip().is_loopback())
+            .collect();
+        if addrs.is_empty() {
+            return Err(format!(
+                "loopback TTS host '{host}' did not resolve to a loopback IP"
+            ));
+        }
+        addrs
+    } else {
+        resolve_validated_url(raw_url.trim()).await?.1
+    };
     if req.text.trim().is_empty() {
         return Err("TTS text must be non-empty".into());
     }
@@ -517,6 +655,10 @@ pub async fn synthesize_tts_http(req: &TtsRequest) -> Result<TtsResult, String> 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::none())
+        .dns_resolver(PinnedResolver {
+            host,
+            addrs: checked_addrs,
+        })
         .build()
         .map_err(|e| format!("failed to build TTS client: {e}"))?;
 
@@ -531,7 +673,7 @@ pub async fn synthesize_tts_http(req: &TtsRequest) -> Result<TtsResult, String> 
         }
     }
 
-    let resp = request
+    let mut resp = request
         .send()
         .await
         .map_err(|e| format!("TTS request failed: {e}"))?;
@@ -541,16 +683,40 @@ pub async fn synthesize_tts_http(req: &TtsRequest) -> Result<TtsResult, String> 
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
-    let body = resp
-        .bytes()
+    if let Some(len) = resp
+        .headers()
+        .get(reqwest::header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<usize>().ok())
+    {
+        if len > HARD_ADAPTER_MAX_BYTES {
+            return Err(format!(
+                "TTS body Content-Length {len} exceeds max_bytes {HARD_ADAPTER_MAX_BYTES}"
+            ));
+        }
+    }
+
+    let mut audio_bytes = 0usize;
+    while let Some(chunk) = resp
+        .chunk()
         .await
-        .map_err(|e| format!("TTS body read failed: {e}"))?;
+        .map_err(|e| format!("TTS body read failed: {e}"))?
+    {
+        audio_bytes = audio_bytes
+            .checked_add(chunk.len())
+            .ok_or_else(|| "TTS body size overflow".to_owned())?;
+        if audio_bytes > HARD_ADAPTER_MAX_BYTES {
+            return Err(format!(
+                "TTS body exceeds max_bytes {HARD_ADAPTER_MAX_BYTES}"
+            ));
+        }
+    }
 
     Ok(TtsResult {
         configured: true,
         status,
         content_type,
-        audio_bytes: body.len(),
+        audio_bytes,
     })
 }
 
@@ -586,43 +752,17 @@ pub struct WebFetchAdapterResult {
 /// Validates that `url` is `http`/`https` and does not resolve to a private,
 /// loopback, link-local, multicast, or unspecified IP address.
 pub async fn validate_public_fetch_url(raw: &str) -> Result<Url, String> {
-    let url = Url::parse(raw).map_err(|e| format!("invalid URL: {e}"))?;
-    if !matches!(url.scheme(), "http" | "https") {
-        return Err("only http:// and https:// schemes are allowed".into());
-    }
-    let host = url
-        .host_str()
-        .ok_or_else(|| "URL must include a host".to_owned())?;
-    let trimmed = host.trim_matches(|c| c == '[' || c == ']');
-    if let Ok(ip) = trimmed.parse::<IpAddr>() {
-        if is_private_or_special_ip(ip) {
-            return Err(format!("blocked private/special IP address: {ip}"));
-        }
-        return Ok(url);
-    }
-    let port = url.port_or_known_default().unwrap_or(80);
-    let addrs = tokio::net::lookup_host((trimmed, port))
-        .await
-        .map_err(|e| format!("DNS resolution failed for {trimmed}: {e}"))?;
-    let mut saw_any = false;
-    for addr in addrs {
-        saw_any = true;
-        if is_private_or_special_ip(addr.ip()) {
-            return Err(format!(
-                "blocked host '{trimmed}' resolving to private/special IP {}",
-                addr.ip()
-            ));
-        }
-    }
-    if !saw_any {
-        return Err(format!("DNS returned no addresses for {trimmed}"));
-    }
-    Ok(url)
+    resolve_validated_url(raw).await.map(|(url, _)| url)
 }
 
 /// Performs an SSRF-hardened, byte-capped, timeout-bounded HTTP GET fetch.
 pub async fn fetch_web_url(req: &WebFetchAdapterRequest) -> Result<WebFetchAdapterResult, String> {
-    let url = validate_public_fetch_url(&req.url).await?;
+    let (url, checked_addrs) = resolve_validated_url(&req.url).await?;
+    let host = url
+        .host_str()
+        .ok_or_else(|| "URL must include a host".to_owned())?
+        .trim_matches(|c| c == '[' || c == ']')
+        .to_ascii_lowercase();
     let max_bytes = req.max_bytes.clamp(1, HARD_ADAPTER_MAX_BYTES);
     let timeout = Duration::from_millis(req.timeout_ms.clamp(500, HARD_ADAPTER_TIMEOUT_MS));
 
@@ -630,6 +770,10 @@ pub async fn fetch_web_url(req: &WebFetchAdapterRequest) -> Result<WebFetchAdapt
         .timeout(timeout)
         .redirect(reqwest::redirect::Policy::none())
         .user_agent("NexusZT-Harness-WebFetch/1.0")
+        .dns_resolver(PinnedResolver {
+            host,
+            addrs: checked_addrs,
+        })
         .build()
         .map_err(|e| format!("failed to build web fetch client: {e}"))?;
 
@@ -680,9 +824,7 @@ mod tests {
         let msg = json!({"jsonrpc": "2.0", "id": 7, "result": {"ok": true}});
         let bytes = encode_jsonrpc_frame(&msg).expect("encode");
         let mut reader = BufReader::new(std::io::Cursor::new(bytes));
-        let decoded = read_jsonrpc_frame(&mut reader, 4096)
-            .await
-            .expect("decode");
+        let decoded = read_jsonrpc_frame(&mut reader, 4096).await.expect("decode");
         assert_eq!(decoded, msg);
     }
 
@@ -730,5 +872,185 @@ mod tests {
         assert!(!is_allowed_transport_url(
             &Url::parse("http://otel.example.com/v1/logs").unwrap()
         ));
+    }
+
+    #[test]
+    fn private_or_special_ip_blocks_ipv4_mapped_and_translation_prefixes() {
+        for bad in [
+            "::ffff:169.254.169.254",
+            "::ffff:127.0.0.1",
+            "::ffff:100.64.0.1",
+            "::ffff:10.0.0.1",
+            "64:ff9b::a9fe:a9fe",
+            "64:ff9b::7f00:1",
+            "64:ff9b:1::",
+            "64:ff9b:1::a9fe:a9fe",
+            "2002::",
+            "2002:7f00:1::",
+            "::ffff:0:169.254.169.254",
+            "::169.254.169.254",
+            "fec0::1",
+            "2001::1",
+        ] {
+            let ip: IpAddr = bad.parse().expect("valid IPv6 literal");
+            assert!(
+                is_private_or_special_ip(ip),
+                "must block translated/special IPv6 {bad}"
+            );
+        }
+        for allowed in [
+            "8.8.8.8",
+            "1.1.1.1",
+            "93.184.216.34",
+            "2606:2800:220:1:248:1893:25c8:1946",
+            "2001:4860:4860::8888",
+            "64:ff9b::808:808",
+        ] {
+            let ip: IpAddr = allowed.parse().expect("valid public IP literal");
+            assert!(
+                !is_private_or_special_ip(ip),
+                "must allow public IP {allowed}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn web_fetch_blocks_translated_ipv6_literals() {
+        for bad in [
+            "http://[::ffff:169.254.169.254]/latest/meta-data/",
+            "http://[::ffff:127.0.0.1]/",
+            "http://[::ffff:100.64.0.1]/",
+            "http://[64:ff9b::a9fe:a9fe]/",
+            "http://[64:ff9b:1::]/",
+            "http://[2002::]/",
+        ] {
+            assert!(
+                validate_public_fetch_url(bad).await.is_err(),
+                "must block {bad}"
+            );
+        }
+        assert!(
+            validate_public_fetch_url("http://[2606:2800:220:1:248:1893:25c8:1946]/")
+                .await
+                .is_ok()
+        );
+        assert!(validate_public_fetch_url("https://8.8.8.8/").await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn pinned_resolver_prevents_rebinding_to_unvalidated_host() {
+        use reqwest::dns::Resolve;
+        let public: std::net::SocketAddr = "93.184.216.34:443".parse().unwrap();
+        let resolver = PinnedResolver {
+            host: "safe.example.com".to_owned(),
+            addrs: vec![public],
+        };
+        let resolved = resolver
+            .resolve("safe.example.com".parse().unwrap())
+            .await
+            .expect("pinned name resolves")
+            .collect::<Vec<_>>();
+        assert_eq!(resolved, vec![public]);
+        assert!(
+            resolver
+                .resolve("rebind.example.com".parse().unwrap())
+                .await
+                .is_err(),
+            "must refuse unpinned DNS names"
+        );
+    }
+
+    #[tokio::test]
+    async fn pinned_resolver_only_returns_resolve_validated_addrs() {
+        use reqwest::dns::Resolve;
+        let raw = "https://[2606:2800:220:1:248:1893:25c8:1946]:8443/path";
+        let (url, addrs) = resolve_validated_url(raw).await.expect("public IPv6");
+        let host = url
+            .host_str()
+            .unwrap()
+            .trim_matches(|c| c == '[' || c == ']')
+            .to_ascii_lowercase();
+        let resolver = PinnedResolver {
+            host,
+            addrs: addrs.clone(),
+        };
+        let resolved = resolver
+            .resolve(url.host_str().unwrap().parse().unwrap())
+            .await
+            .expect("pinned resolution");
+        let resolved: Vec<_> = resolved.collect();
+        assert_eq!(resolved, addrs);
+    }
+
+    #[tokio::test]
+    async fn export_otel_http_rejects_private_resolved_ips() {
+        for endpoint in [
+            "https://127.0.0.1:4318/v1/logs",
+            "https://[::1]:4318/v1/logs",
+            "https://[::ffff:169.254.169.254]/v1/logs",
+            "https://[64:ff9b::a9fe:a9fe]/v1/logs",
+            "https://[2002::]/v1/logs",
+        ] {
+            let req = OtelExportRequest {
+                endpoint: endpoint.to_owned(),
+                payloads: vec![json!({"test": true})],
+                timeout_ms: 1_000,
+            };
+            let err = export_otel_http(&req)
+                .await
+                .expect_err("must reject private/special OTel endpoint");
+            assert!(
+                err.contains("blocked private/special IP"),
+                "unexpected error for {endpoint}: {err}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn synthesize_tts_http_rejects_oversized_body() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind loopback listener");
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("accept");
+            let mut buf = [0u8; 4096];
+            loop {
+                let n = socket.read(&mut buf).await.unwrap_or(0);
+                if n == 0 || buf[..n].windows(4).any(|w| w == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            let oversized = vec![b'A'; HARD_ADAPTER_MAX_BYTES + 1];
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                oversized.len()
+            );
+            socket.write_all(header.as_bytes()).await.unwrap();
+            socket.write_all(&oversized).await.unwrap();
+            let _ = socket.shutdown().await;
+        });
+
+        let previous = std::env::var("NEXUS_ZT_TTS_URL").ok();
+        std::env::set_var(
+            "NEXUS_ZT_TTS_URL",
+            format!("http://127.0.0.1:{port}/v1/audio/speech"),
+        );
+        let req = TtsRequest {
+            text: "hello".to_owned(),
+            voice: default_tts_voice(),
+            model: default_tts_model(),
+        };
+        let err = synthesize_tts_http(&req)
+            .await
+            .expect_err("must reject oversized TTS body");
+        match previous {
+            Some(v) => std::env::set_var("NEXUS_ZT_TTS_URL", v),
+            None => std::env::remove_var("NEXUS_ZT_TTS_URL"),
+        }
+        let _ = tokio::time::timeout(Duration::from_secs(2), server).await;
+        assert!(err.contains("exceeds max_bytes"), "unexpected error: {err}");
     }
 }
