@@ -11,10 +11,12 @@ description = "HTTP de ceremonias de mandato: axum/tokio viven AQUI, nunca en nx
 # nexus-gateway and this bin share one version. No version bumps.
 [dependencies]
 nx-mandate = { path = "../nx-mandate" }
+nx-effects = { path = "../nx-effects" }
 axum = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+getrandom = "0.2"
 
 # PROHIBIDO: nx-effects-adapters, webauthn-rs, p256, ring.
 # La cripto entra por puertos en nx-mandate (gate G11).
