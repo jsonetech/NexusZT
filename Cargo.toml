@@ -60,6 +60,7 @@ members = [
     "crates/nexus-harness-core",
     "crates/nx-evidence-export",
     "crates/nx-e2e",
+    "crates/nx-monitoring",
     "xtask",
 ]
 

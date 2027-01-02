@@ -4257,6 +4257,7 @@ dependencies = [
  "nexus-verify",
  "nx-assurance",
  "nx-crypto-ct",
+ "nx-monitoring",
  "nx-runtime",
  "opentelemetry",
  "opentelemetry-otlp",
@@ -4636,6 +4637,13 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "nx-monitoring"
+version = "0.1.0"
+dependencies = [
+ "prometheus",
 ]
 
 [[package]]

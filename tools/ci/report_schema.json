@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexuszt.dev/schemas/report-v1.json",
+  "title": "NexusZT roadmap-api-adoption pipeline report",
+  "description": "Versioned report emitted by the E2E pipeline. claim_level is HONEST and bounded: it reflects the L0/L3 status of the evidence and must never overclaim production wiring (L4).",
+  "type": "object",
+  "required": ["schema_version", "claim_level", "phases", "generated_at"],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Schema version. Bump on breaking shape changes."
+    },
+    "claim_level": {
+      "type": "string",
+      "enum": ["L0", "L1", "L2", "L3"],
+      "description": "Honest evidence bound. L0 = format/syntax only; L1 = structural; L2 = cryptographic round-trip on synthetic PKI; L3 = synthetic E2E across all 7 clients. L4 (real production wiring) is NEVER claimed by this schema and is out of scope for the roadmap-api-adoption batch."
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC ISO-8601 timestamp of report generation."
+    },
+    "evidence_class": {
+      "type": "string",
+      "enum": ["SYNTHETIC", "PRODUCTION"],
+      "description": "Always SYNTHETIC for this batch; PRODUCTION is reserved for real wiring (L4) and must not be emitted here."
+    },
+    "phases": {
+      "type": "array",
+      "description": "Per-phase status. One entry per declared pipeline phase.",
+      "items": {
+        "type": "object",
+        "required": ["id", "state"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Phase identifier (e.g. arch-af, export-merkle, verify-seven)."
+          },
+          "state": {
+            "type": "string",
+            "enum": ["PASS", "FAIL", "BLOCKED", "MISSING", "SKIP"],
+            "description": "Phase outcome. BLOCKED (unmet needs) takes precedence over SKIP (missing tool)."
+          },
+          "detail": {
+            "type": "string",
+            "description": "Optional human-readable detail or observed exit code."
+          }
+        }
+      }
+    },
+    "notes": {
+      "type": "string",
+      "description": "Free-form honesty note, e.g. what is and is not proven."
+    }
+  },
+  "additionalProperties": false
+}

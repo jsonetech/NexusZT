@@ -61,3 +61,9 @@ docs-check:
 # Build the mdBook from its source root (needs mdbook).
 docs-build:
     cd book && mdbook build
+
+# Save a Criterion baseline named `pre` for regression comparison. Run this
+# BEFORE a perf-sensitive change, then `cargo bench --baseline pre` afterwards
+# to diff. Target the nexus-acp Merkle benches by default.
+bench-baseline target="nexus-acp" bench="merkle":
+    cargo bench -p {{ target }} --bench {{ bench }} -- --save-baseline pre

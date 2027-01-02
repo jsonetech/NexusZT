@@ -23,6 +23,7 @@ nexus-verify = { path = "../nexus-verify" }
 nexus-sentinel = { path = "../nexus-sentinel" }
 nx-assurance = { path = "../nx-assurance" }
 nx-crypto-ct = { path = "../nx-crypto-ct" }
+nx-monitoring = { path = "../nx-monitoring" }
 nx-runtime = { path = "../nx-runtime" }
 nexus-agent = { path = "../nexus-agent" }
 nexus-auth = { path = "../nexus-auth" }

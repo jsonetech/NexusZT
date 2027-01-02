@@ -192,6 +192,11 @@ impl AppState {
         if let Err(err) = crate::anchor::anchor_pending_counter(&metrics_registry) {
             tracing::warn!(error = %err, "could not register the anchor metrics");
         }
+        // Expose the four P1 invariant counters (sealer latch, canonical hash,
+        // crypto panic, gap receipts). A failed registration only loses metrics.
+        if let Err(err) = nx_monitoring::Counters::register(&metrics_registry) {
+            tracing::warn!(error = %err, "could not register the P1 monitoring counters");
+        }
         let cache_metrics = CacheMetrics::new(&metrics_registry).ok().map(Arc::new);
         let session_queue = Arc::new(SessionQueueManager::new(
             config.routing.max_in_flight_per_session,
