@@ -16,9 +16,10 @@ NC-3  revert the C1 RFC 9162 mth() to pairwise chunks   -> `cargo test -p nx-evi
 NC-4  revert a second committed fix (audit_path split)  -> `cargo test -p nx-evidence-export` must FAIL
 NC-5  defeat the WI-11 observed-exit-code guard         -> `go test ./internal/d2wire` must FAIL
 NC-6  drop one client from clients.json (6 entries)     -> `tools/e2e/verify_seven.py` must FAIL (assert len==7)
+NC-7  remove I19 subsumption guard in constraint.rs     -> `cargo test -p nx-effects` must FAIL
 
 Usage:  python tools/ci/negative_controls.py [--keep-worktrees]
-Exit:   0 only if ALL six controls FAIL as required; nonzero otherwise.
+Exit:   0 only if ALL controls FAIL as required; nonzero otherwise.
 Stdlib only.
 """
 import argparse
@@ -402,6 +403,37 @@ def nc6(root: pathlib.Path, keep: bool) -> Control:
 
 
 # ---------------------------------------------------------------------------
+# NC-7: sabotage I19 subsumption guard in nx-effects constraint.rs
+# ---------------------------------------------------------------------------
+
+def nc7(root: pathlib.Path, keep: bool) -> Control:
+    c = Control("NC-7", "nx-effects I19 subsumption guard removed", "cargo test -p nx-effects (i19_subsumption_sound)")
+    with Worktree(NEXUSZT, head_commit(NEXUSZT), root, keep) as wt:
+        constraint = wt.path / "crates" / "nx-effects" / "src" / "constraint.rs"
+        txt = read_exact(constraint)
+        # Sabotage: replace the Unknown guard that returns false with one that returns true
+        # This breaks the fail-closed property that Unknown constraint must DENY
+        nl = dominant_nl(txt)
+        # Find the line with flexible whitespace: "if matches!(p, Unknown) || matches!(c, Unknown) { return false; }"
+        # Use regex to handle any whitespace variations
+        import re
+        pattern = re.compile(r'if\s+matches!\(p,\s*Unknown\)\s*\|\|\s*matches!\(c,\s*Unknown\)\s*\{\s*return\s+false;\s*\}')
+        match = pattern.search(txt)
+        if not match:
+            c.observed_exit = -1
+            c.detail = "could not locate I19 Unknown guard in constraint.rs"
+            return c
+        replacement = "if matches!(p, Unknown) || matches!(c, Unknown) { return true; }"
+        new = txt[:match.start()] + replacement + txt[match.end():]
+        write_exact(constraint, new)
+        # Run the I19 subsumption test which must now fail
+        r = wt.run(CARGO, "test", "-p", "nx-effects", "--test", "crash", "--locked", timeout=900)
+        c.observed_exit = r.returncode
+        c.detail = (r.stdout + r.stderr)[-400:]
+    return c
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
@@ -414,7 +446,7 @@ def main() -> int:
     root = pathlib.Path(tempfile.gettempdir()) / "opencode" / "nc-controls"
     root.mkdir(parents=True, exist_ok=True)
 
-    controls = [nc1, nc2, nc3, nc4, nc5, nc6]
+    controls = [nc1, nc2, nc3, nc4, nc5, nc6, nc7]
     if a.only:
         wanted = {x.strip().upper() for x in a.only.split(",")}
         controls = [fn for fn in controls if fn.__name__.replace("nc", "NC-").upper() in wanted]
