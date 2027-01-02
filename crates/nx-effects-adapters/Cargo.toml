@@ -1,0 +1,34 @@
+[package]
+name = "nx-effects-adapters"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Puentes A0: ReceiptSealer→nexus-acp, SigVerifier/TrustStore→nx-signer-service, quórum→nx-assurance. Sin cripto propia, sin inferencia, sin async."
+
+[dependencies]
+nx-effects = { path = "../nx-effects" }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+base64 = { workspace = true }
+
+# Wiring real: SOLO se activan al cablear. Si el pegamento no coincide con la API
+# real, `cargo check --features real-wiring` falla → esa es la sonda. [H]
+nexus-acp        = { path = "../nexus-acp", optional = true }
+nx-signer-service = { path = "../nx-signer-service", optional = true }
+nx-assurance     = { path = "../nx-assurance", optional = true }
+
+[features]
+default = []
+real-wiring = ["dep:nexus-acp", "dep:nx-signer-service", "dep:nx-assurance"]
+
+[dev-dependencies]
+proptest = "1"
+# Cripto de REFERENCIA solo para tests de contrato antes del wiring.
+# [H] ml-dsa: pinear a la versión que resuelva el workspace; si nx-signer-service
+# ya expone verify PQ vía aws-lc-rs, eliminar esta dev-dep en F2 (no duplicar stacks).
+ed25519-dalek = { workspace = true, features = ["rand_core"] }
+ml-dsa = "0.1"          # [H] RustCrypto FIPS 204; verificar versión exacta
+getrandom = "0.2"  # [H] for random byte generation (rand_core 0.10 has no OsRng)
+
+[lints.rust]
+unsafe_code = "forbid"

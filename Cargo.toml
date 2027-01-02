@@ -59,6 +59,7 @@ members = [
     "crates/nexus-scope-scan",
     "crates/nexus-harness-core",
     "crates/nx-effects",
+    "crates/nx-effects-adapters",
     "crates/nx-evidence-export",
     "crates/nx-e2e",
     "crates/nx-monitoring",
