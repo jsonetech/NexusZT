@@ -1,4 +1,4 @@
-//! Structural AF / E2E architecture gate (G1-G6 + G12-G16 + G17-G19 for nx-effects).
+//! Structural AF / E2E architecture gate (G1-G6 + G7-G11 + G12-G16 + G17-G19).
 //!
 //! D1 hardening: `closure()` fails explicitly when the subject crate is
 //! missing from `cargo metadata` or when package-id parsing yields no names.
@@ -432,6 +432,99 @@ fn main() {
         }
     }
     gate("G6/I8", inject.is_empty(), format!("hits={inject:?}"));
+
+    // G7 / AF-A1 adapters: nx-effects-adapters closure free of inference/async
+    // (the crate is std puro por diseño; el async vive en el gateway).
+    // [DEV-3C-6] Staged patch L7963-L7973 referenced a free `closure()` fn and a
+    // `forbidden` local that do not exist in the hardened arch_af.rs; reconciled
+    // against the real Graph::closure() (Result, D1: missing subject ⇒ Err ⇒ FAIL).
+    let mut g7_ok = false;
+    let g7_detail;
+    match graph.closure("nx-effects-adapters") {
+        Ok(c) => {
+            let hits: Vec<_> = c
+                .iter()
+                .filter(|n| INFERENCE_ASYNC.contains(&n.as_str()))
+                .cloned()
+                .collect();
+            g7_ok = hits.is_empty();
+            g7_detail = format!("closure={} violations={hits:?}", c.len());
+        }
+        Err(e) => g7_detail = e,
+    }
+    gate("G7/AF-A1-adapters", g7_ok, g7_detail);
+
+    // G8 / core-purity: the A0 core NEVER reaches the adapters.
+    let mut g8_ok = false;
+    let g8_detail;
+    match graph.closure("nx-effects") {
+        Ok(a0) => {
+            g8_ok = !a0.contains("nx-effects-adapters");
+            g8_detail =
+                format!("nx-effects closure={} reaches_adapters={}", a0.len(), !g8_ok);
+        }
+        Err(e) => g8_detail = e,
+    }
+    gate("G8/core-purity", g8_ok, g8_detail);
+
+    // G9 / mint-separation: the executor CANNOT mint authority.
+    // [DEV-3C-7] Staged patch L9004-L9026 reconciled against Graph::closure()
+    // (Result) per D1 hardening; missing subject ⇒ Err ⇒ FAIL, never vacuous PASS.
+    let mut g9_ok = false;
+    let g9_detail;
+    match graph.closure("nx-effects") {
+        Ok(a0) => {
+            g9_ok = !a0.contains("nx-mandate");
+            g9_detail =
+                format!("nx-effects closure={} reaches_nx_mandate={}", a0.len(), !g9_ok);
+        }
+        Err(e) => g9_detail = e,
+    }
+    gate("G9/mint-separation", g9_ok, g9_detail);
+
+    // G10 / no-effects-in-mandate: nx-mandate never executes effects.
+    let mut exec_hits = Vec::new();
+    let mut g10_dir_ok = false;
+    if let Ok(rd) = std::fs::read_dir("crates/nx-mandate/src") {
+        g10_dir_ok = true;
+        for f in rd.flatten() {
+            if let Ok(s) = std::fs::read_to_string(f.path()) {
+                for pat in ["EffectTarget", "fn execute(", "fn commit(", "fn compensate("] {
+                    if s.contains(pat) {
+                        exec_hits.push(format!("{:?}:{pat}", f.path()));
+                    }
+                }
+            }
+        }
+    }
+    if !g10_dir_ok {
+        exec_hits.push("unreadable:crates/nx-mandate/src".into());
+    }
+    gate(
+        "G10/no-effects-in-mandate",
+        exec_hits.is_empty(),
+        format!("{exec_hits:?}"),
+    );
+
+    // G11 / crypto-by-port: WebAuthn crypto lives outside the nx-mandate core.
+    let mut g11_ok = false;
+    let g11_detail;
+    match graph.closure("nx-mandate") {
+        Ok(core) => {
+            let crypto_hits: Vec<_> = core
+                .iter()
+                .filter(|n| {
+                    ["p256", "ring", "webauthn-rs", "webauthn-rs-core", "k256"]
+                        .contains(&n.as_str())
+                })
+                .cloned()
+                .collect();
+            g11_ok = crypto_hits.is_empty();
+            g11_detail = format!("closure={} crypto_hits={crypto_hits:?}", core.len());
+        }
+        Err(e) => g11_detail = e,
+    }
+    gate("G11/crypto-by-port", g11_ok, g11_detail);
 
     // G12 / export-purity: nx-evidence-export closure free of inference/async.
     let mut g12_ok = false;
