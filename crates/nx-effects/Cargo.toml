@@ -1,0 +1,26 @@
+[package]
+name = "nx-effects"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "A0: ejecutor determinista de efectos. Sin inferencia, sin red, sin async. AF-A1."
+
+# [D] Solo deps ya presentes en [workspace.dependencies] (verificado en Cargo.toml raíz).
+# PROHIBIDO añadir: tokio, axum, reqwest, nx-llm, strands, tiktoken-rs, tokenizers,
+# nexus-providers, nexus-network, chromiumoxide, rmcp. El gate arch-af lo fuerza.
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+sha2 = { workspace = true }
+base64 = { workspace = true }
+
+[dev-dependencies]
+proptest = "1"          # [D] nueva dev-dep (no afecta clausura normal)
+tempfile = "3"          # [D] nueva dev-dep
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
