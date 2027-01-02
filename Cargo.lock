@@ -4372,6 +4372,8 @@ name = "nexus-mandate-sign"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "getrandom 0.2.17",
+ "nx-effects",
  "nx-mandate",
  "serde",
  "serde_json",
@@ -4706,16 +4708,20 @@ dependencies = [
 name = "nx-effects-adapters"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "base64 0.23.1",
  "ed25519-dalek",
  "getrandom 0.2.17",
  "ml-dsa",
  "nexus-acp",
+ "nexus-crypto",
  "nx-assurance",
+ "nx-crypto-ct",
  "nx-effects",
  "nx-mandate",
  "nx-signer-service",
  "proptest",
+ "serde",
  "serde_json",
  "thiserror",
 ]

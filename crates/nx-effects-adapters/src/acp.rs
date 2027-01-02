@@ -51,12 +51,28 @@ impl AcpSealer {
                last_leaf: h.last_leaf_hex, poisoned: false }
     }
 
-    /// Serialización determinista: serde_json::Map es BTreeMap por defecto ⇒
-    /// claves ordenadas. PELIGRO de feature-unification: si cualquier crate del
-    /// grafo activa `preserve_order`, esto cambia. El test `canonical_json_sorted`
-    /// es el gate que lo detecta. [D]
+    /// Serialización determinista inmune a feature-unification de
+    /// `serde_json/preserve_order`: ordena claves lexicográficamente vía
+    /// `BTreeMap` en cada nivel del árbol JSON.
     fn canonical(payload: &Value) -> Vec<u8> {
-        serde_json::to_vec(payload).expect("Value siempre serializable")
+        let sorted = sort_json_value(payload);
+        serde_json::to_vec(&sorted).expect("Value siempre serializable")
+    }
+}
+
+fn sort_json_value(v: &Value) -> Value {
+    match v {
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort_unstable();
+            let mut out = serde_json::Map::with_capacity(map.len());
+            for k in keys {
+                out.insert(k.clone(), sort_json_value(&map[k]));
+            }
+            Value::Object(out)
+        }
+        Value::Array(items) => Value::Array(items.iter().map(sort_json_value).collect()),
+        _ => v.clone(),
     }
 }
 
