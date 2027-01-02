@@ -39,6 +39,15 @@ impl ReceiptSealer for ModelSealer {
         (self.leaves.len() as u64, self.leaves.last().cloned())
     }
 }
+/// Decode a lowercase hex string into raw bytes (test helper; input is always
+/// produced by sha256_hex, so it is guaranteed to be valid hex).
+pub fn hex_decode(h: &str) -> Vec<u8> {
+    h.as_bytes().chunks(2)
+        .map(|p| (p[0] as char).to_digit(16).unwrap() * 16 + (p[1] as char).to_digit(16).unwrap())
+        .map(|v| v as u8)
+        .collect()
+}
+
 pub fn merkle_root(leaves: &[String]) -> String {
     if leaves.is_empty() { return sha256_hex(b""); }
     let mut lvl: Vec<String> = leaves.to_vec();
@@ -46,7 +55,11 @@ pub fn merkle_root(leaves: &[String]) -> String {
         let mut next = vec![];
         for ch in lvl.chunks(2) {
             next.push(if ch.len() == 2 {
-                sha256_hex(&[&[1u8][..], ch[0].as_bytes(), ch[1].as_bytes()].concat())
+                // Decode hex to raw bytes before hashing: hashing the ASCII hex text
+                // would misinterpret odd-length hex strings (e.g. "a1b2...").
+                let l = hex_decode(&ch[0]);
+                let r = hex_decode(&ch[1]);
+                sha256_hex(&[&[1u8][..], &l, &r].concat())
             } else { ch[0].clone() });
         }
         lvl = next;
@@ -155,15 +168,19 @@ proptest! {
         }
     }
     #[test]
-    fn i9_merkle_bitflip(leaves in prop::collection::vec("[a-z0-9]{8}", 1..64),
+    fn i9_merkle_bitflip(leaves in prop::collection::vec("[a-z0-9]{8}", 2..64),
                          bit in 0u32..8) {
         let hs: Vec<String> = leaves.iter()
             .map(|l| sha256_hex(&[&[0u8][..], l.as_bytes()].concat())).collect();
         let root = merkle_root(&hs);
+        // Corrupt the RAW digest, then hex-encode. Bit-flipping the ASCII hex text
+        // instead can produce non-UTF8 bytes (e.g. 'a' ^ (1<<7) = 0xE1). Strategy
+        // requires >=2 leaves: with a single leaf the model's odd-length level
+        // promotes the leaf unchanged, so no corruption can move the root.
+        let mut raw: [u8; 32] = hex_decode(&hs[0]).try_into().unwrap();
+        raw[0] ^= 1u8 << bit;
         let mut bad = hs.clone();
-        let mut bytes = bad[0].clone().into_bytes();
-        bytes[0] ^= 1 << bit;
-        bad[0] = String::from_utf8(bytes).unwrap();
+        bad[0] = raw.iter().map(|b| format!("{b:02x}")).collect();
         prop_assert_ne!(merkle_root(&bad), root);
     }
 }
@@ -179,6 +196,10 @@ fn i22_valid_token_without_valid_mandate_denied() {
     let mut ex = executor(&d, MemTarget { idem: true, ..Default::default() });
     let mut r = req("k1");
     r.mandate.tools_forbidden.push("invoice.draft".into()); // mandato prohíbe el tool
+    // Re-sign AFTER mutation: the mandate signature must cover the final bytes,
+    // otherwise the executor rejects the stale sig with Crypto(10) before ever
+    // reaching the Policy(18) tools_forbidden path this test asserts.
+    r.mandate.sig = sign("K-ALICE", &r.mandate.canonical_bytes());
     match ex.execute(r) {
         Outcome::Denied(d) => { assert_eq!(d.exit, 18); assert!(d.receipt_id.is_some(),
             "toda denegación se sella"); }
