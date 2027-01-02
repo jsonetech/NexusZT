@@ -1,13 +1,12 @@
-//! Structural AF / E2E architecture gate (G1-G6 + G12-G16).
+//! Structural AF / E2E architecture gate (G1-G6 + G12-G16 + G17-G19 for nx-effects).
 //!
 //! D1 hardening: `closure()` fails explicitly when the subject crate is
 //! missing from `cargo metadata` or when package-id parsing yields no names.
 //! An empty closure is NEVER a PASS. No SKIP is counted as green.
 //!
-//! Scope note: `nx-effects`, `nx-mandate`, and `nx-effects-adapters` are
-//! Block 3 (T3.2) deliverables and are deliberately not probed here; G1/G5/G6
-//! apply to the Block 2 subjects that exist today. Do not add a missing crate
-//! to the subject list to make a gate green.
+//! Scope note: `nx-mandate` and `nx-effects-adapters` remain Block 3 (T3.2)
+//! deliverables not yet probed. `nx-effects` (Block 3A) IS probed from G17 on.
+//! Do not add a missing crate to the subject list to make a gate green.
 
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -163,6 +162,38 @@ impl Graph {
         self.names.values().any(|(n, _)| n == root_name)
     }
 
+    /// Direct normal-dependency names of a subject crate (dev/build excluded).
+    /// D1: returns Err if the subject is absent or ambiguous.
+    fn direct_deps(&self, root_name: &str) -> Result<Vec<String>> {
+        let roots: Vec<&String> = self
+            .names
+            .iter()
+            .filter(|(_, (n, _))| n == root_name)
+            .map(|(id, _)| id)
+            .collect();
+        if roots.is_empty() {
+            return Err(format!(
+                "subject crate `{root_name}` does NOT exist in cargo metadata"
+            ));
+        }
+        if roots.len() > 1 {
+            return Err(format!(
+                "subject crate `{root_name}` is ambiguous ({} package ids)",
+                roots.len()
+            ));
+        }
+        let mut out = Vec::new();
+        if let Some(ds) = self.adj.get(roots[0]) {
+            for dep in ds {
+                let Some((dep_name, _)) = self.names.get(dep) else {
+                    return Err(format!("dependency `{dep}` has no parsed package name"));
+                };
+                out.push(dep_name.clone());
+            }
+        }
+        Ok(out)
+    }
+
     /// Normal-dependency closure INCLUDING the subject itself.
     /// D1: returns Err if the subject is absent, duplicated, or the BFS is empty.
     fn closure(&self, root_name: &str) -> Result<HashSet<String>> {
@@ -253,6 +284,7 @@ fn main() {
         "nexus-sentinel",
         "nexus-gateway",
         "nexus-acp",
+        "nx-effects",
     ];
     let missing: Vec<_> = subjects
         .iter()
@@ -459,6 +491,56 @@ fn main() {
         "G15/C2-real-e2e-gated",
         real.contains("#[ignore") && real.contains("real-wiring"),
         "e2e_real.rs is #[ignore] + real-wiring gated".into(),
+    );
+
+    // G17 / A0 boundary: nx-effects closure free of inference/async crates.
+    // The crate's Cargo.toml carries an explicit PROHIBIDO list; this gate
+    // enforces it structurally via the dependency closure.
+    let mut g17_ok = false;
+    let g17_detail;
+    match graph.closure("nx-effects") {
+        Ok(c) => {
+            let hits: Vec<_> = c
+                .iter()
+                .filter(|n| INFERENCE_ASYNC.contains(&n.as_str()))
+                .cloned()
+                .collect();
+            g17_ok = hits.is_empty();
+            g17_detail = format!("closure={} violations={hits:?}", c.len());
+        }
+        Err(e) => g17_detail = e,
+    }
+    gate("G17/A0-boundary", g17_ok, g17_detail);
+
+    // G18 / A0 purity: nx-effects DIRECT normal deps limited to the approved set.
+    // Transitive deps (serde_core, syn, quote, ...) are not checked here; G17
+    // already enforces the inference/async boundary on the full closure. This gate
+    // catches a forbidden DIRECT dep sneaking in even if not in INFERENCE_ASYNC.
+    let approved_nx_effects: HashSet<&str> = ["serde", "serde_json", "thiserror", "sha2", "base64"]
+        .into_iter()
+        .collect();
+    let mut g18_ok = false;
+    let g18_detail;
+    match graph.direct_deps("nx-effects") {
+        Ok(d) => {
+            let extra: Vec<_> = d
+                .iter()
+                .filter(|n| !approved_nx_effects.contains(n.as_str()))
+                .cloned()
+                .collect();
+            g18_ok = extra.is_empty();
+            g18_detail = format!("direct_deps={d:?} non_approved={extra:?}");
+        }
+        Err(e) => g18_detail = e,
+    }
+    gate("G18/A0-purity", g18_ok, g18_detail);
+
+    // G19 / forbid(unsafe_code) on nx-effects (A0 executor must be safe Rust).
+    let nx_lib = std::fs::read_to_string("crates/nx-effects/src/lib.rs").unwrap_or_default();
+    gate(
+        "G19/forbid-unsafe",
+        nx_lib.contains("#![forbid(unsafe_code)]"),
+        "crates/nx-effects/src/lib.rs must carry #![forbid(unsafe_code)]".into(),
     );
 
     std::process::exit(if fail == 0 { 0 } else { 1 });
